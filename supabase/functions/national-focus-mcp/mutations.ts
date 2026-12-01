@@ -21,6 +21,15 @@ export interface MutationOutcome {
   summary: string;
 }
 
+export interface BatchMutationOutcome {
+  cards: JsonObject[];
+  strengtheningLevels: JsonObject[];
+  mutatedCardIds: string[];
+  createdCardIds: string[];
+  operationsApplied: number;
+  summary: string;
+}
+
 const MAX_STRENGTHENING_LEVELS = 5;
 const FORBIDDEN_READWRITE_KEYS = new Set([
   'state',
@@ -453,5 +462,116 @@ export function applySetCardDeleted(
     strengtheningLevels: levels,
     mutatedCardId: cardId,
     summary: `恢复国策卡「${card.name}」到卡片库`,
+  };
+}
+
+const MAX_BATCH_OPERATIONS = 40;
+
+export function applyBatchMutations(
+  rawTables: JsonObject,
+  ownerId: string,
+  operations: unknown,
+  customSummary: unknown,
+  nowEpoch: number,
+  newId: () => string = () => crypto.randomUUID(),
+): BatchMutationOutcome {
+  if (!Array.isArray(operations) || operations.length === 0 || operations.length > MAX_BATCH_OPERATIONS) {
+    throw new MutationError(
+      'invalid_argument',
+      `operations must be an array with 1 to ${MAX_BATCH_OPERATIONS} items.`,
+    );
+  }
+  const initialTables = cloneTables(rawTables);
+  const initialById = new Map<string, { isInTree: boolean; state: string }>(
+    initialTables.cards.map((row) => [
+      String(row.id),
+      { isInTree: isTruthyBool(row.is_in_tree), state: String(row.state) },
+    ]),
+  );
+
+  let currentTables: JsonObject = {
+    local_national_focus_cards: initialTables.cards,
+    local_national_focus_strengthening_levels: initialTables.levels,
+  };
+  const createdSet = new Set<string>();
+  const createdCardIds: string[] = [];
+  const mutatedSet = new Set<string>();
+  const mutatedCardIds: string[] = [];
+  const stepSummaries: string[] = [];
+
+  for (const rawOp of operations) {
+    if (!isObject(rawOp) || typeof rawOp.op !== 'string') {
+      throw new MutationError('invalid_argument', 'Each batch operation must be an object with an op field.');
+    }
+    const { op, ...opArgs } = rawOp;
+    let outcome: MutationOutcome;
+    if (op === 'create') {
+      outcome = applyCreateCard(currentTables, ownerId, opArgs, nowEpoch, newId);
+      if (!createdSet.has(outcome.mutatedCardId)) {
+        createdSet.add(outcome.mutatedCardId);
+        createdCardIds.push(outcome.mutatedCardId);
+      }
+    } else if (op === 'update') {
+      outcome = applyUpdateCard(currentTables, ownerId, opArgs, nowEpoch);
+    } else if (op === 'move') {
+      outcome = applyMoveCard(currentTables, opArgs, nowEpoch);
+    } else if (op === 'set_deleted') {
+      outcome = applySetCardDeleted(currentTables, opArgs, nowEpoch);
+    } else {
+      throw new MutationError('invalid_argument', `Unsupported batch op "${op}".`);
+    }
+    currentTables = {
+      local_national_focus_cards: outcome.cards,
+      local_national_focus_strengthening_levels: outcome.strengtheningLevels,
+    };
+    if (!mutatedSet.has(outcome.mutatedCardId)) {
+      mutatedSet.add(outcome.mutatedCardId);
+      mutatedCardIds.push(outcome.mutatedCardId);
+    }
+    stepSummaries.push(outcome.summary);
+  }
+
+  const finalCards = currentTables.local_national_focus_cards as JsonObject[];
+  const finalLevels = currentTables.local_national_focus_strengthening_levels as JsonObject[];
+  for (const card of finalCards) {
+    const id = String(card.id);
+    if (createdSet.has(id)) {
+      if (isTruthyBool(card.is_in_tree) || card.parent_id !== null || card.deleted_at !== null) {
+        throw new MutationError(
+          'invalid_batch_operation',
+          'Newly created cards must be committed to the library first (DB invariant). Commit creates in batch 1, then move them into the tree in batch 2.',
+        );
+      }
+      continue;
+    }
+    const initial = initialById.get(id);
+    if (!initial) continue;
+    const finalInTree = isTruthyBool(card.is_in_tree);
+    if (String(card.state) !== initial.state) {
+      const allowedTransition =
+        initial.isInTree
+        && !finalInTree
+        && (initial.state === 'lit' || initial.state === 'pending_today_confirmation')
+        && card.state === 'pending_today_confirmation';
+      if (!allowedTransition) {
+        throw new MutationError(
+          'invalid_batch_operation',
+          'Cannot move a lit/pending card out to library and back into the tree in the same batch; reparent it directly with is_in_tree: true.',
+        );
+      }
+    }
+  }
+
+  const normalizedSummary = optionalTrimmed(customSummary, 'summary');
+  const autoSummary = `批量执行 ${operations.length} 项：${stepSummaries.slice(0, 3).join('；')}${stepSummaries.length > 3 ? '…' : ''}`;
+  const finalSummary = Array.from(normalizedSummary ?? autoSummary).slice(0, 240).join('');
+
+  return {
+    cards: finalCards,
+    strengtheningLevels: finalLevels,
+    mutatedCardIds,
+    createdCardIds,
+    operationsApplied: operations.length,
+    summary: finalSummary,
   };
 }

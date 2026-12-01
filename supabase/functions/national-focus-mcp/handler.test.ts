@@ -306,24 +306,33 @@ test('readonly token works on /mcp and /mcp/readonly, and is rejected with 403 o
   const initAlias = await (await f.post(aliasUrl, rpc('initialize'))).json();
   assert.match(initAlias.result.instructions, /Endpoint mode: readonly/);
   assert.match(initAlias.result.instructions, /better-national-focus/);
-  assert.match(initAlias.result.instructions, /include_references/);
+  assert.match(initAlias.result.instructions, /list_national_focus_icons/);
+
+  const initRw = await (await f.post(readwriteUrl, rpc('initialize'), rwToken)).json();
+  assert.match(initRw.result.instructions, /Endpoint mode: readwrite/);
+  assert.match(initRw.result.instructions, /batch_mutate_national_focus/);
 
   const roTools = await (await f.post(readonlyUrl, rpc('tools/list'))).json();
   const names = roTools.result.tools.map((t: { name: string }) => t.name);
   assert.ok(names.includes('list_skills'));
+  assert.ok(names.includes('list_national_focus_icons'));
   assert.ok(!names.includes('create_national_focus_card'));
+  assert.ok(!names.includes('batch_mutate_national_focus'));
 
   const escalated = await f.post(readwriteUrl, rpc('tools/list'), roToken);
   assert.equal(escalated.status, 403);
   assert.equal((await escalated.json()).error, 'insufficient_scope');
 });
 
-test('exposes bundled skills via tools, resources, and prompts', async () => {
+test('exposes bundled skills and built-in icons via tools, resources, and prompts', async () => {
   const f = fixture();
+  assert.equal(BUNDLED_SKILLS.length, 1);
   assert.ok(BUNDLED_SKILLS.some((s) => s.name === 'better-national-focus'));
+  assert.ok(!BUNDLED_SKILLS.some((s) => s.name === 'better-focus-chain' || s.name === 'pacta-workflow'));
 
   const listSkills = await (await f.post(readonlyUrl, rpc('tools/call', { name: 'list_skills', arguments: {} }))).json();
   assert.equal(listSkills.result.isError, false);
+  assert.equal(listSkills.result.structuredContent.skills.length, 1);
   assert.equal(listSkills.result.structuredContent.skills[0].name, 'better-national-focus');
 
   const getRef = await (
@@ -347,22 +356,55 @@ test('exposes bundled skills via tools, resources, and prompts', async () => {
     )
   ).json();
   assert.match(getAll.result.structuredContent.content, /更好的国策/);
-  assert.equal(getAll.result.structuredContent.references.length, 2);
+  assert.equal(getAll.result.structuredContent.references.length, 3);
   assert.match(getAll.result.structuredContent.references[0].content, /国策卡设计法/);
-  assert.match(getAll.result.structuredContent.references[1].content, /国策树结构/);
+  assert.match(getAll.result.structuredContent.references[1].content, /高存活国策模式库/);
+  assert.match(getAll.result.structuredContent.references[2].content, /国策树结构/);
+
+  const iconsList = await (
+    await f.post(readonlyUrl, rpc('tools/call', { name: 'list_national_focus_icons', arguments: {} }))
+  ).json();
+  assert.equal(iconsList.result.isError, false);
+  assert.equal(iconsList.result.structuredContent.count, 53);
+  assert.ok(iconsList.result.structuredContent.icons.some((i: { key: string }) => i.key === 'lucide:sunrise'));
+
+  const filteredIcons = await (
+    await f.post(readonlyUrl, rpc('tools/call', { name: 'list_national_focus_icons', arguments: { category: '晨间与作息' } }))
+  ).json();
+  assert.ok(filteredIcons.result.structuredContent.count >= 4);
+  assert.ok(filteredIcons.result.structuredContent.icons.every((i: { category: string }) => i.category === '晨间与作息'));
 
   const treeRead = await (
     await f.post(readonlyUrl, rpc('tools/call', { name: 'get_national_focus_tree', arguments: { expected_revision: 2 } }))
   ).json();
   assert.equal(treeRead.result.structuredContent.skill_guidance.recommended_skill, 'better-national-focus');
+  assert.equal(treeRead.result.structuredContent.skill_guidance.load_via_tool, 'get_skill({ "name": "better-national-focus" })');
+  const treeA = treeRead.result.structuredContent.cards.find((c: { id: string }) => c.id === 'tree-a');
+  const treeB = treeRead.result.structuredContent.cards.find((c: { id: string }) => c.id === 'tree-b');
+  assert.equal(treeA.effective_requirements.strengthening_level_number, 1);
+  assert.equal('scope' in treeA.effective_requirements, false);
+  assert.equal('exception_notes' in treeA.effective_requirements, false);
+  assert.equal('effective_requirements' in treeB, false);
+
+  const libRead = await (
+    await f.post(readonlyUrl, rpc('tools/call', { name: 'get_national_focus_library', arguments: { expected_revision: 2 } }))
+  ).json();
+  const libC = libRead.result.structuredContent.cards.find((c: { id: string }) => c.id === 'library-c');
+  assert.equal('effective_requirements' in libC, false);
 
   const resList = await (await f.post(readonlyUrl, rpc('resources/list'))).json();
   assert.ok(resList.result.resources.some((r: { uri: string }) => r.uri === 'pacta://skills/better-national-focus/SKILL.md'));
+  assert.ok(resList.result.resources.some((r: { uri: string }) => r.uri === 'pacta://national-focus/icons'));
 
   const resRead = await (
     await f.post(readonlyUrl, rpc('resources/read', { uri: 'pacta://skills/better-national-focus/SKILL.md' }))
   ).json();
   assert.match(resRead.result.contents[0].text, /更好的国策/);
+
+  const iconsResource = await (
+    await f.post(readonlyUrl, rpc('resources/read', { uri: 'pacta://national-focus/icons' }))
+  ).json();
+  assert.match(iconsResource.result.contents[0].text, /lucide:sunrise/);
 
   const promptList = await (await f.post(readonlyUrl, rpc('prompts/list'))).json();
   assert.equal(promptList.result.prompts.length, 3);
@@ -505,4 +547,130 @@ test('readwrite creates, updates, moves, soft-deletes and restores cards with CA
   assert.equal(restored.result.isError, false);
   assert.equal(restored.result.structuredContent.metadata.revision, 7);
   assert.ok(f.auditLogs.some((entry) => entry.p_action_kind === 'write' && entry.p_snapshot_revision === 7));
+});
+
+test('batch_mutate_national_focus applies multiple operations atomically and enforces DB invariants', async () => {
+  const f = fixture();
+  const writeLogsBefore = f.auditLogs.filter((entry) => entry.p_action_kind === 'write').length;
+
+  // Rejects empty operations
+  const emptyOps = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'batch_mutate_national_focus',
+        arguments: { expected_revision: 2, operations: [] },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(emptyOps.error.code, -32602);
+
+  // Rejects >40 operations
+  const tooMany = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'batch_mutate_national_focus',
+        arguments: {
+          expected_revision: 2,
+          operations: Array.from({ length: 41 }, (_, i) => ({
+            op: 'create',
+            name: `Card ${i}`,
+            action: 'action',
+          })),
+        },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(tooMany.error.code, -32602);
+
+  // Rejects creating and moving the same new card into the tree in one batch
+  const createAndMove = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'batch_mutate_national_focus',
+        arguments: {
+          expected_revision: 2,
+          operations: [
+            { op: 'create', name: '新卡', action: '起床 30 分钟内不用限制组 App' },
+            { op: 'move', card_id: 'new-card-1', is_in_tree: true, parent_id: null },
+          ],
+        },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(createAndMove.result.isError, true);
+  assert.equal(createAndMove.result.structuredContent.error.code, 'invalid_batch_operation');
+  assert.equal(f.getSnapshot().revision, 2);
+
+  // Rejects moving a lit card to library and back into tree in the same batch
+  const bounceLit = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'batch_mutate_national_focus',
+        arguments: {
+          expected_revision: 2,
+          operations: [
+            { op: 'move', card_id: 'tree-a', is_in_tree: false },
+            { op: 'move', card_id: 'tree-a', is_in_tree: true, parent_id: null },
+          ],
+        },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(bounceLit.result.isError, true);
+  assert.equal(bounceLit.result.structuredContent.error.code, 'invalid_batch_operation');
+  assert.equal(f.getSnapshot().revision, 2);
+
+  // Happy path: create + update + move existing + soft-delete existing library card in 1 atomic revision
+  const batchOk = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'batch_mutate_national_focus',
+        arguments: {
+          expected_revision: 2,
+          summary: '批量调整规则并新增卡片',
+          operations: [
+            { op: 'create', name: '先发制人', action: '起床 30 分钟内禁限制组 App', icon_key: 'lucide:sunrise' },
+            { op: 'update', card_id: 'tree-b', action: '晚饭后散步 10 分钟', icon_key: 'lucide:footprints' },
+            { op: 'move', card_id: 'tree-extinguished', is_in_tree: true, parent_id: 'tree-a' },
+            { op: 'set_deleted', card_id: 'library-c', deleted: true },
+          ],
+        },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(batchOk.result.isError, false);
+  assert.equal(batchOk.result.structuredContent.metadata.revision, 3);
+  assert.equal(batchOk.result.structuredContent.operations_applied, 4);
+  assert.deepEqual(batchOk.result.structuredContent.created_card_ids, ['new-card-2']);
+  assert.equal(batchOk.result.structuredContent.summary, '批量调整规则并新增卡片');
+  const writeLogsAfter = f.auditLogs.filter((entry) => entry.p_action_kind === 'write');
+  assert.equal(writeLogsAfter.length, writeLogsBefore + 1);
+  assert.equal(writeLogsAfter.at(-1)?.p_tool_name, 'batch_mutate_national_focus');
+
+  // Stale expected_revision returns snapshot_changed
+  const staleBatch = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'batch_mutate_national_focus',
+        arguments: {
+          expected_revision: 2,
+          operations: [{ op: 'update', card_id: 'tree-b', name: 'stale' }],
+        },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(staleBatch.result.isError, true);
+  assert.equal(staleBatch.result.structuredContent.error.code, 'snapshot_changed');
 });

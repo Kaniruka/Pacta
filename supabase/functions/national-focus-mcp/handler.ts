@@ -4,14 +4,17 @@ import {
   projectNationalFocusSnapshot,
   projectNationalFocusHistory,
   nationalFocusDateBounds,
+  summarizeFailureEvent,
 } from './projection.ts';
 import {
   applyCreateCard,
   applyUpdateCard,
   applyMoveCard,
   applySetCardDeleted,
+  applyBatchMutations,
   MutationError,
 } from './mutations.ts';
+import { NATIONAL_FOCUS_LUCIDE_ICONS, SUPPORTED_ICON_PREFIXES } from './icons.ts';
 import { BUNDLED_SKILLS } from './skills_bundle.ts';
 
 export const READONLY_SCOPE = 'national_focus:read';
@@ -63,7 +66,7 @@ const metadataTool = {
 const treeTool = {
   name: 'get_national_focus_tree',
   description:
-    'Read every current National Focus Tree card with stable ids, parent relations, rules, strengthening levels, custom icon keys (icon_key), state, streaks and internalization progress. For design or structural review, load built-in skill better-national-focus via get_skill(name: "better-national-focus", include_references: true) or pacta://skills/better-national-focus/SKILL.md.',
+    'Read every current National Focus Tree card with stable ids, parent relations, rules, strengthening levels, custom icon keys (icon_key), state, streaks and internalization progress. For design or structural review, load better-national-focus SKILL.md first via get_skill(name: "better-national-focus"), then fetch needed references on demand.',
   inputSchema: {
     type: 'object',
     properties: { expected_revision: { type: 'integer', minimum: 1 } },
@@ -75,7 +78,7 @@ const treeTool = {
 const libraryTool = {
   name: 'get_national_focus_library',
   description:
-    'Read every current independent National Focus Library card with stable ids, rules, strengthening levels, custom icon keys (icon_key), state, streaks and internalization progress. Load built-in skill better-national-focus via get_skill(name: "better-national-focus", include_references: true) before designing or reorganizing cards.',
+    'Read every current independent National Focus Library card with stable ids, rules, strengthening levels, custom icon keys (icon_key), state, streaks and internalization progress. Load better-national-focus SKILL.md first via get_skill(name: "better-national-focus") before designing or reorganizing cards.',
   inputSchema: {
     type: 'object',
     properties: { expected_revision: { type: 'integer', minimum: 1 } },
@@ -103,7 +106,7 @@ const cardTool = {
 const historyTool = {
   name: 'list_national_focus_failures',
   description:
-    'Read independent failure events and frozen trees from the latest cloud upload. Dates are inclusive YYYY-MM-DD National Focus days beginning at 04:00 UTC+08:00; maximum 366 days, limit 1–100 (default 30).',
+    'Read independent failure event summaries from the latest cloud upload (omits frozen tree_snapshot by default; use get_national_focus_failure for full frozen trees or pass include_tree_snapshot: true). Dates are inclusive YYYY-MM-DD National Focus days beginning at 04:00 UTC+08:00; maximum 366 days, limit 1–100 (default 30).',
   inputSchema: {
     type: 'object',
     properties: {
@@ -111,6 +114,7 @@ const historyTool = {
       end_date: { type: 'string', format: 'date' },
       limit: { type: 'integer', minimum: 1, maximum: 100 },
       cursor: { type: 'string', maxLength: 4096 },
+      include_tree_snapshot: { type: 'boolean' },
       expected_revision: { type: 'integer', minimum: 1 },
     },
     required: ['start_date', 'end_date'],
@@ -160,6 +164,20 @@ const getSkillTool = {
   annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 };
 
+const listIconsTool = {
+  name: 'list_national_focus_icons',
+  description:
+    'List built-in offline icon keys (53 curated lucide: keys with Chinese labels and categories) and supported icon prefixes (lucide:, tabler:, material:, cupertino:) for icon_key.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      category: { type: 'string', minLength: 1, maxLength: 40 },
+    },
+    additionalProperties: false,
+  },
+  annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+};
+
 const strengtheningLevelSchema = {
   type: 'object',
   properties: {
@@ -174,7 +192,7 @@ const strengtheningLevelSchema = {
 const createCardTool = {
   name: 'create_national_focus_card',
   description:
-    'Create a new National Focus card in the Library (extinguished, zeroed counters) with CAS expected_revision and automatic cloud backup. Follow the 4-field rule design principles in built-in skill better-national-focus (get_skill).',
+    'Create a new National Focus card in the Library (extinguished, zeroed counters) with CAS expected_revision and automatic cloud backup. Align drafts & cloud freshness with the user first; follow better-national-focus and pick icon_key via list_national_focus_icons.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -182,7 +200,11 @@ const createCardTool = {
       name: { type: 'string', minLength: 1, maxLength: 120 },
       action: { type: 'string', minLength: 1, maxLength: 2000 },
       exception_notes: { type: ['string', 'null'], maxLength: 2000 },
-      icon_key: { type: ['string', 'null'], maxLength: 100 },
+      icon_key: {
+        type: ['string', 'null'],
+        maxLength: 100,
+        description: 'Built-in icon key (see list_national_focus_icons), e.g. lucide:sunrise.',
+      },
       strengthening_levels: { type: 'array', maxItems: 5, items: strengtheningLevelSchema },
       active_strengthening_level: { type: ['integer', 'null'], minimum: 1, maximum: 5 },
     },
@@ -195,7 +217,7 @@ const createCardTool = {
 const updateCardTool = {
   name: 'update_national_focus_card',
   description:
-    'Update editable fields of an existing non-deleted National Focus card (name, action, exception_notes, icon_key, strengthening_levels, active_strengthening_level) following better-national-focus. Never alters state, streaks, or successful_days.',
+    'Update editable fields of an existing non-deleted National Focus card (name, action, exception_notes, icon_key, strengthening_levels, active_strengthening_level) following better-national-focus. Align drafts & cloud freshness first; never alters state, streaks, or successful_days.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -204,7 +226,11 @@ const updateCardTool = {
       name: { type: 'string', minLength: 1, maxLength: 120 },
       action: { type: 'string', minLength: 1, maxLength: 2000 },
       exception_notes: { type: ['string', 'null'], maxLength: 2000 },
-      icon_key: { type: ['string', 'null'], maxLength: 100 },
+      icon_key: {
+        type: ['string', 'null'],
+        maxLength: 100,
+        description: 'Built-in icon key (see list_national_focus_icons), e.g. lucide:sunrise.',
+      },
       strengthening_levels: { type: 'array', maxItems: 5, items: strengtheningLevelSchema },
       active_strengthening_level: { type: ['integer', 'null'], minimum: 1, maximum: 5 },
     },
@@ -249,6 +275,45 @@ const setCardDeletedTool = {
   annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
 };
 
+const batchMutateTool = {
+  name: 'batch_mutate_national_focus',
+  description:
+    'Apply 1–40 create/update/move/set_deleted operations atomically under one expected_revision check, cloud backup, and audit entry. Align drafts and confirm cloud freshness with the user first. Note: newly created cards must commit to Library in batch 1 before moving into the tree in batch 2.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      expected_revision: { type: 'integer', minimum: 1 },
+      summary: { type: 'string', minLength: 1, maxLength: 200 },
+      operations: {
+        type: 'array',
+        minItems: 1,
+        maxItems: 40,
+        items: {
+          type: 'object',
+          properties: {
+            op: { type: 'string', enum: ['create', 'update', 'move', 'set_deleted'] },
+            card_id: { type: 'string', minLength: 1, maxLength: 200 },
+            name: { type: 'string', minLength: 1, maxLength: 120 },
+            action: { type: 'string', minLength: 1, maxLength: 2000 },
+            exception_notes: { type: ['string', 'null'], maxLength: 2000 },
+            icon_key: { type: ['string', 'null'], maxLength: 100 },
+            strengthening_levels: { type: 'array', maxItems: 5, items: strengtheningLevelSchema },
+            active_strengthening_level: { type: ['integer', 'null'], minimum: 1, maximum: 5 },
+            is_in_tree: { type: 'boolean' },
+            parent_id: { type: ['string', 'null'], maxLength: 200 },
+            deleted: { type: 'boolean' },
+          },
+          required: ['op'],
+          additionalProperties: false,
+        },
+      },
+    },
+    required: ['expected_revision', 'operations'],
+    additionalProperties: false,
+  },
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+};
+
 const READONLY_TOOLS = [
   metadataTool,
   treeTool,
@@ -256,6 +321,7 @@ const READONLY_TOOLS = [
   cardTool,
   historyTool,
   failureTool,
+  listIconsTool,
   listSkillsTool,
   getSkillTool,
 ];
@@ -266,6 +332,7 @@ const READWRITE_TOOLS = [
   updateCardTool,
   moveCardTool,
   setCardDeletedTool,
+  batchMutateTool,
 ];
 
 const WRITE_TOOL_NAMES = new Set([
@@ -273,6 +340,7 @@ const WRITE_TOOL_NAMES = new Set([
   updateCardTool.name,
   moveCardTool.name,
   setCardDeletedTool.name,
+  batchMutateTool.name,
 ]);
 
 const PROMPTS = [
@@ -305,8 +373,17 @@ const PROMPTS = [
   },
 ];
 
+const ICONS_RESOURCE_URI = 'pacta://national-focus/icons';
+
 function buildResources() {
-  const resources: Array<{ uri: string; name: string; description: string; mimeType: string }> = [];
+  const resources: Array<{ uri: string; name: string; description: string; mimeType: string }> = [
+    {
+      uri: ICONS_RESOURCE_URI,
+      name: 'National Focus Built-in Icons',
+      description: '53 curated Lucide icon keys with Chinese labels/categories and supported icon prefixes.',
+      mimeType: 'application/json',
+    },
+  ];
   for (const skill of BUNDLED_SKILLS) {
     resources.push({
       uri: skill.uri,
@@ -327,6 +404,20 @@ function buildResources() {
 }
 
 function readResourceByUri(uri: string): { uri: string; mimeType: string; text: string } | null {
+  if (uri === ICONS_RESOURCE_URI) {
+    return {
+      uri,
+      mimeType: 'application/json',
+      text: JSON.stringify(
+        {
+          supported_prefixes: SUPPORTED_ICON_PREFIXES,
+          icons: NATIONAL_FOCUS_LUCIDE_ICONS,
+        },
+        null,
+        2,
+      ),
+    };
+  }
   for (const skill of BUNDLED_SKILLS) {
     if (skill.uri === uri) {
       return { uri, mimeType: 'text/markdown', text: skill.skill_md };
@@ -342,7 +433,8 @@ function readResourceByUri(uri: string): { uri: string; mimeType: string; text: 
 
 const SKILL_GUIDANCE = {
   recommended_skill: 'better-national-focus',
-  load_via_tool: 'get_skill({ "name": "better-national-focus", "include_references": true })',
+  load_via_tool: 'get_skill({ "name": "better-national-focus" })',
+  references_on_demand: BUNDLED_SKILLS.flatMap((s) => s.references.map((r) => r.path)),
   resources: BUNDLED_SKILLS.flatMap((s) => [s.uri, ...s.references.map((r) => r.uri)]),
 };
 
@@ -384,10 +476,11 @@ function buildInstructions(mode: McpEndpointMode): string {
     `Endpoint mode: ${mode}.`,
     'Snapshots reflect the latest cloud upload (not live offline device state).',
     'Always start with get_snapshot_metadata, then pass its revision as expected_revision to every subsequent call; on snapshot_changed, discard partial results and restart from metadata.',
-    `Built-in skills (auto-load before designing, splitting, redesigning, or reviewing National Focus cards and trees): ${skillsSummary}. Call get_skill({ "name": "better-national-focus", "include_references": true }) or read pacta://skills/better-national-focus/SKILL.md.`,
+    `Built-in skills (${skillsSummary}): read SKILL.md first via get_skill({ "name": "better-national-focus" }) and load only the needed reference file(s) via get_skill({ "name": "better-national-focus", "reference": "references/..." }).`,
+    'list_national_focus_failures returns compact summaries by default; call get_national_focus_failure(event_id, expected_revision) for frozen tree details. Call list_national_focus_icons to pick semantic icon_key values.',
     mode === 'readwrite'
-      ? 'Write tools (create_national_focus_card, update_national_focus_card, move_national_focus_card, set_national_focus_card_deleted) require expected_revision, create an automatic cloud history backup, and never alter lighting state, streaks, successful_days, or failure history. Remind the user to manually download in Pacta App if they want cloud edits on their device.'
-      : 'This endpoint is strictly read-only; propose edits as 4-field card drafts for the user to apply manually.',
+      ? 'Pre-write gate: align card drafts and verify snapshot freshness (source_device/uploaded_at) with the user before calling any write tool. Prefer batch_mutate_national_focus for multi-card edits (commit new cards to Library in batch 1 before moving them into the tree in batch 2). Writes require expected_revision, create cloud backups, never alter lighting state/streaks/successful_days/failure history, and require manual download in Pacta App.'
+      : 'This endpoint is strictly read-only; propose edits as card drafts for the user to apply manually.',
   ].join(' ');
 }
 
@@ -582,10 +675,10 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
                   type: 'text',
                   text: [
                     '已附带 better-national-focus 技能与卡片设计指南。',
-                    `围绕目标「${goal}」，先读取当前国策树与卡片库（如快照可用）评估现有基础，再设计低阻力、可自判、过低谷日的 4 字段卡片草案与建议挂载方案。`,
+                    `围绕目标「${goal}」，先读取当前国策树与卡片库（如快照可用）评估现有基础，再设计低阻力、可自判、过低谷日的 3 行规范卡片草案与建议挂载方案（可选 icon_key 请调 list_national_focus_icons）。`,
                     mode === 'readwrite'
-                      ? '若用户确认采纳，再使用受限写入工具创建或更新卡片，并提醒用户在 Pacta App 手动从云端更新本机。'
-                      : '当前为只读连接，给出 4 字段卡面草案供用户在 App 内手动填写。',
+                      ? '先对齐草案并与用户核对云端快照来源及上传时间，经明确确认后再优先使用 batch_mutate_national_focus（或单卡写工具）写入云端，最后提醒用户在 Pacta App 手动从云端更新本机。'
+                      : '当前为只读连接，给出卡片草案供用户在 App 内手动填写。',
                   ].join('\n'),
                 },
               },
@@ -628,6 +721,27 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
           // Best-effort read audit never masks successful reads.
         }
       };
+
+      if (name === listIconsTool.name) {
+        const allowed = new Set(['category']);
+        if (
+          Object.keys(args).some((k) => !allowed.has(k))
+          || (args.category !== undefined
+            && (typeof args.category !== 'string' || !args.category.trim() || args.category.length > 40))
+        ) {
+          return failure(-32602, 'Invalid tool arguments');
+        }
+        const categoryFilter = typeof args.category === 'string' ? args.category.trim() : null;
+        const icons = categoryFilter === null
+          ? NATIONAL_FOCUS_LUCIDE_ICONS
+          : NATIONAL_FOCUS_LUCIDE_ICONS.filter((item) => item.category === categoryFilter);
+        return toolResult({
+          supported_prefixes: SUPPORTED_ICON_PREFIXES,
+          categories: [...new Set(NATIONAL_FOCUS_LUCIDE_ICONS.map((item) => item.category))],
+          count: icons.length,
+          icons,
+        });
+      }
 
       if (name === listSkillsTool.name) {
         if (Object.keys(args).length > 0) return failure(-32602, 'Invalid tool arguments');
@@ -681,9 +795,9 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
 
       try {
         if (WRITE_TOOL_NAMES.has(name)) {
-          const writeAllowedKeys =
+          const singleAllowed = new Set(
             name === createCardTool.name
-              ? new Set([
+              ? [
                   'expected_revision',
                   'name',
                   'action',
@@ -691,9 +805,9 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
                   'icon_key',
                   'strengthening_levels',
                   'active_strengthening_level',
-                ])
+                ]
               : name === updateCardTool.name
-                ? new Set([
+                ? [
                     'expected_revision',
                     'card_id',
                     'name',
@@ -702,11 +816,56 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
                     'icon_key',
                     'strengthening_levels',
                     'active_strengthening_level',
-                  ])
+                  ]
                 : name === moveCardTool.name
-                  ? new Set(['expected_revision', 'card_id', 'is_in_tree', 'parent_id'])
-                  : new Set(['expected_revision', 'card_id', 'deleted']);
-          if (Object.keys(args).some((k) => !writeAllowedKeys.has(k))) {
+                  ? ['expected_revision', 'card_id', 'is_in_tree', 'parent_id']
+                  : ['expected_revision', 'card_id', 'deleted'],
+          );
+          const batchOpAllowed: Record<string, Set<string>> = {
+            create: new Set([
+              'op',
+              'name',
+              'action',
+              'exception_notes',
+              'icon_key',
+              'strengthening_levels',
+              'active_strengthening_level',
+            ]),
+            update: new Set([
+              'op',
+              'card_id',
+              'name',
+              'action',
+              'exception_notes',
+              'icon_key',
+              'strengthening_levels',
+              'active_strengthening_level',
+            ]),
+            move: new Set(['op', 'card_id', 'is_in_tree', 'parent_id']),
+            set_deleted: new Set(['op', 'card_id', 'deleted']),
+          };
+          if (name === batchMutateTool.name) {
+            const batchTopKeys = new Set(['expected_revision', 'operations', 'summary']);
+            if (
+              Object.keys(args).some((k) => !batchTopKeys.has(k))
+              || !Array.isArray(args.operations)
+              || args.operations.length === 0
+              || args.operations.length > 40
+              || (args.summary !== undefined
+                && (typeof args.summary !== 'string' || !args.summary.trim() || args.summary.length > 200))
+            ) {
+              return failure(-32602, 'Invalid or forbidden batch write arguments');
+            }
+            for (const rawOp of args.operations) {
+              if (!object(rawOp) || typeof rawOp.op !== 'string' || !(rawOp.op in batchOpAllowed)) {
+                return failure(-32602, 'Invalid or forbidden batch operation');
+              }
+              const allowedOpKeys = batchOpAllowed[rawOp.op];
+              if (Object.keys(rawOp).some((k) => !allowedOpKeys.has(k))) {
+                return failure(-32602, 'Invalid or forbidden batch operation field');
+              }
+            }
+          } else if (Object.keys(args).some((k) => !singleAllowed.has(k))) {
             return failure(-32602, 'Invalid or forbidden write arguments');
           }
           if (
@@ -745,6 +904,45 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
 
           const rawTables = raw.tables as Record<string, unknown>;
           const nowEpoch = Math.floor(now().getTime() / 1000);
+          if (name === batchMutateTool.name) {
+            const batchOutcome = applyBatchMutations(
+              rawTables,
+              ownerId,
+              args.operations,
+              args.summary,
+              nowEpoch,
+              newCardId,
+            );
+            const updatedMetaRaw = await store.rpc('write_national_focus_mcp_snapshot', {
+              p_token_hash: tokenHash,
+              p_expected_revision: args.expected_revision,
+              p_cards: batchOutcome.cards,
+              p_strengthening_levels: batchOutcome.strengtheningLevels,
+              p_tool_name: name,
+              p_summary: batchOutcome.summary,
+            });
+            const updatedMeta = projectNationalFocusMetadata(updatedMetaRaw);
+            const projected = projectNationalFocusSnapshot({
+              ...updatedMeta,
+              tables: {
+                local_national_focus_cards: batchOutcome.cards,
+                local_national_focus_strengthening_levels: batchOutcome.strengtheningLevels,
+                local_national_focus_maintenance: rawTables.local_national_focus_maintenance ?? [],
+              },
+            });
+            const mutatedSet = new Set(batchOutcome.mutatedCardIds);
+            const touchedCards = projected.cards.filter((c) => mutatedSet.has(c.id));
+            return toolResult({
+              metadata: updatedMeta,
+              operations_applied: batchOutcome.operationsApplied,
+              created_card_ids: batchOutcome.createdCardIds,
+              mutated_card_ids: batchOutcome.mutatedCardIds,
+              cards: touchedCards,
+              summary: batchOutcome.summary,
+              reminder: 'Cloud snapshot updated with automatic backup. Manually download in Pacta App to apply to a device.',
+            });
+          }
+
           let outcome;
           if (name === createCardTool.name) {
             outcome = applyCreateCard(rawTables, ownerId, args, nowEpoch, newCardId);
@@ -785,7 +983,7 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
         const isHistory = name === historyTool.name || name === failureTool.name;
         const allowedKeys =
           name === historyTool.name
-            ? new Set(['start_date', 'end_date', 'limit', 'cursor', 'expected_revision'])
+            ? new Set(['start_date', 'end_date', 'limit', 'cursor', 'include_tree_snapshot', 'expected_revision'])
             : name === failureTool.name
               ? new Set(['event_id', 'expected_revision'])
               : name === cardTool.name
@@ -821,6 +1019,7 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
 
         if (isHistory) {
           const detail = name === failureTool.name;
+          const includeTreeSnapshot = args.include_tree_snapshot === true;
           const limit = args.limit === undefined ? 30 : args.limit;
           const bounds = detail
             ? null
@@ -831,7 +1030,12 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
                 || !args.event_id.trim()
                 || args.event_id.length > 200
                 || args.expected_revision === undefined))
-            || (!detail && (!bounds || !Number.isSafeInteger(limit) || Number(limit) < 1 || Number(limit) > 100))
+            || (!detail
+              && (!bounds
+                || !Number.isSafeInteger(limit)
+                || Number(limit) < 1
+                || Number(limit) > 100
+                || (args.include_tree_snapshot !== undefined && typeof args.include_tree_snapshot !== 'boolean')))
             || (args.cursor !== undefined
               && (typeof args.cursor !== 'string'
                 || !args.cursor
@@ -857,6 +1061,7 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
                 || cursor.start_date !== args.start_date
                 || cursor.end_date !== args.end_date
                 || cursor.limit !== limit
+                || (cursor.include_tree_snapshot ?? false) !== includeTreeSnapshot
                 || typeof cursor.after_event_id !== 'string'
               ) {
                 return failure(-32602, 'Cursor does not match query or revision');
@@ -918,6 +1123,7 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
                       start_date: args.start_date,
                       end_date: args.end_date,
                       limit,
+                      include_tree_snapshot: includeTreeSnapshot,
                       after_event_id: page.at(-1)!.id,
                     }),
                   ),
@@ -930,7 +1136,7 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
           await auditRead(`查询失败记录 ${args.start_date}..${args.end_date}`, history.metadata.revision);
           return toolResult({
             metadata: history.metadata,
-            events: page,
+            events: includeTreeSnapshot ? page : page.map(summarizeFailureEvent),
             limitations,
             coverage: {
               start_date: args.start_date,

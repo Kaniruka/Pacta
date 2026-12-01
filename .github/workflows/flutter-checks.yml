@@ -20,6 +20,8 @@ jobs:
           python-version: '3.x'
       # Local-only AI artifacts must never reach the index; see scripts/check_repository_hygiene.py.
       - run: python scripts/check_repository_hygiene.py
+      # Bundled MCP skills must stay synchronized with skills/ sources.
+      - run: python scripts/sync_mcp_skills.py --check
       # Python tooling tests need no Flutter toolchain, device or network.
       - run: python -m unittest discover -s scripts -p "test_*.py"
       # Edge Functions are plain TypeScript: Node strips the types itself, so the

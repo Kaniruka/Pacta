@@ -144,7 +144,7 @@ test('failure history uses inclusive Beijing days, stable pagination, and revisi
   assert.deepEqual(f.tables, {});
 });
 
-test('failure detail returns frozen fields, separate reflection, and excludes cascade-only events and unknown fields', async () => {
+test('failure history returns compact summaries by default, supports include_tree_snapshot, and excludes unknown fields', async () => {
   const f = fixture();
   const listed = await toolResult(await f.call('list_national_focus_failures', {
     start_date: '2026-10-20', end_date: '2026-10-22', limit: 20, expected_revision: 2,
@@ -154,10 +154,22 @@ test('failure detail returns frozen fields, separate reflection, and excludes ca
   for (const secret of ['private-user-id', 'private-task', 'must-not-leak-event-secret', 'must-not-leak-frozen-payload']) {
     assert.equal(serialized.includes(secret), false, `leaked ${secret}`);
   }
-  const event = listed.structuredContent.events.find((item: { id: string }) => item.id === 'event-b');
-  assert.equal(event.failure_reason, 'original reason');
-  assert.equal(event.shared_explanation, 'later batch reflection');
-  assert.equal(event.review_disposition, 'pending_review');
+  const summaryEvent = listed.structuredContent.events.find((item: { id: string }) => item.id === 'event-b');
+  assert.equal('tree_snapshot' in summaryEvent, false);
+  assert.equal(summaryEvent.failure_reason, 'original reason');
+  assert.equal(summaryEvent.shared_explanation, 'later batch reflection');
+  assert.equal(summaryEvent.review_disposition, 'pending_review');
+  assert.equal(summaryEvent.card_name, 'Historical root');
+  assert.equal(summaryEvent.card_effective_action, 'read two pages');
+  assert.equal(summaryEvent.card_active_strengthening_level, 2);
+  assert.equal(summaryEvent.card_icon_key, 'tabler:book');
+  assert.deepEqual(summaryEvent.cascaded_card_ids, ['cascade-b']);
+  assert.equal(summaryEvent.frozen_tree_card_count, 2);
+
+  const fullListed = await toolResult(await f.call('list_national_focus_failures', {
+    start_date: '2026-10-20', end_date: '2026-10-22', limit: 20, include_tree_snapshot: true, expected_revision: 2,
+  }));
+  const event = fullListed.structuredContent.events.find((item: { id: string }) => item.id === 'event-b');
   assert.equal(event.tree_snapshot[0].effective_trigger_condition, 'before 06:00');
   assert.equal(event.tree_snapshot[0].effective_action, 'read two pages');
   assert.equal(event.tree_snapshot[0].icon_key, 'tabler:book');
@@ -172,6 +184,8 @@ test('failure detail returns frozen fields, separate reflection, and excludes ca
   assert.equal(detail.structuredContent.event.id, 'event-b');
   assert.equal(detail.structuredContent.event.failure_reason, 'original reason');
   assert.equal(detail.structuredContent.event.shared_explanation, 'later batch reflection');
+  assert.equal(detail.structuredContent.event.tree_snapshot[0].effective_action, 'read two pages');
+  assert.equal(detail.structuredContent.event.tree_snapshot[0].icon_key, 'tabler:book');
   assert.deepEqual(listed.structuredContent.events.slice(0, 2).map((item: { batch_id: string }) => item.batch_id), ['batch-1', 'batch-1']);
   assert.deepEqual(listed.structuredContent.events.slice(0, 2).map((item: { shared_explanation: string }) => item.shared_explanation),
     ['later batch reflection', 'later batch reflection']);
@@ -385,7 +399,7 @@ test('Issue61 synthetic replay: independent parent/child, cascade, deleted histo
     tree_snapshot: JSON.stringify(tree) }));
   snapshot.tables.local_national_focus_failures = events;
   const f = fixture(token, snapshot);
-  const query = { start_date: '2026-09-23', end_date: '2026-10-22', limit: 1, expected_revision: 2 };
+  const query = { start_date: '2026-09-23', end_date: '2026-10-22', limit: 1, include_tree_snapshot: true, expected_revision: 2 };
   const collected: any[] = [];
   const toolEvidence: unknown[] = [];
   let cursor: string | null = null;
@@ -441,7 +455,7 @@ test('Issue61 synthetic replay: independent parent/child, cascade, deleted histo
 
 test('Issue61 an old cursor cannot continue after a revision change; restart discards prior pages', async () => {
   const f = fixture();
-  const query = { start_date: '2026-09-23', end_date: '2026-10-22', limit: 1, expected_revision: 2 };
+  const query = { start_date: '2026-09-23', end_date: '2026-10-22', limit: 1, include_tree_snapshot: true, expected_revision: 2 };
   const first = await toolResult(await f.call('list_national_focus_failures', query));
   assert.equal(first.structuredContent.truncated, true);
   f.setSnapshot({ ...rawHistory, revision: 3 });

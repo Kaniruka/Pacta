@@ -11,6 +11,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS_DIR = ROOT / 'skills'
 TARGET = ROOT / 'supabase' / 'functions' / 'national-focus-mcp' / 'skills_bundle.ts'
+# Only National Focus skills are bundled into national-focus-mcp to preserve
+# MCP initialize/instructions token budget; general Pacta skills stay in skills/.
+MCP_BUNDLED_SLUGS = ('better-national-focus',)
 
 
 def parse_frontmatter(text: str, path: Path) -> tuple[str, str]:
@@ -29,16 +32,15 @@ def parse_frontmatter(text: str, path: Path) -> tuple[str, str]:
     return name, description
 
 
-def collect_skills() -> list[dict[str, object]]:
+def collect_skills(slugs: tuple[str, ...] = MCP_BUNDLED_SLUGS) -> list[dict[str, object]]:
     if not SKILLS_DIR.is_dir():
         return []
     bundled: list[dict[str, object]] = []
-    for entry in sorted(SKILLS_DIR.iterdir(), key=lambda item: item.name):
-        if not entry.is_dir():
-            continue
+    for slug in sorted(slugs):
+        entry = SKILLS_DIR / slug
         skill_file = entry / 'SKILL.md'
-        if not skill_file.is_file():
-            continue
+        if not entry.is_dir() or not skill_file.is_file():
+            raise FileNotFoundError(f'Missing MCP bundled skill: {skill_file}')
         skill_text = skill_file.read_text(encoding='utf-8').replace('\r\n', '\n')
         name, description = parse_frontmatter(skill_text, skill_file)
         references: list[dict[str, str]] = []

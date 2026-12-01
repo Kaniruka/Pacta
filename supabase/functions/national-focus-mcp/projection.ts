@@ -36,7 +36,7 @@ export interface ProjectedNationalFocusCard extends JsonObject {
   active_strengthening_level: number | null;
   icon_key: string | null;
   internalization_progress_percent: number;
-  effective_requirements: JsonObject;
+  effective_requirements?: JsonObject;
   strengthening_levels: JsonObject[];
 }
 
@@ -337,14 +337,16 @@ function projectAvailableSnapshot(raw: JsonObject, metadata: NationalFocusMetada
       active_strengthening_level: card.active_strengthening_level,
       icon_key: card.icon_key,
       internalization_progress_percent: 100 * (1 - Math.exp(-card.successful_days / 60)),
-      // 有效要求直接由当前档位覆盖基础字段，不再追溯版本记录。
-      effective_requirements: {
-        strengthening_level_number: card.active_strengthening_level,
-        trigger_condition: activeLevel?.trigger_condition_override ?? card.trigger_condition,
-        action: activeLevel?.action_override ?? card.action,
-        scope: card.scope,
-        exception_notes: card.exception_notes,
-      },
+      // 仅在启用强化档位时返回覆盖后的生效要求，避免未强化卡片重复冗余字段。
+      ...(card.active_strengthening_level === null
+        ? {}
+        : {
+            effective_requirements: {
+              strengthening_level_number: card.active_strengthening_level,
+              trigger_condition: activeLevel?.trigger_condition_override ?? card.trigger_condition,
+              action: activeLevel?.action_override ?? card.action,
+            },
+          }),
       strengthening_levels: (levelsByCard.get(card.id) ?? []).map((level) => ({
         level_number: level.level_number,
         trigger_condition_override: level.trigger_condition_override,
@@ -381,6 +383,55 @@ export interface ProjectedNationalFocusFailure extends JsonObject {
   shared_explanation: string | null;
   review_disposition: string;
   tree_snapshot: JsonObject[];
+}
+
+export interface ProjectedNationalFocusFailureSummary extends JsonObject {
+  id: string;
+  batch_id: string;
+  card_id: string;
+  checkpoint_at: string;
+  national_focus_date: string;
+  cause: string;
+  failure_reason: string | null;
+  shared_explanation: string | null;
+  review_disposition: string;
+  card_name: string | null;
+  card_effective_action: string | null;
+  card_active_strengthening_level: number | null;
+  card_icon_key: string | null;
+  cascaded_card_ids: string[];
+  frozen_tree_card_count: number;
+}
+
+export function summarizeFailureEvent(
+  event: ProjectedNationalFocusFailure,
+): ProjectedNationalFocusFailureSummary {
+  const sourceCard = event.tree_snapshot.find((item) => item.id === event.card_id);
+  const cascadedCardIds = event.tree_snapshot
+    .filter((item) => item.cascade_source_card_id === event.card_id && item.id !== event.card_id)
+    .map((item) => String(item.id));
+  const effectiveAction =
+    (sourceCard?.effective_action as string | null | undefined)
+    ?? (sourceCard?.action as string | undefined)
+    ?? null;
+  return {
+    id: event.id,
+    batch_id: event.batch_id,
+    card_id: event.card_id,
+    checkpoint_at: event.checkpoint_at,
+    national_focus_date: event.national_focus_date,
+    cause: event.cause,
+    failure_reason: event.failure_reason,
+    shared_explanation: event.shared_explanation,
+    review_disposition: event.review_disposition,
+    card_name: (sourceCard?.name as string | undefined) ?? null,
+    card_effective_action: effectiveAction,
+    card_active_strengthening_level:
+      (sourceCard?.active_strengthening_level as number | null | undefined) ?? null,
+    card_icon_key: (sourceCard?.icon_key as string | null | undefined) ?? null,
+    cascaded_card_ids: cascadedCardIds,
+    frozen_tree_card_count: event.tree_snapshot.length,
+  };
 }
 
 export interface NationalFocusHistoryProjection {
