@@ -71,6 +71,32 @@ class McpSkillsScriptsTest(unittest.TestCase):
             for referenced in set(re.findall(r'lucide:[a-z0-9-]+', text)):
                 self.assertIn(referenced, dart_keys, f'{md.name} references unknown icon {referenced}')
 
+    def test_skills_document_national_focus_groups_and_mcp_group_tools(self):
+        """The bundled skill must teach the 国策组 model and its MCP write surface."""
+        skill_root = ROOT / 'skills/better-national-focus'
+        skill = (skill_root / 'SKILL.md').read_text(encoding='utf-8')
+        for tool in (
+            'create_national_focus_group',
+            'update_national_focus_group',
+            'set_national_focus_group_members',
+            'disband_national_focus_group',
+        ):
+            self.assertIn(tool, skill, f'SKILL.md must document {tool}')
+        self.assertIn('国策组', skill)
+        self.assertIn('allowed_failures', skill)
+
+        tree_reference = (skill_root / 'references/tree-and-recovery.md').read_text(encoding='utf-8')
+        for phrase in ('allowed_failures', 'cascade_source_group_id', 'Q10', 'pending_today_confirmation'):
+            self.assertIn(phrase, tree_reference, f'tree-and-recovery.md must cover {phrase}')
+
+        workflow = (ROOT / 'skills/pacta-workflow/SKILL.md').read_text(encoding='utf-8')
+        self.assertIn('国策组', workflow)
+        self.assertIn('batch_mutate_national_focus', workflow)
+
+        bundle = (ROOT / 'supabase/functions/national-focus-mcp/skills_bundle.ts').read_text(encoding='utf-8')
+        self.assertIn('create_national_focus_group', bundle)
+        self.assertIn('member_card_ids', bundle)
+
 
 if __name__ == '__main__':
     unittest.main()

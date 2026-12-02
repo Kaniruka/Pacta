@@ -11,6 +11,10 @@ import {
   applyUpdateCard,
   applyMoveCard,
   applySetCardDeleted,
+  applyCreateGroup,
+  applyUpdateGroup,
+  applySetGroupMembers,
+  applyDisbandGroup,
   applyBatchMutations,
   MutationError,
 } from './mutations.ts';
@@ -31,6 +35,7 @@ export interface Config {
   store: Store;
   now?: () => Date;
   newCardId?: () => string;
+  newGroupId?: () => string;
 }
 
 export class StoreError extends Error {
@@ -66,7 +71,7 @@ const metadataTool = {
 const treeTool = {
   name: 'get_national_focus_tree',
   description:
-    'Read every current National Focus Tree card with stable ids, parent relations, rules, strengthening levels, custom icon keys (icon_key), state, streaks and internalization progress. For design or structural review, load better-national-focus SKILL.md first via get_skill(name: "better-national-focus"), then fetch needed references on demand.',
+    'Read every current National Focus Tree card with stable ids, parent relations (parent_id / group_id / parent_group_id), rules, strengthening levels, custom icon keys (icon_key), state, streaks and internalization progress, plus every National Focus group with its derived lit/pending/extinguished state, member_card_ids, min_required_count and tolerance. For design or structural review, load better-national-focus SKILL.md first via get_skill(name: "better-national-focus"), then fetch needed references on demand.',
   inputSchema: {
     type: 'object',
     properties: { expected_revision: { type: 'integer', minimum: 1 } },
@@ -126,7 +131,7 @@ const historyTool = {
 const failureTool = {
   name: 'get_national_focus_failure',
   description:
-    'Read one independent failure event by stable event_id at expected_revision, including the immutable frozen tree/rules, original reason, and editable shared reflection.',
+    'Read one independent failure event by stable event_id at expected_revision, including the immutable frozen tree snapshot (frozen cards plus frozen groups), original reason, and editable shared reflection.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -243,7 +248,7 @@ const updateCardTool = {
 const moveCardTool = {
   name: 'move_national_focus_card',
   description:
-    'Place a card into the National Focus Tree (with optional parent_id) or move a card branch back to the Library, following mounting trade-offs in better-national-focus. Rejects cycles and placing lit/pending branches under an extinguished parent.',
+    'Place a card into the National Focus Tree (optional parent_id or parent_group_id, never both) or move a card branch back to the Library, following mounting trade-offs in better-national-focus. Rejects cycles (including mixed card-to-group cycles), placing lit/pending branches under an extinguished parent card or group, and moving a group member card (use set_national_focus_group_members or disband_national_focus_group instead). Moving a branch to the Library also removes any groups inside it and unassigns their members.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -251,6 +256,7 @@ const moveCardTool = {
       card_id: { type: 'string', minLength: 1, maxLength: 200 },
       is_in_tree: { type: 'boolean' },
       parent_id: { type: ['string', 'null'], maxLength: 200 },
+      parent_group_id: { type: ['string', 'null'], maxLength: 200 },
     },
     required: ['expected_revision', 'card_id', 'is_in_tree'],
     additionalProperties: false,
@@ -275,10 +281,104 @@ const setCardDeletedTool = {
   annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
 };
 
+const groupParentSchema = {
+  parent_card_id: { type: ['string', 'null'], maxLength: 200 },
+  parent_group_id: { type: ['string', 'null'], maxLength: 200 },
+};
+
+const groupIconSchema = {
+  type: ['string', 'null'],
+  maxLength: 100,
+  description: 'Curated built-in icon key (see list_national_focus_icons), e.g. lucide:target.',
+};
+
+const createGroupTool = {
+  name: 'create_national_focus_group',
+  description:
+    'Create a National Focus group (国策组): an N-of-M fault-tolerant container holding 1+ atomic cards. Members must be existing non-deleted cards with no child cards and no child groups, and none may already belong to another group. allowed_failures defaults to 1 and is clamped to 0..max(0, member_count - 1). Never changes any card lighting state, streak or successful_days — members keep the state they already have. Follow better-national-focus references/tree-and-recovery.md before grouping.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      expected_revision: { type: 'integer', minimum: 1 },
+      name: { type: 'string', minLength: 1, maxLength: 120 },
+      icon_key: groupIconSchema,
+      allowed_failures: { type: 'integer', minimum: 0, maximum: 200 },
+      ...groupParentSchema,
+      member_card_ids: {
+        type: 'array',
+        minItems: 1,
+        maxItems: 40,
+        items: { type: 'string', minLength: 1, maxLength: 200 },
+      },
+    },
+    required: ['expected_revision', 'name', 'member_card_ids'],
+    additionalProperties: false,
+  },
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+};
+
+const updateGroupTool = {
+  name: 'update_national_focus_group',
+  description:
+    'Update a group name, icon_key, allowed_failures (clamped to 0..member_count - 1), or position (parent_card_id / parent_group_id, mutually exclusive, or clear_parent). Rejects cycles across the mixed card/group graph and rejects any change that would leave lit or pending cards downstream of an extinguished group (Q10). Never changes membership or card states.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      expected_revision: { type: 'integer', minimum: 1 },
+      group_id: { type: 'string', minLength: 1, maxLength: 200 },
+      name: { type: 'string', minLength: 1, maxLength: 120 },
+      icon_key: groupIconSchema,
+      allowed_failures: { type: 'integer', minimum: 0, maximum: 200 },
+      ...groupParentSchema,
+      clear_parent: { type: 'boolean' },
+    },
+    required: ['expected_revision', 'group_id'],
+    additionalProperties: false,
+  },
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+};
+
+const setGroupMembersTool = {
+  name: 'set_national_focus_group_members',
+  description:
+    'Replace the full member set of a group (at least 1 card; use disband_national_focus_group to empty it). Removed members are promoted to the group former parent keeping their state; added members join as flat tree cards keeping their existing state. allowed_failures auto-clamps to the new member count. Rejects cards that belong to another group, cards with child cards or child groups, and ancestors of the group.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      expected_revision: { type: 'integer', minimum: 1 },
+      group_id: { type: 'string', minLength: 1, maxLength: 200 },
+      member_card_ids: {
+        type: 'array',
+        minItems: 1,
+        maxItems: 40,
+        items: { type: 'string', minLength: 1, maxLength: 200 },
+      },
+    },
+    required: ['expected_revision', 'group_id', 'member_card_ids'],
+    additionalProperties: false,
+  },
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+};
+
+const disbandGroupTool = {
+  name: 'disband_national_focus_group',
+  description:
+    'Dissolve a group losslessly: every member card and every direct downstream child card and child group is promoted to the group former parent, keeping all states, streaks and successful_days, then the group row is removed.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      expected_revision: { type: 'integer', minimum: 1 },
+      group_id: { type: 'string', minLength: 1, maxLength: 200 },
+    },
+    required: ['expected_revision', 'group_id'],
+    additionalProperties: false,
+  },
+  annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+};
 const batchMutateTool = {
   name: 'batch_mutate_national_focus',
   description:
-    'Apply 1–40 create/update/move/set_deleted operations atomically under one expected_revision check, cloud backup, and audit entry. Align drafts and confirm cloud freshness with the user first. Note: newly created cards must commit to Library in batch 1 before moving into the tree in batch 2.',
+    'Apply 1–40 create/update/move/set_deleted/create_group/update_group/set_group_members/disband_group operations atomically under one expected_revision check, cloud backup, and audit entry. Align drafts and confirm cloud freshness with the user first. Note: newly created cards must commit to Library in batch 1 before moving or grouping them in batch 2.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -291,8 +391,21 @@ const batchMutateTool = {
         items: {
           type: 'object',
           properties: {
-            op: { type: 'string', enum: ['create', 'update', 'move', 'set_deleted'] },
+            op: {
+              type: 'string',
+              enum: [
+                'create',
+                'update',
+                'move',
+                'set_deleted',
+                'create_group',
+                'update_group',
+                'set_group_members',
+                'disband_group',
+              ],
+            },
             card_id: { type: 'string', minLength: 1, maxLength: 200 },
+            group_id: { type: 'string', minLength: 1, maxLength: 200 },
             name: { type: 'string', minLength: 1, maxLength: 120 },
             action: { type: 'string', minLength: 1, maxLength: 2000 },
             exception_notes: { type: ['string', 'null'], maxLength: 2000 },
@@ -301,6 +414,16 @@ const batchMutateTool = {
             active_strengthening_level: { type: ['integer', 'null'], minimum: 1, maximum: 5 },
             is_in_tree: { type: 'boolean' },
             parent_id: { type: ['string', 'null'], maxLength: 200 },
+            parent_card_id: { type: ['string', 'null'], maxLength: 200 },
+            parent_group_id: { type: ['string', 'null'], maxLength: 200 },
+            allowed_failures: { type: 'integer', minimum: 0, maximum: 200 },
+            clear_parent: { type: 'boolean' },
+            member_card_ids: {
+              type: 'array',
+              minItems: 1,
+              maxItems: 40,
+              items: { type: 'string', minLength: 1, maxLength: 200 },
+            },
             deleted: { type: 'boolean' },
           },
           required: ['op'],
@@ -332,6 +455,10 @@ const READWRITE_TOOLS = [
   updateCardTool,
   moveCardTool,
   setCardDeletedTool,
+  createGroupTool,
+  updateGroupTool,
+  setGroupMembersTool,
+  disbandGroupTool,
   batchMutateTool,
 ];
 
@@ -340,6 +467,10 @@ const WRITE_TOOL_NAMES = new Set([
   updateCardTool.name,
   moveCardTool.name,
   setCardDeletedTool.name,
+  createGroupTool.name,
+  updateGroupTool.name,
+  setGroupMembersTool.name,
+  disbandGroupTool.name,
   batchMutateTool.name,
 ]);
 
@@ -472,14 +603,15 @@ function buildInstructions(mode: McpEndpointMode): string {
     return `${s.name} (${s.uri}${refs ? `; references: ${refs}` : ''}): ${s.description}`;
   }).join(' | ');
   return [
-    'Pacta National Focus MCP v2.',
+    'Pacta National Focus MCP v5.',
     `Endpoint mode: ${mode}.`,
     'Snapshots reflect the latest cloud upload (not live offline device state).',
     'Always start with get_snapshot_metadata, then pass its revision as expected_revision to every subsequent call; on snapshot_changed, discard partial results and restart from metadata.',
     `Built-in skills (${skillsSummary}): read SKILL.md first via get_skill({ "name": "better-national-focus" }) and load only the needed reference file(s) via get_skill({ "name": "better-national-focus", "reference": "references/..." }).`,
-    'list_national_focus_failures returns compact summaries by default; call get_national_focus_failure(event_id, expected_revision) for frozen tree details. Call list_national_focus_icons to pick semantic icon_key values.',
+    'list_national_focus_failures returns compact summaries by default; call get_national_focus_failure(event_id, expected_revision) for frozen tree details (frozen cards and frozen groups). Call list_national_focus_icons to pick semantic icon_key values.',
+    'National Focus groups (国策组) are N-of-M fault-tolerant containers: members are flat atomic cards, the derived state is lit when lit_count >= min_required_count, pending_today_confirmation when lit + pending reaches it, and extinguished otherwise. Exceeding tolerance cascades to downstream nodes only, never to sibling members.',
     mode === 'readwrite'
-      ? 'Pre-write gate: align card drafts and verify snapshot freshness (source_device/uploaded_at) with the user before calling any write tool. Prefer batch_mutate_national_focus for multi-card edits (commit new cards to Library in batch 1 before moving them into the tree in batch 2). Writes require expected_revision, create cloud backups, never alter lighting state/streaks/successful_days/failure history, and require manual download in Pacta App.'
+      ? 'Pre-write gate: align card drafts and verify snapshot freshness (source_device/uploaded_at) with the user before calling any write tool. Prefer batch_mutate_national_focus for multi-card edits (commit new cards to Library in batch 1 before moving or grouping them in batch 2); it also accepts create_group / update_group / set_group_members / disband_group so a structure and its members land in one atomic revision. Writes require expected_revision, create cloud backups, never alter lighting state/streaks/successful_days/failure history — group membership changes keep every card state exactly as it was — and require manual download in Pacta App.'
       : 'This endpoint is strictly read-only; propose edits as card drafts for the user to apply manually.',
   ].join(' ');
 }
@@ -488,6 +620,7 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
   const { store } = config;
   const now = config.now ?? (() => new Date());
   const newCardId = config.newCardId ?? (() => crypto.randomUUID());
+  const newGroupId = config.newGroupId ?? (() => crypto.randomUUID());
   const issuer = config.issuer.replace(/\/$/, '');
 
   const reply = (status: number, body: unknown, extra: Record<string, string> = {}) =>
@@ -588,7 +721,7 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
             : '2025-11-25';
         return result({
           protocolVersion: version,
-          serverInfo: { name: 'pacta-national-focus', version: '2.0.0' },
+          serverInfo: { name: 'pacta-national-focus', version: '5.0.0' },
           capabilities: { tools: {}, resources: {}, prompts: {} },
           instructions: buildInstructions(mode),
         });
@@ -795,54 +928,74 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
 
       try {
         if (WRITE_TOOL_NAMES.has(name)) {
+          const cardEditFields = [
+            'name',
+            'action',
+            'exception_notes',
+            'icon_key',
+            'strengthening_levels',
+            'active_strengthening_level',
+          ];
           const singleAllowed = new Set(
             name === createCardTool.name
-              ? [
-                  'expected_revision',
-                  'name',
-                  'action',
-                  'exception_notes',
-                  'icon_key',
-                  'strengthening_levels',
-                  'active_strengthening_level',
-                ]
+              ? ['expected_revision', ...cardEditFields]
               : name === updateCardTool.name
-                ? [
-                    'expected_revision',
-                    'card_id',
-                    'name',
-                    'action',
-                    'exception_notes',
-                    'icon_key',
-                    'strengthening_levels',
-                    'active_strengthening_level',
-                  ]
+                ? ['expected_revision', 'card_id', ...cardEditFields]
                 : name === moveCardTool.name
-                  ? ['expected_revision', 'card_id', 'is_in_tree', 'parent_id']
-                  : ['expected_revision', 'card_id', 'deleted'],
+                  ? ['expected_revision', 'card_id', 'is_in_tree', 'parent_id', 'parent_group_id']
+                  : name === setCardDeletedTool.name
+                    ? ['expected_revision', 'card_id', 'deleted']
+                    : name === createGroupTool.name
+                      ? [
+                          'expected_revision',
+                          'name',
+                          'icon_key',
+                          'allowed_failures',
+                          'parent_card_id',
+                          'parent_group_id',
+                          'member_card_ids',
+                        ]
+                      : name === updateGroupTool.name
+                        ? [
+                            'expected_revision',
+                            'group_id',
+                            'name',
+                            'icon_key',
+                            'allowed_failures',
+                            'parent_card_id',
+                            'parent_group_id',
+                            'clear_parent',
+                          ]
+                        : name === setGroupMembersTool.name
+                          ? ['expected_revision', 'group_id', 'member_card_ids']
+                          : ['expected_revision', 'group_id'],
           );
           const batchOpAllowed: Record<string, Set<string>> = {
-            create: new Set([
-              'op',
-              'name',
-              'action',
-              'exception_notes',
-              'icon_key',
-              'strengthening_levels',
-              'active_strengthening_level',
-            ]),
-            update: new Set([
-              'op',
-              'card_id',
-              'name',
-              'action',
-              'exception_notes',
-              'icon_key',
-              'strengthening_levels',
-              'active_strengthening_level',
-            ]),
-            move: new Set(['op', 'card_id', 'is_in_tree', 'parent_id']),
+            create: new Set(['op', ...cardEditFields]),
+            update: new Set(['op', 'card_id', ...cardEditFields]),
+            move: new Set(['op', 'card_id', 'is_in_tree', 'parent_id', 'parent_group_id']),
             set_deleted: new Set(['op', 'card_id', 'deleted']),
+            create_group: new Set([
+              'op',
+              'name',
+              'icon_key',
+              'allowed_failures',
+              'parent_card_id',
+              'parent_group_id',
+              'member_card_ids',
+            ]),
+            update_group: new Set([
+              'op',
+              'group_id',
+              'name',
+              'icon_key',
+              'allowed_failures',
+              'parent_card_id',
+              'parent_group_id',
+              'clear_parent',
+            ]),
+            set_group_members: new Set(['op', 'group_id', 'member_card_ids']),
+            disband_group: new Set(['op', 'group_id']),
           };
           if (name === batchMutateTool.name) {
             const batchTopKeys = new Set(['expected_revision', 'operations', 'summary']);
@@ -891,7 +1044,7 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
               metadata: currentMeta,
               error: {
                 code: currentMeta.status,
-                recovery: 'Ensure a v4 Cloud Data Snapshot is uploaded in Pacta App before writing.',
+                recovery: 'Ensure a v5 Cloud Data Snapshot is uploaded in Pacta App before writing.',
               },
             }, true);
           }
@@ -912,11 +1065,13 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
               args.summary,
               nowEpoch,
               newCardId,
+              newGroupId,
             );
             const updatedMetaRaw = await store.rpc('write_national_focus_mcp_snapshot', {
               p_token_hash: tokenHash,
               p_expected_revision: args.expected_revision,
               p_cards: batchOutcome.cards,
+              p_groups: batchOutcome.groups,
               p_strengthening_levels: batchOutcome.strengtheningLevels,
               p_tool_name: name,
               p_summary: batchOutcome.summary,
@@ -926,23 +1081,30 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
               ...updatedMeta,
               tables: {
                 local_national_focus_cards: batchOutcome.cards,
+                local_national_focus_groups: batchOutcome.groups,
                 local_national_focus_strengthening_levels: batchOutcome.strengtheningLevels,
                 local_national_focus_maintenance: rawTables.local_national_focus_maintenance ?? [],
               },
             });
             const mutatedSet = new Set(batchOutcome.mutatedCardIds);
             const touchedCards = projected.cards.filter((c) => mutatedSet.has(c.id));
+            const mutatedGroupSet = new Set(batchOutcome.mutatedGroupIds);
+            const touchedGroups = projected.groups.filter((g) => mutatedGroupSet.has(g.id));
             return toolResult({
               metadata: updatedMeta,
               operations_applied: batchOutcome.operationsApplied,
               created_card_ids: batchOutcome.createdCardIds,
+              created_group_ids: batchOutcome.createdGroupIds,
               mutated_card_ids: batchOutcome.mutatedCardIds,
+              mutated_group_ids: batchOutcome.mutatedGroupIds,
               cards: touchedCards,
+              groups: touchedGroups,
               summary: batchOutcome.summary,
               reminder: 'Cloud snapshot updated with automatic backup. Manually download in Pacta App to apply to a device.',
             });
           }
 
+          const groupContext = { ownerId, nowEpoch, newGroupId };
           let outcome;
           if (name === createCardTool.name) {
             outcome = applyCreateCard(rawTables, ownerId, args, nowEpoch, newCardId);
@@ -950,14 +1112,23 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
             outcome = applyUpdateCard(rawTables, ownerId, args, nowEpoch);
           } else if (name === moveCardTool.name) {
             outcome = applyMoveCard(rawTables, args, nowEpoch);
-          } else {
+          } else if (name === setCardDeletedTool.name) {
             outcome = applySetCardDeleted(rawTables, args, nowEpoch);
+          } else if (name === createGroupTool.name) {
+            outcome = applyCreateGroup(rawTables, groupContext, args);
+          } else if (name === updateGroupTool.name) {
+            outcome = applyUpdateGroup(rawTables, groupContext, args);
+          } else if (name === setGroupMembersTool.name) {
+            outcome = applySetGroupMembers(rawTables, groupContext, args);
+          } else {
+            outcome = applyDisbandGroup(rawTables, groupContext, args);
           }
 
           const updatedMetaRaw = await store.rpc('write_national_focus_mcp_snapshot', {
             p_token_hash: tokenHash,
             p_expected_revision: args.expected_revision,
             p_cards: outcome.cards,
+            p_groups: outcome.groups,
             p_strengthening_levels: outcome.strengtheningLevels,
             p_tool_name: name,
             p_summary: outcome.summary,
@@ -967,14 +1138,30 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
             ...updatedMeta,
             tables: {
               local_national_focus_cards: outcome.cards,
+              local_national_focus_groups: outcome.groups,
               local_national_focus_strengthening_levels: outcome.strengtheningLevels,
               local_national_focus_maintenance: rawTables.local_national_focus_maintenance ?? [],
             },
           });
+          if (outcome.mutatedGroupId !== null) {
+            const mutatedGroup = projected.groups.find((g) => g.id === outcome.mutatedGroupId) ?? null;
+            const memberSet = new Set(outcome.affectedCardIds);
+            return toolResult({
+              metadata: updatedMeta,
+              group: mutatedGroup,
+              members: projected.cards.filter((c) => memberSet.has(c.id)),
+              summary: outcome.summary,
+              reminder: 'Cloud snapshot updated with automatic backup. Manually download in Pacta App to apply to a device.',
+            });
+          }
           const mutatedCard = projected.cards.find((c) => c.id === outcome.mutatedCardId) ?? null;
+          const affectedSet = new Set(outcome.affectedCardIds);
           return toolResult({
             metadata: updatedMeta,
             card: mutatedCard,
+            ...(outcome.affectedCardIds.length > 1
+              ? { cards: projected.cards.filter((c) => affectedSet.has(c.id)) }
+              : {}),
             summary: outcome.summary,
             reminder: 'Cloud snapshot updated with automatic backup. Manually download in Pacta App to apply to a device.',
           });
@@ -1088,7 +1275,12 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
           const limitations =
             'Only uploaded failure events are available; historical omissions are possible. Cumulative successful days are not daily success logs or a complete audit timeline. Frozen trees and original reasons are separate from editable batch reflections.';
           if (detail) {
-            const event = history.events.find((item) => item.id === args.event_id) ?? null;
+            const found = history.events.find((item) => item.id === args.event_id) ?? null;
+            const event = found === null ? null : {
+              ...found,
+              tree_snapshot: found.cards,
+              tree_groups: found.groups,
+            };
             await auditRead(`读取失败事件 ${String(args.event_id)}`, history.metadata.revision);
             return toolResult(
               {
@@ -1136,7 +1328,13 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
           await auditRead(`查询失败记录 ${args.start_date}..${args.end_date}`, history.metadata.revision);
           return toolResult({
             metadata: history.metadata,
-            events: includeTreeSnapshot ? page : page.map(summarizeFailureEvent),
+            events: includeTreeSnapshot
+              ? page.map((item) => ({
+                  ...item,
+                  tree_snapshot: item.cards,
+                  tree_groups: item.groups,
+                }))
+              : page.map(summarizeFailureEvent),
             limitations,
             coverage: {
               start_date: args.start_date,
@@ -1174,6 +1372,7 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
           return toolResult({
             metadata: projected.metadata,
             cards: projected.cards.filter((card) => card.is_in_tree),
+            groups: projected.groups,
             maintenance: projected.maintenance,
             skill_guidance: SKILL_GUIDANCE,
           });
@@ -1235,7 +1434,7 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
         if (e.code === 'PT426') {
           return reply(409, {
             error: 'unsupported_snapshot',
-            recovery: 'Update Pacta and manually upload a v4 snapshot before using MCP writes.',
+            recovery: 'Update Pacta and manually upload a v5 snapshot before using MCP writes.',
           });
         }
         if (e.code === '22023') return reply(400, { error: 'invalid_request' });

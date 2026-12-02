@@ -70,9 +70,12 @@ class NationalFocusCard {
     this.failureReason,
     this.cascadeSourceCardId,
     this.cascadePriorState,
+    this.cascadeSourceGroupId,
     this.scope,
     this.exceptionNotes,
     this.parentId,
+    this.groupId,
+    this.parentGroupId,
     this.strengtheningLevels = const [],
     this.activeStrengtheningLevel,
     this.iconKey,
@@ -86,6 +89,12 @@ class NationalFocusCard {
   final String? exceptionNotes;
   final bool isInTree;
   final String? parentId;
+
+  /// 所属国策组；非空表示这是组内成员（单层原子节点，父指针一律为空）。
+  final String? groupId;
+
+  /// 父节点是国策组时的组标识；与 [parentId] 互斥。
+  final String? parentGroupId;
   final NationalFocusCardState state;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -97,6 +106,10 @@ class NationalFocusCard {
   final String? failureReason;
   final String? cascadeSourceCardId;
   final NationalFocusCardState? cascadePriorState;
+
+  /// 因上游国策组超出容错而连带熄灭时的组归因；与 [cascadeSourceCardId]
+  /// 互斥，界面据此显示「受国策组「XX」连带熄灭」。
+  final String? cascadeSourceGroupId;
   final List<NationalFocusStrengtheningLevel> strengtheningLevels;
   final int? activeStrengtheningLevel;
 
@@ -106,7 +119,16 @@ class NationalFocusCard {
 
   bool get isInLibrary => !isInTree;
   bool get isDeleted => deletedAt != null;
-  bool get isTopLevel => isInTree && parentId == null;
+
+  /// 是否是树的顶层节点。
+  ///
+  /// 国策组成员虽然 [parentId] 与 [parentGroupId] 都为空，但它属于组容器，
+  /// 不是顶层节点——否则树会把它当成根节点画粗描边并标注「根节点」。
+  bool get isTopLevel =>
+      isInTree && groupId == null && parentId == null && parentGroupId == null;
+
+  /// 是否是国策组内成员（单层原子节点）。
+  bool get isGroupMember => groupId != null;
   NationalFocusStrengtheningLevel? get activeStrengtheningDefinition {
     final activeLevel = activeStrengtheningLevel;
     if (activeLevel == null) return null;
@@ -180,11 +202,14 @@ class NationalFocusCardSnapshot {
     required this.createdAt,
     required this.updatedAt,
     this.parentId,
+    this.groupId,
+    this.parentGroupId,
     this.scope,
     this.exceptionNotes,
     this.failureReason,
     this.cascadeSourceCardId,
     this.cascadePriorState,
+    this.cascadeSourceGroupId,
     this.failureSourceCardId,
     this.activeStrengtheningLevel,
     this.iconKey,
@@ -202,6 +227,8 @@ class NationalFocusCardSnapshot {
   final String? exceptionNotes;
   final bool isInTree;
   final String? parentId;
+  final String? groupId;
+  final String? parentGroupId;
   final NationalFocusCardState state;
   final int successfulDays;
   final int currentConsecutiveDays;
@@ -210,6 +237,7 @@ class NationalFocusCardSnapshot {
   final String? failureReason;
   final String? cascadeSourceCardId;
   final NationalFocusCardState? cascadePriorState;
+  final String? cascadeSourceGroupId;
   final String? failureSourceCardId;
   final int? activeStrengtheningLevel;
 
@@ -231,6 +259,7 @@ class NationalFocusFailure {
     required this.failureReason,
     required this.sharedExplanation,
     required this.treeSnapshot,
+    this.treeGroups = const [],
     this.reviewedAt,
   });
 
@@ -243,6 +272,10 @@ class NationalFocusFailure {
   final String? sharedExplanation;
   final List<NationalFocusCardSnapshot> treeSnapshot;
 
+  /// 失败当时树上的国策组（Cloud Snapshot v5 的 `{"cards": [...], "groups": [...]}`）。
+  /// 组是纯容器，快照只冻结它的结构与容错设置，不冻结任何统计。
+  final List<NationalFocusGroup> treeGroups;
+
   /// 回顾标记的持久时间戳；`null` 表示这条失败记录还没有被回顾。
   final DateTime? reviewedAt;
 
@@ -251,6 +284,180 @@ class NationalFocusFailure {
 
   /// 是否仍待回顾。
   bool get needsReflection => reviewedAt == null;
+}
+
+/// 国策组的派生指标（Q3/Q4）。
+///
+/// 全部由成员当前状态推导，组本身不存任何统计。
+class NationalFocusGroupDerivedMetrics {
+  const NationalFocusGroupDerivedMetrics({
+    required this.memberCount,
+    required this.litCount,
+    required this.pendingCount,
+    required this.extinguishedCount,
+    required this.effectiveAllowedFailures,
+    required this.minRequiredCount,
+  });
+
+  /// 成员总数 M。
+  final int memberCount;
+
+  /// 已点亮成员数。
+  final int litCount;
+
+  /// 待今日确认成员数。
+  final int pendingCount;
+
+  /// 已熄灭成员数。
+  final int extinguishedCount;
+
+  /// 实际生效的容错项数：存值收敛到 0..max(0, M - 1)。
+  final int effectiveAllowedFailures;
+
+  /// 至少需要多少成员点亮/待确认才算组达标；M == 0 时为 0。
+  final int minRequiredCount;
+
+  /// 组的三态推导（Q4）：
+  ///
+  /// * lit：点亮数已达到 [minRequiredCount]；
+  /// * pendingTodayConfirmation：点亮不足但点亮 + 待确认达标；
+  /// * extinguished：熄灭数超过容错（等价于点亮 + 待确认 < [minRequiredCount]）。
+  NationalFocusCardState get derivedState {
+    if (litCount >= minRequiredCount) return NationalFocusCardState.lit;
+    if (litCount + pendingCount >= minRequiredCount) {
+      return NationalFocusCardState.pendingTodayConfirmation;
+    }
+    return NationalFocusCardState.extinguished;
+  }
+
+  /// 是否已超出容错（组熄灭）。
+  bool get isExtinguished =>
+      derivedState == NationalFocusCardState.extinguished;
+
+  /// 是否还能点亮成员 / 解锁下游：点亮与待确认都算达标。
+  bool get allowsLighting =>
+      derivedState == NationalFocusCardState.lit ||
+      derivedState == NationalFocusCardState.pendingTodayConfirmation;
+}
+
+class NationalFocusGroup {
+  const NationalFocusGroup({
+    required this.id,
+    required this.name,
+    required this.parentCardId,
+    required this.parentGroupId,
+    required this.allowedFailures,
+    required this.createdAt,
+    required this.updatedAt,
+    this.iconKey,
+  });
+
+  final String id;
+  final String name;
+
+  /// 组挂在卡片下时的父卡；与 [parentGroupId] 互斥，空值表示顶层。
+  final String? parentCardId;
+
+  /// 组挂在另一个组下时的父组；与 [parentCardId] 互斥。
+  final String? parentGroupId;
+
+  /// 容错项数：成员总数 M 上最多允许 [allowedFailures] 项熄灭。
+  final int allowedFailures;
+
+  /// 组图标键；空值按默认图标呈现。
+  final String? iconKey;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  bool get isTopLevel => parentCardId == null && parentGroupId == null;
+
+  /// 按成员总数收敛后的容错项数（Q3）。
+  int clampAllowedFailures(int memberCount) =>
+      math.min(math.max(0, allowedFailures), math.max(0, memberCount - 1));
+
+  /// 按成员当前状态推导组指标与三态。
+  NationalFocusGroupDerivedMetrics deriveMetrics(
+    Iterable<NationalFocusCard> members,
+  ) {
+    var memberCount = 0;
+    var litCount = 0;
+    var pendingCount = 0;
+    var extinguishedCount = 0;
+    for (final member in members) {
+      if (member.groupId != id || member.isDeleted) continue;
+      memberCount++;
+      switch (member.state) {
+        case NationalFocusCardState.lit:
+          litCount++;
+        case NationalFocusCardState.pendingTodayConfirmation:
+          pendingCount++;
+        case NationalFocusCardState.extinguished:
+          extinguishedCount++;
+      }
+    }
+    final effectiveAllowedFailures = math.min(
+      math.max(0, allowedFailures),
+      math.max(0, memberCount - 1),
+    );
+    return NationalFocusGroupDerivedMetrics(
+      memberCount: memberCount,
+      litCount: litCount,
+      pendingCount: pendingCount,
+      extinguishedCount: extinguishedCount,
+      effectiveAllowedFailures: effectiveAllowedFailures,
+      minRequiredCount: memberCount == 0
+          ? 0
+          : math.max(1, memberCount - effectiveAllowedFailures),
+    );
+  }
+
+  NationalFocusGroup copyWith({
+    String? name,
+    String? iconKey,
+    bool clearIconKey = false,
+    String? parentCardId,
+    String? parentGroupId,
+    bool clearParent = false,
+    int? allowedFailures,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => NationalFocusGroup(
+    id: id,
+    name: name ?? this.name,
+    iconKey: clearIconKey ? null : (iconKey ?? this.iconKey),
+    parentCardId: clearParent ? null : (parentCardId ?? this.parentCardId),
+    parentGroupId: clearParent ? null : (parentGroupId ?? this.parentGroupId),
+    allowedFailures: allowedFailures ?? this.allowedFailures,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+}
+
+/// 国策组草稿：名称去空白后必须非空，容错项数默认 1 且不能为负。
+class NationalFocusGroupDraft {
+  NationalFocusGroupDraft({
+    required String name,
+    String? iconKey,
+    int allowedFailures = 1,
+  }) : name = name.trim(),
+       iconKey = _normalizeOptionalText(iconKey),
+       allowedFailures = allowedFailures < 0 ? 0 : allowedFailures;
+
+  final String name;
+  final String? iconKey;
+  final int allowedFailures;
+
+  static String? _normalizeOptionalText(String? value) {
+    final normalized = value?.trim();
+    return normalized == null || normalized.isEmpty ? null : normalized;
+  }
+
+  /// 校验后的草稿；名称为空时抛出 [ArgumentError]。
+  NationalFocusGroupDraft validated() {
+    if (name.isEmpty) throw ArgumentError('国策组名称不能为空。');
+    if (allowedFailures < 0) throw ArgumentError('容错项数不能为负。');
+    return this;
+  }
 }
 
 class NationalFocusCardDraft {

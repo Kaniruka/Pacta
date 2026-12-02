@@ -499,6 +499,12 @@ class _EmptyNationalFocusRepository implements NationalFocusRepository {
   @override
   Stream<List<NationalFocusCard>> watchLibraryCards() => Stream.value(const []);
 
+  // 国策树页现在同时订阅树卡片、树国策组与卡片库：三个流都要有实现，
+  // 否则 noSuchMethod 会在首帧直接抛出。
+  @override
+  Stream<List<NationalFocusGroup>> watchTreeGroups() =>
+      Stream.value(const <NationalFocusGroup>[]);
+
   @override
   Stream<List<NationalFocusFailure>> watchFailures() => Stream.value(const []);
 

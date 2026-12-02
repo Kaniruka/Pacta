@@ -3152,6 +3152,74 @@ Widget demo(BuildContext context) => PopupMenuItem<String>(
       );
     });
 
+    test(
+      'showModalBottomSheet(isScrollControlled: true) 必须显式传 useSafeArea: true',
+      () {
+        final offenders = <String>[];
+        for (final file in _libSources()) {
+          for (final line in _scrollControlledSheetWithoutSafeAreaLines(
+            file.readAsStringSync(),
+          )) {
+            offenders.add('${_relativePath(file)}:$line');
+          }
+        }
+        expect(
+          offenders,
+          isEmpty,
+          reason:
+              '可突破默认半屏高度的上拉抽屉（isScrollControlled: true）必须传 '
+              'useSafeArea: true，避免全面屏下顶到系统状态栏。违规：$offenders',
+        );
+
+        // 正反例自证：漏掉 useSafeArea 或设为 false 必须被拦下，显式 true 或非滚控抽屉放行。
+        const violatingMissingSource = '''
+Future<void> demo(BuildContext context) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  builder: (_) => const SizedBox(),
+);
+''';
+        const violatingFalseSource = '''
+Future<void> demo(BuildContext context) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: false,
+  builder: (_) => const SizedBox(),
+);
+''';
+        const compliantSource = '''
+Future<void> demo(BuildContext context) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  builder: (_) => const SizedBox(),
+);
+''';
+        const nonScrollControlledSource = '''
+Future<void> demo(BuildContext context) => showModalBottomSheet<void>(
+  context: context,
+  builder: (_) => const SizedBox(),
+);
+''';
+        expect(
+          _scrollControlledSheetWithoutSafeAreaLines(violatingMissingSource),
+          hasLength(1),
+        );
+        expect(
+          _scrollControlledSheetWithoutSafeAreaLines(violatingFalseSource),
+          hasLength(1),
+        );
+        expect(
+          _scrollControlledSheetWithoutSafeAreaLines(compliantSource),
+          isEmpty,
+        );
+        expect(
+          _scrollControlledSheetWithoutSafeAreaLines(nonScrollControlledSource),
+          isEmpty,
+        );
+      },
+    );
+
     testWidgets('20:9 长屏（393×873dp）正文顶部紧贴 AppBar', (tester) async {
       _useView(tester, const Size(393, 873));
       final database = PactaDatabase(NativeDatabase.memory());
@@ -3430,6 +3498,43 @@ List<int> _popupMenuTextThemeLines(String source) {
   final visitor = _PopupMenuTextStyleVisitor();
   parseString(content: source, throwIfDiagnostics: false).unit.accept(visitor);
   return [for (final offset in visitor.offsets) _lineOf(source, offset)];
+}
+
+/// 源码里所有「showModalBottomSheet(isScrollControlled: true) 未显式传
+/// useSafeArea: true」的行号。
+List<int> _scrollControlledSheetWithoutSafeAreaLines(String source) {
+  final visitor = _ScrollControlledSheetVisitor();
+  parseString(content: source, throwIfDiagnostics: false).unit.accept(visitor);
+  return [for (final offset in visitor.offsets) _lineOf(source, offset)];
+}
+
+class _ScrollControlledSheetVisitor extends RecursiveAstVisitor<void> {
+  final offsets = <int>[];
+
+  @override
+  void visitMethodInvocation(MethodInvocation node) {
+    if (node.methodName.name == 'showModalBottomSheet') {
+      var scrollControlled = false;
+      var hasSafeArea = false;
+      for (final argument in node.argumentList.arguments) {
+        if (argument is! NamedExpression) continue;
+        final name = argument.name.label.name;
+        final expr = argument.expression;
+        if (name == 'isScrollControlled' &&
+            expr is BooleanLiteral &&
+            expr.value) {
+          scrollControlled = true;
+        }
+        if (name == 'useSafeArea' && expr is BooleanLiteral && expr.value) {
+          hasSafeArea = true;
+        }
+      }
+      if (scrollControlled && !hasSafeArea) {
+        offsets.add(node.offset);
+      }
+    }
+    super.visitMethodInvocation(node);
+  }
 }
 
 class _CenteredScrollViewVisitor extends RecursiveAstVisitor<void> {

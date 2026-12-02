@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../focus/focus_time_zones.dart';
 import '../profile/account_time_zone.dart';
@@ -11,9 +12,13 @@ import '../theme/pacta_spacing.dart';
 import '../theme/pacta_status_colors.dart';
 import '../theme/pacta_surfaces.dart';
 import '../ui/pacta_error_text.dart';
+import '../ui/pacta_grouped_list.dart';
 import '../ui/pacta_page_header.dart';
 import 'national_focus_checkpoints.dart';
 import 'national_focus_failure_pages.dart';
+import 'national_focus_group_dialogs.dart';
+import 'national_focus_group_members_page.dart';
+import 'national_focus_group_widgets.dart';
 import 'national_focus_icons.dart';
 import 'national_focus_library_page.dart';
 import 'national_focus_models.dart';
@@ -73,6 +78,7 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
       AccountTimeZones.defaultNationalFocusTimeZoneId;
   late DateTime _now;
   final Set<String> _busyCardIds = {};
+  final Set<String> _busyGroupIds = {};
   bool _confirming = false;
   bool _todayBatchOpen = false;
   bool _todayBatchConfirmed = false;
@@ -98,6 +104,159 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
         oldWidget.viewPreferences != widget.viewPreferences) {
       _loadView();
     }
+    if (oldWidget.repository != widget.repository) {
+      _resubscribeTree();
+    }
+  }
+
+  // ---------------------------------------------------------------------
+  // 国策树快照：卡片流 + 组流合并成一份快照
+  // ---------------------------------------------------------------------
+
+  final StreamController<_NationalFocusTreeSnapshot> _treeController =
+      StreamController<_NationalFocusTreeSnapshot>.broadcast();
+  StreamSubscription<List<NationalFocusCard>>? _cardSubscription;
+  StreamSubscription<List<NationalFocusGroup>>? _groupSubscription;
+  StreamSubscription<List<NationalFocusCard>>? _librarySubscription;
+  List<NationalFocusCard> _treeCards = const [];
+  List<NationalFocusGroup> _treeGroups = const [];
+  List<NationalFocusCard> _libraryCards = const [];
+  bool _cardsReady = false;
+  bool _groupsReady = false;
+  Object? _treeStreamError;
+  NationalFocusTreeStructure? _cachedStructure;
+  int _cachedStructureKey = 0;
+
+  /// 卡片与组各自是一个 `watch()`：任一侧变化都推一份完整快照。
+  ///
+  /// 两个查询必须合并后再交给界面，否则组头会在卡片刷新之前读到上一条
+  /// 成员列表，推导出错误的三态与错误的 M/N。
+  /// 只在首次访问时构造一次：build 每次都取同一个 Stream 实例，
+  /// 否则 StreamBuilder 会每帧重新订阅、每帧收到一份快照，把界面打成无限重建。
+  Stream<_NationalFocusTreeSnapshot> get _treeSnapshotStream =>
+      _treeSnapshotStreamCache ??= _buildTreeSnapshotStream();
+
+  Stream<_NationalFocusTreeSnapshot>? _treeSnapshotStreamCache;
+
+  Stream<_NationalFocusTreeSnapshot> _buildTreeSnapshotStream() {
+    _subscribeTree();
+    // 广播流不重放：先把最近一份快照补给新的订阅者，再转发后续更新。
+    // 否则 StreamBuilder 刚挂载、首个事件已经发出时会白屏到下一次写库。
+    return Stream<_NationalFocusTreeSnapshot>.multi((controller) {
+      final latest = _latestSnapshot;
+      if (latest != null) controller.add(latest);
+      final subscription = _treeController.stream.listen(
+        controller.add,
+        onError: controller.addError,
+        onDone: controller.close,
+      );
+      controller.onCancel = subscription.cancel;
+    });
+  }
+
+  _NationalFocusTreeSnapshot? _latestSnapshot;
+
+  void _subscribeTree() {
+    _cardSubscription ??= widget.repository.watchTreeCards().listen((cards) {
+      _treeCards = cards;
+      _cardsReady = true;
+      _emitTreeSnapshot();
+    }, onError: _emitTreeError);
+    _librarySubscription ??= widget.repository.watchLibraryCards().listen((
+      cards,
+    ) {
+      _libraryCards = cards;
+      _emitTreeSnapshot();
+    }, onError: _emitTreeError);
+    _groupSubscription ??= widget.repository.watchTreeGroups().listen((groups) {
+      _treeGroups = groups;
+      _groupsReady = true;
+      _emitTreeSnapshot();
+    }, onError: _emitTreeError);
+  }
+
+  void _resubscribeTree() {
+    _treeSnapshotStreamCache = null;
+    unawaited(_cardSubscription?.cancel());
+    unawaited(_groupSubscription?.cancel());
+    unawaited(_librarySubscription?.cancel());
+    _cardSubscription = null;
+    _groupSubscription = null;
+    _librarySubscription = null;
+    _cardsReady = false;
+    _groupsReady = false;
+    _treeCards = const [];
+    _treeGroups = const [];
+    _libraryCards = const [];
+    _treeStreamError = null;
+    _cachedStructure = null;
+    _latestSnapshot = null;
+    _subscribeTree();
+  }
+
+  void _emitTreeError(Object error, StackTrace stackTrace) {
+    _treeStreamError = error;
+    if (!_treeController.isClosed) {
+      _treeController.addError(error, stackTrace);
+    }
+  }
+
+  void _emitTreeSnapshot() {
+    if (_treeStreamError != null) return;
+    if (!_cardsReady || !_groupsReady) return;
+    final snapshot = _NationalFocusTreeSnapshot(
+      cards: _treeCards,
+      groups: _treeGroups,
+      structure: _structure(),
+    );
+    _latestSnapshot = snapshot;
+    if (!_treeController.isClosed) _treeController.add(snapshot);
+  }
+
+  /// 结构索引只在卡片或组真正变化时重建：画布每次 setState 都会重排，
+  /// 但索引本身是纯推导，没必要跟着每帧重算。
+  NationalFocusTreeStructure _structure() {
+    final key = Object.hash(
+      Object.hashAll([
+        for (final card in _treeCards)
+          Object.hash(
+            card.id,
+            card.state,
+            card.name,
+            card.iconKey,
+            card.groupId,
+            card.parentId,
+            card.parentGroupId,
+            card.isInTree,
+            card.updatedAt,
+          ),
+      ]),
+      Object.hashAll([
+        for (final card in _libraryCards)
+          Object.hash(card.id, card.state, card.name, card.updatedAt),
+      ]),
+      Object.hashAll([
+        for (final group in _treeGroups)
+          Object.hash(
+            group.id,
+            group.name,
+            group.iconKey,
+            group.parentCardId,
+            group.parentGroupId,
+            group.allowedFailures,
+            group.updatedAt,
+          ),
+      ]),
+    );
+    if (_cachedStructure == null || key != _cachedStructureKey) {
+      _cachedStructure = NationalFocusTreeStructure(
+        cards: _treeCards,
+        groups: _treeGroups,
+        libraryCards: _libraryCards,
+      );
+      _cachedStructureKey = key;
+    }
+    return _cachedStructure!;
   }
 
   Future<void> _loadView() async {
@@ -153,6 +312,10 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
   @override
   void dispose() {
     _settlementTimer?.cancel();
+    unawaited(_cardSubscription?.cancel());
+    unawaited(_groupSubscription?.cancel());
+    unawaited(_librarySubscription?.cancel());
+    unawaited(_treeController.close());
     super.dispose();
   }
 
@@ -442,63 +605,427 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
     );
   }
 
+  BoxConstraints _nationalFocusSheetConstraints(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final usableHeight = media.size.height - media.viewPadding.top;
+    return BoxConstraints(maxHeight: usableHeight * 0.8);
+  }
+
   Future<void> _openNodeActions({
     required NationalFocusCard card,
     required bool lightBlocked,
     required String? cascadeSourceLabel,
   }) async {
     final windowEnd = _confirmationWindowEnd();
+    final structure = _structure();
+    final groupId = card.groupId;
+    final group = groupId == null ? null : structure.groupsById[groupId];
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       showDragHandle: true,
+      constraints: _nationalFocusSheetConstraints(context),
       builder: (sheetContext) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.9,
-          ),
-          child: _NodeActionsSheet(
-            card: card,
-            lightBlocked: lightBlocked,
-            onAction: (action) async {
-              Navigator.of(sheetContext).pop();
-              if (!mounted) return;
-              switch (action) {
-                case _NodeAction.light:
-                  await _lightCard(
-                    card,
-                    expectedCheckpoint:
-                        card.state ==
-                            NationalFocusCardState.pendingTodayConfirmation
-                        ? windowEnd
-                        : null,
-                  );
-                case _NodeAction.details:
-                  await Navigator.of(context).push<void>(
-                    MaterialPageRoute<void>(
-                      builder: (_) => NationalFocusCardDetailPage(
-                        repository: widget.repository,
-                        card: card,
-                        lightBlocked: lightBlocked,
-                        cascadeSourceLabel: cascadeSourceLabel,
-                        displayTimeZoneId: _displayTimeZoneId,
-                      ),
+        top: false,
+        child: _NodeActionsSheet(
+          card: card,
+          lightBlocked: lightBlocked,
+          group: group,
+          onAction: (action) async {
+            Navigator.of(sheetContext).pop();
+            if (!mounted) return;
+            switch (action) {
+              case _NodeAction.light:
+                await _lightCard(
+                  card,
+                  expectedCheckpoint:
+                      card.state ==
+                          NationalFocusCardState.pendingTodayConfirmation
+                      ? windowEnd
+                      : null,
+                );
+              case _NodeAction.details:
+                await Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (_) => NationalFocusCardDetailPage(
+                      repository: widget.repository,
+                      card: card,
+                      lightBlocked: lightBlocked,
+                      cascadeSourceLabel: cascadeSourceLabel,
+                      cascadeSourceGroupName: card.cascadeSourceGroupId == null
+                          ? null
+                          : _structure()
+                                .groupsById[card.cascadeSourceGroupId!]
+                                ?.name,
+                      displayTimeZoneId: _displayTimeZoneId,
                     ),
-                  );
-                case _NodeAction.addChild:
-                  await _openLibrary(parentId: card.id);
-                case _NodeAction.relocate:
-                  _beginPlacement(card);
-                case _NodeAction.extinguish:
-                  await _extinguishCard(card, expectedCheckpoint: windowEnd);
-                case _NodeAction.library:
-                  await _moveBranchToLibrary(card);
-              }
-            },
+                  ),
+                );
+              case _NodeAction.addChild:
+                await _openLibrary(parentId: card.id);
+              case _NodeAction.relocate:
+                _beginPlacement(card);
+              case _NodeAction.extinguish:
+                await _extinguishCard(card, expectedCheckpoint: windowEnd);
+              case _NodeAction.library:
+                await _moveBranchToLibrary(card);
+              case _NodeAction.upgradeToGroup:
+                await _upgradeCardToGroup(card);
+              case _NodeAction.leaveGroup:
+                if (group != null) {
+                  await _removeMemberFromGroup(group, card);
+                }
+              case _NodeAction.openGroup:
+                if (group != null) await _openGroupActions(group);
+            }
+          },
+        ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------
+  // 国策组操作：新建 / 升级 / 编辑 / 成员 / 解散 / 整支移库
+  // ---------------------------------------------------------------------
+
+  /// 新建卡片：直接复用卡片库的编辑器页，工具栏不另造一套表单。
+  ///
+  /// 与 [NationalFocusLibraryPage._createCard] 同一条路径；返回的卡片落在卡片库，
+  /// 需要进树时再放置——与卡片库里的入口行为一致。
+  Future<void> _createCard() async {
+    final created = await Navigator.of(context).push<NationalFocusCard>(
+      MaterialPageRoute<NationalFocusCard>(
+        builder: (_) => NationalFocusCardEditorPage(
+          repository: widget.repository,
+          displayTimeZoneId: _displayTimeZoneId,
+        ),
+      ),
+    );
+    if (!mounted || created == null) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('已创建「${created.name}」，可在卡片库中放置。')));
+  }
+
+  /// 新建国策组：工具栏与「更多」菜单共用的唯一入口。
+  Future<void> _createGroup() async {
+    final result = await showNationalFocusGroupCreateDialog(
+      context,
+      structure: _structure(),
+    );
+    if (result == null || !mounted) return;
+    setState(() => _error = null);
+    try {
+      await _runWithCascadeConfirmation(
+        (confirmDownstreamCascade) => widget.repository.createGroup(
+          draft: result.draft,
+          memberCardIds: result.memberCardIds,
+          parentCardId: result.parentCardId,
+          parentGroupId: result.parentGroupId,
+          lightUnlitMembers: result.lightUnlitMembers,
+          confirmDownstreamCascade: confirmDownstreamCascade,
+        ),
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('已创建国策组「${result.draft.name}」。')));
+    } catch (error) {
+      if (mounted) setState(() => _error = formatUserError(error));
+    }
+  }
+
+  /// 把独立卡片升级为国策组。
+  ///
+  /// 升级成功后直接接上组操作弹层：用户刚做完"把这张卡变成一个组"，下一步
+  /// 必然是继续加成员或调容错，不再多绕一次点组头。
+  Future<void> _upgradeCardToGroup(NationalFocusCard card) async {
+    final draft = await showNationalFocusUpgradeToGroupDialog(
+      context,
+      card: card,
+    );
+    if (draft == null || !mounted) return;
+    if (!_busyCardIds.add(card.id)) return;
+    setState(() => _error = null);
+    try {
+      final createdGroup = await widget.repository.upgradeCardToGroup(
+        cardId: card.id,
+        draft: draft,
+      );
+      if (!mounted) return;
+      // 组流与卡片流各推一份快照，弹层必须等新结构到位再渲染：否则会读到
+      // 升级前的成员列表，组头显示旧的三态与 M/N。
+      final freshStructure = NationalFocusTreeStructure(
+        cards: await widget.repository.getTreeCards(),
+        groups: await widget.repository.getTreeGroups(),
+        libraryCards: await widget.repository.getLibraryCards(),
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('已把「${card.name}」升级为国策组「${draft.name}」。')),
+      );
+      await _openGroupActions(createdGroup, structureOverride: freshStructure);
+    } catch (error) {
+      if (mounted) setState(() => _error = formatUserError(error));
+    } finally {
+      _busyCardIds.remove(card.id);
+      if (mounted) setState(() {});
+    }
+  }
+
+  /// 组头 / 组成员两条入口共用的组操作弹层。
+  ///
+  /// [structureOverride] 用于刚写完库、流还没把新结构送到界面的场景（例如
+  /// 升级为国策组之后立刻打开弹层）。
+  Future<void> _openGroupActions(
+    NationalFocusGroup group, {
+    NationalFocusTreeStructure? structureOverride,
+  }) async {
+    final structure = structureOverride ?? _structure();
+    final members = structure.membersOf(group.id);
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      constraints: _nationalFocusSheetConstraints(context),
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: _GroupActionsSheet(
+          group: group,
+          metrics: structure.metricsOf(group.id),
+          memberCount: members.length,
+          busy: _busyGroupIds.contains(group.id),
+          onEdit: () async {
+            Navigator.of(sheetContext).pop();
+            await _editGroup(group);
+          },
+          onManageMembers: () async {
+            Navigator.of(sheetContext).pop();
+            await _openGroupMembersPage(group);
+          },
+          onDisband: () async {
+            Navigator.of(sheetContext).pop();
+            await _disbandGroup(group);
+          },
+          onMoveBranchToLibrary: () async {
+            Navigator.of(sheetContext).pop();
+            await _moveGroupBranchToLibrary(group);
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openGroupMembersPage(NationalFocusGroup group) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => NationalFocusGroupMembersPage(
+          repository: widget.repository,
+          groupId: group.id,
+          onAddMember: _addGroupMember,
+          onRemoveMember: _removeMemberFromGroup,
+          onOpenMember: (card, structure) => _openNodeActions(
+            card: card,
+            lightBlocked: structure.hasExtinguishedAncestor(
+              NationalFocusTreeNodeRef.card(card),
+            ),
+            cascadeSourceLabel: _cascadeSourceLabelOf(card, structure),
           ),
         ),
       ),
     );
+  }
+
+  Future<void> _editGroup(NationalFocusGroup group) async {
+    final result = await showNationalFocusGroupEditDialog(
+      context,
+      structure: _structure(),
+      group: group,
+    );
+    if (result == null || !mounted) return;
+    if (!_busyGroupIds.add(group.id)) return;
+    setState(() => _error = null);
+    try {
+      await _runWithCascadeConfirmation(
+        (confirmDownstreamCascade) => widget.repository.updateGroup(
+          groupId: group.id,
+          draft: result.draft,
+          parentCardId: result.parentCardId,
+          parentGroupId: result.parentGroupId,
+          clearParent:
+              result.parentCardId == null && result.parentGroupId == null,
+          confirmDownstreamCascade: confirmDownstreamCascade,
+        ),
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('国策组已更新。')));
+    } catch (error) {
+      if (mounted) setState(() => _error = formatUserError(error));
+    } finally {
+      _busyGroupIds.remove(group.id);
+      if (mounted) setState(() {});
+    }
+  }
+
+  /// 添加成员：逐张走 addCardToGroup。
+  ///
+  /// 勾选的已熄灭卡片若选择「加入但暂不点亮」，且因此让组超出容错并带走
+  /// 点亮/待确认的下游，仓储会抛级联确认信号；这里确认后带
+  /// `confirmDownstreamCascade: true` 重试同一张卡片。
+  Future<void> _addGroupMember(NationalFocusGroup group) async {
+    final result = await showNationalFocusAddMemberDialog(
+      context,
+      structure: _structure(),
+      group: group,
+    );
+    if (result == null || !mounted || result.cardIds.isEmpty) return;
+    if (!_busyGroupIds.add(group.id)) return;
+    setState(() => _error = null);
+    try {
+      for (final cardId in result.cardIds) {
+        await _runWithCascadeConfirmation(
+          (confirmDownstreamCascade) => widget.repository.addCardToGroup(
+            cardId: cardId,
+            groupId: group.id,
+            lightImmediately: result.lightImmediately,
+            confirmDownstreamCascade: confirmDownstreamCascade,
+          ),
+        );
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('已把 ${result.cardIds.length} 张卡片加入国策组「${group.name}」。'),
+        ),
+      );
+    } catch (error) {
+      if (mounted) setState(() => _error = formatUserError(error));
+    } finally {
+      _busyGroupIds.remove(group.id);
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _removeMemberFromGroup(
+    NationalFocusGroup group,
+    NationalFocusCard card,
+  ) async {
+    final target = await showNationalFocusRemoveMemberDialog(
+      context,
+      card: card,
+      group: group,
+    );
+    if (target == null || !mounted) return;
+    if (!_busyGroupIds.add(group.id)) return;
+    setState(() => _error = null);
+    try {
+      await widget.repository.removeCardFromGroup(
+        cardId: card.id,
+        moveToLibrary: target == NationalFocusGroupRemoveTarget.library,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('已把「${card.name}」移出国策组。')));
+    } catch (error) {
+      if (!mounted) return;
+      // 移除被下游点亮节点挡住时，仓储给的是可执行的中文说明；这里额外
+      // 补一条下一步，账户不必自己猜该先做什么。
+      if (error is StateError) {
+        await showNationalFocusGroupErrorDialog(
+          context,
+          error: error,
+          hint: '可以先熄灭下游节点、点亮其余成员，或把整支移入卡片库后再调整。',
+        );
+        if (mounted) setState(() {});
+      } else {
+        setState(() => _error = formatUserError(error));
+      }
+    } finally {
+      _busyGroupIds.remove(group.id);
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _disbandGroup(NationalFocusGroup group) async {
+    final confirmed = await showNationalFocusDisbandGroupDialog(
+      context,
+      group: group,
+      metrics: _structure().metricsOf(group.id),
+    );
+    if (!confirmed || !mounted) return;
+    if (!_busyGroupIds.add(group.id)) return;
+    setState(() => _error = null);
+    try {
+      await widget.repository.disbandGroup(group.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('已解散国策组「${group.name}」，成员已上移。')));
+    } catch (error) {
+      if (mounted) setState(() => _error = formatUserError(error));
+    } finally {
+      _busyGroupIds.remove(group.id);
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _moveGroupBranchToLibrary(NationalFocusGroup group) async {
+    final structure = _structure();
+    final branchCards = <String>{
+      for (final member in structure.membersOf(group.id)) member.id,
+    };
+    for (final id in structure.descendantIds(
+      NationalFocusTreeNodeRef.group(group),
+    )) {
+      if (structure.cardsById.containsKey(id)) branchCards.add(id);
+    }
+    final confirmed = await showNationalFocusMoveGroupBranchDialog(
+      context,
+      group: group,
+      branchCardCount: branchCards.length,
+    );
+    if (!confirmed || !mounted) return;
+    if (!_busyGroupIds.add(group.id)) return;
+    setState(() => _error = null);
+    try {
+      await widget.repository.moveGroupBranchToLibrary(group.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '已把国策组「${group.name}」及 ${branchCards.length} 张卡片移入卡片库。',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (mounted) setState(() => _error = formatUserError(error));
+    } finally {
+      _busyGroupIds.remove(group.id);
+      if (mounted) setState(() {});
+    }
+  }
+
+  /// 捕获 [NationalFocusCascadeConfirmationRequired] 并给出唯一的确认出口。
+  ///
+  /// 用户确认后带 `confirmDownstreamCascade: true` 重试同一个写操作；取消则
+  /// 原样把异常交回调用方，结构保持未改动。
+  Future<T> _runWithCascadeConfirmation<T>(
+    Future<T> Function(bool confirmDownstreamCascade) action,
+  ) async {
+    try {
+      return await action(false);
+    } on NationalFocusCascadeConfirmationRequired catch (error) {
+      if (!mounted) rethrow;
+      final confirmed = await showNationalFocusCascadeConfirmationDialog(
+        context,
+        message: formatUserError(error),
+      );
+      if (!confirmed) rethrow;
+      return action(true);
+    }
   }
 
   Future<void> _openLibrary({String? parentId}) async {
@@ -535,17 +1062,32 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
     await _placeCard(card, parentId);
   }
 
-  Future<void> _placeCard(NationalFocusCard card, String? parentId) async {
+  /// 放置模式：把当前卡片挂到所选国策组下面（placeCard 的 parentGroupId）。
+  Future<void> _placeAtGroup(String groupId) async {
+    final card = _placementCard;
+    if (card == null) return;
+    await _placeCard(card, null, parentGroupId: groupId);
+  }
+
+  Future<void> _placeCard(
+    NationalFocusCard card,
+    String? parentId, {
+    String? parentGroupId,
+  }) async {
     setState(() => _error = null);
     try {
-      await widget.repository.placeCard(cardId: card.id, parentId: parentId);
+      await widget.repository.placeCard(
+        cardId: card.id,
+        parentId: parentId,
+        parentGroupId: parentGroupId,
+      );
       final placedCard = await widget.repository.getCard(card.id);
       if (!mounted) return;
       setState(() => _placementCard = null);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '${parentId == null ? '已放到顶层' : '已放置到所选父节点下'}；'
+            '${parentId == null && parentGroupId == null ? '已放到顶层' : '已放置到所选父节点下'}；'
             '${switch (placedCard.state) {
               NationalFocusCardState.extinguished => '请手动点亮。',
               NationalFocusCardState.pendingTodayConfirmation => '请确认。',
@@ -628,8 +1170,8 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
 
   @override
   Widget build(BuildContext context) => SafeArea(
-    child: StreamBuilder<List<NationalFocusCard>>(
-      stream: widget.repository.watchTreeCards(),
+    child: StreamBuilder<_NationalFocusTreeSnapshot>(
+      stream: _treeSnapshotStream,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return NationalFocusTreeMessage(
@@ -641,36 +1183,27 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
         if (!snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
         }
-        final cards = snapshot.data!;
-        final cardsById = {for (final card in cards) card.id: card};
+        final treeSnapshot = snapshot.data!;
+        final cards = treeSnapshot.cards;
+        final structure = treeSnapshot.structure;
         final pendingCount = cards
             .where(
               (card) =>
                   card.state == NationalFocusCardState.pendingTodayConfirmation,
             )
             .length;
-        final childrenByParent = <String, List<NationalFocusCard>>{};
-        final roots = <NationalFocusCard>[];
-        for (final card in cards) {
-          final parentId = card.parentId;
-          if (parentId == null) {
-            roots.add(card);
-          } else {
-            childrenByParent.putIfAbsent(parentId, () => []).add(card);
-          }
-        }
-        final blockedParentIds = _descendantsOf(
-          _placementCard?.id,
-          childrenByParent,
-        );
-        if (_placementCard != null) blockedParentIds.add(_placementCard!.id);
+        // 顶层节点同时包含独立卡片与国策组：组是一等容器节点，与卡片共享
+        // 同一套连接线与布局公式，不再是一条画在卡片下面才出现的特例。
+        final roots = structure.roots;
+        final placementRef = _placementCard == null
+            ? null
+            : NationalFocusTreeNodeRef.card(_placementCard!);
+        final blockedParentIds = placementRef == null
+            ? <String>{}
+            : (structure.descendantIds(placementRef)..add(placementRef.id));
         final placementContainsActiveCard =
-            _placementCard != null &&
-            _subtreeContainsActiveCard(
-              _placementCard!.id,
-              childrenByParent,
-              cardsById,
-            );
+            placementRef != null &&
+            _branchContainsActiveCard(placementRef, structure);
 
         // 页头、工具栏、提示横幅、空态与画布共用同一条纵轴：横向边距只能
         // 来自这一个 gutter 真源，页面里不再散落硬编码的 20dp。
@@ -694,6 +1227,12 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
                               maxWidth: PactaSpacing.maxContentWidth,
                             ),
                             child: _TreePageHeader(
+                              onCreateCard: _placementCard == null
+                                  ? _createCard
+                                  : null,
+                              onCreateGroup: _placementCard == null
+                                  ? _createGroup
+                                  : null,
                               pendingCount: pendingCount,
                               confirming: _confirming,
                               onConfirm: _placementCard == null
@@ -803,26 +1342,18 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
                             0,
                             (width, root) =>
                                 width +
-                                _branchWidth(
-                                  root,
-                                  childrenByParent,
-                                  _treeNodeWidth,
-                                ),
+                                _branchWidth(root, structure, _treeNodeWidth),
                           ),
-                          treeHeight:
-                              _treeDepth(roots, childrenByParent) *
-                              (_nodeHeight + 36),
+                          treeHeight: _forestHeight(roots, structure),
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               for (var index = 0; index < roots.length; index++)
                                 _buildBranch(
-                                  card: roots[index],
+                                  node: roots[index],
                                   path: '${index + 1}',
-                                  depth: 0,
-                                  childrenByParent: childrenByParent,
+                                  structure: structure,
                                   blockedParentIds: blockedParentIds,
-                                  cardsById: cardsById,
                                   placementContainsActiveCard:
                                       placementContainsActiveCard,
                                   hasExtinguishedAncestor: false,
@@ -853,64 +1384,96 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
   );
 
   Widget _buildBranch({
-    required NationalFocusCard card,
+    required NationalFocusTreeNodeRef node,
     required String path,
-    required int depth,
-    required Map<String, List<NationalFocusCard>> childrenByParent,
+    required NationalFocusTreeStructure structure,
     required Set<String> blockedParentIds,
-    required Map<String, NationalFocusCard> cardsById,
     required bool placementContainsActiveCard,
     required bool hasExtinguishedAncestor,
   }) {
-    final children = childrenByParent[card.id] ?? const [];
-    final targetBranchIsExtinguished =
-        hasExtinguishedAncestor ||
-        card.state == NationalFocusCardState.extinguished;
-    final isBlocked =
-        blockedParentIds.contains(card.id) ||
-        (placementContainsActiveCard && targetBranchIsExtinguished);
+    final children = structure.childrenOf(node);
     final selecting = _placementCard != null;
-    final branch = _NationalFocusTreeNode(
-      card: card,
-      path: path,
-      detailed: _detailed,
-      selecting: selecting,
-      blocked: isBlocked,
-      onSelect: selecting && !isBlocked ? () => _placeAt(card.id) : null,
-      onOpen: selecting
-          ? null
-          : () => _openNodeActions(
-              card: card,
-              lightBlocked: hasExtinguishedAncestor,
-              cascadeSourceLabel: card.cascadeSourceCardId == null
-                  ? null
-                  : cardsById[card.cascadeSourceCardId]?.name ?? '父节点',
-            ),
+    final targetBranchIsExtinguished =
+        hasExtinguishedAncestor || _nodeIsExtinguished(node, structure);
+    final isBlocked =
+        blockedParentIds.contains(node.id) ||
+        (placementContainsActiveCard && targetBranchIsExtinguished);
+    final Widget nodeWidget;
+    if (node.isCard) {
+      final card = node.card!;
+      nodeWidget = _NationalFocusTreeNode(
+        card: card,
+        path: path,
+        detailed: _detailed,
+        selecting: selecting,
+        blocked: isBlocked,
+        onSelect: selecting && !isBlocked ? () => _placeAt(card.id) : null,
+        onOpen: selecting
+            ? null
+            : () => _openNodeActions(
+                card: card,
+                lightBlocked: hasExtinguishedAncestor,
+                cascadeSourceLabel: _cascadeSourceLabelOf(card, structure),
+              ),
+      );
+    } else {
+      final group = node.group!;
+      nodeWidget = NationalFocusGroupContainer(
+        key: ValueKey('national-focus-group-${group.id}'),
+        group: group,
+        metrics: structure.metricsOf(group.id),
+        compact: !_detailed,
+        selecting: selecting,
+        blocked: isBlocked,
+        onHeaderTap: selecting
+            ? (isBlocked ? null : () => _placeAtGroup(group.id))
+            : () => _openGroupActions(group),
+        onMenuPressed: selecting ? null : () => _openGroupActions(group),
+        child: _buildGroupMembers(group, structure),
+      );
+    }
+    final nodeWidth = node.isCard
+        ? _treeNodeWidth
+        : _groupFrameWidthFor(node.group!.id, structure);
+    final height = node.isCard
+        ? _nodeHeight
+        : _groupHeight(node.group!.id, structure);
+    // 分支宽度 = max(自身宽度, 子分支总宽)：组框比成员宽，子节点行必须
+    // 在组框下方居中，连接线也要跟着居中，否则竖线会歪在组框一侧。
+    final childrenWidth = children.fold<double>(
+      0,
+      (sum, child) => sum + _branchWidth(child, structure, _treeNodeWidth),
     );
-    final nodeWidth = _treeNodeWidth;
+    final width = math.max(
+      nodeWidth + (children.isEmpty ? 16 : 0),
+      childrenWidth,
+    );
+    final childLeftInset = (width - childrenWidth) / 2;
     final childWidths = [
       for (final child in children)
-        _branchWidth(child, childrenByParent, nodeWidth),
+        _branchWidth(child, structure, _treeNodeWidth),
     ];
-    final width = _branchWidth(card, childrenByParent, nodeWidth);
     return SizedBox(
       width: width,
       child: Column(
         children: [
-          SizedBox(
-            width: nodeWidth,
-            height: _nodeHeight,
-            child: KeyedSubtree(
-              key: ValueKey('national-focus-node-${card.id}'),
-              child: branch,
+          Center(
+            child: SizedBox(
+              width: nodeWidth,
+              height: node.isCard ? height : null,
+              child: KeyedSubtree(
+                key: ValueKey('national-focus-node-${node.id}'),
+                child: nodeWidget,
+              ),
             ),
           ),
           if (children.isNotEmpty) ...[
             Builder(
               builder: (context) => CustomPaint(
-                size: Size(width, 36),
+                size: Size(width, _branchGap),
                 painter: NationalFocusBranchConnectorPainter(
                   childWidths: childWidths,
+                  childLeftInset: childLeftInset,
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                   strokeWidth: math.max(
                     2,
@@ -920,16 +1483,15 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
               ),
             ),
             Row(
+              mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 for (var index = 0; index < children.length; index++)
                   _buildBranch(
-                    card: children[index],
+                    node: children[index],
                     path: '$path.${index + 1}',
-                    depth: depth + 1,
-                    childrenByParent: childrenByParent,
+                    structure: structure,
                     blockedParentIds: blockedParentIds,
-                    cardsById: cardsById,
                     placementContainsActiveCard: placementContainsActiveCard,
                     hasExtinguishedAncestor: targetBranchIsExtinguished,
                   ),
@@ -941,44 +1503,349 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
     );
   }
 
-  double get _treeNodeWidth {
-    return _detailed ? _detailedNodeWidth : 148;
+  /// 组框内的成员行：成员始终是独立可点节点，组只提供容器底色。
+  Widget _buildGroupMembers(
+    NationalFocusGroup group,
+    NationalFocusTreeStructure structure,
+  ) {
+    final members = structure.membersOf(group.id);
+    if (members.isEmpty) {
+      return Text('这个国策组还没有成员。', style: Theme.of(context).textTheme.bodySmall);
+    }
+    final selecting = _placementCard != null;
+    return Wrap(
+      spacing: nationalFocusGroupMemberGap,
+      runSpacing: nationalFocusGroupMemberGap,
+      children: [
+        for (final member in members)
+          SizedBox(
+            width: _groupMemberWidth,
+            height: _groupMemberHeight,
+            child: KeyedSubtree(
+              key: ValueKey('national-focus-node-${member.id}'),
+              child: _NationalFocusTreeNode(
+                card: member,
+                path: member.name,
+                detailed: _detailed,
+                compactInGroup: !_detailed,
+                // 组成员不能作为父节点：组才是可选的容器，成员只是原子节点。
+                selecting: selecting,
+                blocked: selecting,
+                onSelect: null,
+                onOpen: selecting
+                    ? null
+                    : () => _openNodeActions(
+                        card: member,
+                        lightBlocked: structure.hasExtinguishedAncestor(
+                          NationalFocusTreeNodeRef.card(member),
+                        ),
+                        cascadeSourceLabel: _cascadeSourceLabelOf(
+                          member,
+                          structure,
+                        ),
+                      ),
+              ),
+            ),
+          ),
+      ],
+    );
   }
 
-  /// 节点高度：详细视图要放下两行名称、常显档位胶囊行与三行国策规则。
-  ///
-  /// 1x 时最坏内容约 157dp，[_detailedNodeHeight] 的 176dp 留出呼吸位；2x 时
-  /// 最坏内容约 339dp，仍在 352dp 之内，不会出现 RenderFlex overflow。
-  double get _nodeHeight =>
-      (_detailed ? _detailedNodeHeight : 100.0) *
-      MediaQuery.textScalerOf(context).scale(1);
-
-  int _treeDepth(
-    List<NationalFocusCard> roots,
-    Map<String, List<NationalFocusCard>> childrenByParent,
+  String? _cascadeSourceLabelOf(
+    NationalFocusCard card,
+    NationalFocusTreeStructure structure,
   ) {
-    int depth(NationalFocusCard card) =>
-        1 + (childrenByParent[card.id]?.map(depth).fold<int>(0, math.max) ?? 0);
-    return roots.map(depth).fold<int>(0, math.max);
+    final groupId = card.cascadeSourceGroupId;
+    if (groupId != null) {
+      return '国策组「${structure.groupsById[groupId]?.name ?? '上游国策组'}」';
+    }
+    final sourceCardId = card.cascadeSourceCardId;
+    if (sourceCardId == null) return null;
+    return structure.cardsById[sourceCardId]?.name ?? '父节点';
+  }
+
+  bool _nodeIsExtinguished(
+    NationalFocusTreeNodeRef node,
+    NationalFocusTreeStructure structure,
+  ) {
+    if (node.isCard) {
+      return node.card!.state == NationalFocusCardState.extinguished;
+    }
+    return structure.metricsOf(node.id).isExtinguished;
+  }
+
+  int _groupColumns(int memberCount) => _detailed
+      ? (memberCount >= 2 ? 2 : 1)
+      : (memberCount >= 3 ? 3 : math.max(1, memberCount));
+
+  double get _groupMemberWidth => _detailed ? _detailedNodeWidth : 92.0;
+
+  double get _groupMemberHeight => _detailed
+      ? _nodeHeight
+      : 76.0 * MediaQuery.textScalerOf(context).scale(1);
+
+  /// 组框高度：组头 + 按详简列数排布后的成员行总高度，与容器读同一组常量。
+  double _groupHeight(String groupId, NationalFocusTreeStructure structure) {
+    final members = structure.membersOf(groupId);
+    final frame = nationalFocusGroupFrameHeight(context, compact: !_detailed);
+    if (members.isEmpty) return frame;
+    final cols = _groupColumns(members.length);
+    final rows = (members.length + cols - 1) ~/ cols;
+    return frame +
+        rows * _groupMemberHeight +
+        (rows - 1) * nationalFocusGroupMemberGap;
+  }
+
+  double get _treeNodeWidth => _detailed ? _detailedNodeWidth : 148;
+
+  double get _branchGap => 36;
+
+  /// 节点高度：详细视图固定单行标题 + 单行胶囊 + 最多三行规则。
+  ///
+  /// 1x 恒为 128dp；2x 为 204dp，既放得下最坏组合，又把底部留白压在紧凑范围内。
+  double get _nodeHeight {
+    final scale = MediaQuery.textScalerOf(context).scale(1);
+    return _detailed ? _detailedNodeHeightFor(scale) : 100.0 * scale;
+  }
+
+  /// 整片森林的高度：各条分支高度之和。
+  double _forestHeight(
+    List<NationalFocusTreeNodeRef> roots,
+    NationalFocusTreeStructure structure,
+  ) => roots.fold<double>(
+    0,
+    (height, root) => math.max(height, _branchHeight(root, structure)),
+  );
+
+  double _branchHeight(
+    NationalFocusTreeNodeRef node,
+    NationalFocusTreeStructure structure,
+  ) {
+    final own = node.isCard ? _nodeHeight : _groupHeight(node.id, structure);
+    final children = structure.childrenOf(node);
+    if (children.isEmpty) return own;
+    final childHeight = children
+        .map((child) => _branchHeight(child, structure))
+        .reduce(math.max);
+    return own + _branchGap + childHeight;
+  }
+
+  double _groupFrameWidthFor(
+    String groupId,
+    NationalFocusTreeStructure structure,
+  ) {
+    final members = structure.membersOf(groupId);
+    final cols = _groupColumns(members.length);
+    final pad = _detailed
+        ? nationalFocusGroupPadding
+        : nationalFocusGroupCompactPadding;
+    final raw =
+        cols * _groupMemberWidth +
+        math.max(0, cols - 1) * nationalFocusGroupMemberGap +
+        pad * 2 +
+        4;
+    return math.max(raw, _detailed ? 256.0 : 172.0);
   }
 
   double _branchWidth(
-    NationalFocusCard card,
-    Map<String, List<NationalFocusCard>> childrenByParent,
+    NationalFocusTreeNodeRef node,
+    NationalFocusTreeStructure structure,
     double nodeWidth,
   ) {
-    final children = childrenByParent[card.id] ?? const [];
-    return children.isEmpty
-        ? nodeWidth + 16
-        : children.fold<double>(
-            0,
-            (width, child) =>
-                width + _branchWidth(child, childrenByParent, nodeWidth),
-          );
+    final ownWidth = node.isCard
+        ? nodeWidth
+        : _groupFrameWidthFor(node.group!.id, structure);
+    final children = structure.childrenOf(node);
+    if (children.isEmpty) return ownWidth + 16;
+    final childrenWidth = children.fold<double>(
+      0,
+      (width, child) => width + _branchWidth(child, structure, nodeWidth),
+    );
+    return math.max(ownWidth, childrenWidth);
+  }
+
+  /// 分支里是否有任何点亮/待确认的卡片：决定能否放进熄灭父节点下。
+  bool _branchContainsActiveCard(
+    NationalFocusTreeNodeRef node,
+    NationalFocusTreeStructure structure,
+  ) =>
+      structure
+          .branchCardsOf(node.isCard ? node.id : '')
+          .any((card) => card.state != NationalFocusCardState.extinguished) ||
+      (structure
+              .membersOf(node.id)
+              .any(
+                (card) => card.state != NationalFocusCardState.extinguished,
+              ) &&
+          !node.isCard);
+}
+
+/// 一次渲染用的树快照：卡片流与组流合并后的结果。
+class _NationalFocusTreeSnapshot {
+  _NationalFocusTreeSnapshot({
+    required this.cards,
+    required this.groups,
+    required this.structure,
+  });
+
+  final List<NationalFocusCard> cards;
+  final List<NationalFocusGroup> groups;
+  final NationalFocusTreeStructure structure;
+}
+
+/// 组操作弹层：派生指标摘要 + 编辑 / 管理成员入口 / 解散 / 整支移库。
+class _GroupActionsSheet extends StatelessWidget {
+  const _GroupActionsSheet({
+    required this.group,
+    required this.metrics,
+    required this.memberCount,
+    required this.busy,
+    required this.onEdit,
+    required this.onManageMembers,
+    required this.onDisband,
+    required this.onMoveBranchToLibrary,
+  });
+
+  final NationalFocusGroup group;
+  final NationalFocusGroupDerivedMetrics metrics;
+  final int memberCount;
+  final bool busy;
+  final VoidCallback onEdit;
+  final VoidCallback onManageMembers;
+  final VoidCallback onDisband;
+  final VoidCallback onMoveBranchToLibrary;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              NationalFocusGroupHeaderIcon(iconKey: group.iconKey),
+              const SizedBox(width: PactaSpacing.sm),
+              Expanded(
+                child: Text(
+                  group.name,
+                  style: theme.textTheme.headlineSmall,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: PactaSpacing.md),
+          NationalFocusGroupMetricPills(metrics: metrics, showPending: true),
+          const SizedBox(height: PactaSpacing.md),
+          _GroupSheetAction(
+            key: const ValueKey('national-focus-group-edit-action'),
+            icon: Icons.edit_outlined,
+            title: '编辑国策组',
+            enabled: !busy,
+            onTap: onEdit,
+          ),
+          _GroupSheetAction(
+            key: const ValueKey('national-focus-group-manage-members-action'),
+            icon: Icons.group_outlined,
+            title: '管理成员',
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                PactaStatusBadge(
+                  label: '$memberCount 名成员',
+                  tone: PactaStatusBadgeTone.neutral,
+                ),
+                const SizedBox(width: PactaSpacing.xs),
+                Icon(
+                  Icons.chevron_right,
+                  size: PactaIconSizes.compact,
+                  color: colors.onSurfaceVariant,
+                ),
+              ],
+            ),
+            enabled: !busy,
+            onTap: onManageMembers,
+          ),
+          _GroupSheetAction(
+            key: const ValueKey('national-focus-group-disband-action'),
+            icon: Icons.delete_outline,
+            title: '解散国策组',
+            enabled: !busy,
+            destructive: true,
+            onTap: onDisband,
+          ),
+          _GroupSheetAction(
+            key: const ValueKey('national-focus-group-move-branch-action'),
+            icon: LucideIcons.archive,
+            title: '整支移入卡片库',
+            enabled: !busy,
+            onTap: onMoveBranchToLibrary,
+          ),
+        ],
+      ),
+    );
   }
 }
 
-enum _NodeAction { light, details, addChild, relocate, extinguish, library }
+class _GroupSheetAction extends StatelessWidget {
+  const _GroupSheetAction({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.enabled,
+    required this.onTap,
+    this.trailing,
+    this.destructive = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final Widget? trailing;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  /// 破坏性操作：图标与标题同时取 [ColorScheme.error]。
+  ///
+  /// 非破坏性项显式给 [ColorScheme.onSurfaceVariant]，避免深色模式下依赖
+  /// 隐式主题回退或外包字形导致对比度异常。
+  final bool destructive;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final iconColor = destructive && enabled
+        ? colors.error
+        : (enabled ? colors.onSurfaceVariant : null);
+    final titleColor = destructive && enabled ? colors.error : null;
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(icon, size: PactaIconSizes.md, color: iconColor),
+      title: Text(
+        title,
+        style: titleColor == null ? null : TextStyle(color: titleColor),
+      ),
+      trailing: trailing,
+      enabled: enabled,
+      onTap: enabled ? onTap : null,
+    );
+  }
+}
+
+enum _NodeAction {
+  light,
+  details,
+  addChild,
+  relocate,
+  extinguish,
+  library,
+  upgradeToGroup,
+  leaveGroup,
+  openGroup,
+}
 
 class _TreePageHeader extends StatelessWidget {
   const _TreePageHeader({
@@ -991,6 +1858,8 @@ class _TreePageHeader extends StatelessWidget {
     required this.onOpenFailureRecords,
     required this.onOpenAiAnalysis,
     required this.checkpointSummary,
+    this.onCreateCard,
+    this.onCreateGroup,
   });
   final bool detailed;
   final ValueChanged<bool>? onViewSelected;
@@ -1000,6 +1869,12 @@ class _TreePageHeader extends StatelessWidget {
   final VoidCallback? onLibrary;
   final VoidCallback onOpenFailureRecords;
   final VoidCallback? onOpenAiAnalysis;
+
+  /// 新建卡片：卡片库编辑器是唯一真源，工具栏只做导航入口。
+  final VoidCallback? onCreateCard;
+
+  /// 新建国策组；放置模式下关闭（此时不接受结构改动）。
+  final VoidCallback? onCreateGroup;
 
   /// 每日结算摘要：与工具栏同排，超长时整段折到工具栏下方并齐左。
   final String checkpointSummary;
@@ -1027,88 +1902,178 @@ class _TreePageHeader extends StatelessWidget {
               label: Text('全部确认 ($pendingCount)'),
             ),
           ),
-          // 工具栏与「每日结算」同排：宽屏时摘要贴右，窄屏放不下就整段
-          // 折到工具栏下方并保持齐左，而不是另起一个 20dp 左边距的孤行。
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: PactaSpacing.sm,
-            runSpacing: PactaSpacing.xs,
-            children: [
-              // 三个工具栏控件自身仍可折行：320dp + 2.0x 字号下
-              // 「简洁视图 + 卡片库 + 更多」会超过一行宽度，Row 会横向溢出。
-              Wrap(
+          // 工具栏与「每日结算」同排：收紧动作按钮间距让常规手机宽度下
+          // 全组入口和结算时间落在同一行，超长跨时区说明或大字号才齐左折行。
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final compactSummary =
+                  constraints.maxWidth < 344 &&
+                      checkpointSummary.startsWith('每日结算：') &&
+                      !checkpointSummary.contains('（')
+                  ? '结算 ${checkpointSummary.substring('每日结算：'.length)}'
+                  : checkpointSummary;
+              return Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: PactaSpacing.xs,
                 runSpacing: PactaSpacing.xs,
-                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  PopupMenuButton<bool>(
-                    enabled: onViewSelected != null,
-                    onSelected: onViewSelected,
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: false, child: Text('简洁视图')),
-                      PopupMenuItem(value: true, child: Text('详细视图')),
-                    ],
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        minWidth: 48,
-                        minHeight: 48,
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(detailed ? '详细视图' : '简洁视图'),
-                            const Icon(
-                              Icons.arrow_drop_down,
-                              size: PactaIconSizes.md,
+                  Wrap(
+                    spacing: 0,
+                    runSpacing: PactaSpacing.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      PopupMenuButton<bool>(
+                        enabled: onViewSelected != null,
+                        onSelected: onViewSelected,
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(value: false, child: Text('简洁视图')),
+                          PopupMenuItem(value: true, child: Text('详细视图')),
+                        ],
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            minWidth: 48,
+                            minHeight: 48,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  detailed ? '详细视图' : '简洁视图',
+                                  style: theme.textTheme.labelLarge?.copyWith(
+                                    color: colors.onSurface,
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.arrow_drop_down,
+                                  size: PactaIconSizes.compact,
+                                  color: colors.onSurface,
+                                ),
+                              ],
                             ),
-                          ],
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                  Tooltip(
-                    message: '卡片库',
-                    child: TextButton.icon(
-                      onPressed: onLibrary,
-                      icon: const Icon(
-                        Icons.library_books_outlined,
-                        size: PactaIconSizes.sm,
+                      const SizedBox(width: 6),
+                      Tooltip(
+                        message: '卡片库',
+                        child: TextButton(
+                          key: const ValueKey('national-focus-library-entry'),
+                          style: TextButton.styleFrom(
+                            foregroundColor: colors.onSurface,
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            minimumSize: const Size(48, 48),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: onLibrary,
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.library_books_outlined,
+                                size: PactaIconSizes.sm,
+                              ),
+                              SizedBox(width: PactaSpacing.xs),
+                              Text('卡片库'),
+                            ],
+                          ),
+                        ),
                       ),
-                      label: const Text('卡片库'),
-                    ),
-                  ),
-                  PopupMenuButton<String>(
-                    tooltip: '更多',
-                    icon: const Icon(Icons.more_vert, size: PactaIconSizes.md),
-                    onSelected: (value) {
-                      if (value == 'ai') {
-                        onOpenAiAnalysis?.call();
-                      } else if (value == 'records') {
-                        onOpenFailureRecords();
-                      }
-                    },
-                    itemBuilder: (_) => [
-                      const PopupMenuItem(
-                        value: 'records',
-                        child: Text('失败记录'),
+                      const SizedBox(width: 2),
+                      // 新建入口收成一个「+」：工具栏四个动作统一用 onSurface，
+                      // 把主色视觉重心留给第一行「全部确认」。
+                      PopupMenuButton<String>(
+                        key: const ValueKey('national-focus-create-menu'),
+                        enabled: onCreateCard != null || onCreateGroup != null,
+                        tooltip: '新建',
+                        onSelected: (value) {
+                          if (value == 'card') {
+                            onCreateCard?.call();
+                          } else if (value == 'group') {
+                            onCreateGroup?.call();
+                          }
+                        },
+                        itemBuilder: (_) => [
+                          PopupMenuItem<String>(
+                            value: 'card',
+                            key: const ValueKey(
+                              'national-focus-create-card-option',
+                            ),
+                            enabled: onCreateCard != null,
+                            child: const Text('新建卡片'),
+                          ),
+                          PopupMenuItem<String>(
+                            value: 'group',
+                            key: const ValueKey(
+                              'national-focus-create-group-option',
+                            ),
+                            enabled: onCreateGroup != null,
+                            child: const Text('新建国策组'),
+                          ),
+                        ],
+                        child: SizedBox(
+                          width: 34,
+                          height: 48,
+                          child: Center(
+                            child: Icon(
+                              Icons.add,
+                              size: PactaIconSizes.md,
+                              color: colors.onSurface,
+                            ),
+                          ),
+                        ),
                       ),
-                      if (onOpenAiAnalysis != null)
-                        const PopupMenuItem(value: 'ai', child: Text('开放能力')),
+                      PopupMenuButton<String>(
+                        key: const ValueKey('national-focus-more-menu'),
+                        tooltip: '更多',
+                        onSelected: (value) {
+                          if (value == 'ai') {
+                            onOpenAiAnalysis?.call();
+                          } else if (value == 'records') {
+                            onOpenFailureRecords();
+                          }
+                        },
+                        itemBuilder: (_) => [
+                          const PopupMenuItem(
+                            value: 'records',
+                            child: Text('失败记录'),
+                          ),
+                          if (onOpenAiAnalysis != null)
+                            const PopupMenuItem(
+                              value: 'ai',
+                              child: Text('开放能力'),
+                            ),
+                        ],
+                        child: SizedBox(
+                          width: 34,
+                          height: 48,
+                          child: Center(
+                            child: Icon(
+                              Icons.more_vert,
+                              size: PactaIconSizes.md,
+                              color: colors.onSurface,
+                            ),
+                          ),
+                        ),
+                      ),
                     ],
                   ),
+                  Tooltip(
+                    message: checkpointSummary,
+                    child: Text(
+                      compactSummary,
+                      key: const ValueKey('national-focus-checkpoint-summary'),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
                 ],
-              ),
-              Text(
-                checkpointSummary,
-                key: const ValueKey('national-focus-checkpoint-summary'),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-            ],
+              );
+            },
           ),
         ],
       ),
@@ -1121,28 +2086,32 @@ class _NodeActionsSheet extends StatelessWidget {
     required this.card,
     required this.lightBlocked,
     required this.onAction,
+    this.group,
   });
   final NationalFocusCard card;
   final bool lightBlocked;
   final ValueChanged<_NodeAction> onAction;
 
+  /// 卡片所属的国策组；非空时这张卡是单层原子成员。
+  final NationalFocusGroup? group;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final memberGroup = group;
+    final isMember = memberGroup != null;
     final bool isLightBlocked =
         lightBlocked && card.state != NationalFocusCardState.lit;
-    Widget action(
-      _NodeAction kind,
-      IconData icon,
-      String title, {
-      String? subtitle,
-      bool enabled = true,
-    }) => ListTile(
-      leading: Icon(icon, size: PactaIconSizes.md),
+    Widget action(_NodeAction kind, IconData icon, String title) => ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(
+        icon,
+        size: PactaIconSizes.md,
+        color: colors.onSurfaceVariant,
+      ),
       title: Text(title),
-      subtitle: subtitle == null ? null : Text(subtitle),
-      enabled: enabled,
-      onTap: enabled ? () => onAction(kind) : null,
+      onTap: () => onAction(kind),
     );
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
@@ -1162,6 +2131,30 @@ class _NodeActionsSheet extends StatelessWidget {
               ),
             ],
           ),
+          if (isMember) ...[
+            const SizedBox(height: PactaSpacing.sm),
+            Wrap(
+              spacing: PactaSpacing.xs,
+              runSpacing: PactaSpacing.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                PactaStatusBadge(
+                  key: const ValueKey('national-focus-member-group-chip'),
+                  label: '国策组成员',
+                  icon: Icons.workspaces_outline,
+                  tone: PactaStatusBadgeTone.primary,
+                ),
+                Text(
+                  '属于「${memberGroup.name}」',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 12),
           Text(card.effectiveAction, style: theme.textTheme.bodyLarge),
           const SizedBox(height: 16),
@@ -1220,24 +2213,23 @@ class _NodeActionsSheet extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           action(_NodeAction.details, Icons.article_outlined, '查看详情'),
-          action(
-            _NodeAction.addChild,
-            Icons.add_circle_outline,
-            '添加子节点',
-            enabled: true,
-          ),
-          action(
-            _NodeAction.relocate,
-            Icons.drive_file_move_outline,
-            '调整树中位置',
-            enabled: true,
-          ),
-          action(
-            _NodeAction.library,
-            Icons.library_add_outlined,
-            '移入卡片库',
-            enabled: true,
-          ),
+          if (isMember) ...[
+            action(_NodeAction.openGroup, Icons.workspaces_outline, '查看所属国策组'),
+            action(_NodeAction.leaveGroup, Icons.logout_outlined, '移出当前国策组'),
+          ] else ...[
+            action(_NodeAction.addChild, Icons.add_circle_outline, '添加子节点'),
+            action(
+              _NodeAction.relocate,
+              Icons.drive_file_move_outline,
+              '调整树中位置',
+            ),
+            action(
+              _NodeAction.upgradeToGroup,
+              Icons.workspaces_outline,
+              '升级为国策组',
+            ),
+          ],
+          action(_NodeAction.library, LucideIcons.archive, '移入卡片库'),
         ],
       ),
     );
@@ -1249,6 +2241,7 @@ class _NationalFocusTreeNode extends StatelessWidget {
     required this.card,
     required this.path,
     required this.detailed,
+    this.compactInGroup = false,
     required this.selecting,
     required this.blocked,
     required this.onSelect,
@@ -1257,6 +2250,7 @@ class _NationalFocusTreeNode extends StatelessWidget {
   final NationalFocusCard card;
   final String path;
   final bool detailed;
+  final bool compactInGroup;
   final bool selecting;
   final bool blocked;
   final VoidCallback? onSelect;
@@ -1289,7 +2283,11 @@ class _NationalFocusTreeNode extends StatelessWidget {
           // 简洁视图严格只留圆形状态图标 + 名称：没有卡片底色、外框和投影。
           : Material(
               type: MaterialType.transparency,
-              child: _NationalFocusSimpleNode(card: card, onTap: onTap),
+              child: _NationalFocusSimpleNode(
+                card: card,
+                compactInGroup: compactInGroup,
+                onTap: onTap,
+              ),
             ),
     );
   }
@@ -1297,9 +2295,14 @@ class _NationalFocusTreeNode extends StatelessWidget {
 
 /// 简洁视图节点：圆形状态图标 + 名称，不占卡片底色、外框与投影。
 class _NationalFocusSimpleNode extends StatelessWidget {
-  const _NationalFocusSimpleNode({required this.card, required this.onTap});
+  const _NationalFocusSimpleNode({
+    required this.card,
+    this.compactInGroup = false,
+    required this.onTap,
+  });
 
   final NationalFocusCard card;
+  final bool compactInGroup;
   final VoidCallback? onTap;
 
   @override
@@ -1307,20 +2310,33 @@ class _NationalFocusSimpleNode extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final status = PactaStatusColors.of(context);
+    final wellDiameter = compactInGroup
+        ? PactaIconSizes.lg
+        : PactaIconSizes.hero;
+    final iconData = switch (card.state) {
+      NationalFocusCardState.pendingTodayConfirmation => Icons.hourglass_top,
+      _ => nationalFocusIconData(card.iconKey),
+    };
+    final iconColor = switch (card.state) {
+      NationalFocusCardState.lit => status.onSuccessContainer,
+      NationalFocusCardState.pendingTodayConfirmation =>
+        colors.onTertiaryContainer,
+      NationalFocusCardState.extinguished => colors.onSurfaceVariant,
+    };
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(_nodeCardRadius),
       child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: PactaSpacing.sm,
-          vertical: PactaSpacing.xs,
+        padding: EdgeInsets.symmetric(
+          horizontal: compactInGroup ? PactaSpacing.xs : PactaSpacing.sm,
+          vertical: compactInGroup ? PactaSpacing.xxs : PactaSpacing.xs,
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              width: PactaIconSizes.hero,
-              height: PactaIconSizes.hero,
+              width: wellDiameter,
+              height: wellDiameter,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: switch (card.state) {
@@ -1332,30 +2348,20 @@ class _NationalFocusSimpleNode extends StatelessWidget {
                 },
                 border: Border.all(color: colors.outlineVariant),
               ),
-              child: Icon(
-                // 用户选的自定义图标直接进圆形节点；待今日确认仍用沙漏
-                // 表达"等确认"，空值与未知键回落默认灯泡。
-                switch (card.state) {
-                  NationalFocusCardState.pendingTodayConfirmation =>
-                    Icons.hourglass_top,
-                  _ => nationalFocusIconData(card.iconKey),
-                },
-                size: PactaIconSizes.md,
-                color: switch (card.state) {
-                  NationalFocusCardState.lit => status.onSuccessContainer,
-                  NationalFocusCardState.pendingTodayConfirmation =>
-                    colors.onTertiaryContainer,
-                  NationalFocusCardState.extinguished =>
-                    colors.onSurfaceVariant,
-                },
-              ),
+              child: compactInGroup
+                  ? Icon(iconData, size: PactaIconSizes.sm, color: iconColor)
+                  : Icon(iconData, size: PactaIconSizes.md, color: iconColor),
             ),
-            const SizedBox(height: 3),
+            SizedBox(height: compactInGroup ? PactaSpacing.xxs : 3),
             Text(
               card.name,
               textAlign: TextAlign.center,
-              style: theme.textTheme.titleSmall,
-              maxLines: 2,
+              style: compactInGroup
+                  ? theme.textTheme.bodySmall?.copyWith(
+                      fontWeight: PactaFonts.medium,
+                    )
+                  : theme.textTheme.titleSmall,
+              maxLines: compactInGroup ? 1 : 2,
               overflow: TextOverflow.ellipsis,
             ),
           ],
@@ -1372,24 +2378,10 @@ class _NationalFocusSimpleNode extends StatelessWidget {
 const double _nodeCardRadius = 16;
 
 /// 详细视图卡片宽度。
-///
-/// 抬头行要同时放下状态图标井与最多两行名称，名称正下方还要排开连续天数
-/// 与已内化胶囊；148dp 的简洁宽度会把名称压成每行两三个字，228dp 是这套
-/// 结构的最小可用宽度。
 const double _detailedNodeWidth = 228;
 
-/// 详细视图卡片的基准高度：1x 最坏内容约 157dp（两行名称 + 折成两行的胶囊
-/// + 11dp 分隔带 + 三行规则，外加 9dp 上下内边距），176dp 留出约 19dp 呼吸位；
-/// 2x 时卡片高度随 `textScaler` 线性放大到 352dp，最坏组合约 339dp。
-///
-/// 强化档位胶囊是常显项，2x 时 `180d + 180d + LV5 + 已内化` 会各占一行
-/// （右列只有 164dp 宽），因此基准高度在加入档位胶囊后从 160dp 上移到
-/// 176dp。任何一项再长一点都会先撞上这个高度，改结构前请重算：
-///
-/// 18（上下内边距）+ 84（两行标题 40 + 4 + 两行 16dp 胶囊 + 4，2x 时胶囊
-/// 折成四行约 130）+ 11（5 + 1 + 5 分隔带）+ 48（三行规则，2x 约 96）
-/// ≤ 176 / 352。
-const double _detailedNodeHeight = 176;
+/// 按当前文字缩放计算详细视图卡片高度：1x 为 128dp，2x 为 192dp（全树严格等高）。
+double _detailedNodeHeightFor(double scale) => 64 + 64 * scale;
 
 /// 详细视图状态图标井的直径（井内图标取 [PactaIconSizes.sm]）。
 const double _statusWellSize = PactaIconSizes.lg;
@@ -1474,35 +2466,43 @@ class _NationalFocusNodeCard extends StatelessWidget {
                             card.name,
                             textAlign: TextAlign.start,
                             style: theme.textTheme.titleSmall,
-                            maxLines: 2,
+                            maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          const SizedBox(height: PactaSpacing.xs),
-                          // 胶囊宽度受右列约束：连续天数 + 档位 + 已内化放不
-                          // 下时由 Wrap 换行，绝不横向顶出卡片。
-                          Wrap(
-                            spacing: PactaSpacing.xs,
-                            runSpacing: PactaSpacing.xs,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              if (showStreakTags)
-                                NationalFocusStreakTags(
-                                  currentConsecutiveDays:
-                                      card.currentConsecutiveDays,
-                                  bestConsecutiveDays: card.bestConsecutiveDays,
-                                  compact: true,
+                          const SizedBox(height: PactaSpacing.xxs),
+                          // 胶囊固定单行：右列 164dp 内放下时原样展示，最坏
+                          // 组合或大字号由 FittedBox 等比缩进单行，不再把卡高撑爆。
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                if (showStreakTags) ...[
+                                  NationalFocusStreakTags(
+                                    currentConsecutiveDays:
+                                        card.currentConsecutiveDays,
+                                    bestConsecutiveDays:
+                                        card.bestConsecutiveDays,
+                                    compact: true,
+                                  ),
+                                  const SizedBox(width: PactaSpacing.xs),
+                                ],
+                                _NationalFocusLevelBadge(
+                                  level: card.activeStrengtheningLevel,
                                 ),
-                              _NationalFocusLevelBadge(
-                                level: card.activeStrengtheningLevel,
-                              ),
-                              if (card.isInternalized)
-                                _NationalFocusNodeBadge(
-                                  icon: Icons.verified_outlined,
-                                  label: '已内化',
-                                  background: colors.secondaryContainer,
-                                  foreground: colors.onSecondaryContainer,
-                                ),
-                            ],
+                                if (card.isInternalized) ...[
+                                  const SizedBox(width: PactaSpacing.xs),
+                                  _NationalFocusNodeBadge(
+                                    icon: Icons.verified_outlined,
+                                    label: '已内化',
+                                    background: colors.secondaryContainer,
+                                    foreground: colors.onSecondaryContainer,
+                                  ),
+                                ],
+                              ],
+                            ),
                           ),
                         ],
                       ),
@@ -1510,14 +2510,9 @@ class _NationalFocusNodeCard extends StatelessWidget {
                   ],
                 ),
                 // 头部与正文之间的柔化分隔：1dp outlineVariant 降到 28% 不
-                // 透明度，只交代「状态摘要 / 规则正文」的结构分层，不和三态
-                // 状态色抢注意力。用 DecoratedBox 而不是 Container(color:)：
-                // 详细卡片内必须零 ColoredBox（旧顶部状态条的护栏会把纯色块
-                // 判成状态条回流）。1dp × 204dp 的 hairline 同时低于护栏的
-                // 「≥ 卡宽 90%、≤ 3.5dp」整宽细色带阈值（228 × 0.9 = 205.2dp），
-                // 不会被误判成贴顶色条。
+                // 透明度，只交代「状态摘要 / 规则正文」的结构分层。
                 Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  padding: const EdgeInsets.symmetric(vertical: 4),
                   child: DecoratedBox(
                     key: const ValueKey('national-focus-node-rule-divider'),
                     decoration: BoxDecoration(
@@ -2023,19 +3018,4 @@ Set<String> _descendantsOf(
     pending.addAll(childrenByParent[next]?.map((card) => card.id) ?? const []);
   }
   return result;
-}
-
-bool _subtreeContainsActiveCard(
-  String cardId,
-  Map<String, List<NationalFocusCard>> childrenByParent,
-  Map<String, NationalFocusCard> cardsById,
-) {
-  final branchIds = <String>{
-    cardId,
-    ..._descendantsOf(cardId, childrenByParent),
-  };
-  return branchIds.any((id) {
-    final card = cardsById[id];
-    return card != null && card.state != NationalFocusCardState.extinguished;
-  });
 }

@@ -67,3 +67,17 @@ export const NATIONAL_FOCUS_LUCIDE_ICONS: readonly NationalFocusIconEntry[] = [
   { key: 'lucide:bell', label: '提醒', category: '学习与专注' },
   { key: 'lucide:lightbulb', label: '灵感', category: '反思与治理' },
 ];
+
+/**
+ * A group icon is persisted into the shared cloud snapshot, so only curated
+ * keys are accepted: an unknown key would render as the default icon on every
+ * device and could never be cleaned up from MCP again.
+ */
+const NATIONAL_FOCUS_ICON_KEYS: ReadonlySet<string> = new Set(
+  NATIONAL_FOCUS_LUCIDE_ICONS.map((entry) => entry.key),
+);
+
+export function isValidNationalFocusIconKey(value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  return NATIONAL_FOCUS_ICON_KEYS.has(value.trim());
+}

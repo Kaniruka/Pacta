@@ -6,7 +6,7 @@
 
 [![Flutter checks](https://github.com/Kaniruka/Pacta/actions/workflows/flutter-checks.yml/badge.svg?branch=master)](https://github.com/Kaniruka/Pacta/actions/workflows/flutter-checks.yml)
 [![Release](https://github.com/Kaniruka/Pacta/actions/workflows/release.yml/badge.svg)](https://github.com/Kaniruka/Pacta/actions/workflows/release.yml)
-[![version](https://img.shields.io/badge/version-0.4.0%2B5-blue)](pubspec.yaml)
+[![version](https://img.shields.io/badge/version-0.5.0%2B6-blue)](pubspec.yaml)
 [![license](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 
 [简体中文](README.md) · [English](README.en.md)
@@ -42,7 +42,7 @@ python scripts/pacta_build.py run -d windows
 | 命令 | 作用 |
 | --- | --- |
 | `python scripts/pacta_build.py` | 交互式两级菜单（也可显式传 `interactive` 或 `-i`）：运行调试 / 构建与打包 / 签名与发布凭据 / Supabase 云端配额与用量 |
-| `python scripts/pacta_build.py run -d windows` | 桌面调试；`-d android` 自动取第一台 Android 设备，或 `-d <device-id>` |
+| `  run -d windows` | 桌面调试；`-d android` 自动取第一台 Android 设备，或 `-d <device-id>` |
 | `python scripts/pacta_build.py run -d emulator-5554 --profile` | 指定设备与构建模式（`--debug`/`--profile`/`--release`） |
 | `python scripts/pacta_build.py build --target apk --release --split-per-abi` | 分 ABI 的 APK |
 | `python scripts/pacta_build.py build --target appbundle --release` | Google Play AAB |

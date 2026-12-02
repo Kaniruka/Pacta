@@ -6,7 +6,7 @@
 
 [![Flutter checks](https://github.com/Kaniruka/Pacta/actions/workflows/flutter-checks.yml/badge.svg?branch=master)](https://github.com/Kaniruka/Pacta/actions/workflows/flutter-checks.yml)
 [![Release](https://github.com/Kaniruka/Pacta/actions/workflows/release.yml/badge.svg)](https://github.com/Kaniruka/Pacta/actions/workflows/release.yml)
-[![version](https://img.shields.io/badge/version-0.4.0%2B5-blue)](pubspec.yaml)
+[![version](https://img.shields.io/badge/version-0.5.0%2B6-blue)](pubspec.yaml)
 [![license](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 
 [简体中文](README.md) · [English](README.en.md)

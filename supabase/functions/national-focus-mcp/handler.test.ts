@@ -34,6 +34,8 @@ function baseSnapshot() {
           exception_notes: null,
           is_in_tree: 1,
           parent_id: null,
+          group_id: null,
+          parent_group_id: null,
           state: 'lit',
           successful_days: 60,
           current_consecutive_days: 4,
@@ -41,6 +43,7 @@ function baseSnapshot() {
           maintenance_cycle_started: 1,
           failure_reason: null,
           cascade_source_card_id: null,
+          cascade_source_group_id: null,
           cascade_prior_state: null,
           review_disposition: 'accepted',
           active_strengthening_level: 1,
@@ -59,6 +62,8 @@ function baseSnapshot() {
           exception_notes: 'skip when ill',
           is_in_tree: 1,
           parent_id: 'tree-a',
+          group_id: null,
+          parent_group_id: null,
           state: 'pending_today_confirmation',
           successful_days: 2,
           current_consecutive_days: 2,
@@ -66,6 +71,7 @@ function baseSnapshot() {
           maintenance_cycle_started: 1,
           failure_reason: null,
           cascade_source_card_id: null,
+          cascade_source_group_id: null,
           cascade_prior_state: null,
           review_disposition: 'accepted',
           active_strengthening_level: null,
@@ -84,6 +90,8 @@ function baseSnapshot() {
           exception_notes: null,
           is_in_tree: 1,
           parent_id: null,
+          group_id: null,
+          parent_group_id: null,
           state: 'extinguished',
           successful_days: 1,
           current_consecutive_days: 0,
@@ -91,6 +99,7 @@ function baseSnapshot() {
           maintenance_cycle_started: 1,
           failure_reason: 'missed',
           cascade_source_card_id: null,
+          cascade_source_group_id: null,
           cascade_prior_state: null,
           review_disposition: 'accepted',
           active_strengthening_level: null,
@@ -109,6 +118,8 @@ function baseSnapshot() {
           exception_notes: null,
           is_in_tree: 0,
           parent_id: null,
+          group_id: null,
+          parent_group_id: null,
           state: 'extinguished',
           successful_days: 0,
           current_consecutive_days: 0,
@@ -116,6 +127,7 @@ function baseSnapshot() {
           maintenance_cycle_started: 0,
           failure_reason: null,
           cascade_source_card_id: null,
+          cascade_source_group_id: null,
           cascade_prior_state: null,
           review_disposition: 'accepted',
           active_strengthening_level: null,
@@ -134,6 +146,8 @@ function baseSnapshot() {
           exception_notes: null,
           is_in_tree: 0,
           parent_id: null,
+          group_id: null,
+          parent_group_id: null,
           state: 'extinguished',
           successful_days: 0,
           current_consecutive_days: 0,
@@ -141,6 +155,7 @@ function baseSnapshot() {
           maintenance_cycle_started: 0,
           failure_reason: null,
           cascade_source_card_id: null,
+          cascade_source_group_id: null,
           cascade_prior_state: null,
           review_disposition: 'accepted',
           active_strengthening_level: null,
@@ -148,6 +163,286 @@ function baseSnapshot() {
           created_at: epoch('2026-10-05T00:00:00Z'),
           updated_at: epoch('2026-10-20T00:00:00Z'),
           deleted_at: epoch('2026-10-20T00:00:00Z'),
+        },
+        {
+          user_id: ownerId,
+          id: 'member-lit-1',
+          name: '晨读',
+          trigger_condition: '',
+          action: 'group member action',
+          scope: null,
+          exception_notes: null,
+          is_in_tree: 1,
+          parent_id: null,
+          group_id: 'group-lit',
+          parent_group_id: null,
+          state: 'lit',
+          successful_days: 3,
+          current_consecutive_days: 0,
+          best_consecutive_days: 3,
+          maintenance_cycle_started: 1,
+          failure_reason: null,
+          cascade_source_card_id: null,
+          cascade_source_group_id: null,
+          cascade_prior_state: null,
+          review_disposition: 'accepted',
+          active_strengthening_level: null,
+          icon_key: 'lucide:book-open',
+          created_at: epoch('2026-10-09T00:00:00Z'),
+          updated_at: epoch('2026-10-20T00:00:00Z'),
+          deleted_at: null,
+        },
+        {
+          user_id: ownerId,
+          id: 'member-lit-2',
+          name: '晨跑',
+          trigger_condition: '',
+          action: 'group member action',
+          scope: null,
+          exception_notes: null,
+          is_in_tree: 1,
+          parent_id: null,
+          group_id: 'group-lit',
+          parent_group_id: null,
+          state: 'extinguished',
+          successful_days: 3,
+          current_consecutive_days: 0,
+          best_consecutive_days: 3,
+          maintenance_cycle_started: 1,
+          failure_reason: null,
+          cascade_source_card_id: null,
+          cascade_source_group_id: null,
+          cascade_prior_state: null,
+          review_disposition: 'accepted',
+          active_strengthening_level: null,
+          icon_key: null,
+          created_at: epoch('2026-10-09T00:00:00Z'),
+          updated_at: epoch('2026-10-20T00:00:00Z'),
+          deleted_at: null,
+        },
+        {
+          user_id: ownerId,
+          id: 'member-pending-1',
+          name: '晚间复盘',
+          trigger_condition: '',
+          action: 'group member action',
+          scope: null,
+          exception_notes: null,
+          is_in_tree: 1,
+          parent_id: null,
+          group_id: 'group-pending',
+          parent_group_id: null,
+          state: 'lit',
+          successful_days: 3,
+          current_consecutive_days: 0,
+          best_consecutive_days: 3,
+          maintenance_cycle_started: 1,
+          failure_reason: null,
+          cascade_source_card_id: null,
+          cascade_source_group_id: null,
+          cascade_prior_state: null,
+          review_disposition: 'accepted',
+          active_strengthening_level: null,
+          icon_key: null,
+          created_at: epoch('2026-10-09T00:00:00Z'),
+          updated_at: epoch('2026-10-20T00:00:00Z'),
+          deleted_at: null,
+        },
+        {
+          user_id: ownerId,
+          id: 'member-pending-2',
+          name: '晚间拉伸',
+          trigger_condition: '',
+          action: 'group member action',
+          scope: null,
+          exception_notes: null,
+          is_in_tree: 1,
+          parent_id: null,
+          group_id: 'group-pending',
+          parent_group_id: null,
+          state: 'pending_today_confirmation',
+          successful_days: 3,
+          current_consecutive_days: 0,
+          best_consecutive_days: 3,
+          maintenance_cycle_started: 1,
+          failure_reason: null,
+          cascade_source_card_id: null,
+          cascade_source_group_id: null,
+          cascade_prior_state: null,
+          review_disposition: 'accepted',
+          active_strengthening_level: null,
+          icon_key: null,
+          created_at: epoch('2026-10-09T00:00:00Z'),
+          updated_at: epoch('2026-10-20T00:00:00Z'),
+          deleted_at: null,
+        },
+        {
+          user_id: ownerId,
+          id: 'member-ext-1',
+          name: '晨间冥想',
+          trigger_condition: '',
+          action: 'group member action',
+          scope: null,
+          exception_notes: null,
+          is_in_tree: 1,
+          parent_id: null,
+          group_id: 'group-extinguished',
+          parent_group_id: null,
+          state: 'extinguished',
+          successful_days: 3,
+          current_consecutive_days: 0,
+          best_consecutive_days: 3,
+          maintenance_cycle_started: 1,
+          failure_reason: null,
+          cascade_source_card_id: null,
+          cascade_source_group_id: null,
+          cascade_prior_state: null,
+          review_disposition: 'accepted',
+          active_strengthening_level: null,
+          icon_key: null,
+          created_at: epoch('2026-10-09T00:00:00Z'),
+          updated_at: epoch('2026-10-20T00:00:00Z'),
+          deleted_at: null,
+        },
+        {
+          user_id: ownerId,
+          id: 'member-ext-2',
+          name: '晨间写作',
+          trigger_condition: '',
+          action: 'group member action',
+          scope: null,
+          exception_notes: null,
+          is_in_tree: 1,
+          parent_id: null,
+          group_id: 'group-extinguished',
+          parent_group_id: null,
+          state: 'extinguished',
+          successful_days: 3,
+          current_consecutive_days: 0,
+          best_consecutive_days: 3,
+          maintenance_cycle_started: 1,
+          failure_reason: null,
+          cascade_source_card_id: null,
+          cascade_source_group_id: null,
+          cascade_prior_state: null,
+          review_disposition: 'accepted',
+          active_strengthening_level: null,
+          icon_key: null,
+          created_at: epoch('2026-10-09T00:00:00Z'),
+          updated_at: epoch('2026-10-20T00:00:00Z'),
+          deleted_at: null,
+        },
+        {
+          user_id: ownerId,
+          id: 'free-1',
+          name: '自由点亮',
+          trigger_condition: '',
+          action: 'free card action',
+          scope: null,
+          exception_notes: null,
+          is_in_tree: 1,
+          parent_id: null,
+          group_id: null,
+          parent_group_id: null,
+          state: 'lit',
+          successful_days: 2,
+          current_consecutive_days: 0,
+          best_consecutive_days: 2,
+          maintenance_cycle_started: 1,
+          failure_reason: null,
+          cascade_source_card_id: null,
+          cascade_source_group_id: null,
+          cascade_prior_state: null,
+          review_disposition: 'accepted',
+          active_strengthening_level: null,
+          icon_key: 'lucide:sunrise',
+          created_at: epoch('2026-10-10T00:00:00Z'),
+          updated_at: epoch('2026-10-20T00:00:00Z'),
+          deleted_at: null,
+        },
+        {
+          user_id: ownerId,
+          id: 'free-2',
+          name: '自由熄灭',
+          trigger_condition: '',
+          action: 'free card action',
+          scope: null,
+          exception_notes: null,
+          is_in_tree: 1,
+          parent_id: null,
+          group_id: null,
+          parent_group_id: null,
+          state: 'extinguished',
+          successful_days: 2,
+          current_consecutive_days: 0,
+          best_consecutive_days: 2,
+          maintenance_cycle_started: 1,
+          failure_reason: null,
+          cascade_source_card_id: null,
+          cascade_source_group_id: null,
+          cascade_prior_state: null,
+          review_disposition: 'accepted',
+          active_strengthening_level: null,
+          icon_key: null,
+          created_at: epoch('2026-10-10T00:00:00Z'),
+          updated_at: epoch('2026-10-20T00:00:00Z'),
+          deleted_at: null,
+        },
+        {
+          user_id: ownerId,
+          id: 'free-3',
+          name: '自由三',
+          trigger_condition: '',
+          action: 'free card action',
+          scope: null,
+          exception_notes: null,
+          is_in_tree: 1,
+          parent_id: null,
+          group_id: null,
+          parent_group_id: null,
+          state: 'extinguished',
+          successful_days: 2,
+          current_consecutive_days: 0,
+          best_consecutive_days: 2,
+          maintenance_cycle_started: 1,
+          failure_reason: null,
+          cascade_source_card_id: null,
+          cascade_source_group_id: null,
+          cascade_prior_state: null,
+          review_disposition: 'accepted',
+          active_strengthening_level: null,
+          icon_key: null,
+          created_at: epoch('2026-10-10T00:00:00Z'),
+          updated_at: epoch('2026-10-20T00:00:00Z'),
+          deleted_at: null,
+        },
+        {
+          user_id: ownerId,
+          id: 'free-lib',
+          name: '库中自由',
+          trigger_condition: '',
+          action: 'free card action',
+          scope: null,
+          exception_notes: null,
+          is_in_tree: 0,
+          parent_id: null,
+          group_id: null,
+          parent_group_id: null,
+          state: 'extinguished',
+          successful_days: 2,
+          current_consecutive_days: 0,
+          best_consecutive_days: 2,
+          maintenance_cycle_started: 1,
+          failure_reason: null,
+          cascade_source_card_id: null,
+          cascade_source_group_id: null,
+          cascade_prior_state: null,
+          review_disposition: 'accepted',
+          active_strengthening_level: null,
+          icon_key: null,
+          created_at: epoch('2026-10-10T00:00:00Z'),
+          updated_at: epoch('2026-10-20T00:00:00Z'),
+          deleted_at: null,
         },
       ],
       local_national_focus_strengthening_levels: [
@@ -158,6 +453,42 @@ function baseSnapshot() {
           trigger_condition_override: 'before 06:00',
           action_override: null,
           created_at: epoch('2026-10-01T00:00:00Z'),
+          updated_at: epoch('2026-10-20T00:00:00Z'),
+        },
+      ],
+      local_national_focus_groups: [
+        {
+          user_id: ownerId,
+          id: 'group-lit',
+          name: '晨间三选二',
+          icon_key: 'lucide:sunrise',
+          parent_card_id: null,
+          parent_group_id: null,
+          allowed_failures: 1,
+          created_at: epoch('2026-10-06T00:00:00Z'),
+          updated_at: epoch('2026-10-20T00:00:00Z'),
+        },
+        {
+          user_id: ownerId,
+          id: 'group-pending',
+          name: '晚间二选一',
+          icon_key: null,
+          parent_card_id: null,
+          parent_group_id: null,
+          // 全部成员都必须点亮才达标：一份已点亮、一份待确认 => 待今日确认。
+          allowed_failures: 0,
+          created_at: epoch('2026-10-07T00:00:00Z'),
+          updated_at: epoch('2026-10-20T00:00:00Z'),
+        },
+        {
+          user_id: ownerId,
+          id: 'group-extinguished',
+          name: '从严三选三',
+          icon_key: 'lucide:target',
+          parent_card_id: null,
+          parent_group_id: null,
+          allowed_failures: 0,
+          created_at: epoch('2026-10-08T00:00:00Z'),
           updated_at: epoch('2026-10-20T00:00:00Z'),
         },
       ],
@@ -222,6 +553,9 @@ function fixture() {
         return null;
       }
       if (name === 'write_national_focus_mcp_snapshot') {
+        // The 7-arg RPC requires p_groups; a write without it would drop the
+        // whole group structure, so the store refuses it exactly like SQL does.
+        if (!Array.isArray(args.p_groups)) throw new StoreError('22023');
         const grant = await checkToken(args.p_token_hash, 'national_focus:readwrite');
         if (args.p_expected_revision !== snapshot.revision) throw new StoreError('PT409');
         snapshot = {
@@ -233,6 +567,8 @@ function fixture() {
           tables: {
             ...snapshot.tables,
             local_national_focus_cards: args.p_cards as typeof snapshot.tables.local_national_focus_cards,
+            local_national_focus_groups:
+              args.p_groups as typeof snapshot.tables.local_national_focus_groups,
             local_national_focus_strengthening_levels:
               args.p_strengthening_levels as typeof snapshot.tables.local_national_focus_strengthening_levels,
           },
@@ -673,4 +1009,635 @@ test('batch_mutate_national_focus applies multiple operations atomically and enf
   ).json();
   assert.equal(staleBatch.result.isError, true);
   assert.equal(staleBatch.result.structuredContent.error.code, 'snapshot_changed');
+});
+
+test('get_national_focus_tree projects groups with lit, pending and extinguished derived states', async () => {
+  const f = fixture();
+  const read = await (
+    await f.post(readonlyUrl, rpc('tools/call', { name: 'get_national_focus_tree', arguments: { expected_revision: 2 } }))
+  ).json();
+  assert.equal(read.result.isError, false);
+  const groups: any[] = read.result.structuredContent.groups;
+  assert.deepEqual(groups.map((g) => g.id), ['group-extinguished', 'group-lit', 'group-pending']);
+
+  const lit = groups.find((g) => g.id === 'group-lit');
+  assert.equal(lit.derived_state, 'lit');
+  assert.equal(lit.allowed_failures, 1);
+  assert.equal(lit.effective_allowed_failures, 1);
+  assert.equal(lit.min_required_count, 1);
+  assert.equal(lit.lit_count, 1);
+  assert.equal(lit.pending_count, 0);
+  assert.equal(lit.extinguished_count, 1);
+  assert.deepEqual(lit.member_card_ids, ['member-lit-1', 'member-lit-2']);
+  assert.equal(lit.icon_key, 'lucide:sunrise');
+  assert.equal(lit.created_at, '2026-10-06T00:00:00.000Z');
+
+  const pending = groups.find((g) => g.id === 'group-pending');
+  assert.equal(pending.derived_state, 'pending_today_confirmation');
+  assert.equal(pending.min_required_count, 2);
+  assert.equal(pending.lit_count, 1);
+  assert.equal(pending.pending_count, 1);
+  assert.equal(pending.extinguished_count, 0);
+
+  const extinguished = groups.find((g) => g.id === 'group-extinguished');
+  assert.equal(extinguished.derived_state, 'extinguished');
+  assert.equal(extinguished.allowed_failures, 0);
+  assert.equal(extinguished.effective_allowed_failures, 0);
+  assert.equal(extinguished.min_required_count, 2);
+  assert.equal(extinguished.extinguished_count, 2);
+
+  const member = read.result.structuredContent.cards.find((c: any) => c.id === 'member-lit-1');
+  assert.equal(member.group_id, 'group-lit');
+  assert.equal(member.parent_group_id, null);
+  assert.equal(member.cascade_source_group_id, null);
+  assert.equal(member.is_in_tree, true);
+
+  // Library read stays card-only: groups only exist in the tree.
+  const library = await (
+    await f.post(readonlyUrl, rpc('tools/call', { name: 'get_national_focus_library', arguments: { expected_revision: 2 } }))
+  ).json();
+  assert.equal(library.result.structuredContent.groups, undefined);
+  assert.equal(library.result.structuredContent.cards.some((c: any) => c.group_id !== null), false);
+});
+
+test('group write tools create, update, re-member and disband groups without touching card state', async () => {
+  const f = fixture();
+
+  // 1. create: two tree cards plus one library card become flat members.
+  const created = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'create_national_focus_group',
+        arguments: {
+          expected_revision: 2,
+          name: '晨间三选二',
+          icon_key: 'lucide:sunrise',
+          allowed_failures: 1,
+          member_card_ids: ['free-1', 'free-2', 'free-lib'],
+        },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(created.result.isError, false, JSON.stringify(created.result.structuredContent?.error));
+  assert.equal(created.result.structuredContent.metadata.revision, 3);
+  const newGroup = created.result.structuredContent.group;
+  assert.equal(newGroup.name, '晨间三选二');
+  assert.equal(newGroup.icon_key, 'lucide:sunrise');
+  assert.equal(newGroup.member_card_ids.length, 3);
+  assert.equal(newGroup.allowed_failures, 1);
+  assert.equal(newGroup.effective_allowed_failures, 1);
+  assert.equal(newGroup.min_required_count, 2);
+  assert.equal(newGroup.lit_count, 1);
+  assert.equal(newGroup.extinguished_count, 2);
+  // 3 members with tolerance 1 need 2 lit; only one member is lit.
+  assert.equal(newGroup.derived_state, 'extinguished');
+  const promoted = created.result.structuredContent.members.find((c: any) => c.id === 'free-lib');
+  assert.equal(promoted.is_in_tree, true);
+  assert.equal(promoted.group_id, newGroup.id);
+  // MCP never lights anything: a library card keeps its extinguished state.
+  assert.equal(promoted.state, 'extinguished');
+  assert.equal(promoted.parent_id, null);
+  assert.equal(promoted.parent_group_id, null);
+
+  // 2. Update metadata/tolerance, then re-member and auto-clamp.
+  const updated = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'update_national_focus_group',
+        arguments: {
+          expected_revision: 3,
+          group_id: newGroup.id,
+          name: '晨间全勤',
+          allowed_failures: 1,
+          icon_key: 'lucide:target',
+        },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(updated.result.isError, false);
+  assert.equal(updated.result.structuredContent.group.name, '晨间全勤');
+  assert.equal(updated.result.structuredContent.group.allowed_failures, 1);
+  assert.equal(updated.result.structuredContent.group.icon_key, 'lucide:target');
+  assert.equal(updated.result.structuredContent.metadata.revision, 4);
+
+  const clamped = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'set_national_focus_group_members',
+        arguments: { expected_revision: 4, group_id: newGroup.id, member_card_ids: ['free-1', 'free-3'] },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(clamped.result.isError, false, JSON.stringify(clamped.result.structuredContent?.error));
+  assert.equal(clamped.result.structuredContent.metadata.revision, 5);
+  assert.deepEqual(
+    clamped.result.structuredContent.group.member_card_ids.slice().sort(),
+    ['free-1', 'free-3'],
+  );
+  // Tolerance auto-clamps to member_count - 1 (2 members -> max 1).
+  assert.equal(clamped.result.structuredContent.group.allowed_failures, 1);
+  assert.equal(clamped.result.structuredContent.group.min_required_count, 1);
+  // Removed members are promoted to the group former parent, states untouched.
+  const promoted1 = clamped.result.structuredContent.members.find((c: any) => c.id === 'free-2');
+  assert.equal(promoted1.group_id, null);
+  assert.equal(promoted1.parent_group_id, null);
+  assert.equal(promoted1.is_in_tree, true);
+  assert.equal(promoted1.state, 'extinguished');
+  const promoted2 = clamped.result.structuredContent.members.find((c: any) => c.id === 'free-lib');
+  assert.equal(promoted2.group_id, null);
+  assert.equal(promoted2.state, 'extinguished');
+
+  // 3. Disband promotes remaining members and removes the row.
+  const disbanded = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'disband_national_focus_group',
+        arguments: { expected_revision: 5, group_id: newGroup.id },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(disbanded.result.isError, false);
+  assert.equal(disbanded.result.structuredContent.metadata.revision, 6);
+  assert.equal(disbanded.result.structuredContent.group, null);
+  assert.ok(!f.getSnapshot().tables.local_national_focus_groups.some((g) => g.id === newGroup.id));
+  const survivor = f.getSnapshot().tables.local_national_focus_cards.find((c) => c.id === 'free-1');
+  assert.equal(survivor.group_id, null);
+  assert.equal(survivor.is_in_tree, 1);
+  assert.equal(survivor.state, 'lit');
+});
+
+test('move_national_focus_card supports parent_group_id and rejects member moves and mixed card-group cycles', async () => {
+  const f = fixture();
+
+  // 1. A tree card hangs under a group.
+  const underGroup = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'move_national_focus_card',
+        arguments: { expected_revision: 2, card_id: 'tree-extinguished', is_in_tree: true, parent_group_id: 'group-lit' },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(underGroup.result.isError, false, JSON.stringify(underGroup.result.structuredContent?.error));
+  const moved = f.getSnapshot().tables.local_national_focus_cards.find((c) => c.id === 'tree-extinguished');
+  assert.equal(moved.parent_group_id, 'group-lit');
+  assert.equal(moved.parent_id, null);
+
+  // 2. A group member cannot be moved directly; the group tools own membership.
+  const memberMove = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'move_national_focus_card',
+        arguments: { expected_revision: 3, card_id: 'member-lit-1', is_in_tree: false },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(memberMove.result.isError, true);
+  assert.equal(memberMove.result.structuredContent.error.code, 'invalid_group_member');
+
+  // 3. parent_id and parent_group_id are mutually exclusive.
+  const both = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'move_national_focus_card',
+        arguments: {
+          expected_revision: 3,
+          card_id: 'tree-b',
+          is_in_tree: true,
+          parent_id: 'tree-a',
+          parent_group_id: 'group-lit',
+        },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(both.result.isError, true);
+  assert.equal(both.result.structuredContent.error.code, 'invalid_argument');
+
+  // 4. A group member card cannot act as a parent.
+  const underMember = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'move_national_focus_card',
+        arguments: { expected_revision: 3, card_id: 'free-2', is_in_tree: true, parent_id: 'member-lit-1' },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(underMember.result.isError, true);
+  assert.equal(underMember.result.structuredContent.error.code, 'invalid_group_member');
+
+  // 5. Mixed cycle: group under card tree-b, then tree-b under that group.
+  const created = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'create_national_focus_group',
+        arguments: {
+          expected_revision: 3,
+          name: '前置小组',
+          parent_card_id: 'tree-b',
+          member_card_ids: ['free-1', 'free-2'],
+        },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(created.result.isError, false, JSON.stringify(created.result.structuredContent?.error));
+  const cycleGroupId = created.result.structuredContent.group.id;
+
+  const cycle = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'move_national_focus_card',
+        arguments: { expected_revision: 4, card_id: 'tree-b', is_in_tree: true, parent_group_id: cycleGroupId },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(cycle.result.isError, true);
+  assert.equal(cycle.result.structuredContent.error.code, 'invalid_tree_placement');
+  assert.equal(f.getSnapshot().revision, 4);
+});
+
+test('move_national_focus_card takes a branch with its descendant groups to the library', async () => {
+  const f = fixture();
+  // tree-a currently holds tree-b; add a child group under tree-b first.
+  const withGroup = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'create_national_focus_group',
+        arguments: {
+          expected_revision: 2,
+          name: '前置小组',
+          member_card_ids: ['library-c'],
+        },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(withGroup.result.isError, false);
+  const groupId = withGroup.result.structuredContent.group.id;
+  const reparented = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'update_national_focus_group',
+        arguments: { expected_revision: 3, group_id: groupId, parent_card_id: 'tree-a' },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(reparented.result.isError, false);
+
+  const toLibrary = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'move_national_focus_card',
+        arguments: { expected_revision: 4, card_id: 'tree-a', is_in_tree: false },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(toLibrary.result.isError, false);
+  const snapshot = f.getSnapshot();
+  assert.equal(snapshot.tables.local_national_focus_groups.some((g) => g.id === groupId), false);
+  const formerMember = snapshot.tables.local_national_focus_cards.find((c) => c.id === 'library-c');
+  assert.equal(formerMember.group_id, null);
+  assert.equal(formerMember.parent_id, null);
+  assert.equal(formerMember.parent_group_id, null);
+  assert.equal(formerMember.is_in_tree, 0);
+  // Descendant cards of the branch survive as library cards with their own state.
+  const child = snapshot.tables.local_national_focus_cards.find((c) => c.id === 'tree-b');
+  assert.equal(child.is_in_tree, 0);
+  assert.equal(child.group_id, null);
+});
+
+test('group tools reject members with children, foreign members, nested ancestors, bad icons and Q10 violations', async () => {
+  const f = fixture();
+
+  // A card with downstream children cannot join a group.
+  const withChildren = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'create_national_focus_group',
+        arguments: { expected_revision: 2, name: '带下游', member_card_ids: ['tree-a'] },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(withChildren.result.isError, true);
+  assert.equal(withChildren.result.structuredContent.error.code, 'invalid_group_member');
+
+  // An existing member of another group cannot join a second group.
+  const foreign = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'create_national_focus_group',
+        arguments: { expected_revision: 2, name: '重复成员', member_card_ids: ['member-lit-1'] },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(foreign.result.isError, true);
+  assert.equal(foreign.result.structuredContent.error.code, 'invalid_group_member');
+
+  // Unknown icon keys are refused before any write happens.
+  const badIcon = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'create_national_focus_group',
+        arguments: {
+          expected_revision: 2,
+          name: '怪图标',
+          icon_key: 'lucide:not-a-real-icon',
+          member_card_ids: ['library-c'],
+        },
+      }),
+      rwToken,
+    )
+  ).json();
+
+  assert.equal(badIcon.result.isError, true);
+  assert.equal(badIcon.result.structuredContent.error.code, 'invalid_argument');
+
+  // Negative tolerance is refused instead of being clamped.
+  const negative = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'create_national_focus_group',
+        arguments: { expected_revision: 2, name: '负容错', allowed_failures: -1, member_card_ids: ['free-lib'] },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(negative.result.isError, true);
+  assert.equal(negative.result.structuredContent.error.code, 'invalid_argument');
+
+  // An empty member list is refused: use disband_national_focus_group instead.
+  const emptyMembers = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'set_national_focus_group_members',
+        arguments: { expected_revision: 2, group_id: 'group-lit', member_card_ids: [] },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(emptyMembers.result.isError, true);
+
+  // A group cannot be its own parent.
+  const selfParent = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'update_national_focus_group',
+        arguments: { expected_revision: 2, group_id: 'group-lit', parent_group_id: 'group-lit' },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(selfParent.result.isError, true);
+  assert.equal(selfParent.result.structuredContent.error.code, 'invalid_tree_placement');
+
+  // No write reached the cloud snapshot.
+  assert.equal(f.getSnapshot().revision, 2);
+});
+
+test('Q10: an extinguished group cannot keep lit downstream cards, but surviving lit siblings stay legal', async () => {
+  const f = fixture();
+
+  // group-lit derives 'lit' with member-lit-2 extinguished (tolerance 1).
+  // Tightening tolerance to 0 makes it extinguished; member-lit-1 stays lit.
+  const tightened = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'update_national_focus_group',
+        arguments: { expected_revision: 2, group_id: 'group-lit', allowed_failures: 0 },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(tightened.result.isError, false, JSON.stringify(tightened.result.structuredContent?.error));
+  assert.equal(tightened.result.structuredContent.group.derived_state, 'extinguished');
+  assert.equal(tightened.result.structuredContent.group.min_required_count, 2);
+  // The surviving lit sibling is untouched: no sibling cascade exists.
+  const survivor = f.getSnapshot().tables.local_national_focus_cards.find((c) => c.id === 'member-lit-1');
+  assert.equal(survivor.state, 'lit');
+
+  // Attaching a lit card downstream of that extinguished group is refused (Q10).
+  const downstreamLit = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'move_national_focus_card',
+        arguments: { expected_revision: 3, card_id: 'tree-a', is_in_tree: true, parent_group_id: 'group-lit' },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(downstreamLit.result.isError, true);
+  assert.equal(downstreamLit.result.structuredContent.error.code, 'invalid_tree_placement');
+
+  // An extinguished downstream card is legal under an extinguished group.
+  const downstreamDead = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'move_national_focus_card',
+        arguments: { expected_revision: 3, card_id: 'tree-extinguished', is_in_tree: true, parent_group_id: 'group-lit' },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(downstreamDead.result.isError, false, JSON.stringify(downstreamDead.result.structuredContent?.error));
+  assert.equal(downstreamDead.result.structuredContent.metadata.revision, 4);
+});
+
+test('Q10 crosses nested groups: a lit child group cannot move under an extinguished parent group', async () => {
+  const f = fixture();
+  const parentGroup = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'create_national_focus_group',
+        arguments: {
+          expected_revision: 2,
+          name: '外层严格组',
+          allowed_failures: 0,
+          member_card_ids: ['free-2'],
+        },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(parentGroup.result.isError, false, JSON.stringify(parentGroup.result.structuredContent?.error));
+  const parentGroupId = parentGroup.result.structuredContent.group.id;
+  assert.equal(parentGroup.result.structuredContent.group.derived_state, 'extinguished');
+
+  // group-lit holds member-lit-1 (lit): nesting it under the extinguished parent is refused.
+  const nested = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'update_national_focus_group',
+        arguments: { expected_revision: 3, group_id: 'group-lit', parent_group_id: parentGroupId },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(nested.result.isError, true);
+  assert.equal(nested.result.structuredContent.error.code, 'invalid_group_state');
+  assert.equal(f.getSnapshot().revision, 3);
+
+  // An all-extinguished group may nest: nothing lit lives below it.
+  const nestedDead = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'update_national_focus_group',
+        arguments: { expected_revision: 3, group_id: 'group-extinguished', parent_group_id: parentGroupId },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(nestedDead.result.isError, false, JSON.stringify(nestedDead.result.structuredContent?.error));
+  assert.equal(f.getSnapshot().revision, 4);
+});
+
+test('batch_mutate_national_focus combines card creation with group creation in one atomic revision', async () => {
+  const f = fixture();
+  const batch = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'batch_mutate_national_focus',
+        arguments: {
+          expected_revision: 2,
+          summary: '整理晨间组',
+          operations: [
+            { op: 'create', name: '晨间拉伸', action: '起床后先拉伸 2 分钟', icon_key: 'lucide:footprints' },
+            { op: 'update', card_id: 'free-2', action: '起床后 30 分钟内不碰限制组 App' },
+            { op: 'create_group', name: '晨间三条', allowed_failures: 1, member_card_ids: ['free-1', 'free-2'] },
+          ],
+        },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(batch.result.isError, false, JSON.stringify(batch.result.structuredContent?.error));
+  const body = batch.result.structuredContent;
+  assert.equal(body.metadata.revision, 3);
+  assert.equal(body.operations_applied, 3);
+  assert.deepEqual(body.created_card_ids, ['new-card-1']);
+  assert.equal(body.created_group_ids.length, 1);
+  assert.equal(body.groups.length, 1);
+  assert.equal(body.groups[0].member_card_ids.length, 2);
+  assert.ok(body.mutated_card_ids.includes('free-1'));
+  assert.ok(body.mutated_card_ids.includes('free-2'));
+  assert.equal(f.getSnapshot().tables.local_national_focus_groups.length, 4);
+  const created = f.getSnapshot().tables.local_national_focus_cards.find((c) => c.id === 'new-card-1');
+  assert.equal(created.is_in_tree, 0);
+  assert.equal(created.group_id, null);
+
+  // A created card still cannot enter the tree in the same batch as its creation.
+  const createAndMove = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'batch_mutate_national_focus',
+        arguments: {
+          expected_revision: 3,
+          operations: [
+            { op: 'create', name: '新卡', action: '起床 30 分钟内不用限制组 App' },
+            { op: 'move', card_id: 'new-card-2', is_in_tree: true, parent_id: null },
+          ],
+        },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(createAndMove.result.isError, true);
+  assert.equal(createAndMove.result.structuredContent.error.code, 'invalid_batch_operation');
+
+  // Group ops accept only allowlisted fields.
+  const forbiddenOp = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'batch_mutate_national_focus',
+        arguments: {
+          expected_revision: 3,
+          operations: [{ op: 'update_group', group_id: 'group-pending', state: 'lit' }],
+        },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(forbiddenOp.error.code, -32602);
+  assert.equal(f.getSnapshot().revision, 3);
+});
+
+test('group write tools require the readwrite scope and hide from the readonly surface', async () => {
+  const f = fixture();
+  const readonlyCall = await f.post(
+    readwriteUrl,
+    rpc('tools/call', {
+      name: 'create_national_focus_group',
+      arguments: { expected_revision: 2, name: '越权', member_card_ids: ['free-lib'] },
+    }),
+    roToken,
+  );
+  assert.equal(readonlyCall.status, 403);
+
+  const stale = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'disband_national_focus_group',
+        arguments: { expected_revision: 1, group_id: 'group-lit' },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(stale.result.isError, true);
+  assert.equal(stale.result.structuredContent.error.code, 'snapshot_changed');
+
+  const roTools = await (await f.post(readonlyUrl, rpc('tools/list'))).json();
+  const names = roTools.result.tools.map((t: { name: string }) => t.name);
+  assert.ok(!names.includes('create_national_focus_group'));
+  assert.ok(!names.includes('disband_national_focus_group'));
+  const rwTools = await (await f.post(readwriteUrl, rpc('tools/list'), rwToken)).json();
+  const rwNames = rwTools.result.tools.map((t: { name: string }) => t.name);
+  for (const tool of [
+    'create_national_focus_group',
+    'update_national_focus_group',
+    'set_national_focus_group_members',
+    'disband_national_focus_group',
+  ]) {
+    assert.ok(rwNames.includes(tool), tool);
+  }
 });

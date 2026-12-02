@@ -11,8 +11,8 @@ const metadata = { contract_version: 1, status: 'available', revision: 2,
   data_updated_at: '2026-10-20T23:00:00Z', freshness: 'latest_manual_upload' };
 const epoch = (value: string) => Date.parse(value) / 1000;
 
-function frozenTree(suffix: string) {
-  return JSON.stringify([
+function frozenCards(suffix: string) {
+  return [
     { id: `root-${suffix}`, name: 'Historical root', triggerCondition: 'before 07:00', action: 'read',
       scope: 'home', exceptionNotes: 'old exception', isInTree: true, parentId: null, state: 'extinguished',
       successfulDays: 12, currentConsecutiveDays: 0, bestConsecutiveDays: 12, maintenanceCycleStarted: true,
@@ -25,14 +25,24 @@ function frozenTree(suffix: string) {
       successfulDays: 3, currentConsecutiveDays: 0, bestConsecutiveDays: 3, maintenanceCycleStarted: false,
       failureReason: null, cascadeSourceCardId: `root-${suffix}`, cascadePriorState: 'lit',
       activeStrengtheningLevel: null, createdAt: epoch('2026-01-01T00:00:00Z'), updatedAt: epoch('2026-10-01T00:00:00Z') },
-  ]);
+  ];
+}
+
+/** Cloud Snapshot v5 freezes {cards, groups}; the group rows are structure only. */
+function frozenTree(suffix: string, groups: Record<string, unknown>[] = []) {
+  return JSON.stringify({ cards: frozenCards(suffix), groups });
+}
+
+/** A v4 backup on disk carries a bare array; historical reads must still explain it. */
+function legacyFrozenTree(suffix: string) {
+  return JSON.stringify(frozenCards(suffix));
 }
 
 function historyWithDamagedTree(damage: (tree: Record<string, unknown>[]) => void) {
   const snapshot = JSON.parse(JSON.stringify(rawHistory));
   const event = snapshot.tables.local_national_focus_failures.find((row: Record<string, unknown>) => row.id === 'event-b');
   const tree = JSON.parse(event.tree_snapshot);
-  damage(tree);
+  damage(tree.cards);
   event.tree_snapshot = JSON.stringify(tree);
   return snapshot;
 }
@@ -374,7 +384,7 @@ test('Unicode event IDs use code-point order and survive cursor continuation', a
 
 test('Issue61 synthetic replay: independent parent/child, cascade, deleted history and later reflection', async () => {
   const snapshot = JSON.parse(JSON.stringify(rawHistory));
-  const parentTree = JSON.parse(frozenTree('parent'));
+  const parentTree = JSON.parse(frozenTree('parent')).cards;
   parentTree[0].name = '同名国策';
   parentTree[1].name = '同名国策';
   const childTree = JSON.parse(JSON.stringify(parentTree));
@@ -383,7 +393,7 @@ test('Issue61 synthetic replay: independent parent/child, cascade, deleted histo
   childTree[1].cascadeSourceCardId = null;
   childTree[1].cascadePriorState = null;
   childTree[1].failureReason = 'child independently failed';
-  const deletedTree = JSON.parse(frozenTree('deleted'));
+  const deletedTree = JSON.parse(frozenTree('deleted')).cards;
   // This card has no current-card row; history must be self-contained.
   const events = [
     { id: 'independent-parent', card_id: 'root-parent', cause: 'active_extinguish', tree: parentTree,
@@ -391,7 +401,7 @@ test('Issue61 synthetic replay: independent parent/child, cascade, deleted histo
     { id: 'independent-child', card_id: 'cascade-parent', cause: 'active_extinguish', tree: childTree,
       failure_reason: 'child independently failed', shared_explanation: null },
     { id: 'missed-confirmation', card_id: 'root-missed', cause: 'missed_confirmation',
-      tree: JSON.parse(frozenTree('missed')), failure_reason: null, shared_explanation: null },
+      tree: JSON.parse(frozenTree('missed')).cards, failure_reason: null, shared_explanation: null },
     { id: 'soft-deleted-history', card_id: 'root-deleted', cause: 'active_extinguish', tree: deletedTree,
       failure_reason: 'before soft deletion', shared_explanation: null },
   ].map(({ tree, ...event }) => ({ ...event, batch_id: 'synthetic-batch',
@@ -480,4 +490,93 @@ test('Issue61 an old cursor cannot continue after a revision change; restart dis
   assert.equal(restarted.structuredContent.metadata.revision, 3);
   assert.deepEqual(restarted.structuredContent.events.map((event: any) => event.id), ['event-a', 'event-b', 'event-c']);
   assert.equal(restarted.structuredContent.next_cursor, null);
+});
+
+test('v5 frozen trees carry groups: detail returns cards + groups, list stays compact, v4 arrays still read', async () => {
+  const grouped = JSON.parse(JSON.stringify(rawHistory));
+  const group = {
+    id: 'group-b', name: '晨间三选二', iconKey: 'lucide:sunrise',
+    parentCardId: null, parentGroupId: null, allowedFailures: 1,
+    createdAt: epoch('2026-01-01T00:00:00Z'), updatedAt: epoch('2026-10-01T00:00:00Z'),
+  };
+  const cards = frozenCards('b');
+  cards[0].groupId = 'group-b';
+  cards[1].parentGroupId = 'group-b';
+  cards[1].cascadeSourceCardId = null;
+  cards[1].cascadeSourceGroupId = 'group-b';
+  grouped.tables.local_national_focus_failures[0].tree_snapshot = JSON.stringify({ cards, groups: [group] });
+
+  const f = fixture(token, grouped);
+  const list = await toolResult(await f.call('list_national_focus_failures', {
+    start_date: '2026-10-20', end_date: '2026-10-22', limit: 20, expected_revision: 2,
+  }));
+  const summary = list.structuredContent.events.find((item: any) => item.id === 'event-b');
+  assert.equal('cards' in summary, false);
+  assert.equal('groups' in summary, false);
+  assert.equal(summary.frozen_tree_card_count, 2);
+  assert.equal(summary.frozen_tree_group_count, 1);
+  assert.deepEqual(summary.cascaded_card_ids, []);
+  assert.deepEqual(summary.cascaded_group_ids, ['group-b']);
+
+  const detail = await toolResult(await f.call('get_national_focus_failure', { event_id: 'event-b', expected_revision: 2 }));
+  assert.equal(detail.structuredContent.event.cards.length, 2);
+  assert.equal(detail.structuredContent.event.groups.length, 1);
+  const frozenGroup = detail.structuredContent.event.groups[0];
+  assert.equal(frozenGroup.id, 'group-b');
+  assert.equal(frozenGroup.name, '晨间三选二');
+  assert.equal(frozenGroup.icon_key, 'lucide:sunrise');
+  assert.equal(frozenGroup.allowed_failures, 1);
+  assert.equal(frozenGroup.parent_card_id, null);
+  assert.equal('derived_state' in frozenGroup, false);
+  assert.equal(detail.structuredContent.event.cards[0].group_id, 'group-b');
+  assert.equal(detail.structuredContent.event.cards[1].cascade_source_group_id, 'group-b');
+  assert.deepEqual(detail.structuredContent.event.tree_snapshot, detail.structuredContent.event.cards);
+
+  const withTree = await toolResult(await f.call('list_national_focus_failures', {
+    start_date: '2026-10-20', end_date: '2026-10-22', limit: 20, include_tree_snapshot: true, expected_revision: 2,
+  }));
+  const paged = withTree.structuredContent.events.find((item: any) => item.id === 'event-b');
+  assert.equal(paged.tree_snapshot.length, 2);
+  assert.equal(paged.tree_groups.length, 1);
+  assert.equal(paged.tree_groups[0].id, 'group-b');
+});
+
+test('a pre-v5 bare-array backup stays readable as cards with no groups', async () => {
+  const legacy = JSON.parse(JSON.stringify(rawHistory));
+  legacy.tables.local_national_focus_failures[0].tree_snapshot = legacyFrozenTree('b');
+  const f = fixture(token, legacy);
+  const detail = await toolResult(await f.call('get_national_focus_failure', { event_id: 'event-b', expected_revision: 2 }));
+  assert.equal(detail.isError, false);
+  assert.equal(detail.structuredContent.metadata.status, 'available');
+  assert.equal(detail.structuredContent.event.cards.length, 2);
+  assert.deepEqual(detail.structuredContent.event.groups, []);
+  assert.equal(detail.structuredContent.event.cards[0].group_id, null);
+  assert.equal(detail.structuredContent.event.cards[0].cascade_source_group_id, null);
+});
+
+test('malformed frozen group links fail closed instead of leaking a partial tree', async () => {
+  const corruptions: Array<[string, (tree: any) => void]> = [
+    ['unknown member group', (tree) => { tree.cards[0].groupId = 'missing-group'; }],
+    ['unknown cascade group', (tree) => { tree.cards[1].cascadeSourceGroupId = 'missing-group'; }],
+    ['unknown parent group', (tree) => { tree.cards[1].parentGroupId = 'missing-group'; }],
+    ['group field not an array', (tree) => { tree.groups = 'nope'; }],
+    ['group with both parents', (tree) => {
+      tree.groups = [{ id: 'g', name: 'G', iconKey: null, parentCardId: 'root-b', parentGroupId: 'g',
+        allowedFailures: 1, createdAt: epoch('2026-01-01T00:00:00Z'), updatedAt: epoch('2026-10-01T00:00:00Z') }];
+      tree.cards[0].groupId = 'g';
+    }],
+  ];
+  for (const [label, damage] of corruptions) {
+    const snapshot = JSON.parse(JSON.stringify(rawHistory));
+    const event = snapshot.tables.local_national_focus_failures.find((row: any) => row.id === 'event-b');
+    const tree = JSON.parse(event.tree_snapshot);
+    damage(tree);
+    event.tree_snapshot = JSON.stringify(tree);
+    const f = fixture(token, snapshot);
+    const result = await toolResult(await f.call('list_national_focus_failures', {
+      start_date: '2026-10-20', end_date: '2026-10-22', expected_revision: 2,
+    }));
+    assert.equal(result.structuredContent.metadata.status, 'unsupported_snapshot', label);
+    assert.deepEqual(result.structuredContent.events, [], label);
+  }
 });

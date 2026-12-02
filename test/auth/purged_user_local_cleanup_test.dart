@@ -102,7 +102,7 @@ Future<void> _seedUser(PactaDatabase db, String userId) async {
           cardId: 'card-$userId',
           checkpointAt: now,
           cause: 'missed_confirmation',
-          treeSnapshot: '[]',
+          treeSnapshot: '{"cards": [], "groups": []}',
         ),
       );
   await db

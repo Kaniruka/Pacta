@@ -17,13 +17,15 @@ import 'cloud_sync_result.dart';
 
 /// 业务整份快照的载荷版本。
 ///
-/// 版本 4 在 v3（完整 core 2 + 重复日程规则表）之上移除了
-/// `local_national_focus_requirement_versions`（生效版本记录整表下线），
-/// 并让 `local_national_focus_cards.icon_key` 随快照跨端同步。
+/// 版本 5 在 v4（完整 core 2 + 重复日程规则表 + 卡片自定义图标键）之上加入
+/// 国策组：`local_national_focus_groups` 整表随快照跨端同步，
+/// `local_national_focus_cards` 新增 `group_id` / `parent_group_id` /
+/// `cascade_source_group_id`，失败记录的 `tree_snapshot` 升级为
+/// `{"cards": [...], "groups": [...]}` 对象。
 ///
-/// 客户端与读取侧都只走这一版：v4 是严格当前形状，缺表缺列整体拒绝；旧版
-/// v1/v2/v3 载荷不再被接受，客户端也不写出任何旧版形状。
-const int cloudSnapshotSchemaVersion = 4;
+/// 客户端与读取侧都只走这一版：v5 是严格当前形状，缺表缺列整体拒绝；旧版
+/// v1–v4 载荷不再被接受，客户端也不写出任何旧版形状。
+const int cloudSnapshotSchemaVersion = 5;
 
 /// 同一上传请求被用于不同内容（服务端 PT422）。自动上传必须停止并检查，
 /// 不能把它改写成新请求。
@@ -693,6 +695,9 @@ class CloudSnapshotRepository {
   static const _businessTables = <String>[
     'local_goals',
     'local_tasks',
+    // 组先于卡片：导出的顺序就是恢复写入的顺序，组是卡片 group_id /
+    // parent_group_id 的引用目标。
+    'local_national_focus_groups',
     'local_national_focus_cards',
     'local_national_focus_strengthening_levels',
     'local_national_focus_maintenance',
@@ -886,7 +891,8 @@ class CloudSnapshotRepository {
   ///
   /// 只清空“记录与进度”：点亮/连击/内化/失败记录、专注与预约记录、任务的
   /// 完成状态与专注进度、全部日程；国策卡的名称、规则、树布局与强化等级，
-  /// 下必为例与信号，目标（含置顶与排序）与任务本身全部保留。
+  /// 国策组（名称、图标、父节点与容错项数），下必为例与信号，目标（含置顶
+  /// 与排序）与任务本身全部保留。
   ///
   /// [expectedFingerprint] 是确认对话框弹出前捕获的本机指纹：确认期间任何
   /// 变化都让本次重置整体放弃，绝不按旧范围清空。重置前先持久保存本机恢复
@@ -1087,6 +1093,9 @@ class CloudSnapshotRepository {
     // 国策树：失败记录与结算进度本身就是“记录”。软删除的卡片连同它的强化
     // 等级一起消失；保留卡的结构（名称、规则、作用范围、树位置、强化等级）
     // 全部留下，只把状态与连续天数归零。
+    //
+    // 国策组是用户写下的树结构（名称、图标、父节点、容错项数），整表保留；
+    // 只有组归因属于运行期记录，随熄灭归因一起清空。
     await database.customStatement(
       'DELETE FROM local_national_focus_failures WHERE user_id = ?',
       [userId],
@@ -1105,6 +1114,22 @@ class CloudSnapshotRepository {
       'AND card_id NOT IN ('
       'SELECT id FROM local_national_focus_cards WHERE user_id = ?)',
       [userId, userId],
+    );
+    // 组本身一行都不删；只有父卡被删（或本来就不存在）时才回到根，与保留卡
+    // 的回根规则一致。留着悬空引用会让整份快照校验失败，组也会变得无法解释。
+    await database.customStatement(
+      'UPDATE local_national_focus_groups SET parent_card_id = NULL, '
+      'updated_at = ? WHERE user_id = ? AND parent_card_id IS NOT NULL '
+      'AND parent_card_id NOT IN ('
+      'SELECT id FROM local_national_focus_cards WHERE user_id = ?)',
+      [timestamp, userId, userId],
+    );
+    await database.customStatement(
+      'UPDATE local_national_focus_groups SET parent_group_id = NULL, '
+      'updated_at = ? WHERE user_id = ? AND parent_group_id IS NOT NULL '
+      'AND parent_group_id NOT IN ('
+      'SELECT id FROM local_national_focus_groups WHERE user_id = ?)',
+      [timestamp, userId, userId],
     );
 
     final retainedRows = await database
@@ -1148,7 +1173,8 @@ class CloudSnapshotRepository {
         "state = 'extinguished', successful_days = 0, "
         'current_consecutive_days = 0, best_consecutive_days = 0, '
         'maintenance_cycle_started = 0, failure_reason = NULL, '
-        'cascade_source_card_id = NULL, cascade_prior_state = NULL, '
+        'cascade_source_card_id = NULL, cascade_source_group_id = NULL, '
+        'cascade_prior_state = NULL, '
         "review_disposition = 'accepted', updated_at = ? "
         'WHERE user_id = ? AND id = ?',
         [
@@ -1289,6 +1315,11 @@ class CloudSnapshotRepository {
     if (rawTables['local_schedule_recurrences'] is! List) {
       throw StateError('快照缺少重复规则表，已整体拒绝；请重新上传完整快照。');
     }
+    // v5：国策组整表随快照同步。卡片行里的 group_id / parent_group_id 都
+    // 指向它，缺表就无法判断这些引用是“顶层”还是“组不存在”。
+    if (rawTables['local_national_focus_groups'] is! List) {
+      throw StateError('快照缺少国策组表，已整体拒绝；请重新上传完整快照。');
+    }
     const expectedTables = _businessTables;
     if (rawTables.keys.length != expectedTables.length ||
         !expectedTables.every(rawTables.containsKey)) {
@@ -1402,6 +1433,7 @@ class CloudSnapshotRepository {
     final goalIds = ids('local_goals');
     final taskIds = ids('local_tasks');
     final cardIds = ids('local_national_focus_cards');
+    final groupIds = ids('local_national_focus_groups');
     final sessionIds = ids('focus_sessions');
     final appointmentIds = ids('focus_appointments');
     final sourceIds = {
@@ -1409,6 +1441,12 @@ class CloudSnapshotRepository {
     };
     void requireReference(bool valid, String label) {
       if (!valid) throw StateError('Snapshot contains an unknown $label.');
+    }
+
+    // v5 的结构规则：不是“找不到引用”，而是形状本身不成立。单独给出中文
+    // 消息，恢复失败时用户能看出是国策组结构坏了。
+    void requireRule(bool valid, String message) {
+      if (!valid) throw StateError(message);
     }
 
     for (final row in tables['local_tasks']!) {
@@ -1445,6 +1483,112 @@ class CloudSnapshotRepository {
       if (parentId != null) {
         requireReference(cardIds.contains(parentId), 'parent card reference');
       }
+      // v5：组成员 / 组下游 / 组归因三列。值只能是 null 或已去首尾空白的
+      // 非空字符串；非空 group_id 的卡是组内单层原子成员（没有私有父节点，
+      // 也不挂在组下），parent_id 与 parent_group_id 互斥，两条熄灭归因也
+      // 互斥——同一次熄灭不可能既归因于卡片又归因于组。
+      final groupId = row['group_id'];
+      requireRule(
+        groupId == null ||
+            (groupId is String &&
+                groupId.isNotEmpty &&
+                groupId == groupId.trim()),
+        '快照中的国策组引用格式无效，已整体拒绝；请重新上传完整快照。',
+      );
+      if (groupId != null) {
+        requireReference(groupIds.contains(groupId), 'group reference');
+        requireRule(
+          parentId == null &&
+              row['parent_group_id'] == null &&
+              row['is_in_tree'] == 1,
+          '快照里的国策组成员不是树上的单层原子卡，已整体拒绝；'
+          '请重新上传完整快照。',
+        );
+      }
+      final parentGroupId = row['parent_group_id'];
+      requireRule(
+        parentGroupId == null ||
+            (parentGroupId is String &&
+                parentGroupId.isNotEmpty &&
+                parentGroupId == parentGroupId.trim()),
+        '快照中的父国策组引用格式无效，已整体拒绝；请重新上传完整快照。',
+      );
+      if (parentGroupId != null) {
+        requireReference(
+          groupIds.contains(parentGroupId),
+          'parent group reference',
+        );
+        requireRule(
+          parentId == null,
+          '快照里的国策卡同时挂在卡片与国策组下，已整体拒绝；'
+          '请重新上传完整快照。',
+        );
+      }
+      final cascadeSourceGroupId = row['cascade_source_group_id'];
+      requireRule(
+        cascadeSourceGroupId == null ||
+            (cascadeSourceGroupId is String &&
+                cascadeSourceGroupId.isNotEmpty &&
+                cascadeSourceGroupId == cascadeSourceGroupId.trim()),
+        '快照中的国策组熄灭归因格式无效，已整体拒绝；请重新上传完整快照。',
+      );
+      if (cascadeSourceGroupId != null) {
+        requireRule(
+          row['cascade_source_card_id'] == null,
+          '快照里的熄灭归因同时指向卡片与国策组，已整体拒绝；'
+          '请重新上传完整快照。',
+        );
+      }
+    }
+    for (final row in tables['local_national_focus_groups']!) {
+      final groupId = row['id'];
+      requireRule(
+        groupId is String && groupId.trim().isNotEmpty,
+        '快照里的国策组缺少标识，已整体拒绝；请重新上传完整快照。',
+      );
+      final name = row['name'];
+      requireRule(
+        name is String && name.trim().isNotEmpty,
+        '快照里的国策组名称为空，已整体拒绝；请重新上传完整快照。',
+      );
+      final iconKey = row['icon_key'];
+      requireRule(
+        iconKey == null ||
+            (iconKey is String &&
+                iconKey.isNotEmpty &&
+                iconKey == iconKey.trim()),
+        '快照里的国策组图标键无效，已整体拒绝；请重新上传完整快照。',
+      );
+      final allowedFailures = row['allowed_failures'];
+      requireRule(
+        allowedFailures is int && allowedFailures >= 0,
+        '快照里的国策组容错项数为负，已整体拒绝；请重新上传完整快照。',
+      );
+      final parentCardId = row['parent_card_id'];
+      final parentGroupId = row['parent_group_id'];
+      requireRule(
+        parentCardId == null || parentGroupId == null,
+        '快照里的国策组同时挂在卡片与国策组下，已整体拒绝；'
+        '请重新上传完整快照。',
+      );
+      if (parentCardId != null) {
+        requireReference(cardIds.contains(parentCardId), 'group parent card');
+      }
+      if (parentGroupId != null) {
+        requireReference(
+          groupIds.contains(parentGroupId),
+          'group parent group',
+        );
+      }
+    }
+    // 失败记录冻结的是 v5 的整棵树对象：{"cards": [...], "groups": [...]}。
+    // 裸数组是已废弃的 v4 形状，按脏数据整体拒绝，不做兼容读取。
+    for (final row in tables['local_national_focus_failures']!) {
+      requireRule(
+        _isNationalFocusTreeSnapshot(row['tree_snapshot']),
+        '快照里的国策失败树快照不是 v5 结构，已整体拒绝；'
+        '请重新上传完整快照。',
+      );
     }
     for (final row in tables['focus_appointments']!) {
       requireReference(
@@ -1709,6 +1853,22 @@ class CloudSnapshotRepository {
       weekdays.add(entry);
     }
     return weekdays;
+  }
+
+  /// 失败记录冻结的树快照必须是 v5 对象：`cards` 与 `groups` 两个数组。
+  ///
+  /// 客户端写出的永远是 `{"cards": [...], "groups": [...]}`；v4 的裸数组
+  /// 属于已废弃形状，按脏数据整体拒绝，不做兼容读取。
+  bool _isNationalFocusTreeSnapshot(Object? value) {
+    if (value is! String) return false;
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(value);
+    } on FormatException {
+      return false;
+    }
+    if (decoded is! Map<String, dynamic>) return false;
+    return decoded['cards'] is List && decoded['groups'] is List;
   }
 
   Future<List<String>> _tableColumns(String table) async {

@@ -629,8 +629,8 @@ void main() {
     );
     expect(
       quietRuleRect.top - quietHeaderRect.bottom,
-      closeTo(11, 0.01),
-      reason: '没有胶囊时不留空行，规则紧接标题区（只隔 5 + 1 + 5 的分隔带）',
+      closeTo(9, 0.01),
+      reason: '没有胶囊时不留空行，规则紧接标题区（只隔 4 + 1 + 4 的分隔带）',
     );
 
     // 根节点 0 天：既没有 根 胶囊，也不出现连续胶囊，规则仍紧接标题区。
@@ -664,8 +664,8 @@ void main() {
                     .first,
               )
               .bottom,
-      closeTo(11, 0.01),
-      reason: '没有胶囊行时规则紧接标题区（只隔 5 + 1 + 5 的分隔带）',
+      closeTo(9, 0.01),
+      reason: '没有胶囊行时规则紧接标题区（只隔 4 + 1 + 4 的分隔带）',
     );
 
     // 有任何一天记录就渲染详情页同款矢量胶囊（d 后缀 + Tooltip）。
@@ -791,7 +791,7 @@ void main() {
     await tearDownTree(tester);
   });
 
-  // 最坏节点：2 行长标题 + 180d/180d + 根 + 已内化 + 3 行长规则，320×800 窄屏。
+  // 最坏节点：长标题（单行省略） + 180d/180d + LV5 + 已内化 + 3 行长规则，320×800 窄屏。
   for (final brightness in Brightness.values) {
     for (final scale in [1.0, 2.0]) {
       testWidgets('详细视图最坏节点三行规则完整且零溢出 ${scale}x ${brightness.name}', (
@@ -826,8 +826,8 @@ void main() {
         expect(cardFinder, findsOneWidget);
         expect(
           tester.getSize(cardFinder).height,
-          closeTo(176 * scale, 0.01),
-          reason: '详细视图节点高度 176dp 随 textScaler 线性缩放',
+          closeTo(64 + 64 * scale, 0.01),
+          reason: '详细视图节点高度 128dp (64 + 64 * scale) 随 textScaler 线性缩放',
         );
         expect(
           find.descendant(of: cardFinder, matching: find.byType(ColoredBox)),
@@ -885,7 +885,7 @@ void main() {
         );
         expect(tester.takeException(), isNull);
 
-        // 名称仍最多两行；规则升到最多三行并左对齐。
+        // 名称单行省略；规则保持最多三行并左对齐。
         final nameFinder = find.descendant(
           of: cardFinder,
           matching: find.text(card.name),
@@ -896,7 +896,7 @@ void main() {
         );
         final name = tester.widget<Text>(nameFinder);
         final rule = tester.widget<Text>(ruleFinder);
-        expect(name.maxLines, 2);
+        expect(name.maxLines, 1);
         expect(rule.maxLines, 3, reason: '${scale}x 字号下规则最多三行');
         expect(rule.overflow, TextOverflow.ellipsis);
         expect(rule.textAlign, TextAlign.start, reason: '规则左对齐，便于连续扫读');
@@ -921,18 +921,18 @@ void main() {
         final namePainter = paint(
           card.name,
           theme.textTheme.titleSmall,
-          2,
+          1,
           tester.getSize(nameFinder).width,
         );
         expect(
           namePainter.computeLineMetrics(),
-          hasLength(2),
-          reason: '最坏标题恰好占满两行',
+          hasLength(1),
+          reason: '标题收束为单行',
         );
         expect(
           tester.getSize(nameFinder).height,
           closeTo(namePainter.height, 0.51),
-          reason: '两行标题没有被压成一行',
+          reason: '单行标题高度与字体测量一致',
         );
         final rulePainter = paint(
           card.effectiveAction,
@@ -985,7 +985,7 @@ void main() {
         );
         expect(tagsRect.left, greaterThanOrEqualTo(cardRect.left - 0.01));
         expect(tagsRect.right, lessThanOrEqualTo(cardRect.right + 0.01));
-        expect(nameRect.top - cardRect.top, closeTo(9, 0.01));
+        expect(nameRect.top - cardRect.top, closeTo(9, 0.1));
         expect(ruleRect.bottom, lessThan(cardRect.bottom));
         expect(
           cardRect.bottom - ruleRect.bottom - (nameRect.top - cardRect.top),

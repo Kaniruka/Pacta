@@ -1,3 +1,10 @@
+-- HISTORICAL (version-4 era fixture): after
+-- 202612010001_cloud_snapshot_schema_v5_and_mcp_groups a fresh version 4 write is
+-- refused with PT426, so the "complete version 4 upload is accepted" assertions
+-- below describe the protocol that existed when version 4 was current. Keep
+-- this file as the version-specific record; the current write contract is
+-- probed by cloud_snapshot_schema_v5.sql.
+--
 -- Rollback-only probe for whole-snapshot version 4 (complete core 2 + schedule
 -- recurrence). Run against an isolated Supabase project after applying
 -- 202611250001_cloud_snapshot_schema_v4.sql (and the migrations it builds on).

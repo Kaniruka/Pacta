@@ -1,5 +1,7 @@
 -- Rollback-only acceptance probe for read_national_focus_mcp_history_snapshot.
--- Run after migrations 202610210001 and 202610220001 in an isolated project.
+-- Run after 202612010001_cloud_snapshot_schema_v5_and_mcp_groups in an isolated
+-- project: the replacement upload below is a complete v5 payload (the history
+-- RPC keeps returning only local_national_focus_failures).
 -- All auth users and business fixtures are transaction-local; no ordinary user
 -- is selected or modified.
 begin;
@@ -166,15 +168,22 @@ reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub',current_setting('nf_content.owner_id'),true);
 select public.save_cloud_business_snapshot(1,
-  jsonb_build_object('schemaVersion',4,'userId',current_setting('nf_content.owner_id'),'tables',jsonb_build_object(
+  jsonb_build_object('schemaVersion',5,'userId',current_setting('nf_content.owner_id'),'tables',jsonb_build_object(
     'local_goals','[]'::jsonb,
     'local_schedules','[]'::jsonb,
     'local_schedule_recurrences','[]'::jsonb,
     'focus_appointments','[]'::jsonb,
+    'local_national_focus_groups','[]'::jsonb,
     'local_national_focus_cards',jsonb_build_array(jsonb_build_object(
       'user_id',current_setting('nf_content.owner_id'),
       'id','replacement-card',
       'name','Replacement card',
+      'is_in_tree',1,
+      'parent_id',null,
+      'group_id',null,
+      'parent_group_id',null,
+      'cascade_source_group_id',null,
+      'state','extinguished',
       'icon_key','lucide:book-open'
     )),
     'local_national_focus_strengthening_levels','[]'::jsonb,

@@ -47,15 +47,18 @@ void main() {
     final cards = await _rows(
       database,
       'SELECT id, name, trigger_condition, action, scope, exception_notes, '
-      'is_in_tree, parent_id, state, successful_days, current_consecutive_days, '
-      'best_consecutive_days, maintenance_cycle_started, failure_reason, '
-      'cascade_source_card_id, cascade_prior_state, review_disposition, '
-      'active_strengthening_level, icon_key FROM local_national_focus_cards '
+      'is_in_tree, parent_id, group_id, parent_group_id, '
+      'cascade_source_group_id, state, successful_days, '
+      'current_consecutive_days, best_consecutive_days, '
+      'maintenance_cycle_started, failure_reason, cascade_source_card_id, '
+      'cascade_prior_state, review_disposition, active_strengthening_level, '
+      'icon_key FROM local_national_focus_cards '
       "WHERE user_id = 'user-a' ORDER BY id",
     );
     expect(cards.map((row) => row['id']), [
       'card-child',
       'card-lib',
+      'card-member',
       'card-root',
     ]);
     for (final card in cards) {
@@ -66,6 +69,7 @@ void main() {
       expect(card['maintenance_cycle_started'], 0);
       expect(card['failure_reason'], isNull);
       expect(card['cascade_source_card_id'], isNull);
+      expect(card['cascade_source_group_id'], isNull);
       expect(card['cascade_prior_state'], isNull);
       expect(card['review_disposition'], 'accepted');
     }
@@ -85,6 +89,40 @@ void main() {
       isNull,
       reason: '指向不存在的强化等级时该字段收敛为空',
     );
+
+    // 国策组是用户写下的树结构：重置记录时整表保留，只有父卡被删的组回到根。
+    final groups = await _rows(
+      database,
+      'SELECT id, name, icon_key, parent_card_id, parent_group_id, '
+      'allowed_failures FROM local_national_focus_groups '
+      "WHERE user_id = 'user-a' ORDER BY id",
+    );
+    expect(groups.map((row) => row['id']), [
+      'group-card-child',
+      'group-orphan',
+      'group-root',
+    ]);
+    final rootGroup = groups.firstWhere((row) => row['id'] == 'group-root');
+    expect(rootGroup['name'], '保留国策组');
+    expect(rootGroup['icon_key'], 'lucide:layers');
+    expect(rootGroup['parent_card_id'], 'card-root', reason: '父卡保留时组仍挂在树上');
+    expect(rootGroup['parent_group_id'], isNull);
+    expect(rootGroup['allowed_failures'], 1, reason: '容错项数是用户写下的结构');
+    final childGroup = groups.firstWhere(
+      (row) => row['id'] == 'group-card-child',
+    );
+    expect(childGroup['parent_group_id'], 'group-root', reason: '组下嵌套的组保留');
+    final orphanGroup = groups.firstWhere((row) => row['id'] == 'group-orphan');
+    expect(
+      orphanGroup['parent_card_id'],
+      isNull,
+      reason: '父卡已被重置删掉时必须回根，否则快照会带悬空引用',
+    );
+    expect(orphanGroup['allowed_failures'], 0);
+    final member = cards.firstWhere((row) => row['id'] == 'card-member');
+    expect(member['group_id'], 'group-root', reason: '组成员身份是结构，不是记录');
+    expect(member['parent_id'], isNull);
+    expect(member['parent_group_id'], isNull);
 
     // 生效版本记录整表已下线：重置后既不会重建，也不能残留。
     final versionTable = await _rows(
@@ -337,6 +375,15 @@ void main() {
       )).single['is_complete'],
       1,
     );
+    expect(
+      (await _rows(
+        database,
+        "SELECT name, allowed_failures FROM local_national_focus_groups "
+        "WHERE user_id = 'user-b'",
+      )).single['name'],
+      '其他用户组',
+      reason: '其他账号的国策组结构也不受本次重置影响',
+    );
   });
 }
 
@@ -488,6 +535,9 @@ Future<void> _seed(PactaDatabase database) async {
     required String name,
     required int isInTree,
     String? parentId,
+    String? groupId,
+    String? parentGroupId,
+    String? cascadeSourceGroupId,
     required String state,
     int activeLevel = 0,
     int? deletedAt,
@@ -502,13 +552,17 @@ Future<void> _seed(PactaDatabase database) async {
     'exception_notes': exceptionNotes,
     'is_in_tree': isInTree,
     'parent_id': parentId,
+    'group_id': groupId,
+    'parent_group_id': parentGroupId,
     'state': state,
     'successful_days': 5,
     'current_consecutive_days': 3,
     'best_consecutive_days': 4,
     'maintenance_cycle_started': 1,
     'failure_reason': '漏确认',
-    'cascade_source_card_id': 'card-lib',
+    // 两条熄灭归因互斥：归因于组时就不能归因于卡片。
+    'cascade_source_card_id': cascadeSourceGroupId == null ? 'card-lib' : null,
+    'cascade_source_group_id': cascadeSourceGroupId,
     'cascade_prior_state': 'lit',
     'review_disposition': 'accepted',
     'active_strengthening_level': activeLevel == 0 ? null : activeLevel,
@@ -554,6 +608,18 @@ Future<void> _seed(PactaDatabase database) async {
     database,
     'local_national_focus_cards',
     card(
+      id: 'card-member',
+      name: '组成员',
+      isInTree: 1,
+      groupId: 'group-root',
+      state: 'lit',
+      cascadeSourceGroupId: 'group-card-child',
+    ),
+  );
+  await _insert(
+    database,
+    'local_national_focus_cards',
+    card(
       id: 'card-deleted',
       name: '已删除国策',
       isInTree: 0,
@@ -571,6 +637,8 @@ Future<void> _seed(PactaDatabase database) async {
     'exception_notes': null,
     'is_in_tree': 1,
     'parent_id': null,
+    'group_id': null,
+    'parent_group_id': null,
     'state': 'lit',
     'successful_days': 9,
     'current_consecutive_days': 2,
@@ -578,12 +646,68 @@ Future<void> _seed(PactaDatabase database) async {
     'maintenance_cycle_started': 1,
     'failure_reason': null,
     'cascade_source_card_id': null,
+    'cascade_source_group_id': null,
     'cascade_prior_state': null,
     'review_disposition': 'accepted',
     'active_strengthening_level': null,
     'created_at': created,
     'updated_at': updated,
     'deleted_at': null,
+  });
+
+  Map<String, Object?> focusGroup({
+    required String id,
+    required String name,
+    String? iconKey,
+    String? parentCardId,
+    String? parentGroupId,
+    int allowedFailures = 1,
+  }) => {
+    'user_id': 'user-a',
+    'id': id,
+    'name': name,
+    'icon_key': iconKey,
+    'parent_card_id': parentCardId,
+    'parent_group_id': parentGroupId,
+    'allowed_failures': allowedFailures,
+    'created_at': created,
+    'updated_at': updated,
+  };
+  // 组是用户写下的结构：一棵挂在卡片下的组、一个组下嵌套的子组，以及一个
+  // 父卡被软删除的组（重置删掉那张卡后必须回根）。
+  await _insert(
+    database,
+    'local_national_focus_groups',
+    focusGroup(
+      id: 'group-root',
+      name: '保留国策组',
+      iconKey: 'lucide:layers',
+      parentCardId: 'card-root',
+    ),
+  );
+  await _insert(
+    database,
+    'local_national_focus_groups',
+    focusGroup(
+      id: 'group-card-child',
+      name: '嵌套组',
+      parentGroupId: 'group-root',
+      allowedFailures: 0,
+    ),
+  );
+  await _insert(
+    database,
+    'local_national_focus_groups',
+    focusGroup(
+      id: 'group-orphan',
+      name: '孤儿组',
+      parentCardId: 'card-deleted',
+      allowedFailures: 0,
+    ),
+  );
+  await _insert(database, 'local_national_focus_groups', {
+    ...focusGroup(id: 'group-b', name: '其他用户组'),
+    'user_id': 'user-b',
   });
 
   Map<String, Object?> level(String cardId, int number, String? trigger) => {
@@ -624,7 +748,7 @@ Future<void> _seed(PactaDatabase database) async {
     'cause': 'missed_confirmation',
     'failure_reason': '漏确认',
     'shared_explanation': null,
-    'tree_snapshot': '[]',
+    'tree_snapshot': '{"cards": [], "groups": []}',
     'review_disposition': 'accepted',
     'reviewed_at': null,
   });

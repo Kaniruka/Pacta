@@ -637,7 +637,7 @@ Future<void> _seed(PactaDatabase database, PredecessorShape shape) async {
       'cause': 'missed_confirmation',
       'failure_reason': '原因$suffix',
       'shared_explanation': null,
-      'tree_snapshot': '[]',
+      'tree_snapshot': '{"cards": [], "groups": []}',
       'review_disposition': 'accepted',
       'reviewed_at': _epoch(checkpointAt.add(const Duration(hours: 5))),
     });

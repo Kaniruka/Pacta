@@ -1584,6 +1584,39 @@ class $LocalNationalFocusCardsTable extends LocalNationalFocusCards
         type: DriftSqlType.string,
         requiredDuringInsert: false,
       );
+  static const VerificationMeta _groupIdMeta = const VerificationMeta(
+    'groupId',
+  );
+  @override
+  late final GeneratedColumn<String> groupId = GeneratedColumn<String>(
+    'group_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _parentGroupIdMeta = const VerificationMeta(
+    'parentGroupId',
+  );
+  @override
+  late final GeneratedColumn<String> parentGroupId = GeneratedColumn<String>(
+    'parent_group_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _cascadeSourceGroupIdMeta =
+      const VerificationMeta('cascadeSourceGroupId');
+  @override
+  late final GeneratedColumn<String> cascadeSourceGroupId =
+      GeneratedColumn<String>(
+        'cascade_source_group_id',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _reviewDispositionMeta = const VerificationMeta(
     'reviewDisposition',
   );
@@ -1671,6 +1704,9 @@ class $LocalNationalFocusCardsTable extends LocalNationalFocusCards
     failureReason,
     cascadeSourceCardId,
     cascadePriorState,
+    groupId,
+    parentGroupId,
+    cascadeSourceGroupId,
     reviewDisposition,
     activeStrengtheningLevel,
     iconKey,
@@ -1826,6 +1862,30 @@ class $LocalNationalFocusCardsTable extends LocalNationalFocusCards
         ),
       );
     }
+    if (data.containsKey('group_id')) {
+      context.handle(
+        _groupIdMeta,
+        groupId.isAcceptableOrUnknown(data['group_id']!, _groupIdMeta),
+      );
+    }
+    if (data.containsKey('parent_group_id')) {
+      context.handle(
+        _parentGroupIdMeta,
+        parentGroupId.isAcceptableOrUnknown(
+          data['parent_group_id']!,
+          _parentGroupIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('cascade_source_group_id')) {
+      context.handle(
+        _cascadeSourceGroupIdMeta,
+        cascadeSourceGroupId.isAcceptableOrUnknown(
+          data['cascade_source_group_id']!,
+          _cascadeSourceGroupIdMeta,
+        ),
+      );
+    }
     if (data.containsKey('review_disposition')) {
       context.handle(
         _reviewDispositionMeta,
@@ -1949,6 +2009,18 @@ class $LocalNationalFocusCardsTable extends LocalNationalFocusCards
         DriftSqlType.string,
         data['${effectivePrefix}cascade_prior_state'],
       ),
+      groupId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}group_id'],
+      ),
+      parentGroupId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}parent_group_id'],
+      ),
+      cascadeSourceGroupId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cascade_source_group_id'],
+      ),
       reviewDisposition: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}review_disposition'],
@@ -2001,6 +2073,17 @@ class LocalNationalFocusCard extends DataClass
   final String? failureReason;
   final String? cascadeSourceCardId;
   final String? cascadePriorState;
+
+  /// 41：所属国策组。非空表示这张卡是组内成员（单层原子节点：此时
+  /// `parentId` 与 `parentGroupId` 必须为空，成员不再拥有私有子节点）。
+  final String? groupId;
+
+  /// 41：父节点是国策组时的组标识；与 `parentId` 互斥。
+  final String? parentGroupId;
+
+  /// 41：因上游国策组容错失败而连带熄灭时的组归因；与
+  /// `cascadeSourceCardId` 互斥，界面据此显示「受国策组「XX」连带熄灭」。
+  final String? cascadeSourceGroupId;
   final String reviewDisposition;
   final int? activeStrengtheningLevel;
 
@@ -2028,6 +2111,9 @@ class LocalNationalFocusCard extends DataClass
     this.failureReason,
     this.cascadeSourceCardId,
     this.cascadePriorState,
+    this.groupId,
+    this.parentGroupId,
+    this.cascadeSourceGroupId,
     required this.reviewDisposition,
     this.activeStrengtheningLevel,
     this.iconKey,
@@ -2066,6 +2152,15 @@ class LocalNationalFocusCard extends DataClass
     }
     if (!nullToAbsent || cascadePriorState != null) {
       map['cascade_prior_state'] = Variable<String>(cascadePriorState);
+    }
+    if (!nullToAbsent || groupId != null) {
+      map['group_id'] = Variable<String>(groupId);
+    }
+    if (!nullToAbsent || parentGroupId != null) {
+      map['parent_group_id'] = Variable<String>(parentGroupId);
+    }
+    if (!nullToAbsent || cascadeSourceGroupId != null) {
+      map['cascade_source_group_id'] = Variable<String>(cascadeSourceGroupId);
     }
     map['review_disposition'] = Variable<String>(reviewDisposition);
     if (!nullToAbsent || activeStrengtheningLevel != null) {
@@ -2115,6 +2210,15 @@ class LocalNationalFocusCard extends DataClass
       cascadePriorState: cascadePriorState == null && nullToAbsent
           ? const Value.absent()
           : Value(cascadePriorState),
+      groupId: groupId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(groupId),
+      parentGroupId: parentGroupId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(parentGroupId),
+      cascadeSourceGroupId: cascadeSourceGroupId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cascadeSourceGroupId),
       reviewDisposition: Value(reviewDisposition),
       activeStrengtheningLevel: activeStrengtheningLevel == null && nullToAbsent
           ? const Value.absent()
@@ -2163,6 +2267,11 @@ class LocalNationalFocusCard extends DataClass
       cascadePriorState: serializer.fromJson<String?>(
         json['cascadePriorState'],
       ),
+      groupId: serializer.fromJson<String?>(json['groupId']),
+      parentGroupId: serializer.fromJson<String?>(json['parentGroupId']),
+      cascadeSourceGroupId: serializer.fromJson<String?>(
+        json['cascadeSourceGroupId'],
+      ),
       reviewDisposition: serializer.fromJson<String>(json['reviewDisposition']),
       activeStrengtheningLevel: serializer.fromJson<int?>(
         json['activeStrengtheningLevel'],
@@ -2196,6 +2305,9 @@ class LocalNationalFocusCard extends DataClass
       'failureReason': serializer.toJson<String?>(failureReason),
       'cascadeSourceCardId': serializer.toJson<String?>(cascadeSourceCardId),
       'cascadePriorState': serializer.toJson<String?>(cascadePriorState),
+      'groupId': serializer.toJson<String?>(groupId),
+      'parentGroupId': serializer.toJson<String?>(parentGroupId),
+      'cascadeSourceGroupId': serializer.toJson<String?>(cascadeSourceGroupId),
       'reviewDisposition': serializer.toJson<String>(reviewDisposition),
       'activeStrengtheningLevel': serializer.toJson<int?>(
         activeStrengtheningLevel,
@@ -2225,6 +2337,9 @@ class LocalNationalFocusCard extends DataClass
     Value<String?> failureReason = const Value.absent(),
     Value<String?> cascadeSourceCardId = const Value.absent(),
     Value<String?> cascadePriorState = const Value.absent(),
+    Value<String?> groupId = const Value.absent(),
+    Value<String?> parentGroupId = const Value.absent(),
+    Value<String?> cascadeSourceGroupId = const Value.absent(),
     String? reviewDisposition,
     Value<int?> activeStrengtheningLevel = const Value.absent(),
     Value<String?> iconKey = const Value.absent(),
@@ -2259,6 +2374,13 @@ class LocalNationalFocusCard extends DataClass
     cascadePriorState: cascadePriorState.present
         ? cascadePriorState.value
         : this.cascadePriorState,
+    groupId: groupId.present ? groupId.value : this.groupId,
+    parentGroupId: parentGroupId.present
+        ? parentGroupId.value
+        : this.parentGroupId,
+    cascadeSourceGroupId: cascadeSourceGroupId.present
+        ? cascadeSourceGroupId.value
+        : this.cascadeSourceGroupId,
     reviewDisposition: reviewDisposition ?? this.reviewDisposition,
     activeStrengtheningLevel: activeStrengtheningLevel.present
         ? activeStrengtheningLevel.value
@@ -2307,6 +2429,13 @@ class LocalNationalFocusCard extends DataClass
       cascadePriorState: data.cascadePriorState.present
           ? data.cascadePriorState.value
           : this.cascadePriorState,
+      groupId: data.groupId.present ? data.groupId.value : this.groupId,
+      parentGroupId: data.parentGroupId.present
+          ? data.parentGroupId.value
+          : this.parentGroupId,
+      cascadeSourceGroupId: data.cascadeSourceGroupId.present
+          ? data.cascadeSourceGroupId.value
+          : this.cascadeSourceGroupId,
       reviewDisposition: data.reviewDisposition.present
           ? data.reviewDisposition.value
           : this.reviewDisposition,
@@ -2340,6 +2469,9 @@ class LocalNationalFocusCard extends DataClass
           ..write('failureReason: $failureReason, ')
           ..write('cascadeSourceCardId: $cascadeSourceCardId, ')
           ..write('cascadePriorState: $cascadePriorState, ')
+          ..write('groupId: $groupId, ')
+          ..write('parentGroupId: $parentGroupId, ')
+          ..write('cascadeSourceGroupId: $cascadeSourceGroupId, ')
           ..write('reviewDisposition: $reviewDisposition, ')
           ..write('activeStrengtheningLevel: $activeStrengtheningLevel, ')
           ..write('iconKey: $iconKey, ')
@@ -2369,6 +2501,9 @@ class LocalNationalFocusCard extends DataClass
     failureReason,
     cascadeSourceCardId,
     cascadePriorState,
+    groupId,
+    parentGroupId,
+    cascadeSourceGroupId,
     reviewDisposition,
     activeStrengtheningLevel,
     iconKey,
@@ -2397,6 +2532,9 @@ class LocalNationalFocusCard extends DataClass
           other.failureReason == this.failureReason &&
           other.cascadeSourceCardId == this.cascadeSourceCardId &&
           other.cascadePriorState == this.cascadePriorState &&
+          other.groupId == this.groupId &&
+          other.parentGroupId == this.parentGroupId &&
+          other.cascadeSourceGroupId == this.cascadeSourceGroupId &&
           other.reviewDisposition == this.reviewDisposition &&
           other.activeStrengtheningLevel == this.activeStrengtheningLevel &&
           other.iconKey == this.iconKey &&
@@ -2424,6 +2562,9 @@ class LocalNationalFocusCardsCompanion
   final Value<String?> failureReason;
   final Value<String?> cascadeSourceCardId;
   final Value<String?> cascadePriorState;
+  final Value<String?> groupId;
+  final Value<String?> parentGroupId;
+  final Value<String?> cascadeSourceGroupId;
   final Value<String> reviewDisposition;
   final Value<int?> activeStrengtheningLevel;
   final Value<String?> iconKey;
@@ -2449,6 +2590,9 @@ class LocalNationalFocusCardsCompanion
     this.failureReason = const Value.absent(),
     this.cascadeSourceCardId = const Value.absent(),
     this.cascadePriorState = const Value.absent(),
+    this.groupId = const Value.absent(),
+    this.parentGroupId = const Value.absent(),
+    this.cascadeSourceGroupId = const Value.absent(),
     this.reviewDisposition = const Value.absent(),
     this.activeStrengtheningLevel = const Value.absent(),
     this.iconKey = const Value.absent(),
@@ -2475,6 +2619,9 @@ class LocalNationalFocusCardsCompanion
     this.failureReason = const Value.absent(),
     this.cascadeSourceCardId = const Value.absent(),
     this.cascadePriorState = const Value.absent(),
+    this.groupId = const Value.absent(),
+    this.parentGroupId = const Value.absent(),
+    this.cascadeSourceGroupId = const Value.absent(),
     this.reviewDisposition = const Value.absent(),
     this.activeStrengtheningLevel = const Value.absent(),
     this.iconKey = const Value.absent(),
@@ -2507,6 +2654,9 @@ class LocalNationalFocusCardsCompanion
     Expression<String>? failureReason,
     Expression<String>? cascadeSourceCardId,
     Expression<String>? cascadePriorState,
+    Expression<String>? groupId,
+    Expression<String>? parentGroupId,
+    Expression<String>? cascadeSourceGroupId,
     Expression<String>? reviewDisposition,
     Expression<int>? activeStrengtheningLevel,
     Expression<String>? iconKey,
@@ -2537,6 +2687,10 @@ class LocalNationalFocusCardsCompanion
       if (cascadeSourceCardId != null)
         'cascade_source_card_id': cascadeSourceCardId,
       if (cascadePriorState != null) 'cascade_prior_state': cascadePriorState,
+      if (groupId != null) 'group_id': groupId,
+      if (parentGroupId != null) 'parent_group_id': parentGroupId,
+      if (cascadeSourceGroupId != null)
+        'cascade_source_group_id': cascadeSourceGroupId,
       if (reviewDisposition != null) 'review_disposition': reviewDisposition,
       if (activeStrengtheningLevel != null)
         'active_strengthening_level': activeStrengtheningLevel,
@@ -2566,6 +2720,9 @@ class LocalNationalFocusCardsCompanion
     Value<String?>? failureReason,
     Value<String?>? cascadeSourceCardId,
     Value<String?>? cascadePriorState,
+    Value<String?>? groupId,
+    Value<String?>? parentGroupId,
+    Value<String?>? cascadeSourceGroupId,
     Value<String>? reviewDisposition,
     Value<int?>? activeStrengtheningLevel,
     Value<String?>? iconKey,
@@ -2594,6 +2751,9 @@ class LocalNationalFocusCardsCompanion
       failureReason: failureReason ?? this.failureReason,
       cascadeSourceCardId: cascadeSourceCardId ?? this.cascadeSourceCardId,
       cascadePriorState: cascadePriorState ?? this.cascadePriorState,
+      groupId: groupId ?? this.groupId,
+      parentGroupId: parentGroupId ?? this.parentGroupId,
+      cascadeSourceGroupId: cascadeSourceGroupId ?? this.cascadeSourceGroupId,
       reviewDisposition: reviewDisposition ?? this.reviewDisposition,
       activeStrengtheningLevel:
           activeStrengtheningLevel ?? this.activeStrengtheningLevel,
@@ -2665,6 +2825,17 @@ class LocalNationalFocusCardsCompanion
     if (cascadePriorState.present) {
       map['cascade_prior_state'] = Variable<String>(cascadePriorState.value);
     }
+    if (groupId.present) {
+      map['group_id'] = Variable<String>(groupId.value);
+    }
+    if (parentGroupId.present) {
+      map['parent_group_id'] = Variable<String>(parentGroupId.value);
+    }
+    if (cascadeSourceGroupId.present) {
+      map['cascade_source_group_id'] = Variable<String>(
+        cascadeSourceGroupId.value,
+      );
+    }
     if (reviewDisposition.present) {
       map['review_disposition'] = Variable<String>(reviewDisposition.value);
     }
@@ -2711,12 +2882,603 @@ class LocalNationalFocusCardsCompanion
           ..write('failureReason: $failureReason, ')
           ..write('cascadeSourceCardId: $cascadeSourceCardId, ')
           ..write('cascadePriorState: $cascadePriorState, ')
+          ..write('groupId: $groupId, ')
+          ..write('parentGroupId: $parentGroupId, ')
+          ..write('cascadeSourceGroupId: $cascadeSourceGroupId, ')
           ..write('reviewDisposition: $reviewDisposition, ')
           ..write('activeStrengtheningLevel: $activeStrengtheningLevel, ')
           ..write('iconKey: $iconKey, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deletedAt: $deletedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $LocalNationalFocusGroupsTable extends LocalNationalFocusGroups
+    with TableInfo<$LocalNationalFocusGroupsTable, LocalNationalFocusGroup> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LocalNationalFocusGroupsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+    'user_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _iconKeyMeta = const VerificationMeta(
+    'iconKey',
+  );
+  @override
+  late final GeneratedColumn<String> iconKey = GeneratedColumn<String>(
+    'icon_key',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _parentCardIdMeta = const VerificationMeta(
+    'parentCardId',
+  );
+  @override
+  late final GeneratedColumn<String> parentCardId = GeneratedColumn<String>(
+    'parent_card_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _parentGroupIdMeta = const VerificationMeta(
+    'parentGroupId',
+  );
+  @override
+  late final GeneratedColumn<String> parentGroupId = GeneratedColumn<String>(
+    'parent_group_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _allowedFailuresMeta = const VerificationMeta(
+    'allowedFailures',
+  );
+  @override
+  late final GeneratedColumn<int> allowedFailures = GeneratedColumn<int>(
+    'allowed_failures',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    userId,
+    id,
+    name,
+    iconKey,
+    parentCardId,
+    parentGroupId,
+    allowedFailures,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'local_national_focus_groups';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LocalNationalFocusGroup> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('user_id')) {
+      context.handle(
+        _userIdMeta,
+        userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_userIdMeta);
+    }
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('icon_key')) {
+      context.handle(
+        _iconKeyMeta,
+        iconKey.isAcceptableOrUnknown(data['icon_key']!, _iconKeyMeta),
+      );
+    }
+    if (data.containsKey('parent_card_id')) {
+      context.handle(
+        _parentCardIdMeta,
+        parentCardId.isAcceptableOrUnknown(
+          data['parent_card_id']!,
+          _parentCardIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('parent_group_id')) {
+      context.handle(
+        _parentGroupIdMeta,
+        parentGroupId.isAcceptableOrUnknown(
+          data['parent_group_id']!,
+          _parentGroupIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('allowed_failures')) {
+      context.handle(
+        _allowedFailuresMeta,
+        allowedFailures.isAcceptableOrUnknown(
+          data['allowed_failures']!,
+          _allowedFailuresMeta,
+        ),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {userId, id};
+  @override
+  LocalNationalFocusGroup map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LocalNationalFocusGroup(
+      userId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}user_id'],
+      )!,
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      iconKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}icon_key'],
+      ),
+      parentCardId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}parent_card_id'],
+      ),
+      parentGroupId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}parent_group_id'],
+      ),
+      allowedFailures: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}allowed_failures'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $LocalNationalFocusGroupsTable createAlias(String alias) {
+    return $LocalNationalFocusGroupsTable(attachedDatabase, alias);
+  }
+}
+
+class LocalNationalFocusGroup extends DataClass
+    implements Insertable<LocalNationalFocusGroup> {
+  final String userId;
+  final String id;
+  final String name;
+  final String? iconKey;
+
+  /// 组挂在卡片下时的父卡；与 [parentGroupId] 互斥，空值表示顶层。
+  final String? parentCardId;
+
+  /// 组挂在另一个组下时的父组；与 [parentCardId] 互斥。
+  final String? parentGroupId;
+
+  /// 容错项数：成员总数 M 上最多允许 [allowedFailures] 项熄灭。
+  /// 取值范围 `0..max(0, M - 1)`，成员减少时自动收敛。
+  final int allowedFailures;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const LocalNationalFocusGroup({
+    required this.userId,
+    required this.id,
+    required this.name,
+    this.iconKey,
+    this.parentCardId,
+    this.parentGroupId,
+    required this.allowedFailures,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['user_id'] = Variable<String>(userId);
+    map['id'] = Variable<String>(id);
+    map['name'] = Variable<String>(name);
+    if (!nullToAbsent || iconKey != null) {
+      map['icon_key'] = Variable<String>(iconKey);
+    }
+    if (!nullToAbsent || parentCardId != null) {
+      map['parent_card_id'] = Variable<String>(parentCardId);
+    }
+    if (!nullToAbsent || parentGroupId != null) {
+      map['parent_group_id'] = Variable<String>(parentGroupId);
+    }
+    map['allowed_failures'] = Variable<int>(allowedFailures);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  LocalNationalFocusGroupsCompanion toCompanion(bool nullToAbsent) {
+    return LocalNationalFocusGroupsCompanion(
+      userId: Value(userId),
+      id: Value(id),
+      name: Value(name),
+      iconKey: iconKey == null && nullToAbsent
+          ? const Value.absent()
+          : Value(iconKey),
+      parentCardId: parentCardId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(parentCardId),
+      parentGroupId: parentGroupId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(parentGroupId),
+      allowedFailures: Value(allowedFailures),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory LocalNationalFocusGroup.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LocalNationalFocusGroup(
+      userId: serializer.fromJson<String>(json['userId']),
+      id: serializer.fromJson<String>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      iconKey: serializer.fromJson<String?>(json['iconKey']),
+      parentCardId: serializer.fromJson<String?>(json['parentCardId']),
+      parentGroupId: serializer.fromJson<String?>(json['parentGroupId']),
+      allowedFailures: serializer.fromJson<int>(json['allowedFailures']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'userId': serializer.toJson<String>(userId),
+      'id': serializer.toJson<String>(id),
+      'name': serializer.toJson<String>(name),
+      'iconKey': serializer.toJson<String?>(iconKey),
+      'parentCardId': serializer.toJson<String?>(parentCardId),
+      'parentGroupId': serializer.toJson<String?>(parentGroupId),
+      'allowedFailures': serializer.toJson<int>(allowedFailures),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  LocalNationalFocusGroup copyWith({
+    String? userId,
+    String? id,
+    String? name,
+    Value<String?> iconKey = const Value.absent(),
+    Value<String?> parentCardId = const Value.absent(),
+    Value<String?> parentGroupId = const Value.absent(),
+    int? allowedFailures,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => LocalNationalFocusGroup(
+    userId: userId ?? this.userId,
+    id: id ?? this.id,
+    name: name ?? this.name,
+    iconKey: iconKey.present ? iconKey.value : this.iconKey,
+    parentCardId: parentCardId.present ? parentCardId.value : this.parentCardId,
+    parentGroupId: parentGroupId.present
+        ? parentGroupId.value
+        : this.parentGroupId,
+    allowedFailures: allowedFailures ?? this.allowedFailures,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  LocalNationalFocusGroup copyWithCompanion(
+    LocalNationalFocusGroupsCompanion data,
+  ) {
+    return LocalNationalFocusGroup(
+      userId: data.userId.present ? data.userId.value : this.userId,
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      iconKey: data.iconKey.present ? data.iconKey.value : this.iconKey,
+      parentCardId: data.parentCardId.present
+          ? data.parentCardId.value
+          : this.parentCardId,
+      parentGroupId: data.parentGroupId.present
+          ? data.parentGroupId.value
+          : this.parentGroupId,
+      allowedFailures: data.allowedFailures.present
+          ? data.allowedFailures.value
+          : this.allowedFailures,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalNationalFocusGroup(')
+          ..write('userId: $userId, ')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('iconKey: $iconKey, ')
+          ..write('parentCardId: $parentCardId, ')
+          ..write('parentGroupId: $parentGroupId, ')
+          ..write('allowedFailures: $allowedFailures, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    userId,
+    id,
+    name,
+    iconKey,
+    parentCardId,
+    parentGroupId,
+    allowedFailures,
+    createdAt,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LocalNationalFocusGroup &&
+          other.userId == this.userId &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.iconKey == this.iconKey &&
+          other.parentCardId == this.parentCardId &&
+          other.parentGroupId == this.parentGroupId &&
+          other.allowedFailures == this.allowedFailures &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class LocalNationalFocusGroupsCompanion
+    extends UpdateCompanion<LocalNationalFocusGroup> {
+  final Value<String> userId;
+  final Value<String> id;
+  final Value<String> name;
+  final Value<String?> iconKey;
+  final Value<String?> parentCardId;
+  final Value<String?> parentGroupId;
+  final Value<int> allowedFailures;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const LocalNationalFocusGroupsCompanion({
+    this.userId = const Value.absent(),
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.iconKey = const Value.absent(),
+    this.parentCardId = const Value.absent(),
+    this.parentGroupId = const Value.absent(),
+    this.allowedFailures = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LocalNationalFocusGroupsCompanion.insert({
+    required String userId,
+    required String id,
+    required String name,
+    this.iconKey = const Value.absent(),
+    this.parentCardId = const Value.absent(),
+    this.parentGroupId = const Value.absent(),
+    this.allowedFailures = const Value.absent(),
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : userId = Value(userId),
+       id = Value(id),
+       name = Value(name),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<LocalNationalFocusGroup> custom({
+    Expression<String>? userId,
+    Expression<String>? id,
+    Expression<String>? name,
+    Expression<String>? iconKey,
+    Expression<String>? parentCardId,
+    Expression<String>? parentGroupId,
+    Expression<int>? allowedFailures,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (userId != null) 'user_id': userId,
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (iconKey != null) 'icon_key': iconKey,
+      if (parentCardId != null) 'parent_card_id': parentCardId,
+      if (parentGroupId != null) 'parent_group_id': parentGroupId,
+      if (allowedFailures != null) 'allowed_failures': allowedFailures,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LocalNationalFocusGroupsCompanion copyWith({
+    Value<String>? userId,
+    Value<String>? id,
+    Value<String>? name,
+    Value<String?>? iconKey,
+    Value<String?>? parentCardId,
+    Value<String?>? parentGroupId,
+    Value<int>? allowedFailures,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return LocalNationalFocusGroupsCompanion(
+      userId: userId ?? this.userId,
+      id: id ?? this.id,
+      name: name ?? this.name,
+      iconKey: iconKey ?? this.iconKey,
+      parentCardId: parentCardId ?? this.parentCardId,
+      parentGroupId: parentGroupId ?? this.parentGroupId,
+      allowedFailures: allowedFailures ?? this.allowedFailures,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (userId.present) {
+      map['user_id'] = Variable<String>(userId.value);
+    }
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (iconKey.present) {
+      map['icon_key'] = Variable<String>(iconKey.value);
+    }
+    if (parentCardId.present) {
+      map['parent_card_id'] = Variable<String>(parentCardId.value);
+    }
+    if (parentGroupId.present) {
+      map['parent_group_id'] = Variable<String>(parentGroupId.value);
+    }
+    if (allowedFailures.present) {
+      map['allowed_failures'] = Variable<int>(allowedFailures.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalNationalFocusGroupsCompanion(')
+          ..write('userId: $userId, ')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('iconKey: $iconKey, ')
+          ..write('parentCardId: $parentCardId, ')
+          ..write('parentGroupId: $parentGroupId, ')
+          ..write('allowedFailures: $allowedFailures, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -16549,6 +17311,8 @@ abstract class _$PactaDatabase extends GeneratedDatabase {
   late final $LocalTasksTable localTasks = $LocalTasksTable(this);
   late final $LocalNationalFocusCardsTable localNationalFocusCards =
       $LocalNationalFocusCardsTable(this);
+  late final $LocalNationalFocusGroupsTable localNationalFocusGroups =
+      $LocalNationalFocusGroupsTable(this);
   late final $LocalNationalFocusStrengtheningLevelsTable
   localNationalFocusStrengtheningLevels =
       $LocalNationalFocusStrengtheningLevelsTable(this);
@@ -16603,6 +17367,7 @@ abstract class _$PactaDatabase extends GeneratedDatabase {
     localGoals,
     localTasks,
     localNationalFocusCards,
+    localNationalFocusGroups,
     localNationalFocusStrengtheningLevels,
     localNationalFocusMaintenance,
     localNationalFocusFailures,
@@ -17299,6 +18064,9 @@ typedef $$LocalNationalFocusCardsTableCreateCompanionBuilder =
       Value<String?> failureReason,
       Value<String?> cascadeSourceCardId,
       Value<String?> cascadePriorState,
+      Value<String?> groupId,
+      Value<String?> parentGroupId,
+      Value<String?> cascadeSourceGroupId,
       Value<String> reviewDisposition,
       Value<int?> activeStrengtheningLevel,
       Value<String?> iconKey,
@@ -17326,6 +18094,9 @@ typedef $$LocalNationalFocusCardsTableUpdateCompanionBuilder =
       Value<String?> failureReason,
       Value<String?> cascadeSourceCardId,
       Value<String?> cascadePriorState,
+      Value<String?> groupId,
+      Value<String?> parentGroupId,
+      Value<String?> cascadeSourceGroupId,
       Value<String> reviewDisposition,
       Value<int?> activeStrengtheningLevel,
       Value<String?> iconKey,
@@ -17426,6 +18197,21 @@ class $$LocalNationalFocusCardsTableFilterComposer
 
   ColumnFilters<String> get cascadePriorState => $composableBuilder(
     column: $table.cascadePriorState,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get groupId => $composableBuilder(
+    column: $table.groupId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get parentGroupId => $composableBuilder(
+    column: $table.parentGroupId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cascadeSourceGroupId => $composableBuilder(
+    column: $table.cascadeSourceGroupId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -17554,6 +18340,21 @@ class $$LocalNationalFocusCardsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get groupId => $composableBuilder(
+    column: $table.groupId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get parentGroupId => $composableBuilder(
+    column: $table.parentGroupId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get cascadeSourceGroupId => $composableBuilder(
+    column: $table.cascadeSourceGroupId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get reviewDisposition => $composableBuilder(
     column: $table.reviewDisposition,
     builder: (column) => ColumnOrderings(column),
@@ -17663,6 +18464,19 @@ class $$LocalNationalFocusCardsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get groupId =>
+      $composableBuilder(column: $table.groupId, builder: (column) => column);
+
+  GeneratedColumn<String> get parentGroupId => $composableBuilder(
+    column: $table.parentGroupId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get cascadeSourceGroupId => $composableBuilder(
+    column: $table.cascadeSourceGroupId,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get reviewDisposition => $composableBuilder(
     column: $table.reviewDisposition,
     builder: (column) => column,
@@ -17749,6 +18563,9 @@ class $$LocalNationalFocusCardsTableTableManager
                 Value<String?> failureReason = const Value.absent(),
                 Value<String?> cascadeSourceCardId = const Value.absent(),
                 Value<String?> cascadePriorState = const Value.absent(),
+                Value<String?> groupId = const Value.absent(),
+                Value<String?> parentGroupId = const Value.absent(),
+                Value<String?> cascadeSourceGroupId = const Value.absent(),
                 Value<String> reviewDisposition = const Value.absent(),
                 Value<int?> activeStrengtheningLevel = const Value.absent(),
                 Value<String?> iconKey = const Value.absent(),
@@ -17774,6 +18591,9 @@ class $$LocalNationalFocusCardsTableTableManager
                 failureReason: failureReason,
                 cascadeSourceCardId: cascadeSourceCardId,
                 cascadePriorState: cascadePriorState,
+                groupId: groupId,
+                parentGroupId: parentGroupId,
+                cascadeSourceGroupId: cascadeSourceGroupId,
                 reviewDisposition: reviewDisposition,
                 activeStrengtheningLevel: activeStrengtheningLevel,
                 iconKey: iconKey,
@@ -17801,6 +18621,9 @@ class $$LocalNationalFocusCardsTableTableManager
                 Value<String?> failureReason = const Value.absent(),
                 Value<String?> cascadeSourceCardId = const Value.absent(),
                 Value<String?> cascadePriorState = const Value.absent(),
+                Value<String?> groupId = const Value.absent(),
+                Value<String?> parentGroupId = const Value.absent(),
+                Value<String?> cascadeSourceGroupId = const Value.absent(),
                 Value<String> reviewDisposition = const Value.absent(),
                 Value<int?> activeStrengtheningLevel = const Value.absent(),
                 Value<String?> iconKey = const Value.absent(),
@@ -17826,6 +18649,9 @@ class $$LocalNationalFocusCardsTableTableManager
                 failureReason: failureReason,
                 cascadeSourceCardId: cascadeSourceCardId,
                 cascadePriorState: cascadePriorState,
+                groupId: groupId,
+                parentGroupId: parentGroupId,
+                cascadeSourceGroupId: cascadeSourceGroupId,
                 reviewDisposition: reviewDisposition,
                 activeStrengtheningLevel: activeStrengtheningLevel,
                 iconKey: iconKey,
@@ -17861,6 +18687,307 @@ typedef $$LocalNationalFocusCardsTableProcessedTableManager =
         >,
       ),
       LocalNationalFocusCard,
+      PrefetchHooks Function()
+    >;
+typedef $$LocalNationalFocusGroupsTableCreateCompanionBuilder =
+    LocalNationalFocusGroupsCompanion Function({
+      required String userId,
+      required String id,
+      required String name,
+      Value<String?> iconKey,
+      Value<String?> parentCardId,
+      Value<String?> parentGroupId,
+      Value<int> allowedFailures,
+      required DateTime createdAt,
+      required DateTime updatedAt,
+      Value<int> rowid,
+    });
+typedef $$LocalNationalFocusGroupsTableUpdateCompanionBuilder =
+    LocalNationalFocusGroupsCompanion Function({
+      Value<String> userId,
+      Value<String> id,
+      Value<String> name,
+      Value<String?> iconKey,
+      Value<String?> parentCardId,
+      Value<String?> parentGroupId,
+      Value<int> allowedFailures,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$LocalNationalFocusGroupsTableFilterComposer
+    extends Composer<_$PactaDatabase, $LocalNationalFocusGroupsTable> {
+  $$LocalNationalFocusGroupsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get iconKey => $composableBuilder(
+    column: $table.iconKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get parentCardId => $composableBuilder(
+    column: $table.parentCardId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get parentGroupId => $composableBuilder(
+    column: $table.parentGroupId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get allowedFailures => $composableBuilder(
+    column: $table.allowedFailures,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$LocalNationalFocusGroupsTableOrderingComposer
+    extends Composer<_$PactaDatabase, $LocalNationalFocusGroupsTable> {
+  $$LocalNationalFocusGroupsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get iconKey => $composableBuilder(
+    column: $table.iconKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get parentCardId => $composableBuilder(
+    column: $table.parentCardId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get parentGroupId => $composableBuilder(
+    column: $table.parentGroupId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get allowedFailures => $composableBuilder(
+    column: $table.allowedFailures,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$LocalNationalFocusGroupsTableAnnotationComposer
+    extends Composer<_$PactaDatabase, $LocalNationalFocusGroupsTable> {
+  $$LocalNationalFocusGroupsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
+
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get iconKey =>
+      $composableBuilder(column: $table.iconKey, builder: (column) => column);
+
+  GeneratedColumn<String> get parentCardId => $composableBuilder(
+    column: $table.parentCardId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get parentGroupId => $composableBuilder(
+    column: $table.parentGroupId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get allowedFailures => $composableBuilder(
+    column: $table.allowedFailures,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$LocalNationalFocusGroupsTableTableManager
+    extends
+        RootTableManager<
+          _$PactaDatabase,
+          $LocalNationalFocusGroupsTable,
+          LocalNationalFocusGroup,
+          $$LocalNationalFocusGroupsTableFilterComposer,
+          $$LocalNationalFocusGroupsTableOrderingComposer,
+          $$LocalNationalFocusGroupsTableAnnotationComposer,
+          $$LocalNationalFocusGroupsTableCreateCompanionBuilder,
+          $$LocalNationalFocusGroupsTableUpdateCompanionBuilder,
+          (
+            LocalNationalFocusGroup,
+            BaseReferences<
+              _$PactaDatabase,
+              $LocalNationalFocusGroupsTable,
+              LocalNationalFocusGroup
+            >,
+          ),
+          LocalNationalFocusGroup,
+          PrefetchHooks Function()
+        > {
+  $$LocalNationalFocusGroupsTableTableManager(
+    _$PactaDatabase db,
+    $LocalNationalFocusGroupsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LocalNationalFocusGroupsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$LocalNationalFocusGroupsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$LocalNationalFocusGroupsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> userId = const Value.absent(),
+                Value<String> id = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String?> iconKey = const Value.absent(),
+                Value<String?> parentCardId = const Value.absent(),
+                Value<String?> parentGroupId = const Value.absent(),
+                Value<int> allowedFailures = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LocalNationalFocusGroupsCompanion(
+                userId: userId,
+                id: id,
+                name: name,
+                iconKey: iconKey,
+                parentCardId: parentCardId,
+                parentGroupId: parentGroupId,
+                allowedFailures: allowedFailures,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String userId,
+                required String id,
+                required String name,
+                Value<String?> iconKey = const Value.absent(),
+                Value<String?> parentCardId = const Value.absent(),
+                Value<String?> parentGroupId = const Value.absent(),
+                Value<int> allowedFailures = const Value.absent(),
+                required DateTime createdAt,
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => LocalNationalFocusGroupsCompanion.insert(
+                userId: userId,
+                id: id,
+                name: name,
+                iconKey: iconKey,
+                parentCardId: parentCardId,
+                parentGroupId: parentGroupId,
+                allowedFailures: allowedFailures,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$LocalNationalFocusGroupsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$PactaDatabase,
+      $LocalNationalFocusGroupsTable,
+      LocalNationalFocusGroup,
+      $$LocalNationalFocusGroupsTableFilterComposer,
+      $$LocalNationalFocusGroupsTableOrderingComposer,
+      $$LocalNationalFocusGroupsTableAnnotationComposer,
+      $$LocalNationalFocusGroupsTableCreateCompanionBuilder,
+      $$LocalNationalFocusGroupsTableUpdateCompanionBuilder,
+      (
+        LocalNationalFocusGroup,
+        BaseReferences<
+          _$PactaDatabase,
+          $LocalNationalFocusGroupsTable,
+          LocalNationalFocusGroup
+        >,
+      ),
+      LocalNationalFocusGroup,
       PrefetchHooks Function()
     >;
 typedef $$LocalNationalFocusStrengtheningLevelsTableCreateCompanionBuilder =
@@ -24811,6 +25938,11 @@ class $PactaDatabaseManager {
       $$LocalNationalFocusCardsTableTableManager(
         _db,
         _db.localNationalFocusCards,
+      );
+  $$LocalNationalFocusGroupsTableTableManager get localNationalFocusGroups =>
+      $$LocalNationalFocusGroupsTableTableManager(
+        _db,
+        _db.localNationalFocusGroups,
       );
   $$LocalNationalFocusStrengtheningLevelsTableTableManager
   get localNationalFocusStrengtheningLevels =>

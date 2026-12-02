@@ -1,5 +1,7 @@
 -- Rollback-only acceptance probe for read_national_focus_mcp_snapshot.
--- Run after migrations 202610210001 and 202610210002 in an isolated project.
+-- Run after 202612010001_cloud_snapshot_schema_v5_and_mcp_groups in an isolated
+-- project: the content RPC now also returns local_national_focus_groups, and a
+-- pre-v5 snapshot degrades that table to an empty array instead of missing it.
 -- All auth users and business fixtures are transaction-local; no ordinary user
 -- is selected or modified.
 begin;
@@ -95,8 +97,8 @@ set local role service_role;
 do $scope_and_reads$
 declare
   result jsonb;
-  expected text[] := array['local_national_focus_cards','local_national_focus_maintenance',
-    'local_national_focus_strengthening_levels'];
+  expected text[] := array['local_national_focus_cards','local_national_focus_groups',
+    'local_national_focus_maintenance','local_national_focus_strengthening_levels'];
   actual text[]; before_row jsonb; after_row jsonb;
 begin
   select jsonb_build_object('revision',revision,'payload',payload,'device_id',device_id,'device_name',device_name,
@@ -113,6 +115,10 @@ begin
   if result#>>'{tables,local_national_focus_cards,0,id}' <> 'owner-card'
     or result#>>'{tables,local_national_focus_strengthening_levels,0,action_override}' <> 'Strengthened action' then
     raise exception 'owner_focus_rows_missing'; end if;
+  -- A pre-v5 snapshot has no group table: the content RPC degrades it to [] so
+  -- the projection never sees a missing key.
+  if result -> 'tables' -> 'local_national_focus_groups' is distinct from '[]'::jsonb then
+    raise exception 'legacy_snapshot_group_table_not_degraded'; end if;
   perform public.read_national_focus_mcp_snapshot(current_setting('nf_content.owner_token'),1);
   select jsonb_build_object('revision',revision,'payload',payload,'device_id',device_id,'device_name',device_name,
     'data_updated_at',data_updated_at,'uploaded_at',uploaded_at,'row_count',row_count)
@@ -177,15 +183,32 @@ reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub',current_setting('nf_content.owner_id'),true);
 select public.save_cloud_business_snapshot(1,
-  jsonb_build_object('schemaVersion',4,'userId',current_setting('nf_content.owner_id'),'tables',jsonb_build_object(
+  jsonb_build_object('schemaVersion',5,'userId',current_setting('nf_content.owner_id'),'tables',jsonb_build_object(
     'local_goals','[]'::jsonb,
     'local_schedules','[]'::jsonb,
     'local_schedule_recurrences','[]'::jsonb,
     'focus_appointments','[]'::jsonb,
+    'local_national_focus_groups',jsonb_build_array(jsonb_build_object(
+      'user_id',current_setting('nf_content.owner_id'),
+      'id','replacement-group',
+      'name','替换组',
+      'icon_key',null,
+      'parent_card_id',null,
+      'parent_group_id',null,
+      'allowed_failures',0,
+      'created_at',1700000000,
+      'updated_at',1700000000
+    )),
     'local_national_focus_cards',jsonb_build_array(jsonb_build_object(
       'user_id',current_setting('nf_content.owner_id'),
       'id','replacement-card',
       'name','Replacement card',
+      'is_in_tree',1,
+      'parent_id',null,
+      'group_id','replacement-group',
+      'parent_group_id',null,
+      'cascade_source_group_id',null,
+      'state','lit',
       'icon_key','lucide:book-open'
     )),
     'local_national_focus_strengthening_levels','[]'::jsonb,
@@ -207,6 +230,11 @@ begin
   if result->>'status' <> 'available' or (result->>'revision')::bigint <> 2
     or result#>>'{tables,local_national_focus_cards,0,id}' <> 'replacement-card'
     or result#>>'{source_device,id}' <> 'replacement-device' then raise exception 'replacement_snapshot_missing'; end if;
+  -- v5 快照返回原样国策组数组（与云端存储逐字一致），而不是空集合。
+  if result#>>'{tables,local_national_focus_groups,0,id}' <> 'replacement-group'
+    or result#>>'{tables,local_national_focus_groups,0,name}' <> '替换组'
+    or jsonb_array_length(result -> 'tables' -> 'local_national_focus_groups') <> 1 then
+    raise exception 'v5_group_table_not_returned'; end if;
 end
 $replacement$;
 rollback;

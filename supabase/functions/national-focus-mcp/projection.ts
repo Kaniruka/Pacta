@@ -10,6 +10,8 @@ const STATUS_VALUES = new Set([
 const CARD_STATES = new Set(['lit', 'pending_today_confirmation', 'extinguished']);
 const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i;
 
+export type GroupDerivedState = 'lit' | 'pending_today_confirmation' | 'extinguished';
+
 export interface NationalFocusMetadata extends JsonObject {
   contract_version: 1;
   status: 'available' | 'no_snapshot' | 'legacy_snapshot' | 'unsupported_snapshot';
@@ -25,6 +27,8 @@ export interface ProjectedNationalFocusCard extends JsonObject {
   exception_notes: string | null;
   is_in_tree: boolean;
   parent_id: string | null;
+  group_id: string | null;
+  parent_group_id: string | null;
   state: string;
   successful_days: number;
   current_consecutive_days: number;
@@ -32,6 +36,7 @@ export interface ProjectedNationalFocusCard extends JsonObject {
   maintenance_cycle_started: boolean;
   failure_reason: string | null;
   cascade_source_card_id: string | null;
+  cascade_source_group_id: string | null;
   cascade_prior_state: string | null;
   active_strengthening_level: number | null;
   icon_key: string | null;
@@ -40,9 +45,33 @@ export interface ProjectedNationalFocusCard extends JsonObject {
   strengthening_levels: JsonObject[];
 }
 
+/**
+ * A National Focus group is a pure container: it stores structure and
+ * tolerance only. Every counter below is derived from its member cards on each
+ * projection, so a group can never drift from the tree it describes.
+ */
+export interface ProjectedNationalFocusGroup extends JsonObject {
+  id: string;
+  name: string;
+  icon_key: string | null;
+  parent_card_id: string | null;
+  parent_group_id: string | null;
+  allowed_failures: number;
+  effective_allowed_failures: number;
+  min_required_count: number;
+  member_card_ids: string[];
+  lit_count: number;
+  pending_count: number;
+  extinguished_count: number;
+  derived_state: GroupDerivedState;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface NationalFocusProjection {
   metadata: NationalFocusMetadata;
   cards: ProjectedNationalFocusCard[];
+  groups: ProjectedNationalFocusGroup[];
   maintenance: { last_settled_checkpoint_at: string } | null;
 }
 
@@ -55,6 +84,8 @@ interface CardRecord {
   exception_notes: string | null;
   is_in_tree: boolean;
   parent_id: string | null;
+  group_id: string | null;
+  parent_group_id: string | null;
   state: string;
   successful_days: number;
   current_consecutive_days: number;
@@ -62,10 +93,23 @@ interface CardRecord {
   maintenance_cycle_started: boolean;
   failure_reason: string | null;
   cascade_source_card_id: string | null;
+  cascade_source_group_id: string | null;
   cascade_prior_state: string | null;
   active_strengthening_level: number | null;
   icon_key: string | null;
   deleted_at: string | null;
+}
+
+/** Snapshot group rows carry structure and stored tolerance only. */
+interface GroupRecord {
+  id: string;
+  name: string;
+  icon_key: string | null;
+  parent_card_id: string | null;
+  parent_group_id: string | null;
+  allowed_failures: number;
+  created_at: string;
+  updated_at: string;
 }
 
 interface StrengtheningLevel {
@@ -101,6 +145,11 @@ function nullableTrimmedString(row: JsonObject, key: string): string | null {
   if (value === null) return null;
   if (typeof value !== 'string' || value.trim().length === 0 || value !== value.trim()) return fail();
   return value;
+}
+
+/** v5 adds the group link columns; pre-v5 snapshot rows simply do not carry them. */
+function optionalTrimmedLink(row: JsonObject, key: string): string | null {
+  return key in row ? nullableTrimmedString(row, key) : null;
 }
 
 function requiredBoolean(row: JsonObject, key: string): boolean {
@@ -144,6 +193,36 @@ function recordArray(tables: JsonObject, key: string): JsonObject[] {
   const value = tables[key];
   if (!Array.isArray(value) || !value.every(object)) return fail();
   return value;
+}
+
+/**
+ * Group tolerance always collapses into the members it can actually absorb:
+ * 0 .. max(0, M - 1). A stored value outside that window is clamped on read
+ * instead of being reported as if it were in force.
+ */
+export function effectiveAllowedFailures(allowedFailures: number, memberCount: number): number {
+  return Math.min(Math.max(0, allowedFailures), Math.max(0, memberCount - 1));
+}
+
+/**
+ * Q3/Q4: the group three-state is a pure function of member states. Exceeding
+ * tolerance cascades downstream only, never to siblings inside the group.
+ */
+export function deriveGroupState(
+  litCount: number,
+  pendingCount: number,
+  memberCount: number,
+  allowedFailures: number,
+): { effectiveAllowedFailures: number; minRequiredCount: number; derivedState: GroupDerivedState } {
+  const effective = effectiveAllowedFailures(allowedFailures, memberCount);
+  const minRequiredCount = memberCount === 0 ? 0 : Math.max(1, memberCount - effective);
+  if (litCount >= minRequiredCount) {
+    return { effectiveAllowedFailures: effective, minRequiredCount, derivedState: 'lit' };
+  }
+  if (litCount + pendingCount >= minRequiredCount) {
+    return { effectiveAllowedFailures: effective, minRequiredCount, derivedState: 'pending_today_confirmation' };
+  }
+  return { effectiveAllowedFailures: effective, minRequiredCount, derivedState: 'extinguished' };
 }
 
 function projectMetadata(value: unknown): NationalFocusMetadata {
@@ -223,6 +302,9 @@ function projectCard(value: JsonObject): CardRecord {
     exception_notes: nullableString(value, 'exception_notes'),
     is_in_tree: requiredBoolean(value, 'is_in_tree'),
     parent_id: nullableString(value, 'parent_id'),
+    // v5 快照带组链接三列；v1–v4 快照没有这些列，投影回落 null。
+    group_id: optionalTrimmedLink(value, 'group_id'),
+    parent_group_id: optionalTrimmedLink(value, 'parent_group_id'),
     state,
     successful_days: integer(value, 'successful_days'),
     current_consecutive_days: integer(value, 'current_consecutive_days'),
@@ -230,6 +312,7 @@ function projectCard(value: JsonObject): CardRecord {
     maintenance_cycle_started: requiredBoolean(value, 'maintenance_cycle_started'),
     failure_reason: nullableString(value, 'failure_reason'),
     cascade_source_card_id: nullableString(value, 'cascade_source_card_id'),
+    cascade_source_group_id: optionalTrimmedLink(value, 'cascade_source_group_id'),
     cascade_prior_state: cascadePriorState,
     active_strengthening_level: nullableInteger(value, 'active_strengthening_level', 1, 5),
     // v4 快照带自定义图标键；v1–v3 快照没有这一列，投影回落 null。
@@ -238,6 +321,19 @@ function projectCard(value: JsonObject): CardRecord {
   };
   if (card.current_consecutive_days > card.best_consecutive_days) return fail();
   return card;
+}
+
+function projectGroup(value: JsonObject): GroupRecord {
+  return {
+    id: requiredString(value, 'id'),
+    name: requiredString(value, 'name'),
+    icon_key: 'icon_key' in value ? nullableTrimmedString(value, 'icon_key') : null,
+    parent_card_id: optionalTrimmedLink(value, 'parent_card_id'),
+    parent_group_id: optionalTrimmedLink(value, 'parent_group_id'),
+    allowed_failures: integer(value, 'allowed_failures'),
+    created_at: timestampField(value, 'created_at')!,
+    updated_at: timestampField(value, 'updated_at')!,
+  };
 }
 
 function projectStrengtheningLevel(value: JsonObject): StrengtheningLevel {
@@ -251,26 +347,89 @@ function projectStrengtheningLevel(value: JsonObject): StrengtheningLevel {
   return level;
 }
 
-function ensureTreeRelations(cards: Map<string, CardRecord>): void {
+/**
+ * Card and group parent links form one graph. Every edge is validated together
+ * so a mixed cycle (card -> parent_group_id -> ... -> card) fails closed even
+ * though no single node kind closes it on its own.
+ */
+function ensureTreeRelations(
+  cards: Map<string, CardRecord>,
+  groups: Map<string, GroupRecord>,
+): void {
   const treeCards = [...cards.values()].filter((card) => card.deleted_at === null && card.is_in_tree);
-  for (const card of treeCards) {
-    if (card.parent_id === null) continue;
-    const parent = cards.get(card.parent_id);
-    if (!parent || parent.deleted_at !== null || !parent.is_in_tree || parent.id === card.id) return fail();
-  }
-  const colors = new Map<string, 0 | 1 | 2>();
-  const visit = (card: CardRecord): void => {
-    const color = colors.get(card.id) ?? 0;
-    if (color === 1) return fail();
-    if (color === 2) return;
-    colors.set(card.id, 1);
-    if (card.parent_id !== null) visit(cards.get(card.parent_id)!);
-    colors.set(card.id, 2);
-  };
-  for (const card of treeCards) visit(card);
+
   for (const card of cards.values()) {
+    if (card.parent_id !== null && card.parent_group_id !== null) return fail();
+    if (card.cascade_source_card_id !== null && card.cascade_source_group_id !== null) return fail();
+    if (card.group_id !== null) {
+      // Q1: members are single-layer atomic tree nodes.
+      if (card.deleted_at !== null) return fail();
+      if (!card.is_in_tree || card.parent_id !== null || card.parent_group_id !== null) return fail();
+      if (!groups.has(card.group_id)) return fail();
+    }
     if (card.deleted_at === null && !card.is_in_tree && card.parent_id !== null) return fail();
+    if (card.deleted_at === null && !card.is_in_tree && card.parent_group_id !== null) return fail();
   }
+
+  for (const group of groups.values()) {
+    if (group.parent_card_id !== null && group.parent_group_id !== null) return fail();
+    if (group.parent_card_id !== null) {
+      const parent = cards.get(group.parent_card_id);
+      if (!parent || parent.deleted_at !== null || !parent.is_in_tree || parent.group_id !== null) return fail();
+    }
+    if (group.parent_group_id !== null && !groups.has(group.parent_group_id)) return fail();
+  }
+
+  for (const card of treeCards) {
+    if (card.parent_id !== null) {
+      const parent = cards.get(card.parent_id);
+      if (!parent || parent.deleted_at !== null || !parent.is_in_tree || parent.id === card.id) return fail();
+      if (parent.group_id !== null) return fail();
+    }
+    if (card.parent_group_id !== null && !groups.has(card.parent_group_id)) return fail();
+  }
+
+  // Members are leaves: nothing may point at a member card as its parent, and
+  // every group keeps at least one member card.
+  const memberGroupIds = new Map<string, string>();
+  for (const card of cards.values()) {
+    if (card.deleted_at === null && card.group_id !== null) memberGroupIds.set(card.id, card.group_id);
+  }
+  for (const card of cards.values()) {
+    if (card.deleted_at !== null || card.parent_id === null) continue;
+    if (memberGroupIds.has(card.parent_id)) return fail();
+  }
+  for (const group of groups.values()) {
+    if (group.parent_card_id !== null && memberGroupIds.has(group.parent_card_id)) return fail();
+  }
+  const memberCount = new Map<string, number>();
+  for (const groupId of memberGroupIds.values()) {
+    memberCount.set(groupId, (memberCount.get(groupId) ?? 0) + 1);
+  }
+  for (const group of groups.values()) {
+    if ((memberCount.get(group.id) ?? 0) < 1) return fail();
+  }
+
+  const settled = new Set<string>();
+  const walk = (kind: 'card' | 'group', id: string, path: Set<string>): void => {
+    const key = kind + ':' + id;
+    if (settled.has(key)) return;
+    if (path.has(key)) return fail();
+    path.add(key);
+    if (kind === 'card') {
+      const card = cards.get(id)!;
+      if (card.parent_id !== null) walk('card', card.parent_id, path);
+      if (card.parent_group_id !== null) walk('group', card.parent_group_id, path);
+    } else {
+      const group = groups.get(id)!;
+      if (group.parent_card_id !== null) walk('card', group.parent_card_id, path);
+      if (group.parent_group_id !== null) walk('group', group.parent_group_id, path);
+    }
+    path.delete(key);
+    settled.add(key);
+  };
+  for (const card of cards.values()) walk('card', card.id, new Set());
+  for (const group of groups.values()) walk('group', group.id, new Set());
 }
 
 function projectAvailableSnapshot(raw: JsonObject, metadata: NationalFocusMetadata): NationalFocusProjection {
@@ -282,14 +441,25 @@ function projectAvailableSnapshot(raw: JsonObject, metadata: NationalFocusMetada
     if (allCards.has(card.id)) return fail();
     allCards.set(card.id, card);
   }
-  ensureTreeRelations(allCards);
+
+  // pre-v5 快照没有国策组表；缺失按空集合投影，出现时必须是对象数组。
+  const rawGroups = 'local_national_focus_groups' in tables
+    ? recordArray(tables, 'local_national_focus_groups')
+    : [];
+  const allGroups = new Map<string, GroupRecord>();
+  for (const rawGroup of rawGroups) {
+    const group = projectGroup(rawGroup);
+    if (allGroups.has(group.id)) return fail();
+    allGroups.set(group.id, group);
+  }
+  ensureTreeRelations(allCards, allGroups);
 
   const levelsByCard = new Map<string, StrengtheningLevel[]>();
   const seenLevels = new Set<string>();
   for (const rawLevel of recordArray(tables, 'local_national_focus_strengthening_levels')) {
     const level = projectStrengtheningLevel(rawLevel);
     if (!allCards.has(level.card_id)) return fail();
-    const key = `${level.card_id}\u0000${level.level_number}`;
+    const key = level.card_id + '\u0000' + level.level_number;
     if (seenLevels.has(key)) return fail();
     seenLevels.add(key);
     const levels = levelsByCard.get(level.card_id) ?? [];
@@ -326,6 +496,8 @@ function projectAvailableSnapshot(raw: JsonObject, metadata: NationalFocusMetada
       exception_notes: card.exception_notes,
       is_in_tree: card.is_in_tree,
       parent_id: card.parent_id,
+      group_id: card.group_id,
+      parent_group_id: card.parent_group_id,
       state: card.state,
       successful_days: card.successful_days,
       current_consecutive_days: card.current_consecutive_days,
@@ -333,6 +505,7 @@ function projectAvailableSnapshot(raw: JsonObject, metadata: NationalFocusMetada
       maintenance_cycle_started: card.maintenance_cycle_started,
       failure_reason: card.failure_reason,
       cascade_source_card_id: card.cascade_source_card_id,
+      cascade_source_group_id: card.cascade_source_group_id,
       cascade_prior_state: card.cascade_prior_state,
       active_strengthening_level: card.active_strengthening_level,
       icon_key: card.icon_key,
@@ -354,7 +527,49 @@ function projectAvailableSnapshot(raw: JsonObject, metadata: NationalFocusMetada
       })),
     };
     });
-  return { metadata, cards, maintenance };
+
+  const membersByGroup = new Map<string, CardRecord[]>();
+  for (const card of allCards.values()) {
+    if (card.deleted_at !== null || card.group_id === null) continue;
+    const members = membersByGroup.get(card.group_id) ?? [];
+    members.push(card);
+    membersByGroup.set(card.group_id, members);
+  }
+
+  const groups = [...allGroups.values()]
+    .sort((a, b) => a.id.localeCompare(b.id))
+    .map((group): ProjectedNationalFocusGroup => {
+      const members = membersByGroup.get(group.id) ?? [];
+      if (members.length === 0) return fail();
+      let litCount = 0;
+      let pendingCount = 0;
+      let extinguishedCount = 0;
+      for (const member of members) {
+        if (member.state === 'lit') litCount += 1;
+        else if (member.state === 'pending_today_confirmation') pendingCount += 1;
+        else extinguishedCount += 1;
+      }
+      const derived = deriveGroupState(litCount, pendingCount, members.length, group.allowed_failures);
+      return {
+        id: group.id,
+        name: group.name,
+        icon_key: group.icon_key,
+        parent_card_id: group.parent_card_id,
+        parent_group_id: group.parent_group_id,
+        allowed_failures: group.allowed_failures,
+        effective_allowed_failures: derived.effectiveAllowedFailures,
+        min_required_count: derived.minRequiredCount,
+        member_card_ids: members.map((member) => member.id).sort((a, b) => a.localeCompare(b)),
+        lit_count: litCount,
+        pending_count: pendingCount,
+        extinguished_count: extinguishedCount,
+        derived_state: derived.derivedState,
+        created_at: group.created_at,
+        updated_at: group.updated_at,
+      };
+    });
+
+  return { metadata, cards, groups, maintenance };
 }
 
 /**
@@ -365,10 +580,10 @@ export function projectNationalFocusSnapshot(value: unknown): NationalFocusProje
   const raw = object(value) ? value : {};
   try {
     const metadata = projectMetadata(raw);
-    if (metadata.status !== 'available') return { metadata, cards: [], maintenance: null };
+    if (metadata.status !== 'available') return { metadata, cards: [], groups: [], maintenance: null };
     return projectAvailableSnapshot(raw, metadata);
   } catch {
-    return { metadata: safeUnsupportedMetadata(raw), cards: [], maintenance: null };
+    return { metadata: safeUnsupportedMetadata(raw), cards: [], groups: [], maintenance: null };
   }
 }
 
@@ -382,7 +597,10 @@ export interface ProjectedNationalFocusFailure extends JsonObject {
   failure_reason: string | null;
   shared_explanation: string | null;
   review_disposition: string;
-  tree_snapshot: JsonObject[];
+  /** v5 frozen tree: the cards exactly as they were at failure time. */
+  cards: JsonObject[];
+  /** v5 frozen tree: the groups exactly as they were at failure time. */
+  groups: JsonObject[];
 }
 
 export interface ProjectedNationalFocusFailureSummary extends JsonObject {
@@ -400,16 +618,22 @@ export interface ProjectedNationalFocusFailureSummary extends JsonObject {
   card_active_strengthening_level: number | null;
   card_icon_key: string | null;
   cascaded_card_ids: string[];
+  cascaded_group_ids: string[];
   frozen_tree_card_count: number;
+  frozen_tree_group_count: number;
 }
 
 export function summarizeFailureEvent(
   event: ProjectedNationalFocusFailure,
 ): ProjectedNationalFocusFailureSummary {
-  const sourceCard = event.tree_snapshot.find((item) => item.id === event.card_id);
-  const cascadedCardIds = event.tree_snapshot
+  const sourceCard = event.cards.find((item) => item.id === event.card_id);
+  const cascadedCardIds = event.cards
     .filter((item) => item.cascade_source_card_id === event.card_id && item.id !== event.card_id)
     .map((item) => String(item.id));
+  // Q9: a group cascade is attributed to the group id, not to a sibling card.
+  const cascadedGroupIds = event.cards
+    .filter((item) => item.cascade_source_group_id !== null && item.id !== event.card_id)
+    .map((item) => String(item.cascade_source_group_id));
   const effectiveAction =
     (sourceCard?.effective_action as string | null | undefined)
     ?? (sourceCard?.action as string | undefined)
@@ -430,7 +654,9 @@ export function summarizeFailureEvent(
       (sourceCard?.active_strengthening_level as number | null | undefined) ?? null,
     card_icon_key: (sourceCard?.icon_key as string | null | undefined) ?? null,
     cascaded_card_ids: cascadedCardIds,
-    frozen_tree_card_count: event.tree_snapshot.length,
+    cascaded_group_ids: [...new Set(cascadedGroupIds)],
+    frozen_tree_card_count: event.cards.length,
+    frozen_tree_group_count: event.groups.length,
   };
 }
 
@@ -446,7 +672,7 @@ export function nationalFocusDateBounds(start: unknown, end: unknown):
   { start_at: number; end_before: number } | null {
   const parse = (value: unknown): number | null => {
     if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-    const instant = Date.parse(`${value}T00:00:00.000Z`);
+    const instant = Date.parse(value + 'T00:00:00.000Z');
     if (!Number.isFinite(instant) || new Date(instant).toISOString().slice(0, 10) !== value) return null;
     return instant;
   };
@@ -510,6 +736,11 @@ function frozenCard(value: JsonObject): JsonObject {
     effectiveTriggerCondition: 'effective_trigger_condition', effectiveAction: 'effective_action',
     failureSourceCardId: 'failure_source_card_id',
   })) result[target] = source in value ? nullableString(value, source) : null;
+  // v5 冻结快照带组链接三列；v4 的裸数组快照没有，回落 null。
+  for (const [source, target] of Object.entries({
+    groupId: 'group_id', parentGroupId: 'parent_group_id',
+    cascadeSourceGroupId: 'cascade_source_group_id',
+  })) result[target] = source in value ? nullableString(value, source) : null;
   result.cascade_prior_state = prior;
   result.is_in_tree = requiredBoolean(value, 'isInTree');
   result.maintenance_cycle_started = requiredBoolean(value, 'maintenanceCycleStarted');
@@ -524,6 +755,67 @@ function frozenCard(value: JsonObject): JsonObject {
   result.created_at = timestampField(value, 'createdAt');
   result.updated_at = timestampField(value, 'updatedAt');
   return result;
+}
+
+/**
+ * A frozen group keeps structure and the stored tolerance only — the pure
+ * container rule again, so a failure record never carries counters the
+ * original tree could not have produced.
+ */
+function frozenGroup(value: JsonObject): JsonObject {
+  const result: JsonObject = {
+    id: requiredString(value, 'id'),
+    name: requiredString(value, 'name'),
+    icon_key: 'iconKey' in value ? nullableTrimmedString(value, 'iconKey') : null,
+    allowed_failures: integer(value, 'allowedFailures'),
+    created_at: timestampField(value, 'createdAt'),
+    updated_at: timestampField(value, 'updatedAt'),
+  };
+  for (const [source, target] of Object.entries({
+    parentCardId: 'parent_card_id', parentGroupId: 'parent_group_id',
+  })) result[target] = source in value ? nullableString(value, source) : null;
+  return result;
+}
+
+/**
+ * v5 freezes {"cards": [...], "groups": [...]}. Historical backups written
+ * before v5 carry a bare array of cards; those stay readable as cards with no
+ * groups so an old event can still explain itself.
+ */
+function decodeFrozenTree(encoded: unknown): { cards: JsonObject[]; groups: JsonObject[] } {
+  if (typeof encoded !== 'string') return fail();
+  const tree: unknown = JSON.parse(encoded);
+  if (Array.isArray(tree)) {
+    if (!tree.every(object)) return fail();
+    return { cards: tree.map(frozenCard), groups: [] };
+  }
+  if (!object(tree) || !Array.isArray(tree.cards) || !tree.cards.every(object)) return fail();
+  const groups = tree.groups === undefined || tree.groups === null
+    ? []
+    : Array.isArray(tree.groups) && tree.groups.every(object) ? tree.groups : fail();
+  return { cards: tree.cards.map(frozenCard), groups: groups.map(frozenGroup) };
+}
+
+function validateFrozenGroups(cards: JsonObject[], groups: JsonObject[]): void {
+  const groupIds = new Set<string>();
+  for (const group of groups) {
+    const id = String(group.id);
+    if (groupIds.has(id)) return fail();
+    groupIds.add(id);
+    if (typeof group.parent_card_id === 'string' && typeof group.parent_group_id === 'string') return fail();
+  }
+  for (const card of cards) {
+    for (const link of ['group_id', 'parent_group_id', 'cascade_source_group_id']) {
+      const value = card[link];
+      if (typeof value === 'string' && !groupIds.has(value)) return fail();
+    }
+  }
+  for (const group of groups) {
+    const parentGroupId = group.parent_group_id;
+    if (typeof parentGroupId === 'string' && !groupIds.has(parentGroupId)) return fail();
+    const parentCardId = group.parent_card_id;
+    if (typeof parentCardId === 'string' && !cards.some((card) => card.id === parentCardId)) return fail();
+  }
 }
 
 /** Whitelist only persisted failure facts; never merge with today's tree. */
@@ -543,20 +835,17 @@ export function projectNationalFocusHistory(value: unknown): NationalFocusHistor
       const review = 'review_disposition' in row ? requiredString(row, 'review_disposition') : 'accepted';
       if (!['accepted', 'pending_review'].includes(review)) return fail();
       const checkpoint = timestampField(row, 'checkpoint_at')!;
-      const encodedTree = row.tree_snapshot;
-      if (typeof encodedTree !== 'string') return fail();
-      const tree: unknown = JSON.parse(encodedTree);
-      if (!Array.isArray(tree) || !tree.every(object)) return fail();
-      const cards = tree.map(frozenCard);
+      const frozen = decodeFrozenTree(row.tree_snapshot);
       const cardId = requiredString(row, 'card_id');
-      validateFrozenTree(cards, cardId);
+      validateFrozenTree(frozen.cards, cardId);
+      validateFrozenGroups(frozen.cards, frozen.groups);
       return {
         id, batch_id: requiredString(row, 'batch_id'), card_id: cardId,
         checkpoint_at: checkpoint,
         national_focus_date: new Date(Date.parse(checkpoint) + 4 * 3_600_000).toISOString().slice(0, 10),
         cause, failure_reason: nullableString(row, 'failure_reason'),
         shared_explanation: nullableString(row, 'shared_explanation'),
-        review_disposition: review, tree_snapshot: cards,
+        review_disposition: review, cards: frozen.cards, groups: frozen.groups,
       };
     });
     events.sort((a, b) => Date.parse(a.checkpoint_at) - Date.parse(b.checkpoint_at)

@@ -1122,12 +1122,17 @@ class NationalFocusCardDetailPage extends StatelessWidget {
     required this.card,
     required this.lightBlocked,
     required this.cascadeSourceLabel,
+    this.cascadeSourceGroupName,
     this.displayTimeZoneId,
   });
   final NationalFocusRepository repository;
   final NationalFocusCard card;
   final bool lightBlocked;
   final String? cascadeSourceLabel;
+
+  /// 因国策组超出容错而连带熄灭时的组名；非空时说明改用组的措辞
+  /// 「受国策组「XX」连带熄灭」，不再套用上游卡片的口径。
+  final String? cascadeSourceGroupName;
   final String? displayTimeZoneId;
 
   Future<void> _editCard(BuildContext context, NationalFocusCard card) =>
@@ -1158,6 +1163,7 @@ class NationalFocusCardDetailPage extends StatelessWidget {
             this.card;
         final exceptionNotes = card.exceptionNotes?.trim() ?? '';
         final sourceLabel = cascadeSourceLabel;
+        final groupSourceName = cascadeSourceGroupName;
         return Scaffold(
           appBar: AppBar(
             title: const Text('国策卡详情'),
@@ -1195,7 +1201,10 @@ class NationalFocusCardDetailPage extends StatelessWidget {
                   NationalFocusCardIdentityCard(
                     key: const ValueKey('national-focus-detail-header-card'),
                     card: card,
-                    cascadeNote: sourceLabel == null
+                    cascadeNote: groupSourceName != null
+                        ? '受国策组「$groupSourceName」连带熄灭；'
+                              '国策组恢复达标前，成员与下游都不能点亮。'
+                        : sourceLabel == null
                         ? null
                         : lightBlocked
                         ? '因「$sourceLabel」连带熄灭；父节点恢复后仍需单独点亮。'

@@ -767,17 +767,30 @@ class NationalFocusDetailRecordsCard extends StatelessWidget {
   }
 }
 
+/// 表单控件统一内缘：文本域、下拉与可点装饰框都从这里取同一份内边距，
+/// 并排渲染时四个有边框的控件高度一致（差异只在字高的浮点误差内）。
+const EdgeInsets pactaFormControlContentPadding = EdgeInsets.symmetric(
+  horizontal: 14,
+  vertical: 14,
+);
+
 /// 嵌在纯白卡片里的表单输入框：柔化填充 + 12dp 描边 + 主色聚焦。
 ///
 /// 页面底色是浅蓝灰，输入框再直接用页面底会读成"卡片上开了个洞"；这里统一
 /// 取 [ColorScheme.surfaceContainerLow] 作为凹陷底，边框只在未聚焦时用
 /// [ColorScheme.outlineVariant] 轻轻收口。
+///
+/// [helperMaxLines] 默认给 3 行：容错项数这类说明句在 360–411dp 窄屏上会折成
+/// 两行，沿用框架默认的 1 行就会把后半句截成省略号，用户只看到半条规则。
 InputDecoration pactaCardInputDecoration(
   BuildContext context, {
   String? labelText,
   String? hintText,
   String? helperText,
   bool alignLabelWithHint = false,
+  int? helperMaxLines = 3,
+  EdgeInsetsGeometry? contentPadding,
+  bool? isDense,
 }) {
   final colors = Theme.of(context).colorScheme;
   final border = OutlineInputBorder(
@@ -788,7 +801,10 @@ InputDecoration pactaCardInputDecoration(
     labelText: labelText,
     hintText: hintText,
     helperText: helperText,
+    helperMaxLines: helperMaxLines,
     alignLabelWithHint: alignLabelWithHint,
+    contentPadding: contentPadding,
+    isDense: isDense,
     filled: true,
     fillColor: colors.surfaceContainerLow,
     border: border,
@@ -992,11 +1008,18 @@ class NationalFocusBranchConnectorPainter extends CustomPainter {
     required this.childWidths,
     required this.color,
     required this.strokeWidth,
+    this.childLeftInset = 0,
   });
 
   final List<double> childWidths;
   final Color color;
   final double strokeWidth;
+
+  /// 子分支整行在画布里的左偏移。
+  ///
+  /// 组框比它的子节点更宽时，子分支 [Row] 会被居中，连接线必须跟着一起
+  /// 偏移；卡片分支的子行宽度就是画布宽度，偏移恒为 0。
+  final double childLeftInset;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1005,7 +1028,7 @@ class NationalFocusBranchConnectorPainter extends CustomPainter {
       ..strokeWidth = strokeWidth
       ..style = PaintingStyle.stroke;
     final centers = <double>[];
-    var offset = 0.0;
+    var offset = childLeftInset;
     for (final width in childWidths) {
       centers.add(offset + width / 2);
       offset += width;
@@ -1034,5 +1057,6 @@ class NationalFocusBranchConnectorPainter extends CustomPainter {
   bool shouldRepaint(NationalFocusBranchConnectorPainter oldDelegate) =>
       oldDelegate.color != color ||
       oldDelegate.strokeWidth != strokeWidth ||
+      oldDelegate.childLeftInset != childLeftInset ||
       !listEquals(oldDelegate.childWidths, childWidths);
 }

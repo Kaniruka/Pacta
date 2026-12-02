@@ -1754,19 +1754,23 @@ void main() {
       final canvas = find.byType(NationalFocusTreeCanvas);
       expect(canvas, findsOneWidget);
 
+      // 每日结算与工具栏同排并贴右缘，不另起一行独占高度。
+      expect(
+        (summaryRect.center.dy - viewMenu.center.dy).abs(),
+        lessThanOrEqualTo(2.0),
+        reason: '摘要与工具栏同行对齐',
+      );
+      expect(
+        summaryRect.bottom,
+        lessThanOrEqualTo(viewMenu.bottom + 0.01),
+        reason: '摘要与工具栏同排',
+      );
+      expect(summaryRect.right, closeTo(header.right, 0.01));
+
       if (size.width <= PactaSpacing.maxContentWidth) {
-        // 窄屏三段共用同一条纵轴：页头、结算摘要与画布左缘完全重合。
+        // 窄屏共用同一条左缘纵轴：页头与画布左缘完全重合。
         expect(header.left, closeTo(gutter, 0.01));
-        expect(summaryRect.left, closeTo(gutter, 0.01), reason: '摘要折行后仍齐左');
         expect(tester.getRect(canvas).left, closeTo(gutter, 0.01));
-      } else {
-        // 宽屏：正文收进 960 内容列，摘要与工具栏同排并贴右缘。
-        expect(
-          summaryRect.bottom,
-          lessThanOrEqualTo(viewMenu.bottom + 0.01),
-          reason: '摘要与工具栏同排',
-        );
-        expect(summaryRect.right, closeTo(header.right, 0.01));
       }
       expect(
         tester.getRect(canvas).left,

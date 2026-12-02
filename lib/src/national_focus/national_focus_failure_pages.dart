@@ -13,6 +13,7 @@ import '../theme/pacta_surfaces.dart';
 import '../ui/pacta_disclosure_section.dart';
 import '../ui/pacta_error_text.dart';
 import '../ui/pacta_grouped_list.dart';
+import 'national_focus_group_widgets.dart';
 import 'national_focus_icons.dart';
 import 'national_focus_models.dart';
 import 'national_focus_repository.dart';
@@ -403,6 +404,19 @@ class _FailureHairline extends StatelessWidget {
   );
 }
 
+/// 失败卡片的组归因名称：仅当这张卡是因国策组超出容错而连带熄灭时才有。
+String? _failureGroupName(
+  NationalFocusFailure failure,
+  NationalFocusCardSnapshot? snapshot,
+) {
+  final groupId = snapshot?.cascadeSourceGroupId;
+  if (groupId == null) return null;
+  for (final group in failure.treeGroups) {
+    if (group.id == groupId) return group.name;
+  }
+  return '上游国策组';
+}
+
 /// 单个失败节点：当时图标井 + 节点名 + 原因，两行紧凑排布。
 class _FailureNodeRow extends StatelessWidget {
   const _FailureNodeRow({required this.failure});
@@ -416,6 +430,7 @@ class _FailureNodeRow extends StatelessWidget {
     final snapshot = failure.treeSnapshot
         .where((card) => card.id == failure.cardId)
         .firstOrNull;
+    final groupName = _failureGroupName(failure, snapshot);
     final reason =
         failure.cause.label +
         (failure.failureReason == failure.cause.label
@@ -449,6 +464,18 @@ class _FailureNodeRow extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
+                if (groupName != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: PactaSpacing.xxs),
+                    child: Text(
+                      '受国策组「$groupName」连带熄灭',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
               ],
             ),
           ),
@@ -477,7 +504,10 @@ class NationalFocusFailureTreePage extends StatelessWidget {
       PactaSurfaces.wrapIfMissing(context, Builder(builder: _buildPage));
 
   Widget _buildPage(BuildContext context) {
-    final index = _HistoryTreeIndex(failure.treeSnapshot);
+    final index = _HistoryTreeIndex(
+      failure.treeSnapshot,
+      groups: failure.treeGroups,
+    );
     final nodeHeight = _historyNodeHeight(context);
     return Scaffold(
       appBar: AppBar(
@@ -513,7 +543,11 @@ class NationalFocusFailureTreePage extends StatelessWidget {
                 else
                   NationalFocusTreeCanvas(
                     treeWidth: _historyForestWidth(index, _historyNodeWidth),
-                    treeHeight: _historyForestHeight(index, nodeHeight),
+                    treeHeight: _historyForestHeight(
+                      index,
+                      nodeHeight,
+                      MediaQuery.textScalerOf(context),
+                    ),
                     minimumFitScale: _historyMinimumFitScale,
                     fitViewportToContent: true,
                     // 独立根纵向排列：小森林在窄窗里按原始尺寸显示，
@@ -530,7 +564,7 @@ class NationalFocusFailureTreePage extends StatelessWidget {
                             const SizedBox(height: _historyRootGap),
                           _buildBranch(
                             context: context,
-                            card: index.roots[position],
+                            node: index.roots[position],
                             path: '${position + 1}',
                             index: index,
                             nodeHeight: nodeHeight,
@@ -556,27 +590,67 @@ class NationalFocusFailureTreePage extends StatelessWidget {
 
   Widget _buildBranch({
     required BuildContext context,
-    required NationalFocusCardSnapshot card,
+    required _HistoryNode node,
     required String path,
     required _HistoryTreeIndex index,
     required double nodeHeight,
   }) {
-    final children = index.childrenOf(card.id);
-    final width = index.branchWidth(card, _historyNodeWidth);
+    final children = index.childrenOfNode(node);
+    final width = index.branchWidth(node, _historyNodeWidth);
+    final Widget nodeWidget;
+    if (node.isCard) {
+      final card = node.card!;
+      nodeWidget = KeyedSubtree(
+        key: ValueKey('national-focus-history-node-${card.id}'),
+        child: _HistoricalFocusNode(
+          card: card,
+          path: path,
+          onOpen: () => _openNode(context, card, index),
+        ),
+      );
+    } else {
+      final group = node.group!;
+      nodeWidget = NationalFocusGroupContainer(
+        key: ValueKey('national-focus-history-group-${group.id}'),
+        group: group,
+        metrics: index.metricsOf(group.id),
+        child: Wrap(
+          spacing: nationalFocusGroupMemberGap,
+          runSpacing: nationalFocusGroupMemberGap,
+          children: [
+            for (final member in index.membersOf(group.id))
+              SizedBox(
+                width: _historyNodeWidth,
+                height: nodeHeight,
+                child: KeyedSubtree(
+                  key: ValueKey('national-focus-history-node-${member.id}'),
+                  child: _HistoricalFocusNode(
+                    card: member,
+                    path: path,
+                    onOpen: () => _openNode(context, member, index),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+    final ownHeight = node.isCard
+        ? nodeHeight
+        : _historyGroupHeight(index, node.group!.id, context, nodeHeight);
+    final childWidths = [
+      for (final child in children) index.branchWidth(child, _historyNodeWidth),
+    ];
+    final childrenWidth = childWidths.fold<double>(0, (sum, w) => sum + w);
     return SizedBox(
       width: width,
       child: Column(
         children: [
-          SizedBox(
-            width: _historyNodeWidth,
-            height: nodeHeight,
-            child: KeyedSubtree(
-              key: ValueKey('national-focus-history-node-${card.id}'),
-              child: _HistoricalFocusNode(
-                card: card,
-                path: path,
-                onOpen: () => _openNode(context, card, index),
-              ),
+          Center(
+            child: SizedBox(
+              width: index.ownWidthOf(node, _historyNodeWidth),
+              height: node.isCard ? ownHeight : null,
+              child: nodeWidget,
             ),
           ),
           if (children.isNotEmpty) ...[
@@ -584,10 +658,8 @@ class NationalFocusFailureTreePage extends StatelessWidget {
               builder: (context) => CustomPaint(
                 size: Size(width, _historyBranchGap),
                 painter: NationalFocusBranchConnectorPainter(
-                  childWidths: [
-                    for (final child in children)
-                      index.branchWidth(child, _historyNodeWidth),
-                  ],
+                  childWidths: childWidths,
+                  childLeftInset: (width - childrenWidth) / 2,
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                   strokeWidth: math.max(
                     2,
@@ -597,12 +669,13 @@ class NationalFocusFailureTreePage extends StatelessWidget {
               ),
             ),
             Row(
+              mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 for (var position = 0; position < children.length; position++)
                   _buildBranch(
                     context: context,
-                    card: children[position],
+                    node: children[position],
                     path: '$path.${position + 1}',
                     index: index,
                     nodeHeight: nodeHeight,
@@ -622,6 +695,7 @@ class NationalFocusFailureTreePage extends StatelessWidget {
   ) => showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     showDragHandle: true,
     builder: (sheetContext) => SafeArea(
       child: ConstrainedBox(
@@ -718,6 +792,14 @@ class NationalFocusFailureTreePage extends StatelessWidget {
         '熄灭前状态：${priorState == null ? '未知' : _historyStateLabel(priorState)}。',
       );
     }
+    final cascadeSourceGroupId = card.cascadeSourceGroupId;
+    if (cascadeSourceGroupId != null) {
+      final priorState = card.cascadePriorState;
+      notes.add(
+        '受国策组「${index.groupNameOf(cascadeSourceGroupId)}」连带熄灭；'
+        '熄灭前状态：${priorState == null ? '未知' : _historyStateLabel(priorState)}。',
+      );
+    }
     return notes;
   }
 }
@@ -784,11 +866,26 @@ double _historyForestWidth(_HistoryTreeIndex index, double nodeWidth) {
   return width;
 }
 
+/// 冻结组框的高度：与实时树同一套常量，只把组头高度按当前字号重算。
+double _historyGroupHeight(
+  _HistoryTreeIndex index,
+  String groupId,
+  BuildContext context,
+  double nodeHeight,
+) {
+  return nationalFocusGroupFrameHeight(context) +
+      _historyMembersHeight(index, groupId, nodeHeight);
+}
+
 /// 垂直堆叠时整片森林的高度：各根分支高度之和加上根间距。
-double _historyForestHeight(_HistoryTreeIndex index, double nodeHeight) {
+double _historyForestHeight(
+  _HistoryTreeIndex index,
+  double nodeHeight,
+  TextScaler textScaler,
+) {
   var height = 0.0;
   for (final root in index.roots) {
-    height += _historyBranchHeight(index, root, nodeHeight);
+    height += _historyBranchHeight(index, root, nodeHeight, textScaler);
   }
   if (index.roots.length > 1) {
     height += _historyRootGap * (index.roots.length - 1);
@@ -798,28 +895,88 @@ double _historyForestHeight(_HistoryTreeIndex index, double nodeHeight) {
 
 double _historyBranchHeight(
   _HistoryTreeIndex index,
-  NationalFocusCardSnapshot card,
+  _HistoryNode node,
+  double nodeHeight,
+  TextScaler textScaler,
+) {
+  final own = node.isCard
+      ? nodeHeight
+      : nationalFocusGroupFrameHeightFor(textScaler) +
+            _historyMembersHeight(index, node.group!.id, nodeHeight);
+  final children = index.childrenOfNode(node);
+  if (children.isEmpty) return own;
+  final childHeight = children
+      .map(
+        (child) => _historyBranchHeight(index, child, nodeHeight, textScaler),
+      )
+      .reduce(math.max);
+  return own + _historyBranchGap + childHeight;
+}
+
+double _historyMembersHeight(
+  _HistoryTreeIndex index,
+  String groupId,
   double nodeHeight,
 ) {
-  final children = index.childrenOf(card.id);
-  if (children.isEmpty) return nodeHeight;
-  final childHeight = children
-      .map((child) => _historyBranchHeight(index, child, nodeHeight))
-      .reduce(math.max);
-  return nodeHeight + _historyBranchGap + childHeight;
+  final members = index.membersOf(groupId);
+  if (members.isEmpty) return 0;
+  return members.length * nodeHeight +
+      (members.length - 1) * nationalFocusGroupMemberGap;
+}
+
+/// 冻结快照里的一个树节点：卡片或国策组。
+class _HistoryNode {
+  const _HistoryNode.card(NationalFocusCardSnapshot this.card) : group = null;
+
+  const _HistoryNode.group(NationalFocusGroup this.group) : card = null;
+
+  final NationalFocusCardSnapshot? card;
+  final NationalFocusGroup? group;
+
+  bool get isCard => card != null;
+
+  String get id => card?.id ?? group!.id;
+
+  // 同 NationalFocusTreeNodeRef：卡片父指针为空时不能落到 group! 上。
+  String? get parentCardId {
+    final card = this.card;
+    return card != null ? card.parentId : group!.parentCardId;
+  }
+
+  String? get parentGroupId {
+    final card = this.card;
+    return card != null ? card.parentGroupId : group!.parentGroupId;
+  }
+
+  DateTime get createdAt => card?.createdAt ?? group!.createdAt;
 }
 
 /// Groups one frozen snapshot into a browsable forest without changing it.
 ///
 /// Only isInTree nodes participate in the tree; cards that were in the
-/// library at the checkpoint are kept aside. A corrupt parent cycle is broken
-/// by promoting the node to a root instead of recursing forever.
+/// library at the checkpoint are kept aside. Group containers are frozen too:
+/// they wrap their `groupId` members exactly as they did at the checkpoint.
+/// A corrupt parent cycle is broken by promoting the node to a root instead of
+/// recursing forever.
 class _HistoryTreeIndex {
-  _HistoryTreeIndex(List<NationalFocusCardSnapshot> snapshot)
-    : byId = {for (final card in snapshot) card.id: card} {
+  _HistoryTreeIndex(
+    List<NationalFocusCardSnapshot> snapshot, {
+    List<NationalFocusGroup> groups = const [],
+  }) : byId = {for (final card in snapshot) card.id: card},
+       groupsById = {for (final group in groups) group.id: group} {
     for (final card in snapshot) {
       if (!card.isInTree) {
         library.add(card);
+        continue;
+      }
+      final groupId = card.groupId;
+      if (groupId != null && groupsById.containsKey(groupId)) {
+        membersByGroup.putIfAbsent(groupId, () => []).add(card);
+        continue;
+      }
+      final parentGroupId = card.parentGroupId;
+      if (parentGroupId != null && groupsById.containsKey(parentGroupId)) {
+        childCardsByGroup.putIfAbsent(parentGroupId, () => []).add(card);
         continue;
       }
       final parentId = card.parentId;
@@ -830,13 +987,40 @@ class _HistoryTreeIndex {
           : null;
       childrenByParent.putIfAbsent(resolvedParentId, () => []).add(card);
     }
-    roots = childrenByParent[null] ?? const <NationalFocusCardSnapshot>[];
+    for (final group in groups) {
+      final parentCardId = group.parentCardId;
+      if (parentCardId != null &&
+          byId[parentCardId]?.isInTree == true &&
+          !_wouldCycleGroup(group, parentCardId)) {
+        childGroupsByCard.putIfAbsent(parentCardId, () => []).add(group);
+        continue;
+      }
+      final parentGroupId = group.parentGroupId;
+      if (parentGroupId != null &&
+          groupsById.containsKey(parentGroupId) &&
+          parentGroupId != group.id) {
+        childGroupsByGroup.putIfAbsent(parentGroupId, () => []).add(group);
+        continue;
+      }
+      childGroupsByRoot.add(group);
+    }
+    roots = [
+      for (final card in childrenByParent[null] ?? const [])
+        _HistoryNode.card(card),
+      for (final group in childGroupsByRoot) _HistoryNode.group(group),
+    ]..sort(_compareNodes);
   }
 
   final Map<String, NationalFocusCardSnapshot> byId;
+  final Map<String, NationalFocusGroup> groupsById;
   final Map<String?, List<NationalFocusCardSnapshot>> childrenByParent = {};
+  final Map<String, List<NationalFocusCardSnapshot>> membersByGroup = {};
+  final Map<String, List<NationalFocusCardSnapshot>> childCardsByGroup = {};
+  final Map<String, List<NationalFocusGroup>> childGroupsByCard = {};
+  final Map<String, List<NationalFocusGroup>> childGroupsByGroup = {};
+  final List<NationalFocusGroup> childGroupsByRoot = [];
   final List<NationalFocusCardSnapshot> library = [];
-  late final List<NationalFocusCardSnapshot> roots;
+  late final List<_HistoryNode> roots;
 
   bool _wouldCycle(
     NationalFocusCardSnapshot card,
@@ -851,38 +1035,123 @@ class _HistoryTreeIndex {
     return false;
   }
 
+  bool _wouldCycleGroup(NationalFocusGroup group, String cardId) {
+    String? currentId = cardId;
+    final visited = <String>{group.id};
+    while (currentId != null && visited.add(currentId)) {
+      if (currentId == group.id) return true;
+      currentId = byId[currentId]?.parentId;
+    }
+    return false;
+  }
+
+  List<NationalFocusCardSnapshot> membersOf(String groupId) =>
+      membersByGroup[groupId] ?? const [];
+
+  /// 组框外挂在组下面的节点：组内成员不在此列，它们在组框内部。
+  List<_HistoryNode> childrenOfNode(_HistoryNode node) {
+    final refs = <_HistoryNode>[];
+    if (node.isCard) {
+      for (final card in childrenByParent[node.id] ?? const []) {
+        refs.add(_HistoryNode.card(card));
+      }
+      for (final group in childGroupsByCard[node.id] ?? const []) {
+        refs.add(_HistoryNode.group(group));
+      }
+    } else {
+      for (final card in childCardsByGroup[node.id] ?? const []) {
+        refs.add(_HistoryNode.card(card));
+      }
+      for (final group in childGroupsByGroup[node.id] ?? const []) {
+        refs.add(_HistoryNode.group(group));
+      }
+    }
+    refs.sort(_compareNodes);
+    return refs;
+  }
+
   List<NationalFocusCardSnapshot> childrenOf(String cardId) =>
       childrenByParent[cardId] ?? const [];
 
   String nameOf(String cardId) => byId[cardId]?.name ?? '父节点';
 
+  String groupNameOf(String groupId) => groupsById[groupId]?.name ?? '上游国策组';
+
+  NationalFocusGroupDerivedMetrics metricsOf(String groupId) {
+    final group = groupsById[groupId];
+    if (group == null) {
+      return const NationalFocusGroupDerivedMetrics(
+        memberCount: 0,
+        litCount: 0,
+        pendingCount: 0,
+        extinguishedCount: 0,
+        effectiveAllowedFailures: 0,
+        minRequiredCount: 0,
+      );
+    }
+    return group.deriveMetrics([
+      for (final member in membersOf(groupId))
+        NationalFocusCard(
+          id: member.id,
+          name: member.name,
+          triggerCondition: member.triggerCondition,
+          action: member.action,
+          isInTree: member.isInTree,
+          state: member.state,
+          groupId: groupId,
+          createdAt: member.createdAt,
+          updatedAt: member.updatedAt,
+        ),
+    ]);
+  }
+
   int get depth => _depth(roots, <String>{});
 
-  int _depth(List<NationalFocusCardSnapshot> nodes, Set<String> visited) {
+  int _depth(List<_HistoryNode> nodes, Set<String> visited) {
     var best = 0;
     for (final node in nodes) {
       if (visited.contains(node.id)) continue;
       final next = {...visited, node.id};
-      best = math.max(best, 1 + _depth(childrenOf(node.id), next));
+      final children = childrenOfNode(node);
+      final childDepth = _depth(children, next);
+      final memberDepth = node.isCard
+          ? 0
+          : 1 +
+                _depth([
+                  for (final member in membersOf(node.id))
+                    _HistoryNode.card(member),
+                ], next);
+      best = math.max(best, 1 + math.max(childDepth, memberDepth));
     }
     return best;
   }
 
-  double branchWidth(NationalFocusCardSnapshot card, double nodeWidth) =>
-      _branchWidth(card, nodeWidth, <String>{});
+  double branchWidth(_HistoryNode node, double nodeWidth) =>
+      _branchWidth(node, nodeWidth, <String>{});
+
+  /// 冻结组框的宽度：成员行与实时树同宽，组框左右各多一份内缘。
+  double ownWidthOf(_HistoryNode node, double nodeWidth) =>
+      node.isCard ? nodeWidth : nodeWidth + nationalFocusGroupPadding * 2;
 
   double _branchWidth(
-    NationalFocusCardSnapshot card,
+    _HistoryNode node,
     double nodeWidth,
     Set<String> visited,
   ) {
-    final children = childrenOf(card.id);
-    if (visited.contains(card.id) || children.isEmpty) return nodeWidth + 16;
-    final next = {...visited, card.id};
-    return children.fold<double>(
+    final children = childrenOfNode(node);
+    final ownWidth = ownWidthOf(node, nodeWidth);
+    if (visited.contains(node.id) || children.isEmpty) return ownWidth + 16;
+    final next = {...visited, node.id};
+    final childrenWidth = children.fold<double>(
       0,
       (width, child) => width + _branchWidth(child, nodeWidth, next),
     );
+    return math.max(ownWidth, childrenWidth);
+  }
+
+  int _compareNodes(_HistoryNode left, _HistoryNode right) {
+    final byCreated = left.createdAt.compareTo(right.createdAt);
+    return byCreated != 0 ? byCreated : left.id.compareTo(right.id);
   }
 }
 

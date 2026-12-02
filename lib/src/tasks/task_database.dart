@@ -65,6 +65,17 @@ class LocalNationalFocusCards extends Table {
   TextColumn get failureReason => text().nullable()();
   TextColumn get cascadeSourceCardId => text().nullable()();
   TextColumn get cascadePriorState => text().nullable()();
+
+  /// 41：所属国策组。非空表示这张卡是组内成员（单层原子节点：此时
+  /// `parentId` 与 `parentGroupId` 必须为空，成员不再拥有私有子节点）。
+  TextColumn get groupId => text().nullable()();
+
+  /// 41：父节点是国策组时的组标识；与 `parentId` 互斥。
+  TextColumn get parentGroupId => text().nullable()();
+
+  /// 41：因上游国策组容错失败而连带熄灭时的组归因；与
+  /// `cascadeSourceCardId` 互斥，界面据此显示「受国策组「XX」连带熄灭」。
+  TextColumn get cascadeSourceGroupId => text().nullable()();
   TextColumn get reviewDisposition =>
       text().withDefault(const Constant('accepted'))();
   IntColumn get activeStrengtheningLevel => integer().nullable()();
@@ -75,6 +86,34 @@ class LocalNationalFocusCards extends Table {
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
   DateTimeColumn get deletedAt => dateTime().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {userId, id};
+}
+
+/// 国策组（Issue #115）：树上的 N-of-M 容错容器。
+///
+/// 组是纯容器：不存状态、连胜、成功日或内化进度，状态一律由成员的
+/// 点亮 / 待确认 / 熄灭数量推导。成员通过 `local_national_focus_cards.group_id`
+/// 归属，下游卡片与子组通过 `parent_group_id` 挂在组下。41 起随
+/// Cloud Snapshot v5 的 `local_national_focus_groups` 跨端同步。
+class LocalNationalFocusGroups extends Table {
+  TextColumn get userId => text()();
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+  TextColumn get iconKey => text().nullable()();
+
+  /// 组挂在卡片下时的父卡；与 [parentGroupId] 互斥，空值表示顶层。
+  TextColumn get parentCardId => text().nullable()();
+
+  /// 组挂在另一个组下时的父组；与 [parentCardId] 互斥。
+  TextColumn get parentGroupId => text().nullable()();
+
+  /// 容错项数：成员总数 M 上最多允许 [allowedFailures] 项熄灭。
+  /// 取值范围 `0..max(0, M - 1)`，成员减少时自动收敛。
+  IntColumn get allowedFailures => integer().withDefault(const Constant(1))();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
 
   @override
   Set<Column<Object>> get primaryKey => {userId, id};
@@ -526,6 +565,7 @@ class LocalCloudRecoveryPoints extends Table {
     LocalGoals,
     LocalTasks,
     LocalNationalFocusCards,
+    LocalNationalFocusGroups,
     LocalNationalFocusStrengtheningLevels,
     LocalNationalFocusMaintenance,
     LocalNationalFocusFailures,
@@ -574,6 +614,7 @@ class PactaDatabase extends _$PactaDatabase {
       UNION SELECT user_id FROM focus_preferences
       UNION SELECT user_id FROM focus_precedent_rules
       UNION SELECT user_id FROM local_national_focus_failures
+      UNION SELECT user_id FROM local_national_focus_groups
       UNION SELECT user_id FROM local_national_focus_strengthening_levels
       UNION SELECT user_id FROM local_national_focus_maintenance
       UNION SELECT user_id FROM local_national_focus_cards
@@ -643,6 +684,9 @@ class PactaDatabase extends _$PactaDatabase {
         localNationalFocusFailures,
       )..where((row) => row.userId.equals(userId))).go();
       await (delete(
+        localNationalFocusGroups,
+      )..where((row) => row.userId.equals(userId))).go();
+      await (delete(
         localNationalFocusStrengtheningLevels,
       )..where((row) => row.userId.equals(userId))).go();
       await (delete(
@@ -700,7 +744,7 @@ class PactaDatabase extends _$PactaDatabase {
   /// ticket, so the final integrating schema has to reconcile both bodies above
   /// 36; this step stays structurally guarded instead of encoding a number.
   @override
-  int get schemaVersion => 40;
+  int get schemaVersion => 41;
 
   /// 仍然携带 `review_disposition` 的本地表。旧多端核对流程已废除，
   /// 这些列只保留给历史数据库的结构兼容，业务上一律按 `accepted` 读取。
@@ -1025,6 +1069,12 @@ class PactaDatabase extends _$PactaDatabase {
           );
         }
       }
+      // 41：国策组（Issue #115）。测试期没有真实用户数据，不做任何回填：
+      // 只按结构补表与三列，已存的卡片 / 位置 / 状态 / 统计原样保留，
+      // 组相关字段一律从空开始。
+      if (from < 41) {
+        await ensureNationalFocusGroupsSchema(this, m);
+      }
       if (from < 15) {
         await _cascadeLegacyActiveDescendants(this);
       }
@@ -1291,6 +1341,44 @@ Future<void> ensureProfileZoneSchema(
     await migrator.addColumn(
       database.localProfileAccounts,
       database.localProfileAccounts.timeZoneRevision,
+    );
+  }
+}
+
+/// 41 的国策组结构：缺表就建空表，缺列才补列。
+///
+/// 测试期策略：旧库没有组数据，也没有需要搬家的字段。重复升级、回拨
+/// `user_version`、或由更高版本重跑都安全——已存在的结构一律不动，
+/// 已存的卡片与状态一律不清空。
+Future<void> ensureNationalFocusGroupsSchema(
+  PactaDatabase database,
+  Migrator migrator,
+) async {
+  final tableNames = await _sqliteTableNames(database);
+  if (!tableNames.contains('local_national_focus_groups')) {
+    await migrator.createTable(database.localNationalFocusGroups);
+  }
+  final columns = await database
+      .customSelect('PRAGMA table_info(local_national_focus_cards)')
+      .get();
+  final names = {for (final row in columns) row.read<String>('name')};
+  if (names.isEmpty) return;
+  if (!names.contains('group_id')) {
+    await migrator.addColumn(
+      database.localNationalFocusCards,
+      database.localNationalFocusCards.groupId,
+    );
+  }
+  if (!names.contains('parent_group_id')) {
+    await migrator.addColumn(
+      database.localNationalFocusCards,
+      database.localNationalFocusCards.parentGroupId,
+    );
+  }
+  if (!names.contains('cascade_source_group_id')) {
+    await migrator.addColumn(
+      database.localNationalFocusCards,
+      database.localNationalFocusCards.cascadeSourceGroupId,
     );
   }
 }

@@ -1131,6 +1131,383 @@ void main() {
     expect(preserved.tasks.single.description, '本机内容');
     await tasks.dispose();
   });
+
+  group('v5 国策组载荷', () {
+    test('v5 载荷把国策组、组成员与组归因完整往返', () async {
+      await _seedGroupTree(database, userId: 'user-a');
+      await database.customStatement(
+        "UPDATE local_national_focus_cards SET cascade_source_card_id = NULL, "
+        "cascade_source_group_id = 'group-a', cascade_prior_state = 'lit' "
+        "WHERE id = 'card-tree'",
+      );
+      final local = await repository.captureLocalState();
+      await repository.uploadLocal(
+        expectedRevision: 0,
+        expectedFingerprint: local.fingerprint,
+      );
+
+      await database.delete(database.localNationalFocusFailures).go();
+      await database.delete(database.localNationalFocusCards).go();
+      await database.delete(database.localNationalFocusGroups).go();
+      final beforeDownload = await repository.captureLocalState();
+      await repository.downloadCloud(
+        expectedRevision: 1,
+        expectedFingerprint: beforeDownload.fingerprint,
+      );
+
+      final group = await database
+          .select(database.localNationalFocusGroups)
+          .getSingle();
+      expect(group.id, 'group-a');
+      expect(group.name, '习惯组');
+      expect(group.iconKey, 'lucide:layers');
+      expect(group.allowedFailures, 1);
+      expect(group.parentCardId, 'card-tree');
+      final member = await (database.select(
+        database.localNationalFocusCards,
+      )..where((row) => row.id.equals('card-member'))).getSingle();
+      expect(member.groupId, 'group-a');
+      expect(member.parentId, isNull);
+      expect(member.parentGroupId, isNull);
+      final downstream = await (database.select(
+        database.localNationalFocusCards,
+      )..where((row) => row.id.equals('card-tree'))).getSingle();
+      expect(downstream.groupId, isNull);
+      expect(downstream.cascadeSourceGroupId, 'group-a');
+      final failure = await database
+          .select(database.localNationalFocusFailures)
+          .getSingle();
+      expect(failure.treeSnapshot, '{"cards": [], "groups": []}');
+    });
+
+    test('v4 载荷在 v5 之后整体拒绝', () async {
+      final local = await repository.captureLocalState();
+      await _expectSnapshotRejected(
+        repository: repository,
+        remote: remote,
+        local: local,
+        payload: <String, dynamic>{
+          ...local.payload,
+          'schemaVersion': cloudSnapshotSchemaVersion - 1,
+        },
+        matcher: isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('版本不受支持'),
+        ),
+      );
+    });
+
+    test('缺国策组表的载荷整体拒绝', () async {
+      final local = await repository.captureLocalState();
+      final tables = Map<String, dynamic>.from(local.payload['tables'] as Map)
+        ..remove('local_national_focus_groups');
+      await _expectSnapshotRejected(
+        repository: repository,
+        remote: remote,
+        local: local,
+        payload: <String, dynamic>{...local.payload, 'tables': tables},
+        matcher: isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('国策组表'),
+        ),
+      );
+    });
+
+    test('组成员卡缺组链接列时整体拒绝', () async {
+      await _seedGroupTree(database, userId: 'user-a');
+      final local = await repository.captureLocalState();
+      final tables = Map<String, dynamic>.from(local.payload['tables'] as Map);
+      final cards = (tables['local_national_focus_cards'] as List)
+          .cast<Map<String, dynamic>>();
+      cards.firstWhere((row) => row['id'] == 'card-member').remove('group_id');
+      await _expectSnapshotRejected(
+        repository: repository,
+        remote: remote,
+        local: local,
+        payload: <String, dynamic>{...local.payload, 'tables': tables},
+        matcher: isA<StateError>(),
+      );
+    });
+
+    test('组成员带父节点时整体拒绝', () async {
+      await _seedGroupTree(database, userId: 'user-a');
+      final local = await repository.captureLocalState();
+      final tables = Map<String, dynamic>.from(local.payload['tables'] as Map);
+      final cards = (tables['local_national_focus_cards'] as List)
+          .cast<Map<String, dynamic>>();
+      cards.firstWhere((row) => row['id'] == 'card-member')['parent_id'] =
+          'card-tree';
+      await _expectSnapshotRejected(
+        repository: repository,
+        remote: remote,
+        local: local,
+        payload: <String, dynamic>{...local.payload, 'tables': tables},
+        matcher: isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('单层原子卡'),
+        ),
+      );
+    });
+
+    test('国策卡同时挂在卡片与国策组下时整体拒绝', () async {
+      await _seedGroupTree(database, userId: 'user-a');
+      final local = await repository.captureLocalState();
+      final tables = Map<String, dynamic>.from(local.payload['tables'] as Map);
+      final cards = (tables['local_national_focus_cards'] as List)
+          .cast<Map<String, dynamic>>();
+      final treeCard = cards.firstWhere((row) => row['id'] == 'card-tree');
+      treeCard['parent_id'] = 'card-member';
+      treeCard['parent_group_id'] = 'group-a';
+      await _expectSnapshotRejected(
+        repository: repository,
+        remote: remote,
+        local: local,
+        payload: <String, dynamic>{...local.payload, 'tables': tables},
+        matcher: isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('同时挂在卡片与国策组下'),
+        ),
+      );
+    });
+
+    test('熄灭归因同时指向卡片与国策组时整体拒绝', () async {
+      await _seedGroupTree(database, userId: 'user-a');
+      final local = await repository.captureLocalState();
+      final tables = Map<String, dynamic>.from(local.payload['tables'] as Map);
+      final cards = (tables['local_national_focus_cards'] as List)
+          .cast<Map<String, dynamic>>();
+      final treeCard = cards.firstWhere((row) => row['id'] == 'card-tree');
+      treeCard['cascade_source_card_id'] = 'card-member';
+      treeCard['cascade_source_group_id'] = 'group-a';
+      await _expectSnapshotRejected(
+        repository: repository,
+        remote: remote,
+        local: local,
+        payload: <String, dynamic>{...local.payload, 'tables': tables},
+        matcher: isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('熄灭归因同时指向卡片与国策组'),
+        ),
+      );
+    });
+
+    test('国策组容错项数为负时整体拒绝', () async {
+      await _seedGroupTree(database, userId: 'user-a');
+      final local = await repository.captureLocalState();
+      final tables = Map<String, dynamic>.from(local.payload['tables'] as Map);
+      ((tables['local_national_focus_groups'] as List).single
+              as Map<String, dynamic>)['allowed_failures'] =
+          -1;
+      await _expectSnapshotRejected(
+        repository: repository,
+        remote: remote,
+        local: local,
+        payload: <String, dynamic>{...local.payload, 'tables': tables},
+        matcher: isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('容错项数为负'),
+        ),
+      );
+    });
+
+    test('国策组同时挂在卡片与国策组下时整体拒绝', () async {
+      await _seedGroupTree(database, userId: 'user-a');
+      final local = await repository.captureLocalState();
+      final tables = Map<String, dynamic>.from(local.payload['tables'] as Map);
+      ((tables['local_national_focus_groups'] as List).single
+              as Map<String, dynamic>)['parent_group_id'] =
+          'group-a';
+      await _expectSnapshotRejected(
+        repository: repository,
+        remote: remote,
+        local: local,
+        payload: <String, dynamic>{...local.payload, 'tables': tables},
+        matcher: isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('同时挂在卡片与国策组下'),
+        ),
+      );
+    });
+
+    test('国策组图标键带首尾空白时整体拒绝', () async {
+      await _seedGroupTree(database, userId: 'user-a');
+      final local = await repository.captureLocalState();
+      final tables = Map<String, dynamic>.from(local.payload['tables'] as Map);
+      ((tables['local_national_focus_groups'] as List).single
+              as Map<String, dynamic>)['icon_key'] =
+          ' lucide:layers';
+      await _expectSnapshotRejected(
+        repository: repository,
+        remote: remote,
+        local: local,
+        payload: <String, dynamic>{...local.payload, 'tables': tables},
+        matcher: isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('图标键无效'),
+        ),
+      );
+    });
+
+    test('国策组父卡不存在时整体拒绝', () async {
+      await _seedGroupTree(database, userId: 'user-a');
+      final local = await repository.captureLocalState();
+      final tables = Map<String, dynamic>.from(local.payload['tables'] as Map);
+      ((tables['local_national_focus_groups'] as List).single
+              as Map<String, dynamic>)['parent_card_id'] =
+          'card-missing';
+      await _expectSnapshotRejected(
+        repository: repository,
+        remote: remote,
+        local: local,
+        payload: <String, dynamic>{...local.payload, 'tables': tables},
+        matcher: isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('group parent card'),
+        ),
+      );
+    });
+
+    test('失败记录树快照退回 v4 裸数组时整体拒绝', () async {
+      await _seedGroupTree(database, userId: 'user-a');
+      final local = await repository.captureLocalState();
+      final tables = Map<String, dynamic>.from(local.payload['tables'] as Map);
+      ((tables['local_national_focus_failures'] as List).single
+              as Map<String, dynamic>)['tree_snapshot'] =
+          '[]';
+      await _expectSnapshotRejected(
+        repository: repository,
+        remote: remote,
+        local: local,
+        payload: <String, dynamic>{...local.payload, 'tables': tables},
+        matcher: isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('失败树快照不是 v5 结构'),
+        ),
+      );
+    });
+
+    test('失败记录树快照缺 groups 数组时整体拒绝', () async {
+      await _seedGroupTree(database, userId: 'user-a');
+      final local = await repository.captureLocalState();
+      final tables = Map<String, dynamic>.from(local.payload['tables'] as Map);
+      ((tables['local_national_focus_failures'] as List).single
+              as Map<String, dynamic>)['tree_snapshot'] =
+          '{"cards": []}';
+      await _expectSnapshotRejected(
+        repository: repository,
+        remote: remote,
+        local: local,
+        payload: <String, dynamic>{...local.payload, 'tables': tables},
+        matcher: isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('失败树快照不是 v5 结构'),
+        ),
+      );
+    });
+  });
+}
+
+Future<void> _expectSnapshotRejected({
+  required CloudSnapshotRepository repository,
+  required InMemoryCloudSnapshotRemote remote,
+  required CloudSnapshotLocalState local,
+  required Map<String, dynamic> payload,
+  required Matcher matcher,
+}) async {
+  await remote.upload(
+    userId: 'user-a',
+    expectedRevision: 0,
+    payload: payload,
+    deviceId: 'device-b',
+    deviceName: 'Tablet B',
+    dataUpdatedAt: local.dataUpdatedAt,
+    rowCount: local.rowCount,
+  );
+  await expectLater(
+    repository.downloadCloud(
+      expectedRevision: 1,
+      expectedFingerprint: local.fingerprint,
+    ),
+    throwsA(matcher),
+  );
+}
+
+/// Seed one group under a plain tree card, one member card and one failure row
+/// whose frozen tree is already the v5 \`{"cards", "groups"}\` object.
+Future<void> _seedGroupTree(
+  PactaDatabase database, {
+  required String userId,
+}) async {
+  final now = DateTime.utc(2026, 11, 20, 4);
+  await database
+      .into(database.localNationalFocusCards)
+      .insert(
+        LocalNationalFocusCardsCompanion.insert(
+          userId: userId,
+          id: 'card-tree',
+          name: '树上卡片',
+          triggerCondition: '每天',
+          action: '执行',
+          isInTree: const Value(true),
+          state: const Value('lit'),
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+  await database
+      .into(database.localNationalFocusGroups)
+      .insert(
+        LocalNationalFocusGroupsCompanion.insert(
+          userId: userId,
+          id: 'group-a',
+          name: '习惯组',
+          iconKey: const Value('lucide:layers'),
+          parentCardId: const Value('card-tree'),
+          allowedFailures: const Value(1),
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+  await database
+      .into(database.localNationalFocusCards)
+      .insert(
+        LocalNationalFocusCardsCompanion.insert(
+          userId: userId,
+          id: 'card-member',
+          name: '组成员',
+          triggerCondition: '每天',
+          action: '执行',
+          isInTree: const Value(true),
+          groupId: const Value('group-a'),
+          state: const Value('lit'),
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+  await database
+      .into(database.localNationalFocusFailures)
+      .insert(
+        LocalNationalFocusFailuresCompanion.insert(
+          userId: userId,
+          id: 'failure-a',
+          batchId: 'batch-a',
+          cardId: 'card-member',
+          checkpointAt: now,
+          cause: 'missed',
+          treeSnapshot: '{"cards": [], "groups": []}',
+        ),
+      );
 }
 
 Future<void> _addGoal(

@@ -41,7 +41,7 @@ void main() {
     );
 
     try {
-      expect(database.schemaVersion, 40);
+      expect(database.schemaVersion, 41);
       final columns = await database
           .customSelect('PRAGMA table_info(local_national_focus_cards)')
           .get();
@@ -65,7 +65,7 @@ void main() {
   test('全新数据库直接具备 v40 结构与 icon_key', () async {
     final database = PactaDatabase(NativeDatabase.memory());
     try {
-      expect(database.schemaVersion, 40);
+      expect(database.schemaVersion, 41);
       expect(
         database.allTables.map((table) => table.actualTableName),
         isNot(contains('local_national_focus_requirement_versions')),

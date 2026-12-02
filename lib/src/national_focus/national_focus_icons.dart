@@ -1178,6 +1178,7 @@ Future<String?> showNationalFocusIconPicker(
     return showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       showDragHandle: true,
       builder: (sheetContext) => SafeArea(
         top: false,

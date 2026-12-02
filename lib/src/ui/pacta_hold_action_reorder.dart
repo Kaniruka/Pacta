@@ -40,6 +40,7 @@ Future<void> showPactaActionSheet(
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (sheetContext) {
       final theme = Theme.of(sheetContext);
       final colors = theme.colorScheme;
