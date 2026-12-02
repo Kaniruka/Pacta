@@ -920,7 +920,7 @@ drop function if exists public.write_national_focus_mcp_snapshot(
   text, bigint, jsonb, jsonb, text, text
 );
 
-create function public.write_national_focus_mcp_snapshot(
+create or replace function public.write_national_focus_mcp_snapshot(
   p_token_hash text,
   p_expected_revision bigint,
   p_cards jsonb,
@@ -1092,60 +1092,38 @@ begin
   -- on a cyclic input.
   select count(*) into violation_count
   from (
-    with recursive walk(start_kind, start_id, cur_kind, cur_id, depth) as (
+    with recursive
+    edges(child_kind, child_id, parent_kind, parent_id) as (
       select 'group', focus_group ->> 'id', 'group',
-             focus_group ->> 'parent_group_id', 1
+             focus_group ->> 'parent_group_id'
       from jsonb_array_elements(p_groups) as focus_group
       where focus_group ->> 'parent_group_id' is not null
       union all
       select 'group', focus_group ->> 'id', 'card',
-             focus_group ->> 'parent_card_id', 1
+             focus_group ->> 'parent_card_id'
       from jsonb_array_elements(p_groups) as focus_group
       where focus_group ->> 'parent_card_id' is not null
       union all
-      select 'card', card ->> 'id', 'card', card ->> 'parent_id', 1
+      select 'card', card ->> 'id', 'card', card ->> 'parent_id'
       from jsonb_array_elements(p_cards) as card
       where card ->> 'parent_id' is not null
       union all
-      select 'card', card ->> 'id', 'group', card ->> 'parent_group_id', 1
+      select 'card', card ->> 'id', 'group', card ->> 'parent_group_id'
       from jsonb_array_elements(p_cards) as card
       where card ->> 'parent_group_id' is not null
+    ),
+    walk(start_kind, start_id, cur_kind, cur_id, depth) as (
+      select edges.child_kind, edges.child_id, edges.parent_kind,
+             edges.parent_id, 1
+      from edges
       union all
-      select walk.start_kind, walk.start_id, 'group',
-             parent ->> 'parent_group_id', walk.depth + 1
+      select walk.start_kind, walk.start_id, edges.parent_kind,
+             edges.parent_id, walk.depth + 1
       from walk
-      join jsonb_array_elements(p_groups) as parent
-        on walk.cur_kind = 'group' and parent ->> 'id' = walk.cur_id
+      join edges
+        on edges.child_kind = walk.cur_kind and edges.child_id = walk.cur_id
       where walk.depth <= jsonb_array_length(p_groups)
           + jsonb_array_length(p_cards) + 2
-        and parent ->> 'parent_group_id' is not null
-      union all
-      select walk.start_kind, walk.start_id, 'card',
-             parent ->> 'parent_card_id', walk.depth + 1
-      from walk
-      join jsonb_array_elements(p_groups) as parent
-        on walk.cur_kind = 'group' and parent ->> 'id' = walk.cur_id
-      where walk.depth <= jsonb_array_length(p_groups)
-          + jsonb_array_length(p_cards) + 2
-        and parent ->> 'parent_card_id' is not null
-      union all
-      select walk.start_kind, walk.start_id, 'card',
-             parent ->> 'parent_id', walk.depth + 1
-      from walk
-      join jsonb_array_elements(p_cards) as parent
-        on walk.cur_kind = 'card' and parent ->> 'id' = walk.cur_id
-      where walk.depth <= jsonb_array_length(p_groups)
-          + jsonb_array_length(p_cards) + 2
-        and parent ->> 'parent_id' is not null
-      union all
-      select walk.start_kind, walk.start_id, 'group',
-             parent ->> 'parent_group_id', walk.depth + 1
-      from walk
-      join jsonb_array_elements(p_cards) as parent
-        on walk.cur_kind = 'card' and parent ->> 'id' = walk.cur_id
-      where walk.depth <= jsonb_array_length(p_groups)
-          + jsonb_array_length(p_cards) + 2
-        and parent ->> 'parent_group_id' is not null
     )
     select 1 as hit from walk
     where walk.cur_kind = walk.start_kind and walk.cur_id = walk.start_id
@@ -1246,25 +1224,36 @@ begin
     extinguished as (
       select group_id from states where satisfied_count < min_required
     ),
+    downstream_edges(parent_kind, parent_id, child_kind, child_id, is_membership) as (
+      select 'group', child ->> 'parent_group_id', 'group', child ->> 'id', false
+      from jsonb_array_elements(p_groups) as child
+      where child ->> 'parent_group_id' is not null
+      union all
+      select 'card', child ->> 'parent_card_id', 'group', child ->> 'id', false
+      from jsonb_array_elements(p_groups) as child
+      where child ->> 'parent_card_id' is not null
+      union all
+      select 'group', child ->> 'parent_group_id', 'card', child ->> 'id', false
+      from jsonb_array_elements(p_cards) as child
+      where child ->> 'parent_group_id' is not null
+      union all
+      select 'card', child ->> 'parent_id', 'card', child ->> 'id', false
+      from jsonb_array_elements(p_cards) as child
+      where child ->> 'parent_id' is not null
+      union all
+      select 'group', child ->> 'group_id', 'card', child ->> 'id', true
+      from jsonb_array_elements(p_cards) as child
+      where child ->> 'group_id' is not null
+    ),
     reach(start_group, kind, node_id) as (
       select group_id, 'group', group_id from extinguished
       union
-      select reach.start_group, 'group', child ->> 'id'
+      select reach.start_group, edge.child_kind, edge.child_id
       from reach
-      join jsonb_array_elements(p_groups) as child
-        on (reach.kind = 'group' and child ->> 'parent_group_id' = reach.node_id)
-        or (reach.kind = 'card' and child ->> 'parent_card_id' = reach.node_id)
-      union
-      select reach.start_group, 'card', child ->> 'id'
-      from reach
-      join jsonb_array_elements(p_cards) as child
-        on (reach.kind = 'group' and child ->> 'parent_group_id' = reach.node_id)
-        or (reach.kind = 'card' and child ->> 'parent_id' = reach.node_id)
-        -- Members of a downstream child group are downstream too. The start
-        -- group itself is excluded so its own surviving lit members stay legal.
-        or (reach.kind = 'group'
-          and reach.node_id <> reach.start_group
-          and child ->> 'group_id' = reach.node_id)
+      join downstream_edges as edge
+        on edge.parent_kind = reach.kind
+        and edge.parent_id = reach.node_id
+        and (not edge.is_membership or reach.node_id <> reach.start_group)
     )
     select 1 as hit
     from reach
@@ -1341,10 +1330,10 @@ begin
   -- Hard invariant: newly created cards must start in library, extinguished,
   -- zeroed, without any group membership, parent or cascade attribution.
   for new_card in
-    select value from jsonb_array_elements(p_cards)
+    select new_c.value from jsonb_array_elements(p_cards) as new_c
     where not exists (
-      select 1 from jsonb_array_elements(s.payload -> 'tables' -> 'local_national_focus_cards') old_c
-      where old_c.value ->> 'id' = value ->> 'id'
+      select 1 from jsonb_array_elements(s.payload -> 'tables' -> 'local_national_focus_cards') as old_c
+      where old_c.value ->> 'id' = new_c.value ->> 'id'
     )
   loop
     if coalesce(new_card ->> 'is_in_tree', '') not in ('0', 'false')
