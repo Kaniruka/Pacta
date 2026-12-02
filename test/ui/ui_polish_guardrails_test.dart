@@ -3440,11 +3440,15 @@ class _IconSizeVisitor extends RecursiveAstVisitor<void> {
 
   void _collect(ArgumentList arguments) {
     for (final argument in arguments.arguments) {
-      if (argument is! NamedExpression || argument.name.label.name != 'size') {
+      if (argument is! NamedArgument || argument.name.lexeme != 'size') {
         continue;
       }
       entries.add(
-        _IconSize(argument.offset, argument.expression, arguments.toSource()),
+        _IconSize(
+          argument.offset,
+          argument.argumentExpression,
+          arguments.toSource(),
+        ),
       );
     }
   }
@@ -3461,11 +3465,11 @@ class _FontSizeVisitor extends RecursiveAstVisitor<void> {
   final entries = <_FontSize>[];
 
   @override
-  void visitNamedExpression(NamedExpression node) {
-    if (node.name.label.name == 'fontSize') {
-      entries.add(_FontSize(node.offset, node.expression));
+  void visitNamedArgument(NamedArgument node) {
+    if (node.name.lexeme == 'fontSize') {
+      entries.add(_FontSize(node.offset, node.argumentExpression));
     }
-    super.visitNamedExpression(node);
+    super.visitNamedArgument(node);
   }
 }
 
@@ -3517,9 +3521,9 @@ class _ScrollControlledSheetVisitor extends RecursiveAstVisitor<void> {
       var scrollControlled = false;
       var hasSafeArea = false;
       for (final argument in node.argumentList.arguments) {
-        if (argument is! NamedExpression) continue;
-        final name = argument.name.label.name;
-        final expr = argument.expression;
+        if (argument is! NamedArgument) continue;
+        final name = argument.name.lexeme;
+        final expr = argument.argumentExpression;
         if (name == 'isScrollControlled' &&
             expr is BooleanLiteral &&
             expr.value) {
@@ -3556,12 +3560,12 @@ class _CenteredScrollViewVisitor extends RecursiveAstVisitor<void> {
 
   void _collect(ArgumentList arguments) {
     for (final argument in arguments.arguments) {
-      if (argument is! NamedExpression || argument.name.label.name != 'body') {
+      if (argument is! NamedArgument || argument.name.lexeme != 'body') {
         continue;
       }
       // 先剥掉 SafeArea 外壳：body 写成 SafeArea(child: Center(...)) 与直接
       // 写 Center 是同一种「正文垂直居中」缺陷，不能靠包一层 SafeArea 绕过。
-      final body = _unwrapSafeArea(argument.expression);
+      final body = _unwrapSafeArea(argument.argumentExpression);
       if (!_isCenterConstruction(body)) continue;
       final probe = _SingleChildScrollViewProbe();
       body.accept(probe);
@@ -3593,8 +3597,8 @@ class _CenteredScrollViewVisitor extends RecursiveAstVisitor<void> {
 
   Expression? _namedChild(ArgumentList arguments) {
     for (final argument in arguments.arguments) {
-      if (argument is NamedExpression && argument.name.label.name == 'child') {
-        return argument.expression;
+      if (argument is NamedArgument && argument.name.lexeme == 'child') {
+        return argument.argumentExpression;
       }
     }
     return null;

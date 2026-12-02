@@ -379,9 +379,9 @@ class _SkipVisitor extends RecursiveAstVisitor<void> {
   void visitMethodInvocation(MethodInvocation node) {
     if (_testApis.contains(node.methodName.name)) {
       for (final argument in node.argumentList.arguments) {
-        if (argument is! NamedExpression) continue;
-        if (argument.name.label.name != 'skip') continue;
-        final expression = argument.expression.toSource().trim();
+        if (argument is! NamedArgument) continue;
+        if (argument.name.lexeme != 'skip') continue;
+        final expression = argument.argumentExpression.toSource().trim();
         if (allowedSkipExpressions.contains(expression)) continue;
         violations.add(
           IntegrityViolation(
