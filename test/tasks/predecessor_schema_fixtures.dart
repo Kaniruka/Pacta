@@ -141,6 +141,18 @@ const _recurrenceColumns = <String>[
   'is_recurrence_cancelled',
 ];
 
+const _profileColumnsWithoutZone = <String>[
+  'time_zone_id',
+  'time_zone_revision',
+  'pending_time_zone_upload',
+  'personal_signature',
+];
+
+const _schedulesColumnsBeforeRecurrence = <String>[
+  ..._recurrenceColumns,
+  'national_focus_card_id',
+];
+
 /// The thirteen distinct structures in the migration matrix. `d8e92e1` and
 /// `aecb2ea` are structurally identical, so they share one fixture.
 final List<PredecessorShape> predecessorShapes = <PredecessorShape>[
@@ -156,11 +168,7 @@ final List<PredecessorShape> predecessorShapes = <PredecessorShape>[
     missingColumns: <String, List<String>>{
       'local_goals': <String>['is_pinned', 'sort_order'],
       'focus_appointments': <String>['preparation_seconds'],
-      'local_profile_accounts': <String>[
-        'time_zone_id',
-        'time_zone_revision',
-        'pending_time_zone_upload',
-      ],
+      'local_profile_accounts': _profileColumnsWithoutZone,
       'local_national_focus_failures': <String>['reviewed_at'],
     },
     historicalDdl: <String, String>{
@@ -178,13 +186,9 @@ final List<PredecessorShape> predecessorShapes = <PredecessorShape>[
     missingColumns: <String, List<String>>{
       'local_goals': <String>['is_pinned', 'sort_order'],
       'focus_appointments': <String>['preparation_seconds'],
-      'local_profile_accounts': <String>[
-        'time_zone_id',
-        'time_zone_revision',
-        'pending_time_zone_upload',
-      ],
+      'local_profile_accounts': _profileColumnsWithoutZone,
       'local_national_focus_failures': <String>['reviewed_at'],
-      'local_schedules': _recurrenceColumns,
+      'local_schedules': _schedulesColumnsBeforeRecurrence,
     },
     historicalDdl: <String, String>{
       'local_goals': _goalsWithoutPins,
@@ -205,11 +209,7 @@ final List<PredecessorShape> predecessorShapes = <PredecessorShape>[
     ],
     missingColumns: <String, List<String>>{
       'local_goals': <String>['is_pinned', 'sort_order'],
-      'local_profile_accounts': <String>[
-        'time_zone_id',
-        'time_zone_revision',
-        'pending_time_zone_upload',
-      ],
+      'local_profile_accounts': _profileColumnsWithoutZone,
       'local_national_focus_failures': <String>['reviewed_at'],
     },
     historicalDdl: <String, String>{
@@ -225,13 +225,9 @@ final List<PredecessorShape> predecessorShapes = <PredecessorShape>[
     absentTables: <String>['local_schedule_recurrences'],
     missingColumns: <String, List<String>>{
       'local_goals': <String>['is_pinned', 'sort_order'],
-      'local_profile_accounts': <String>[
-        'time_zone_id',
-        'time_zone_revision',
-        'pending_time_zone_upload',
-      ],
+      'local_profile_accounts': _profileColumnsWithoutZone,
       'local_national_focus_failures': <String>['reviewed_at'],
-      'local_schedules': _recurrenceColumns,
+      'local_schedules': _schedulesColumnsBeforeRecurrence,
     },
     historicalDdl: <String, String>{
       'local_goals': _goalsWithoutPins,
@@ -246,11 +242,7 @@ final List<PredecessorShape> predecessorShapes = <PredecessorShape>[
     userVersion: 33,
     missingColumns: <String, List<String>>{
       'local_goals': <String>['is_pinned', 'sort_order'],
-      'local_profile_accounts': <String>[
-        'time_zone_id',
-        'time_zone_revision',
-        'pending_time_zone_upload',
-      ],
+      'local_profile_accounts': _profileColumnsWithoutZone,
       'local_national_focus_failures': <String>['reviewed_at'],
       'local_schedule_recurrences': <String>[
         'shift_days',
@@ -258,6 +250,7 @@ final List<PredecessorShape> predecessorShapes = <PredecessorShape>[
         'notes',
         'task_id',
         'reminder_minutes_before',
+        'national_focus_card_id',
       ],
     },
     historicalDdl: <String, String>{
@@ -274,12 +267,8 @@ final List<PredecessorShape> predecessorShapes = <PredecessorShape>[
     absentTables: <String>['local_schedule_recurrences'],
     missingColumns: <String, List<String>>{
       'local_goals': <String>['is_pinned', 'sort_order'],
-      'local_profile_accounts': <String>[
-        'time_zone_id',
-        'time_zone_revision',
-        'pending_time_zone_upload',
-      ],
-      'local_schedules': _recurrenceColumns,
+      'local_profile_accounts': _profileColumnsWithoutZone,
+      'local_schedules': _schedulesColumnsBeforeRecurrence,
     },
     historicalDdl: <String, String>{
       'local_goals': _goalsWithoutPins,
@@ -294,8 +283,11 @@ final List<PredecessorShape> predecessorShapes = <PredecessorShape>[
     absentTables: <String>['local_schedule_recurrences'],
     missingColumns: <String, List<String>>{
       'local_goals': <String>['is_pinned', 'sort_order'],
-      'local_profile_accounts': <String>['time_zone_revision'],
-      'local_schedules': _recurrenceColumns,
+      'local_profile_accounts': <String>[
+        'time_zone_revision',
+        'personal_signature',
+      ],
+      'local_schedules': _schedulesColumnsBeforeRecurrence,
     },
     historicalDdl: <String, String>{
       'local_goals': _goalsWithoutPins,
@@ -309,13 +301,9 @@ final List<PredecessorShape> predecessorShapes = <PredecessorShape>[
     userVersion: 35,
     absentTables: <String>['local_schedule_recurrences'],
     missingColumns: <String, List<String>>{
-      'local_profile_accounts': <String>[
-        'time_zone_id',
-        'time_zone_revision',
-        'pending_time_zone_upload',
-      ],
+      'local_profile_accounts': _profileColumnsWithoutZone,
       'local_national_focus_failures': <String>['reviewed_at'],
-      'local_schedules': _recurrenceColumns,
+      'local_schedules': _schedulesColumnsBeforeRecurrence,
     },
     historicalDdl: <String, String>{
       'local_profile_accounts': _profileWithoutZone,
@@ -329,17 +317,14 @@ final List<PredecessorShape> predecessorShapes = <PredecessorShape>[
     userVersion: 35,
     missingColumns: <String, List<String>>{
       'local_goals': <String>['is_pinned', 'sort_order'],
-      'local_profile_accounts': <String>[
-        'time_zone_id',
-        'time_zone_revision',
-        'pending_time_zone_upload',
-      ],
+      'local_profile_accounts': _profileColumnsWithoutZone,
       'local_schedule_recurrences': <String>[
         'shift_days',
         'title',
         'notes',
         'task_id',
         'reminder_minutes_before',
+        'national_focus_card_id',
       ],
     },
     historicalDdl: <String, String>{
@@ -355,7 +340,7 @@ final List<PredecessorShape> predecessorShapes = <PredecessorShape>[
     absentTables: <String>['local_schedule_recurrences'],
     missingColumns: <String, List<String>>{
       'local_goals': <String>['is_pinned', 'sort_order'],
-      'local_schedules': _recurrenceColumns,
+      'local_schedules': _schedulesColumnsBeforeRecurrence,
     },
     historicalDdl: <String, String>{
       'local_goals': _goalsWithoutPins,
@@ -368,7 +353,7 @@ final List<PredecessorShape> predecessorShapes = <PredecessorShape>[
     userVersion: 37,
     absentTables: <String>['local_schedule_recurrences'],
     missingColumns: <String, List<String>>{
-      'local_schedules': _recurrenceColumns,
+      'local_schedules': _schedulesColumnsBeforeRecurrence,
     },
     historicalDdl: <String, String>{
       'local_schedules': _schedulesWithoutRecurrence,
@@ -380,12 +365,11 @@ final List<PredecessorShape> predecessorShapes = <PredecessorShape>[
     userVersion: 37,
     missingColumns: <String, List<String>>{
       'local_goals': <String>['is_pinned', 'sort_order'],
-      'local_profile_accounts': <String>[
-        'time_zone_id',
-        'time_zone_revision',
-        'pending_time_zone_upload',
+      'local_profile_accounts': _profileColumnsWithoutZone,
+      'local_schedule_recurrences': <String>[
+        'reminder_minutes_before',
+        'national_focus_card_id',
       ],
-      'local_schedule_recurrences': <String>['reminder_minutes_before'],
     },
     historicalDdl: <String, String>{
       'local_goals': _goalsWithoutPins,
@@ -399,7 +383,10 @@ final List<PredecessorShape> predecessorShapes = <PredecessorShape>[
     userVersion: 38,
     missingColumns: <String, List<String>>{
       'local_goals': <String>['is_pinned', 'sort_order'],
-      'local_schedule_recurrences': <String>['reminder_minutes_before'],
+      'local_schedule_recurrences': <String>[
+        'reminder_minutes_before',
+        'national_focus_card_id',
+      ],
     },
     historicalDdl: <String, String>{
       'local_goals': _goalsWithoutPins,

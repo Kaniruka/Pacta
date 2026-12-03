@@ -161,6 +161,42 @@ class LocalNationalFocusFailures extends Table {
   Set<Column<Object>> get primaryKey => {userId, id};
 }
 
+/// 国策卡编辑历史：同一张卡在 App 与 MCP 两侧的每次写入各留一条。
+///
+/// 纯记录表：只追加，不参与树解析，缺少任何一条都不改变卡片当前状态。
+/// 它因此与卡片、强化等级一致地留在「重置所有记录」之外（编辑历史是用户
+/// 写下的内容，不属于运行期记录），但随账号彻底清除一并删除，并自 42 起随
+/// Cloud Snapshot v6 的 `local_national_focus_card_edits` 跨端同步。
+@TableIndex(
+  name: 'local_national_focus_card_edits_user_card_time',
+  columns: {#userId, #cardId, #editedAt},
+)
+class LocalNationalFocusCardEdits extends Table {
+  TextColumn get id => text()();
+  TextColumn get userId => text()();
+  TextColumn get cardId => text()();
+  DateTimeColumn get editedAt => dateTime()();
+
+  /// 写入来源：`app`（本机界面）或 `mcp`（MCP 工具调用）。
+  TextColumn get source => text()();
+
+  /// 触发这次写入的操作名，如 `create_card` / `mcp_update_card`。
+  TextColumn get operation => text()();
+  TextColumn get name => text()();
+  TextColumn get action => text()();
+  TextColumn get exceptionNotes => text().nullable()();
+  IntColumn get activeStrengtheningLevel => integer().nullable()();
+
+  /// 写入当时的强化等级内容与本次改动的字段集合，均为 JSON 数组文本。
+  TextColumn get strengtheningLevelsJson =>
+      text().withDefault(const Constant('[]'))();
+  TextColumn get changedFieldsJson =>
+      text().withDefault(const Constant('[]'))();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
 class FocusSessions extends Table {
   TextColumn get userId => text()();
   TextColumn get id => text()();
@@ -404,6 +440,9 @@ class LocalSchedules extends Table {
   BoolColumn get isRecurrenceCancelled =>
       boolean().withDefault(const Constant(false))();
 
+  /// 42：该日程指向的国策卡；与 `taskId` 互斥（一条日程只能挂一种业务对象）。
+  TextColumn get nationalFocusCardId => text().nullable()();
+
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
 
@@ -444,6 +483,9 @@ class LocalScheduleRecurrences extends Table {
   /// 规则模板自带的提醒偏移（分钟）。旧规则为 null，表示"不提醒"；
   /// 懒展开的新实例继承它，历史实例上的显式配置不被迁移改写。
   IntColumn get reminderMinutesBefore => integer().nullable()();
+
+  /// 42：规则模板指向的国策卡；与 `taskId` 互斥。
+  TextColumn get nationalFocusCardId => text().nullable()();
 
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
@@ -526,6 +568,12 @@ class LocalProfileAccounts extends Table {
   BoolColumn get pendingTimeZoneUpload =>
       boolean().withDefault(const Constant(false))();
 
+  /// 42：账号个人签名（自由文本，默认空串）。
+  ///
+  /// 与昵称、头像同属账号资料：不进入业务快照（恢复业务数据不滚动账号
+  /// 身份），随账号彻底清除一并删除。
+  TextColumn get personalSignature => text().withDefault(const Constant(''))();
+
   @override
   Set<Column<Object>> get primaryKey => {userId};
 }
@@ -569,6 +617,7 @@ class LocalCloudRecoveryPoints extends Table {
     LocalNationalFocusStrengtheningLevels,
     LocalNationalFocusMaintenance,
     LocalNationalFocusFailures,
+    LocalNationalFocusCardEdits,
     TaskSyncEntries,
     FocusSessions,
     FocusNodes,
@@ -601,6 +650,7 @@ class PactaDatabase extends _$PactaDatabase {
       SELECT user_id FROM local_calendar_blocks
       UNION SELECT user_id FROM local_calendar_sources
       UNION SELECT user_id FROM local_schedules
+      UNION SELECT user_id FROM local_schedule_recurrences
       UNION SELECT user_id FROM local_schedule_migrations
       UNION SELECT user_id FROM task_sync_entries
       UNION SELECT user_id FROM focus_sync_sources
@@ -614,6 +664,7 @@ class PactaDatabase extends _$PactaDatabase {
       UNION SELECT user_id FROM focus_preferences
       UNION SELECT user_id FROM focus_precedent_rules
       UNION SELECT user_id FROM local_national_focus_failures
+      UNION SELECT user_id FROM local_national_focus_card_edits
       UNION SELECT user_id FROM local_national_focus_groups
       UNION SELECT user_id FROM local_national_focus_strengthening_levels
       UNION SELECT user_id FROM local_national_focus_maintenance
@@ -643,6 +694,9 @@ class PactaDatabase extends _$PactaDatabase {
       // 日程与其迁移回滚副本同属该账号的业务数据，清除后不得残留。
       await (delete(
         localSchedules,
+      )..where((row) => row.userId.equals(userId))).go();
+      await (delete(
+        localScheduleRecurrences,
       )..where((row) => row.userId.equals(userId))).go();
       await (delete(
         localScheduleMigrations,
@@ -682,6 +736,9 @@ class PactaDatabase extends _$PactaDatabase {
       )..where((row) => row.userId.equals(userId))).go();
       await (delete(
         localNationalFocusFailures,
+      )..where((row) => row.userId.equals(userId))).go();
+      await (delete(
+        localNationalFocusCardEdits,
       )..where((row) => row.userId.equals(userId))).go();
       await (delete(
         localNationalFocusGroups,
@@ -743,8 +800,14 @@ class PactaDatabase extends _$PactaDatabase {
   /// must still receive the new column. 35 is also claimed by the goal-pin
   /// ticket, so the final integrating schema has to reconcile both bodies above
   /// 36; this step stays structurally guarded instead of encoding a number.
+  ///
+  /// 42 is Wave 2 Stage 1: the account signature on `local_profile_accounts`,
+  /// the optional national-focus card link on schedules and recurrence rules,
+  /// and the append-only `local_national_focus_card_edits` table. Like every
+  /// step since 39 it is guarded by structure probes, never by a version range
+  /// of another ticket.
   @override
-  int get schemaVersion => 41;
+  int get schemaVersion => 42;
 
   /// 仍然携带 `review_disposition` 的本地表。旧多端核对流程已废除，
   /// 这些列只保留给历史数据库的结构兼容，业务上一律按 `accepted` 读取。
@@ -1075,6 +1138,11 @@ class PactaDatabase extends _$PactaDatabase {
       if (from < 41) {
         await ensureNationalFocusGroupsSchema(this, m);
       }
+      // 42：Wave 2 Stage 1。账号签名、日程与规则的国策卡链接、编辑历史表。
+      // 测试期没有真实用户数据：零回填，只按结构补表与列，已存行原样保留。
+      if (from < 42) {
+        await ensureWave2SchemaV42(this, m);
+      }
       if (from < 15) {
         await _cascadeLegacyActiveDescendants(this);
       }
@@ -1343,6 +1411,27 @@ Future<void> ensureProfileZoneSchema(
       database.localProfileAccounts.timeZoneRevision,
     );
   }
+  await ensureProfileAccountSignatureColumn(database, migrator);
+}
+
+/// 42 的账号签名列：`local_profile_accounts.personal_signature`。
+///
+/// 幂等且只补列：缺表（`local_profile_accounts` 尚未建立）时直接返回，已存在
+/// 的昵称、头像、时区与待上传意图一律不动；默认空串由列定义本身提供。
+Future<void> ensureProfileAccountSignatureColumn(
+  PactaDatabase database,
+  Migrator migrator,
+) async {
+  final columns = await database
+      .customSelect('PRAGMA table_info(local_profile_accounts)')
+      .get();
+  final names = {for (final row in columns) row.read<String>('name')};
+  if (names.isEmpty) return;
+  if (names.contains('personal_signature')) return;
+  await migrator.addColumn(
+    database.localProfileAccounts,
+    database.localProfileAccounts.personalSignature,
+  );
 }
 
 /// 41 的国策组结构：缺表就建空表，缺列才补列。
@@ -1381,6 +1470,54 @@ Future<void> ensureNationalFocusGroupsSchema(
       database.localNationalFocusCards.cascadeSourceGroupId,
     );
   }
+}
+
+/// 42 的 Wave 2 Stage 1 结构：编辑历史表 + 三列。
+///
+/// 全部按结构探针补齐：缺表建空表、缺列才补列。测试期没有需要搬家的数据，
+/// 因此零回填、不写兼容读取；重复升级、回拨 `user_version`、或由更高版本
+/// 重跑都安全，已存的账号资料、日程、规则与卡片也不清空。
+Future<void> ensureWave2SchemaV42(
+  PactaDatabase database,
+  Migrator migrator,
+) async {
+  final tableNames = await _sqliteTableNames(database);
+  if (!tableNames.contains('local_national_focus_card_edits')) {
+    await migrator.createTable(database.localNationalFocusCardEdits);
+  }
+  // 索引与表一起幂等补齐：手工建表路径也要有同一份 (user_id, card_id,
+  // edited_at) 索引，否则按卡片翻历史会退化成全表扫描。
+  await database.customStatement(
+    'CREATE INDEX IF NOT EXISTS '
+    'local_national_focus_card_edits_user_card_time '
+    'ON local_national_focus_card_edits (user_id, card_id, edited_at)',
+  );
+
+  Future<void> addColumnIfMissing(
+    TableInfo table,
+    String column,
+    GeneratedColumn<Object> definition,
+  ) async {
+    final columns = await database
+        .customSelect('PRAGMA table_info("${table.actualTableName}")')
+        .get();
+    final names = {for (final row in columns) row.read<String>('name')};
+    if (names.isEmpty) return;
+    if (names.contains(column)) return;
+    await migrator.addColumn(table, definition);
+  }
+
+  await ensureProfileAccountSignatureColumn(database, migrator);
+  await addColumnIfMissing(
+    database.localSchedules,
+    'national_focus_card_id',
+    database.localSchedules.nationalFocusCardId,
+  );
+  await addColumnIfMissing(
+    database.localScheduleRecurrences,
+    'national_focus_card_id',
+    database.localScheduleRecurrences.nationalFocusCardId,
+  );
 }
 
 Future<Set<String>> _sqliteTableNames(PactaDatabase database) async {

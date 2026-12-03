@@ -133,6 +133,13 @@ void main() {
     expect(versionTable, isEmpty);
     // 卡片自定义图标属于用户写下的内容，重置记录时原样保留。
     expect(root['icon_key'], 'lucide:book-open');
+    // 编辑历史随未删除卡片一起保留，已删除卡片的编辑历史随卡一并移除。
+    final edits = await _rows(
+      database,
+      'SELECT id, card_id FROM local_national_focus_card_edits '
+      "WHERE user_id = 'user-a' ORDER BY id",
+    );
+    expect(edits.map((row) => row['id']), ['edit-root']);
 
     // 专注链：记录全部清空，有效规则与信号保留。
     for (final table in const [
@@ -734,6 +741,34 @@ Future<void> _seed(PactaDatabase database) async {
     'local_national_focus_strengthening_levels',
     level('card-deleted', 1, '已删强化'),
   );
+  await _insert(database, 'local_national_focus_card_edits', {
+    'id': 'edit-root',
+    'user_id': 'user-a',
+    'card_id': 'card-root',
+    'edited_at': updated,
+    'source': 'app',
+    'operation': 'edit_card',
+    'name': '根国策',
+    'action': '先写第一步',
+    'exception_notes': null,
+    'active_strengthening_level': 2,
+    'strengthening_levels_json': '[]',
+    'changed_fields_json': '["action"]',
+  });
+  await _insert(database, 'local_national_focus_card_edits', {
+    'id': 'edit-deleted',
+    'user_id': 'user-a',
+    'card_id': 'card-deleted',
+    'edited_at': updated,
+    'source': 'mcp',
+    'operation': 'mcp_create_card',
+    'name': '已删国策',
+    'action': '待删除',
+    'exception_notes': null,
+    'active_strengthening_level': null,
+    'strengthening_levels_json': '[]',
+    'changed_fields_json': '["created"]',
+  });
 
   await _insert(database, 'local_national_focus_maintenance', {
     'user_id': 'user-a',
