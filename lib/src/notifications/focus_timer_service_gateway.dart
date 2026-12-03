@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:flutter/services.dart';
@@ -16,6 +17,8 @@ class FocusTimerRequest {
     required this.endsAt,
     required this.totalSeconds,
     required this.payload,
+    this.preparing = false,
+    this.endsAtLabel = '',
   });
 
   final int notificationId;
@@ -30,6 +33,19 @@ class FocusTimerRequest {
 
   /// 点按通知时回传给 Dart 的会话负载。
   final String payload;
+
+  /// 预约准备阶段为 true。
+  ///
+  /// 原生侧据此选择固定标题（[titlePrefix] 只作旧调用方的兜底），不再从文案
+  /// 反推阶段。
+  final bool preparing;
+
+  /// 账号时区下的静态预计时刻文案，例如「预计 09:30 进入专注」。
+  ///
+  /// 由 [FocusNotificationService] 用账号时区渲染成完整句子，原生侧原样放进
+  /// 正文；空串时原生侧按本机时区渲染同一个绝对时刻。两种来源都只有一个
+  /// 绝对时刻，不会出现第二套时间口径。
+  final String endsAtLabel;
 }
 
 /// 专注进度前台服务的可测试边界。
@@ -40,6 +56,16 @@ abstract interface class FocusTimerServiceGateway {
   Future<void> startOrUpdate(FocusTimerRequest request);
 
   Future<void> stop();
+
+  /// 精确闹钟能力被系统改写后的事件流（C2），只在能力变为可用时发出。
+  ///
+  /// 默认没有任何事件：桌面端没有这个概念，测试替身也不必实现它。
+  Stream<bool> get exactAlarmPermissionChanges => const Stream.empty();
+
+  /// 取走进程内留存的"精确闹钟能力刚被授予"回执。
+  ///
+  /// 广播可能早于 Dart 初始化，原生侧先把它记成待办，这里一次性取回。
+  Future<bool?> takePendingExactAlarmPermissionChange() async => null;
 }
 
 FocusTimerServiceGateway createFocusTimerServiceGateway() => Platform.isAndroid
@@ -55,6 +81,12 @@ class NoopFocusTimerServiceGateway implements FocusTimerServiceGateway {
 
   @override
   Future<void> stop() async {}
+
+  @override
+  Stream<bool> get exactAlarmPermissionChanges => const Stream.empty();
+
+  @override
+  Future<bool?> takePendingExactAlarmPermissionChange() async => null;
 }
 
 /// 生产实现：`com.pacta/focus_timer_service`。
@@ -75,6 +107,11 @@ class MethodChannelFocusTimerServiceGateway
   bool _handlerAttached = false;
   bool _running = false;
   void Function(String payload)? _onTapped;
+  final StreamController<bool> _exactAlarmChanges =
+      StreamController<bool>.broadcast();
+
+  @override
+  Stream<bool> get exactAlarmPermissionChanges => _exactAlarmChanges.stream;
 
   /// 连接原生侧的点击回调；重复调用只替换回调，不重复注册 handler。
   void attach({void Function(String payload)? onTapped}) {
@@ -92,11 +129,21 @@ class MethodChannelFocusTimerServiceGateway
   }
 
   Future<Object?> _handlePlatformCall(MethodCall call) async {
-    if (call.method != 'notificationTapped') return null;
-    final payload = call.arguments;
-    if (payload is! String || payload.isEmpty) return null;
-    _onTapped?.call(payload);
-    return null;
+    switch (call.method) {
+      case 'notificationTapped':
+        final payload = call.arguments;
+        if (payload is! String || payload.isEmpty) return null;
+        _onTapped?.call(payload);
+        return null;
+      case 'exactAlarmPermissionChanged':
+        // 只转发"能力现在可用"的回执：收回时没有可升级的目标，下一次恢复
+        // 或显式重排自然落到 inexact 分支。
+        if (call.arguments != true) return null;
+        if (!_exactAlarmChanges.isClosed) _exactAlarmChanges.add(true);
+        return null;
+      default:
+        return null;
+    }
   }
 
   /// 冷启动时被通知点按拉起：原生侧留存的一次性负载。
@@ -105,6 +152,17 @@ class MethodChannelFocusTimerServiceGateway
       return await _channel.invokeMethod<String>('takePendingLaunchPayload');
     } catch (_) {
       // 宿主没有该能力时等同"没有待处理点击"。
+      return null;
+    }
+  }
+
+  @override
+  Future<bool?> takePendingExactAlarmPermissionChange() async {
+    try {
+      return await _channel.invokeMethod<bool>(
+        'takePendingExactAlarmPermissionChange',
+      );
+    } catch (_) {
       return null;
     }
   }
@@ -120,6 +178,8 @@ class MethodChannelFocusTimerServiceGateway
       'endsAtMs': request.endsAt.millisecondsSinceEpoch,
       'totalSeconds': request.totalSeconds,
       'payload': request.payload,
+      'preparing': request.preparing,
+      'endsAtLabel': request.endsAtLabel,
     });
     _running = true;
   }
@@ -128,5 +188,11 @@ class MethodChannelFocusTimerServiceGateway
   Future<void> stop() async {
     _running = false;
     await _channel.invokeMethod<void>('stop');
+  }
+
+  /// 释放事件流；服务 dispose 时调用一次。
+  Future<void> dispose() async {
+    detach();
+    await _exactAlarmChanges.close();
   }
 }

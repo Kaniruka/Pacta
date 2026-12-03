@@ -47,6 +47,8 @@ void main() {
       endsAt: startedAt.add(const Duration(minutes: 30)),
       totalSeconds: 30 * 60,
       payload: 'session:session-1',
+      preparing: true,
+      endsAtLabel: '预计 09:30 进入专注',
     );
   }
 
@@ -65,6 +67,8 @@ void main() {
       'endsAtMs': value.endsAt.millisecondsSinceEpoch,
       'totalSeconds': 1800,
       'payload': 'session:session-1',
+      'preparing': true,
+      'endsAtLabel': '预计 09:30 进入专注',
     });
 
     await gateway.startOrUpdate(value);
@@ -251,6 +255,12 @@ class _RecordingTimerServiceGateway implements FocusTimerServiceGateway {
   Future<void> stop() async {
     stopCount++;
   }
+
+  @override
+  Stream<bool> get exactAlarmPermissionChanges => const Stream.empty();
+
+  @override
+  Future<bool?> takePendingExactAlarmPermissionChange() async => null;
 }
 
 /// 把设置读取挂起在一个 Completer 上：模拟"计划还在读设置时用户已经登出"。

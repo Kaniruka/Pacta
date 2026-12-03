@@ -8,11 +8,13 @@ import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
 import '../ui/pacta_grouped_list.dart';
+import '../ui/pacta_time_picker.dart';
 import 'device_permission_gateway.dart';
 import 'focus_device_preferences.dart';
 import 'focus_notification_service.dart';
 
-/// Picks a reminder time. Injected by tests; production uses [showTimePicker].
+/// Picks a reminder time. Injected by tests; production uses the shared
+/// [showPactaTimePicker] 24 小时双列滚轮。
 typedef ReminderTimePicker = Future<TimeOfDay?> Function(
   int minutesAfterMidnight,
   String helpText,
@@ -120,17 +122,33 @@ class _FocusNotificationSettingsPageState
     super.dispose();
   }
 
-  /// 从系统设置返回时重新探测：用户可能刚把渠道重要性调回"紧急"。
+  /// 从系统设置返回时重新探测权限与渠道，并重排全部提醒。
+  ///
+  /// 用户去系统里允许通知或精确闹钟之后，页面的状态胶囊与系统队列必须同时
+  /// 跟上：只刷新胶囊会让「已允许」和「仍然按 inexact 投递」同时成立。
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
-    unawaited(_refreshChannelHealth());
+    unawaited(_refreshPermissionsAndReschedule());
   }
 
-  Future<void> _refreshChannelHealth() async {
-    final health = await _readChannelHealth();
+  Future<void> _refreshPermissionsAndReschedule() async {
+    final permissions = await _readSystemPermissions();
+    final channelHealth = await _readChannelHealth();
     if (!mounted) return;
-    setState(() => _channelHealth = health);
+    final gainedCapability =
+        (permissions.$1 && !_notificationsAllowed) ||
+        (permissions.$2 && !_exactAlarmsAllowed);
+    setState(() {
+      _notificationsAllowed = permissions.$1;
+      _exactAlarmsAllowed = permissions.$2;
+      _ignoringBatteryOptimizations = permissions.$3;
+      _channelHealth = channelHealth;
+    });
+    // 授权返回后触发全量提醒重排：队列里的 inexact 闹钟要升级成 exact，
+    // 被权限挡下的提醒也要立刻补排。没拿到新能力就不打扰队列。
+    if (!gainedCapability) return;
+    await _reconcileReminders();
   }
 
   /// 只读探测渠道健康度；非 Android 不发起任何平台调用。
@@ -394,13 +412,15 @@ class _FocusNotificationSettingsPageState
   }) {
     final injected = widget.timePicker;
     if (injected != null) return injected(minutesAfterMidnight, helpText);
-    return showTimePicker(
+    // A4：与安排编辑器、改期共用一个 24 小时选择器。Material 的双环表盘
+    // 会把外层 9 和内层 21 叠在指针上，全项目不再使用。
+    return showPactaTimePicker(
       context: context,
       initialTime: TimeOfDay(
         hour: minutesAfterMidnight ~/ 60,
         minute: minutesAfterMidnight % 60,
       ),
-      helpText: helpText,
+      title: helpText,
     );
   }
 
@@ -434,8 +454,21 @@ class _FocusNotificationSettingsPageState
         _exactAlarmsAllowed = allowed;
         _message = allowed ? null : '尚未允许精确提醒；专注流程不受影响。';
       });
+      if (!allowed) return;
+      // 刚拿到精确闹钟能力：既有提醒必须立刻以 exact 重新登记一次，否则
+      // 队列里那张 inexact 闹钟会一直按低精度投递。
+      await _reconcileReminders();
     } finally {
       if (mounted) setState(() => _updating = false);
+    }
+  }
+
+  /// 重排全部提醒；失败不回滚设置，也不打断页面。
+  Future<void> _reconcileReminders() async {
+    try {
+      await widget.service.reconcileSchedulesNow();
+    } catch (_) {
+      // 下一次恢复或显式重排会重试同一条路径。
     }
   }
 
@@ -694,10 +727,45 @@ class _FocusNotificationSettingsPageState
         ],
       );
 
-  /// 第三组：国策待确认提醒与每天打开 Pacta，各自带整行可点的时间值。
+  /// 日程提醒的独立开关。
+  ///
+  /// 与「专注流程通知」解耦：日程上设的提醒按自己的开关走，关掉专注流程通知
+  /// 不会连日程提醒一起静音。开启时同样先申请系统通知权限。
+  Future<void> _setScheduleRemindersEnabled(bool enabled) async {
+    final current = _preferences;
+    if (current == null || _updating) return;
+    setState(() {
+      _updating = true;
+      _message = null;
+    });
+    try {
+      if (enabled && !await widget.service.notificationsAllowed()) {
+        final allowed = await widget.service.ensureNotificationPermissionForUse(
+          forScheduleReminder: true,
+        );
+        if (!mounted) return;
+        setState(() => _notificationsAllowed = allowed);
+      }
+      await _applyPreferences(
+        current.copyWith(scheduleRemindersEnabled: enabled),
+      );
+      await _reconcileReminders();
+    } finally {
+      if (mounted) setState(() => _updating = false);
+    }
+  }
+
+  /// 第三组：日程提醒、国策待确认提醒与每天打开 Pacta，各自带整行可点的时间值。
   Widget _buildReminderGroup(FocusDevicePreferences preferences) =>
       PactaGroupedList(
         children: [
+          SwitchListTile.adaptive(
+            key: const Key('schedule-reminders-enabled'),
+            value: preferences.scheduleRemindersEnabled,
+            onChanged: _updating ? null : _setScheduleRemindersEnabled,
+            title: const Text('日程提醒'),
+            subtitle: const Text('安排上设了提醒就到点提醒；不受专注流程通知开关影响。'),
+          ),
           SwitchListTile.adaptive(
             key: const Key('national-focus-reminder-enabled'),
             value: preferences.nationalFocusReminderEnabled,

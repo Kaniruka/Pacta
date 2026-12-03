@@ -2,6 +2,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- C2：Pacta 不走 Google Play 分发，USE_EXACT_ALARM 由安装时直接授予，
+         精确闹钟因此默认可用，不再依赖 Android 14+ 用户手动去系统设置里放行。
+         SCHEDULE_EXACT_ALARM 保留：它是 Play 渠道与旧系统的回退，也是用户在
+         系统里收回精确提醒能力后，重新申请所走的同一条路径。 -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- 专注进度常驻通知由前台服务承载：锁屏与后台时也按秒刷新进度条。 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -52,6 +57,15 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
+        <!-- 精确闹钟能力被系统改写（用户在设置里允许或收回）：立即让 Dart 侧
+             重排全部提醒，否则队列里留着的仍是旧精度的那一张。 -->
+        <receiver
+            android:name="com.rukani.pacta.ExactAlarmPermissionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
         <!-- 专注/预约准备的常驻进度通知。specialUse 是唯一能长期承载"用户发起

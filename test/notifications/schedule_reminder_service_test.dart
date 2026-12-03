@@ -150,33 +150,70 @@ void main() {
     expect(fake.cancelled, isEmpty);
   }, skip: !Platform.isWindows);
 
-  test('disabling device reminders leaves the schedules untouched and cancels delivery', () async {
-    await service.syncScheduleReminders(
-      schedules: [
-        schedule(
-          id: 's-3',
-          startsAt: DateTime.utc(2026, 11, 16, 10),
-          reminderMinutesBefore: 10,
+  test(
+    'turning the focus-flow toggle off keeps the schedule reminder armed',
+    () async {
+      // C2：日程提醒与「专注流程通知」解耦。用户关掉预约/专注的流程事件，
+      // 不该连带把他在日程上设的提醒一起静音。
+      final target = schedule(
+        id: 's-3',
+        startsAt: DateTime.utc(2026, 11, 16, 10),
+        reminderMinutesBefore: 10,
+      );
+      await service.syncScheduleReminders(
+        schedules: [target],
+        timeZoneId: 'Asia/Tokyo',
+      );
+      final id = fake.scheduled.keys.single;
+
+      await service.updatePreferences(
+        const FocusDevicePreferences(
+          notificationsEnabled: false,
+          backgroundRunningEnabled: true,
         ),
-      ],
+      );
+      await service.syncScheduleReminders(
+        schedules: [target],
+        timeZoneId: 'Asia/Tokyo',
+      );
+
+      expect(
+        fake.cancelled,
+        isNot(contains(id)),
+        reason: '专注流程通知开关只管流程事件，不能取消日程提醒',
+      );
+      expect(fake.scheduled, contains(id));
+      expect(
+        fake.scheduled[id]!.at,
+        DateTime.utc(2026, 11, 16, 9, 50),
+        reason: '提醒仍在原定时刻投递',
+      );
+    },
+    skip: !Platform.isWindows,
+  );
+
+  test('turning the schedule reminder off cancels delivery but keeps the schedules', () async {
+    final target = schedule(
+      id: 's-3-off',
+      startsAt: DateTime.utc(2026, 11, 16, 10),
+      reminderMinutesBefore: 10,
+    );
+    await service.syncScheduleReminders(
+      schedules: [target],
       timeZoneId: 'Asia/Tokyo',
     );
     final id = fake.scheduled.keys.single;
 
+    // 独立开关关闭：这才是取消日程提醒的那个开关。
     await service.updatePreferences(
       const FocusDevicePreferences(
-        notificationsEnabled: false,
+        notificationsEnabled: true,
         backgroundRunningEnabled: true,
+        scheduleRemindersEnabled: false,
       ),
     );
     await service.syncScheduleReminders(
-      schedules: [
-        schedule(
-          id: 's-3',
-          startsAt: DateTime.utc(2026, 11, 16, 10),
-          reminderMinutesBefore: 10,
-        ),
-      ],
+      schedules: [target],
       timeZoneId: 'Asia/Tokyo',
     );
 
@@ -371,7 +408,7 @@ void main() {
   );
 
   test(
-    'disabling notifications cancels ordinary reminders without another sync',
+    'disabling the schedule reminder preference cancels without another sync',
     () async {
       await service.syncScheduleReminders(
         schedules: [
@@ -387,8 +424,9 @@ void main() {
 
       await service.updatePreferences(
         const FocusDevicePreferences(
-          notificationsEnabled: false,
+          notificationsEnabled: true,
           backgroundRunningEnabled: false,
+          scheduleRemindersEnabled: false,
         ),
       );
 

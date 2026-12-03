@@ -36,6 +36,7 @@ class FocusNotificationService {
     this.accountTimeZoneReader,
     this.timerServiceGateway,
     Timer Function(Duration delay, void Function() callback)? reminderTimers,
+    this.androidPlatformOverride,
   }) : _androidNotifications =
            androidNotifications ?? FlutterLocalNotificationsPlugin(),
        _windowsChannel =
@@ -91,6 +92,16 @@ class FocusNotificationService {
   /// 北京时间，旧调用方与旧测试的行为不变。
   final Future<String> Function()? accountTimeZoneReader;
 
+  /// 测试用的 Android 判定覆盖。
+  ///
+  /// `dart:io` 的 [Platform.isAndroid] 在桌面宿主上恒为 false，Android 排程
+  /// 分支因此只能在真机验证。注入 true 之后，通知与提醒这条路径在桌面宿主
+  /// 上也会走真实的 Android 分支，单测才能锁住 zonedSchedule 的实参。
+  final bool? androidPlatformOverride;
+
+  /// 本进程是否按 Android 处理通知与提醒。
+  bool get _isAndroid => androidPlatformOverride ?? Platform.isAndroid;
+
   final Timer Function(Duration delay, void Function() callback)
   _reminderTimers;
   final _openFlowRequests = StreamController<String>.broadcast();
@@ -103,6 +114,9 @@ class FocusNotificationService {
   FocusNotificationPlan? _currentPlan;
   Timer? _windowsTicker;
   Timer? _windowsNationalFocusReminderTimer;
+
+  /// 原生侧推送的精确闹钟能力变化（C2）。
+  StreamSubscription<bool>? _exactAlarmSubscription;
   Timer? _dailyOpenReminderTimer;
   Future<void> _nationalFocusReminderWork = Future<void>.value();
   Future<void> _dailyOpenReminderWork = Future<void>.value();
@@ -157,7 +171,9 @@ class FocusNotificationService {
   Future<void> initialize() async {
     if (_initialized) return;
     _initialized = true;
-    if (Platform.isWindows) {
+    // Android 分支优先：注入平台覆盖时本进程要按 Android 处理，不能先被
+    // Windows 的托盘初始化拦下。
+    if (Platform.isWindows && !_isAndroid) {
       // The Windows tray sends the payload back when its reminder is clicked.
       _windowsChannel.setMethodCallHandler(_handleWindowsCall);
       // Ordinary reminders and focus transitions are registered with the OS
@@ -179,7 +195,7 @@ class FocusNotificationService {
       }
       return;
     }
-    if (!Platform.isAndroid) return;
+    if (!_isAndroid) return;
 
     timezone_data.initializeTimeZones();
     _timeZonesInitialized = true;
@@ -279,10 +295,20 @@ class FocusNotificationService {
   ];
 
   /// 连接前台服务通道：点按实时进度通知回到进行中的会话，冷启动补取负载。
+  ///
+  /// 同一条通道还承载精确闹钟能力变化（C2）：系统在设置里改写能力后，原生
+  /// 侧推一条事件过来，这里立刻重排全部提醒，把队列里的 inexact 闹钟升级成
+  /// exact。广播早于初始化时，原生侧把回执留成待办，这里一次性取回。
   Future<void> _attachFocusTimerChannel() async {
     final gateway = _timerService;
     if (gateway is! MethodChannelFocusTimerServiceGateway) return;
     gateway.attach(onTapped: _handleFocusTimerPayload);
+    _exactAlarmSubscription?.cancel();
+    _exactAlarmSubscription = gateway.exactAlarmPermissionChanges.listen((_) {
+      unawaited(reconcileSchedulesNow().catchError((Object _) {}));
+    });
+    final pending = await gateway.takePendingExactAlarmPermissionChange();
+    if (pending == true) unawaited(reconcileSchedulesNow());
     _handleFocusTimerPayload(await gateway.takePendingLaunchPayload());
   }
 
@@ -326,7 +352,7 @@ class FocusNotificationService {
 
   Future<bool> notificationsAllowed() async {
     if (Platform.isWindows) return true;
-    if (!Platform.isAndroid) return false;
+    if (!_isAndroid) return false;
     final android = _androidNotifications
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
@@ -341,7 +367,13 @@ class FocusNotificationService {
   /// attempt, and the outcome is only recorded for the same owner that asked.
   /// Other device settings are never rewritten and no failure escapes into the
   /// calling business action.
-  Future<bool> ensureNotificationPermissionForUse() async {
+  ///
+  /// [forScheduleReminder] 用于日程提醒：日程提醒与「专注流程通知」开关解耦，
+  /// 用户关掉专注通知后仍可能给日程设提醒，这条路径不能因为开关关闭而放弃
+  /// 申请权限。
+  Future<bool> ensureNotificationPermissionForUse({
+    bool forScheduleReminder = false,
+  }) async {
     if (_permissionRequestInFlight) return false;
     _permissionRequestInFlight = true;
     final generation = _ownerGeneration;
@@ -349,8 +381,9 @@ class FocusNotificationService {
       final store = await _settingsStore;
       final preferences = await store.load();
       // 常驻倒计时状态通知也依赖通知权限：只开了后台运行开关时同样要申请，
-      // 否则状态栏永远不出现倒计时。
-      if (!preferences.notificationsEnabled &&
+      // 否则状态栏永远不出现倒计时。日程提醒不受这两个开关约束。
+      if (!forScheduleReminder &&
+          !preferences.notificationsEnabled &&
           !preferences.backgroundRunningEnabled) {
         return false;
       }
@@ -363,7 +396,7 @@ class FocusNotificationService {
       await store.markNotificationPermissionRequested();
       if (allowed) {
         unawaited(_applyCurrentPlan().catchError((Object _) {}));
-        unawaited(_reconcileFromLastSnapshot().catchError((Object _) {}));
+        unawaited(reconcileSchedulesNow().catchError((Object _) {}));
       }
       return allowed;
     } catch (_) {
@@ -376,7 +409,7 @@ class FocusNotificationService {
 
   Future<bool> requestNotificationPermission() async {
     if (Platform.isWindows) return true;
-    if (!Platform.isAndroid) return false;
+    if (!_isAndroid) return false;
     final android = _androidNotifications
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
@@ -385,7 +418,7 @@ class FocusNotificationService {
   }
 
   Future<bool> exactAlarmsAllowed() async {
-    if (!Platform.isAndroid) return true;
+    if (!_isAndroid) return true;
     final android = _androidNotifications
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
@@ -394,7 +427,7 @@ class FocusNotificationService {
   }
 
   Future<bool> requestExactAlarmPermission() async {
-    if (!Platform.isAndroid) return true;
+    if (!_isAndroid) return true;
     final android = _androidNotifications
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
@@ -420,7 +453,9 @@ class FocusNotificationService {
   /// The Windows OS scheduling adapter, or null when this process may not use
   /// one (not Windows, not initialized yet, or the OS registration failed).
   Future<WindowsNotificationAdapter?> _scheduleAdapter() async {
-    if (!Platform.isWindows) return null;
+    // Android 宿主上不允许走 Windows 适配器：注入平台覆盖时两者同时为真，
+    // 只看 Platform.isWindows 会把提醒写进一个不存在的通知中心。
+    if (_isAndroid || !Platform.isWindows) return null;
     final injected = windowsNotifications;
     final adapter =
         injected ??
@@ -477,6 +512,18 @@ class FocusNotificationService {
     return operation;
   }
 
+  /// Re-registers every reminder this installation owns.
+  ///
+  /// Called after a permission verdict changes (notification permission, exact
+  /// alarms, or a resume from the system settings screen) so the OS queue is
+  /// upgraded to match the capability that is now available instead of keeping
+  /// the imprecise registration made before the grant.
+  Future<void> reconcileSchedulesNow() async {
+    await _reconcileFromLastSnapshot();
+    await _queueNationalFocusReminderReconciliation();
+    await _queueDailyOpenReminderReconciliation();
+  }
+
   /// Re-applies the last submitted schedule list, for example after the user
   /// enabled reminders again or granted the permission.
   Future<void> _reconcileFromLastSnapshot() {
@@ -503,19 +550,27 @@ class FocusNotificationService {
     }
     final preferences = await (await _settingsStore).load();
     if (!snapshot.isCurrent(this)) return;
-    // A refused permission never blocks schedules, imports or focus; it only
-    // means nothing is registered until the user allows reminders again, and
-    // already missed reminders are not replayed.
-    final canDeliver =
-        preferences.notificationsEnabled &&
-        (!Platform.isAndroid || await notificationsAllowed());
+    // 日程提醒与「专注流程通知」开关（notificationsEnabled）解耦：那个开关
+    // 只管预约与专注的流程事件。用户在日程上设了提醒就应当排程，只要独立的
+    // 日程提醒开关还开着、系统通知权限还在。精确闹钟权限只决定送达精度
+    // （exact > inexact），缺失时同样排程，只是精度低一档。
+    final notificationsPermitted = !_isAndroid
+        ? true
+        : await notificationsAllowed();
     if (!snapshot.isCurrent(this)) return;
+    // 精确闹钟能力进入注册身份：用户从不允许改为允许后，同一批提醒必须以
+    // exact 重新登记一次，否则队列里那张 inexact 闹钟永远不会被升级。
+    final exactAllowed = await exactAlarmsAllowed();
+    if (!snapshot.isCurrent(this)) return;
+    final canDeliver =
+        preferences.scheduleRemindersEnabled && notificationsPermitted;
     final plans = canDeliver
         ? ScheduleReminderPlanner.plan(
             schedules: snapshot.schedules,
             now: _now(),
             timeZoneId: snapshot.timeZoneId,
             ownerId: owner,
+            exactAllowed: exactAllowed,
           )
         : const <ScheduleReminderPlan>[];
     final desired = {for (final plan in plans) plan.notificationId: plan};
@@ -536,7 +591,15 @@ class FocusNotificationService {
       if (known != null && known.sameRegistration(plan) && registrationLive) {
         continue;
       }
-      await _scheduleScheduleReminderNotification(plan);
+      // 单条提醒的排程异常必须只影响它自己：一条过期或越界的边界提醒
+      // 让循环整体抛出，会让排在它后面的所有提醒都收不到。失败的条目留在
+      // 缓存外（不写入 _plannedScheduleReminders），下一轮重排自然重试。
+      try {
+        await _scheduleScheduleReminderNotification(plan);
+      } catch (_) {
+        _plannedScheduleReminders.remove(plan.notificationId);
+        continue;
+      }
       // A reconciliation that arrived while this call was in flight owns the
       // queue now; the just-registered item must not outlive its cancellation.
       if (!snapshot.isCurrent(this)) {
@@ -553,7 +616,7 @@ class FocusNotificationService {
     try {
       final adapter = await _scheduleAdapter();
       if (adapter != null) return await adapter.pendingIds();
-      if (Platform.isAndroid) {
+      if (_isAndroid) {
         final pending = await _androidNotifications
             .pendingNotificationRequests();
         return [for (final request in pending) request.id];
@@ -579,8 +642,7 @@ class FocusNotificationService {
       );
       return;
     }
-    if (!Platform.isAndroid) return;
-    final exactAllowed = await exactAlarmsAllowed();
+    if (!_isAndroid) return;
     await _androidNotifications.zonedSchedule(
       id: plan.notificationId,
       title: plan.title,
@@ -590,7 +652,8 @@ class FocusNotificationService {
         _locationForTimeZone('Etc/UTC'),
       ),
       notificationDetails: _scheduleReminderDetails(),
-      androidScheduleMode: exactAllowed
+      // 计划自己带着排程时的精确闹钟能力：缓存命中判定与投递模式用同一个值。
+      androidScheduleMode: plan.exactAllowed
           ? AndroidScheduleMode.exactAllowWhileIdle
           : AndroidScheduleMode.inexactAllowWhileIdle,
       payload: plan.payload,
@@ -604,7 +667,7 @@ class FocusNotificationService {
         await adapter.cancel(id);
         return;
       }
-      if (Platform.isAndroid) await _androidNotifications.cancel(id: id);
+      if (_isAndroid) await _androidNotifications.cancel(id: id);
     } catch (_) {
       // Cancelling a stale reminder is best effort.
     }
@@ -698,7 +761,7 @@ class FocusNotificationService {
     }
     if (!_notifiedAppointmentTransitions.add(appointmentId)) return;
     try {
-      if (Platform.isAndroid) {
+      if (_isAndroid) {
         final notificationTag = _appointmentTransitionTag(appointmentId);
         final alreadyVisible =
             (await _androidNotifications.getActiveNotifications()).any(
@@ -758,7 +821,7 @@ class FocusNotificationService {
       _ => '专注已结束',
     };
     try {
-      if (Platform.isAndroid) {
+      if (_isAndroid) {
         final notificationTag = _sessionEndTag(eventKey);
         final alreadyVisible =
             (await _androidNotifications.getActiveNotifications()).any(
@@ -795,7 +858,7 @@ class FocusNotificationService {
     _dailyOpenReminderTimer?.cancel();
     _dailyOpenReminderTimer = null;
     await _stopFocusTimer();
-    if (Platform.isAndroid) {
+    if (_isAndroid) {
       await _cancelPendingAndroidNotifications(_ownedNotificationIds);
       await _androidNotifications.cancel(id: _statusNotificationId);
       await _androidNotifications.cancel(id: _appointmentStatusNotificationId);
@@ -816,6 +879,8 @@ class FocusNotificationService {
     _windowsTicker?.cancel();
     _windowsNationalFocusReminderTimer?.cancel();
     _dailyOpenReminderTimer?.cancel();
+    await _exactAlarmSubscription?.cancel();
+    _exactAlarmSubscription = null;
     final timerGateway = _resolvedTimerServiceGateway;
     if (timerGateway is MethodChannelFocusTimerServiceGateway) {
       timerGateway.detach();
@@ -893,7 +958,7 @@ class FocusNotificationService {
     // 倒计时通知会留在通知栏，下一位用户登录后还会看到它。
     await _stopFocusTimer();
     try {
-      if (Platform.isAndroid) {
+      if (_isAndroid) {
         await _cancelPendingAndroidNotifications(_ownedNotificationIds);
         // 已展示的状态通知不在"待投递"队列里，必须单独撤下（与 clear() 一致）。
         await _androidNotifications.cancel(id: _statusNotificationId);
@@ -997,10 +1062,10 @@ class FocusNotificationService {
     final generation = _ownerGeneration;
     final preferences = await (await _settingsStore).load();
     if (_staleOwner(generation)) return;
-    if (Platform.isWindows) {
-      await _applyWindowsPlan(preferences);
-    } else if (Platform.isAndroid) {
+    if (_isAndroid) {
       await _applyAndroidPlan(preferences, generation: generation);
+    } else if (Platform.isWindows) {
+      await _applyWindowsPlan(preferences);
     }
     await _queueNationalFocusReminderReconciliation();
     await _queueDailyOpenReminderReconciliation();
@@ -1038,11 +1103,11 @@ class FocusNotificationService {
     if (generation != _ownerGeneration) return;
     final state = await _dailyReminderStateStore;
     if (!preferences.dailyOpenReminderEnabled ||
-        (!Platform.isAndroid && !Platform.isWindows)) {
+        (!_isAndroid && !Platform.isWindows)) {
       await _cancelDailyOpenReminder(state);
       return;
     }
-    if (Platform.isAndroid && !await notificationsAllowed()) {
+    if (_isAndroid && !await notificationsAllowed()) {
       await _cancelDailyOpenReminder(state);
       return;
     }
@@ -1087,7 +1152,7 @@ class FocusNotificationService {
     if (adapter != null) {
       await adapter.cancel(_dailyOpenReminderNotificationId);
     }
-    if (Platform.isAndroid) {
+    if (_isAndroid) {
       await _androidNotifications.cancel(id: _dailyOpenReminderNotificationId);
     }
     await state.clearScheduled();
@@ -1192,17 +1257,20 @@ class FocusNotificationService {
     final hasPendingReminder = pending.any(
       (request) => request.id == _dailyOpenReminderNotificationId,
     );
+    // 精确闹钟能力是注册身份的一部分：用户刚允许后，同一时刻的 inexact
+    // 闹钟必须被重排成 exact，否则队列里那张永远升级不了。
+    final exactAllowed = await exactAlarmsAllowed();
     final unchanged =
         hasPendingReminder &&
         scheduled != null &&
         scheduled.dayKey == plan.dayKey &&
         scheduled.scheduledAt.isAtSameMomentAs(plan.scheduledAt) &&
-        scheduled.timeZoneId == timeZoneId;
+        scheduled.timeZoneId == timeZoneId &&
+        scheduled.exactAllowed == exactAllowed;
     if (unchanged) return;
 
     // Reusing this id replaces the pending alarm, which keeps time changes and
     // restarts from stacking several daily reminders.
-    final exactAllowed = await exactAlarmsAllowed();
     await _androidNotifications.zonedSchedule(
       id: _dailyOpenReminderNotificationId,
       title: '打开 Pacta',
@@ -1225,6 +1293,7 @@ class FocusNotificationService {
         dayKey: plan.dayKey,
         scheduledAt: plan.scheduledAt,
         timeZoneId: timeZoneId,
+        exactAllowed: exactAllowed,
       ),
     );
   }
@@ -1241,7 +1310,7 @@ class FocusNotificationService {
     final state = await _dailyReminderStateStore;
     // A reminder for the previous user must never appear under a new one.
     if (_staleOwner(generation)) return;
-    if (Platform.isAndroid) {
+    if (_isAndroid) {
       await state.markSent(dayKey);
       return;
     }
@@ -1315,8 +1384,8 @@ class FocusNotificationService {
 
     if (!preferences.nationalFocusReminderEnabled ||
         _hasPendingNationalFocusConfirmations != true ||
-        (!Platform.isAndroid && !Platform.isWindows) ||
-        (Platform.isAndroid && !await notificationsAllowed())) {
+        (!_isAndroid && !Platform.isWindows) ||
+        (_isAndroid && !await notificationsAllowed())) {
       await _cancelNationalFocusReminder(state);
       return;
     }
@@ -1380,7 +1449,7 @@ class FocusNotificationService {
     if (adapter != null) {
       await adapter.cancel(_nationalFocusReminderNotificationId);
     }
-    if (Platform.isAndroid) {
+    if (_isAndroid) {
       await _androidNotifications.cancel(
         id: _nationalFocusReminderNotificationId,
       );
@@ -1525,6 +1594,8 @@ class FocusNotificationService {
     final hasPendingReminder = pending.any(
       (request) => request.id == _nationalFocusReminderNotificationId,
     );
+    // 与普通日程提醒同一口径：精确闹钟能力进入注册身份，允许之后必须重排。
+    final exactAllowed = await exactAlarmsAllowed();
 
     if (scheduled != null &&
         !scheduled.scheduledAt.isAfter(now) &&
@@ -1610,7 +1681,8 @@ class FocusNotificationService {
         scheduled != null &&
         scheduled.dayKey == reminder.dayKey &&
         scheduled.scheduledAt.isAtSameMomentAs(reminder.scheduledAt) &&
-        scheduled.repeatsDaily == !reminder.isDeferred;
+        scheduled.repeatsDaily == !reminder.isDeferred &&
+        scheduled.exactAllowed == exactAllowed;
     if (isAlreadyScheduled) return;
 
     await _scheduleAndroidNationalFocusReminder(
@@ -1618,6 +1690,7 @@ class FocusNotificationService {
       state,
       now,
       timeZoneId,
+      exactAllowed: exactAllowed,
     );
   }
 
@@ -1625,9 +1698,11 @@ class FocusNotificationService {
     NationalFocusReminderPlan reminder,
     NationalFocusReminderStateStore state,
     DateTime now,
-    String timeZoneId,
-  ) async {
+    String timeZoneId, {
+    bool? exactAllowed,
+  }) async {
     final repeatsDaily = !reminder.isDeferred;
+    final exact = exactAllowed ?? await exactAlarmsAllowed();
     if (!reminder.scheduledAt.isAfter(now)) {
       await _androidNotifications.cancel(
         id: _nationalFocusReminderNotificationId,
@@ -1662,7 +1737,6 @@ class FocusNotificationService {
 
     // Reusing this id replaces the pending alarm; cancelling first would also
     // dismiss a reminder that was just shown with the same id.
-    final exactAllowed = await exactAlarmsAllowed();
     await _androidNotifications.zonedSchedule(
       id: _nationalFocusReminderNotificationId,
       title: '国策待确认',
@@ -1672,7 +1746,7 @@ class FocusNotificationService {
         _locationForTimeZone(timeZoneId),
       ),
       notificationDetails: _nationalFocusReminderDetails(),
-      androidScheduleMode: exactAllowed
+      androidScheduleMode: exact
           ? AndroidScheduleMode.exactAllowWhileIdle
           : AndroidScheduleMode.inexactAllowWhileIdle,
       payload: 'national-focus-reminder:${reminder.dayKey}',
@@ -1683,6 +1757,7 @@ class FocusNotificationService {
         dayKey: reminder.dayKey,
         scheduledAt: reminder.scheduledAt,
         repeatsDaily: repeatsDaily,
+        exactAllowed: exact,
       ),
     );
   }
@@ -1755,7 +1830,7 @@ class FocusNotificationService {
         );
         await _scheduleAndroidNotification(
           id: _appointmentStatusNotificationId,
-          title: '专注中',
+          title: '专注进行中',
           body: '${plan.taskTitle}（${plan.modeLabel}）',
           at: transitionAt,
           payload: plan.notificationPayload,
@@ -1799,7 +1874,7 @@ class FocusNotificationService {
     } else {
       await _startFocusTimer(
         plan,
-        titlePrefix: '专注中',
+        titlePrefix: '专注进行中',
         endsAt: plan.focusEndsAt,
       );
       await _androidNotifications.cancel(id: _appointmentStatusNotificationId);
@@ -1829,6 +1904,11 @@ class FocusNotificationService {
     required String titlePrefix,
     required DateTime endsAt,
   }) async {
+    final preparing = plan.isPreparing;
+    final endsAtLabel = await _focusTimerEndsAtLabel(
+      endsAt,
+      preparing: preparing,
+    );
     try {
       await _timerService.startOrUpdate(
         FocusTimerRequest(
@@ -1840,13 +1920,16 @@ class FocusNotificationService {
           endsAt: endsAt,
           totalSeconds: plan.progressTotalSeconds,
           payload: plan.notificationPayload,
+          preparing: preparing,
+          endsAtLabel: endsAtLabel,
         ),
       );
     } catch (_) {
+      // 回退的静态通知与实时通知同一份正文：任务（模式）加静态预计时刻。
       await _showAndroidStatus(
         id: _statusNotificationId,
         title: titlePrefix,
-        body: '${plan.taskTitle}（${plan.modeLabel}）',
+        body: '${plan.taskTitle}（${plan.modeLabel}），$endsAtLabel',
         endAt: endsAt,
         timeoutAt: endsAt,
         payload: plan.notificationPayload,
@@ -1855,6 +1938,36 @@ class FocusNotificationService {
         progress: plan.elapsedSecondsAt(_now()),
       );
     }
+  }
+
+  /// 前台服务正文里的静态预计时刻。
+  ///
+  /// 用账号时区渲染，和提醒文案同一口径；读不到账号时区时退回本机时区，
+  /// 依然只表达同一个绝对时刻。
+  Future<String> _focusTimerEndsAtLabel(
+    DateTime endsAt, {
+    required bool preparing,
+  }) async {
+    final timeZoneId = await _focusTimerLabelTimeZoneId();
+    final local = timezone.TZDateTime.from(
+      endsAt.toUtc(),
+      _locationForTimeZone(timeZoneId),
+    );
+    final hour = local.hour.toString().padLeft(2, '0');
+    final minute = local.minute.toString().padLeft(2, '0');
+    final clock = '$hour:$minute';
+    return preparing ? '预计 $clock 进入专注' : '预计 $clock 结束';
+  }
+
+  /// 计时正文使用的时区：账号时区优先，缺失时退回本机时区。
+  Future<String> _focusTimerLabelTimeZoneId() async {
+    try {
+      final zoneId = await accountTimeZoneReader?.call();
+      if (zoneId != null && zoneId.trim().isNotEmpty) return zoneId;
+    } catch (_) {
+      // 读不到账号时区不该让通知正文失败。
+    }
+    return _currentTimeZoneId();
   }
 
   Future<void> _stopFocusTimer() async {
@@ -2379,7 +2492,12 @@ class DisabledFocusNotificationService extends FocusNotificationService {
   Future<void> releaseUser(String? userId) async {}
 
   @override
-  Future<bool> ensureNotificationPermissionForUse() async => false;
+  Future<bool> ensureNotificationPermissionForUse({
+    bool forScheduleReminder = false,
+  }) async => false;
+
+  @override
+  Future<void> reconcileSchedulesNow() async {}
 
   @override
   Future<void> openNotificationSettings() async {}

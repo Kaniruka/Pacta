@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:timezone/timezone.dart' as timezone;
 
 import '../focus/focus_time_zones.dart';
+import '../notifications/schedule_reminder_plan.dart';
 import '../schedules/schedule_models.dart';
 import '../schedules/schedule_repeat.dart';
 import '../schedules/schedule_repeat_editor.dart';
@@ -497,6 +498,38 @@ class _ScheduleEditorSheetState extends State<_ScheduleEditorSheet> {
     end: _end,
   );
 
+  /// 所选提醒时刻是否已经过去。
+  ///
+  /// 只用显示时区的墙钟比较：安排本身可能排在未来，提醒却早于此刻，用户
+  /// 需要看到一句温和的说明，而不是等提醒不响时才发现。
+  bool get _reminderAlreadyPast {
+    final minutes = _reminderMinutesBefore;
+    if (minutes == null) return false;
+    final clock = (widget.now ?? DateTime.now)();
+    final location = FocusTimeZones.location(widget.displayTimeZoneId);
+    final DateTime target;
+    if (_allDay) {
+      // 全天安排没有自己的钟点：基准就是显示时区里的 09:00。
+      target = timezone.TZDateTime(
+        location,
+        _day.year,
+        _day.month,
+        _day.day,
+        ScheduleReminderPlanner.allDayBaselineHour,
+      );
+    } else {
+      target = timezone.TZDateTime(
+        location,
+        _day.year,
+        _day.month,
+        _day.day,
+        _start.hour,
+        _start.minute,
+      );
+    }
+    return target.subtract(Duration(minutes: minutes)).isBefore(clock);
+  }
+
   /// 本次是否会写出重复规则：新建重复，或既有重复项改到"本次及以后"。
   bool get _writesRepeatRule => _isExistingRecurring
       ? _scope == ScheduleRepeatScope.thisAndFuture
@@ -834,6 +867,8 @@ class _ScheduleEditorSheetState extends State<_ScheduleEditorSheet> {
             decoration: const InputDecoration(labelText: '提醒（可选）'),
             items: const [
               DropdownMenuItem<int?>(value: null, child: Text('不提醒')),
+              // C2：0 分钟是「准时」，与「不提醒」是两件事。
+              DropdownMenuItem<int?>(value: 0, child: Text('准时（0 分钟）')),
               DropdownMenuItem<int?>(value: 5, child: Text('提前 5 分钟')),
               DropdownMenuItem<int?>(value: 10, child: Text('提前 10 分钟')),
               DropdownMenuItem<int?>(value: 15, child: Text('提前 15 分钟')),
@@ -843,6 +878,17 @@ class _ScheduleEditorSheetState extends State<_ScheduleEditorSheet> {
             onChanged: (value) =>
                 setState(() => _reminderMinutesBefore = value),
           ),
+          if (_reminderAlreadyPast) ...[
+            const SizedBox(height: 4),
+            // 温和提示，不拦保存：提醒时刻已经过去只是不会响，安排本身仍然有效。
+            Text(
+              '这个提醒时间已经过去，这条提醒不会响；仍可保存安排。',
+              key: const ValueKey('schedule-editor-reminder-past'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
           const SizedBox(height: 8),
           Text('提醒只是提醒：到点不会自动开始专注。', style: theme.textTheme.bodySmall),
         ],

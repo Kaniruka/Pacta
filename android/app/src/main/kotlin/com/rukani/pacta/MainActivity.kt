@@ -66,6 +66,26 @@ class MainActivity : FlutterActivity() {
             "pacta_daily_open_reminders_v2",
             "pacta_schedule_reminders_v2",
         )
+
+        /// 前台通道：进程不在前台时可能为空。
+        @Volatile
+        private var focusTimerChannelRef: MethodChannel? = null
+
+        /// 精确闹钟能力变化的广播由接收器转进来（C2）。
+        ///
+        /// 接收器可能在 Activity 未创建时收到广播：此时只记下待办，等下一次
+        /// Dart 主动询问时一并回传，不让一次静默的能力变化永久丢失。
+        @Volatile
+        private var pendingExactAlarmPermissionChange: Boolean? = null
+
+        fun deliverExactAlarmPermissionChange(granted: Boolean) {
+            val channel = focusTimerChannelRef
+            if (channel == null) {
+                pendingExactAlarmPermissionChange = granted
+                return
+            }
+            channel.invokeMethod("exactAlarmPermissionChanged", granted)
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -158,10 +178,17 @@ class MainActivity : FlutterActivity() {
                     pendingFocusTimerPayload = null
                     result.success(payload)
                 }
+                "takePendingExactAlarmPermissionChange" -> {
+                    // 广播早于通道建立时的一次性回执；没有待办时返回 null。
+                    val pending = pendingExactAlarmPermissionChange
+                    pendingExactAlarmPermissionChange = null
+                    result.success(pending)
+                }
                 else -> result.notImplemented()
             }
         }
         focusTimerChannel = focusTimer
+        focusTimerChannelRef = focusTimer
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -242,6 +269,16 @@ class MainActivity : FlutterActivity() {
             putExtra(
                 FocusTimerForegroundService.EXTRA_PAYLOAD,
                 arguments["payload"] as? String ?: "",
+            )
+            // 阶段与账号时区的"预计 HH:mm"文案都由 Dart 显式给出：Kotlin 侧
+            // 不再自己猜阶段，也不用第二套时区口径渲染同一时刻。
+            putExtra(
+                FocusTimerForegroundService.EXTRA_PREPARING,
+                arguments["preparing"] as? Boolean ?: false,
+            )
+            putExtra(
+                FocusTimerForegroundService.EXTRA_ENDS_AT_LABEL,
+                arguments["endsAtLabel"] as? String ?: "",
             )
         }
         try {
@@ -742,6 +779,9 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        // 通道随 Activity 消失：先撤掉静态引用，接收器之后的广播改为留待办。
+        focusTimerChannelRef = null
+        focusTimerChannel = null
         calendarExecutor.shutdown()
         super.onDestroy()
     }
