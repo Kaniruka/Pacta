@@ -6,6 +6,14 @@ import '../schedules/schedule_models.dart';
 import '../schedules/schedule_repeat.dart';
 import '../schedules/schedule_repeat_editor.dart';
 import '../tasks/task_models.dart';
+import '../theme/pacta_icon_sizes.dart';
+import '../theme/pacta_spacing.dart';
+import '../ui/pacta_time_picker.dart';
+
+/// 起止时间非法时的统一内联文案（编辑器与改期共用同一句）。
+const String scheduleRangeErrorMessage = '结束时间必须晚于开始时间。';
+
+const String _allDayRangeErrorMessage = '结束（不含）日期必须晚于开始日期。';
 
 void _showError(BuildContext context, String message) {
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
@@ -56,6 +64,34 @@ class ScheduleCalendarBounds {
 
 DateTime _dateOnly(DateTime value) =>
     DateTime(value.year, value.month, value.day);
+
+/// 把「公历日 + 钟面时刻」合成一个不带时区的挂钟时间。
+///
+/// 只用于时长与先后比较：纯挂钟差值不会被夏令时切换改写成 0 或 2 小时。
+DateTime _civilMoment(DateTime day, TimeOfDay time) =>
+    DateTime(day.year, day.month, day.day, time.hour, time.minute);
+
+/// 按 [duration] 从「[day] + [time]」整体平移，跨午夜时把日期一并推进。
+///
+/// C3：改开始日期或开始时间时用它平移结束，1 小时永远是 1 小时，跨过
+/// 午夜就自然落到次日，不再靠"同一天就把结束推到次日"的兜底。
+({DateTime day, TimeOfDay time}) shiftScheduleMoment({
+  required DateTime day,
+  required TimeOfDay time,
+  required Duration duration,
+}) {
+  final shifted = DateTime(
+    day.year,
+    day.month,
+    day.day,
+    time.hour,
+    time.minute,
+  ).add(duration);
+  return (
+    day: DateTime(shifted.year, shifted.month, shifted.day),
+    time: TimeOfDay(hour: shifted.hour, minute: shifted.minute),
+  );
+}
 
 String _civilDateText(DateTime day) =>
     '${day.year.toString().padLeft(4, '0')}-'
@@ -109,8 +145,8 @@ ScheduleCalendarBounds scheduleCalendarBounds(
 /// 由日历边界构造窗口。
 ///
 /// 全天只用公历日期；定时在显示时区里把「日期 + 时刻」换成 UTC。结束不晚于
-/// 开始时：同一天按**当地日历日**推进一天（不是 UTC +24h，夏令时切换才不会
-/// 差一小时），跨天则视为无效输入。
+/// 开始一律抛 [ArgumentError]：界面先用内联校验拦住非法区间，这里只做最后
+/// 一道防线，绝不把同一天的结束静默推到次日（那会凭空造出一条跨夜安排）。
 ScheduleWindow buildScheduleWindow({
   required String displayTimeZoneId,
   required ScheduleCalendarBounds bounds,
@@ -126,23 +162,41 @@ ScheduleWindow buildScheduleWindow({
   }
   final location = FocusTimeZones.location(displayTimeZoneId);
   final startUtc = _localToUtc(location, bounds.startDay, bounds.start);
-  var endUtc = _localToUtc(location, bounds.endDay, bounds.end);
+  final endUtc = _localToUtc(location, bounds.endDay, bounds.end);
   if (!endUtc.isAfter(startUtc)) {
-    final sameDay =
-        bounds.endDay.year == bounds.startDay.year &&
-        bounds.endDay.month == bounds.startDay.month &&
-        bounds.endDay.day == bounds.startDay.day;
-    if (!sameDay) {
-      throw ArgumentError('结束必须晚于开始。');
-    }
-    final nextDay = DateTime(
-      bounds.startDay.year,
-      bounds.startDay.month,
-      bounds.startDay.day + 1,
-    );
-    endUtc = _localToUtc(location, nextDay, bounds.end);
+    throw ArgumentError(scheduleRangeErrorMessage);
   }
   return ScheduleWindow.timed(startsAt: startUtc, endsAt: endUtc);
+}
+
+/// 内联校验：返回 null 表示当前起止区间可以保存。
+String? scheduleRangeValidation({
+  required bool allDay,
+  required DateTime startDay,
+  required DateTime endDay,
+  required TimeOfDay start,
+  required TimeOfDay end,
+}) {
+  if (allDay) {
+    return endDay.isAfter(startDay) ? null : _allDayRangeErrorMessage;
+  }
+  final startMoment = _civilMoment(startDay, start);
+  final endMoment = _civilMoment(endDay, end);
+  return endMoment.isAfter(startMoment) ? null : scheduleRangeErrorMessage;
+}
+
+/// 当前区间的跨度：定时按挂钟差，全天按天数（结束日不含当天）。
+Duration scheduleDraftDuration({
+  required bool allDay,
+  required DateTime startDay,
+  required DateTime endDay,
+  required TimeOfDay start,
+  required TimeOfDay end,
+}) {
+  if (allDay) {
+    return Duration(days: endDay.difference(startDay).inDays);
+  }
+  return _civilMoment(endDay, end).difference(_civilMoment(startDay, start));
 }
 
 Future<ScheduleEditorResult?> showScheduleEditor(
@@ -156,9 +210,13 @@ Future<ScheduleEditorResult?> showScheduleEditor(
   ScheduleRepeatSelection? existingRepeat,
   int? existingRuleReminder,
 }) {
-  return showDialog<ScheduleEditorResult>(
+  return showModalBottomSheet<ScheduleEditorResult>(
     context: context,
-    builder: (_) => _ScheduleEditorDialog(
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    constraints: pactaSheetConstraints(context),
+    builder: (_) => _ScheduleEditorSheet(
       goals: goals,
       displayTimeZoneId: displayTimeZoneId,
       initialDay: initialDay,
@@ -210,8 +268,96 @@ Future<ScheduleRepeatScope?> showRepeatScopeDialog(
   );
 }
 
-class _ScheduleEditorDialog extends StatefulWidget {
-  const _ScheduleEditorDialog({
+/// 抽屉外壳：窄屏整屏宽、宽屏居中限宽，键盘弹出时整体上移。
+///
+/// A5：安排编辑与改期都走同一个底部抽屉，不再用窄而高的 AlertDialog 压在
+/// 宽而矮的时钟弹窗下方，两层十字叠压因此从结构上消失。
+class _PactaEditorSheetFrame extends StatelessWidget {
+  const _PactaEditorSheetFrame({
+    required this.sheetKey,
+    required this.title,
+    required this.scrollController,
+    required this.content,
+    required this.actions,
+    required this.topInset,
+  });
+
+  final Key sheetKey;
+  final String title;
+  final ScrollController scrollController;
+  final Widget content;
+  final Widget actions;
+  final double topInset;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final media = MediaQuery.of(context);
+    return SafeArea(
+      key: sheetKey,
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: media.size.height * 0.92),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  PactaSpacing.xl,
+                  0,
+                  PactaSpacing.md,
+                  PactaSpacing.xs,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(title, style: theme.textTheme.titleLarge),
+                    ),
+                    IconButton(
+                      tooltip: '关闭',
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(
+                        Icons.close,
+                        size: PactaIconSizes.compact,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Flexible(
+                child: SingleChildScrollView(
+                  controller: scrollController,
+                  padding: EdgeInsets.fromLTRB(
+                    PactaSpacing.xl,
+                    topInset,
+                    PactaSpacing.xl,
+                    PactaSpacing.sm,
+                  ),
+                  child: content,
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  PactaSpacing.xl,
+                  PactaSpacing.xs,
+                  PactaSpacing.xl,
+                  PactaSpacing.md,
+                ),
+                child: actions,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ScheduleEditorSheet extends StatefulWidget {
+  const _ScheduleEditorSheet({
     required this.goals,
     required this.displayTimeZoneId,
     required this.initialDay,
@@ -238,10 +384,10 @@ class _ScheduleEditorDialog extends StatefulWidget {
   final ScheduleRepeatSelection? initialRepeat;
 
   @override
-  State<_ScheduleEditorDialog> createState() => _ScheduleEditorDialogState();
+  State<_ScheduleEditorSheet> createState() => _ScheduleEditorSheetState();
 }
 
-class _ScheduleEditorDialogState extends State<_ScheduleEditorDialog> {
+class _ScheduleEditorSheetState extends State<_ScheduleEditorSheet> {
   late final TextEditingController _title;
   late final TextEditingController _notes;
   late bool _allDay;
@@ -249,6 +395,9 @@ class _ScheduleEditorDialogState extends State<_ScheduleEditorDialog> {
   late DateTime _endDay;
   late TimeOfDay _start;
   late TimeOfDay _end;
+
+  /// 当前区间的跨度：改开始日期/时间时用它平移结束，改结束时重算它。
+  late Duration _duration;
   String? _taskId;
   int? _reminderMinutesBefore;
   late ScheduleRepeatSelection _repeat;
@@ -257,7 +406,10 @@ class _ScheduleEditorDialogState extends State<_ScheduleEditorDialog> {
   double _lastViewInsetBottom = 0;
 
   /// 浮动标签画在字段上沿之外，内容顶部至少留一行标签的高度。
-  static const double _dialogContentTopInset = 12;
+  static const double _sheetContentTopInset = 12;
+
+  /// 新建安排的默认跨度：一小时。
+  static const Duration _defaultDuration = Duration(hours: 1);
 
   bool get _isExistingRecurring => widget.initial?.isRecurring ?? false;
 
@@ -279,6 +431,7 @@ class _ScheduleEditorDialogState extends State<_ScheduleEditorDialog> {
       _endDay = _day;
       _start = const TimeOfDay(hour: 9, minute: 0);
       _end = const TimeOfDay(hour: 10, minute: 0);
+      _duration = _defaultDuration;
       return;
     }
     // 既有安排按它自己的日历边界还原：全天读公历日期，定时读当地日期，
@@ -289,7 +442,19 @@ class _ScheduleEditorDialogState extends State<_ScheduleEditorDialog> {
     _endDay = bounds.endDay;
     _start = bounds.start;
     _end = bounds.end;
+    _duration = _positiveDuration(
+      scheduleDraftDuration(
+        allDay: _allDay,
+        startDay: _day,
+        endDay: _endDay,
+        start: _start,
+        end: _end,
+      ),
+    );
   }
+
+  static Duration _positiveDuration(Duration duration) =>
+      duration > Duration.zero ? duration : _defaultDuration;
 
   @override
   void didChangeDependencies() {
@@ -323,10 +488,61 @@ class _ScheduleEditorDialogState extends State<_ScheduleEditorDialog> {
     end: _end,
   );
 
+  /// 内联校验结果：非 null 即为非法区间，保存被拦下。
+  String? get _rangeError => scheduleRangeValidation(
+    allDay: _allDay,
+    startDay: _day,
+    endDay: _endDay,
+    start: _start,
+    end: _end,
+  );
+
   /// 本次是否会写出重复规则：新建重复，或既有重复项改到"本次及以后"。
   bool get _writesRepeatRule => _isExistingRecurring
       ? _scope == ScheduleRepeatScope.thisAndFuture
       : _repeat.repeats;
+
+  /// 开始日期/时间变化：按当前跨度整体平移结束，跨午夜自动推进日期。
+  void _applyStartChange({DateTime? day, TimeOfDay? time}) {
+    setState(() {
+      _day = day ?? _day;
+      _start = time ?? _start;
+      if (_allDay) {
+        // 全天按日历日保存，结束日不含当天：跨度不足一天时补足一天，
+        // 已有多天范围原样保留。
+        if (!_endDay.isAfter(_day)) {
+          _endDay = DateTime(_day.year, _day.month, _day.day + 1);
+        }
+        return;
+      }
+      final shifted = shiftScheduleMoment(
+        day: _day,
+        time: _start,
+        duration: _duration,
+      );
+      _endDay = shifted.day;
+      _end = shifted.time;
+    });
+  }
+
+  /// 结束日期/时间被手动改动：跨度以用户的选择为准重新记录。
+  void _applyEndChange({DateTime? day, TimeOfDay? time}) {
+    setState(() {
+      _endDay = day ?? _endDay;
+      _end = time ?? _end;
+      if (_allDay) return;
+      // 只有合法的结束才改写跨度：非法区间交给内联校验，保留上一次的跨度，
+      // 用户修正开始时间时仍能按原跨度平移。
+      final duration = scheduleDraftDuration(
+        allDay: false,
+        startDay: _day,
+        endDay: _endDay,
+        start: _start,
+        end: _end,
+      );
+      if (duration > Duration.zero) _duration = duration;
+    });
+  }
 
   void _save() {
     final title = _title.text.trim();
@@ -338,6 +554,8 @@ class _ScheduleEditorDialogState extends State<_ScheduleEditorDialog> {
       _showError(context, '每周重复至少要选一天，结束日期要用有效日历日。');
       return;
     }
+    // 非法区间由内联提示说明，保存被拦在这里，不再静默推到次日。
+    if (_rangeError != null) return;
     final ScheduleWindow window;
     try {
       window = buildScheduleWindow(
@@ -380,6 +598,50 @@ class _ScheduleEditorDialogState extends State<_ScheduleEditorDialog> {
     return '已删除的任务（保留原关联）';
   }
 
+  Future<void> _pickStartDay() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _day,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+    );
+    if (picked == null) return;
+    _applyStartChange(day: _dateOnly(picked));
+  }
+
+  Future<void> _pickEndDay() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _endDay.isAfter(_day)
+          ? _endDay
+          : DateTime(_day.year, _day.month, _day.day + 1),
+      firstDate: _day,
+      lastDate: DateTime(2100),
+    );
+    if (picked == null) return;
+    _applyEndChange(day: _dateOnly(picked));
+  }
+
+  Future<void> _pickStartTime() async {
+    final picked = await showPactaTimePicker(
+      context: context,
+      initialTime: _start,
+      title: '开始时间',
+    );
+    if (picked == null) return;
+    _applyStartChange(time: picked);
+  }
+
+  Future<void> _pickEndTime() async {
+    final picked = await showPactaTimePicker(
+      context: context,
+      initialTime: _end,
+      title: '结束时间',
+    );
+    if (picked == null) return;
+    _applyEndChange(time: picked);
+  }
+
   @override
   Widget build(BuildContext context) {
     // 已删除的任务不再出现在可选项里：既不能新建关联，也不能被重新挂上。
@@ -389,241 +651,221 @@ class _ScheduleEditorDialogState extends State<_ScheduleEditorDialog> {
           if (!task.isDeleted) (goal: goal, task: task),
     ];
     final linkedLabel = _linkedTaskLabel();
-    return AlertDialog(
-      title: Text(widget.initial == null ? '新建安排' : '编辑安排'),
-      content: SingleChildScrollView(
-        controller: _scrollController,
-        // 浮动标签画在字段上沿之外，顶部至少要留出一行标签的高度，
-        // 否则滚动到顶时标签上半会被视口裁掉。
-        padding: const EdgeInsets.only(top: _dialogContentTopInset),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TextField(
-              controller: _title,
-              autofocus: true,
-              maxLength: 60,
-              decoration: const InputDecoration(
-                labelText: '名称',
-                helperText: '例如：写报告 上半场，或取快递',
+    final theme = Theme.of(context);
+    return _PactaEditorSheetFrame(
+      sheetKey: const ValueKey('schedule-editor-sheet'),
+      title: widget.initial == null ? '新建安排' : '编辑安排',
+      scrollController: _scrollController,
+      topInset: _sheetContentTopInset,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            controller: _title,
+            autofocus: true,
+            maxLength: 60,
+            decoration: const InputDecoration(
+              labelText: '名称',
+              helperText: '例如：写报告 上半场，或取快递',
+            ),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _notes,
+            minLines: 1,
+            maxLines: 3,
+            maxLength: 200,
+            decoration: const InputDecoration(
+              labelText: '备注（可选）',
+              alignLabelWithHint: true,
+            ),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _allDay,
+            onChanged: (value) => setState(() {
+              _allDay = value;
+              // 切到全天时，同一天的定时草稿没有合法的"不含结束日"：
+              // 只把这一种情况推进到次日；已有多天范围原样保留。
+              if (value && !_endDay.isAfter(_day)) {
+                _endDay = DateTime(_day.year, _day.month, _day.day + 1);
+              }
+            }),
+            title: const Text('全天'),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              OutlinedButton.icon(
+                key: const ValueKey('schedule-editor-start-day'),
+                onPressed: _pickStartDay,
+                icon: const Icon(Icons.event),
+                label: Text('开始 ${_civilDateText(_day)}'),
               ),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _notes,
-              minLines: 1,
-              maxLines: 3,
-              maxLength: 200,
-              decoration: const InputDecoration(
-                labelText: '备注（可选）',
-                alignLabelWithHint: true,
-              ),
-            ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _allDay,
-              onChanged: (value) => setState(() {
-                _allDay = value;
-                // 切到全天时，同一天的定时草稿没有合法的"不含结束日"：
-                // 只把这一种情况推进到次日；已有多天范围原样保留。
-                if (value && !_endDay.isAfter(_day)) {
-                  _endDay = DateTime(_day.year, _day.month, _day.day + 1);
-                }
-              }),
-              title: const Text('全天'),
-            ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    final picked = await showDatePicker(
-                      context: context,
-                      initialDate: _day,
-                      firstDate: DateTime(2020),
-                      lastDate: DateTime(2100),
-                    );
-                    if (picked != null) {
-                      setState(() {
-                        _day = _dateOnly(picked);
-                        // 开始日越过结束日时：全天推到次日，定时回到同一天。
-                        if (!_endDay.isAfter(_day)) {
-                          _endDay = _allDay
-                              ? DateTime(_day.year, _day.month, _day.day + 1)
-                              : _day;
-                        }
-                      });
-                    }
-                  },
-                  icon: const Icon(Icons.event),
-                  label: Text('开始 ${_civilDateText(_day)}'),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                key: const ValueKey('schedule-editor-end-day'),
+                onPressed: _pickEndDay,
+                icon: const Icon(Icons.event_available),
+                label: Text(
+                  _allDay
+                      ? '结束（不含） ${_civilDateText(_endDay)}'
+                      : '结束 ${_civilDateText(_endDay)}',
                 ),
+              ),
+              if (!_allDay) ...[
                 const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    final picked = await showDatePicker(
-                      context: context,
-                      initialDate: _endDay.isAfter(_day)
-                          ? _endDay
-                          : DateTime(_day.year, _day.month, _day.day + 1),
-                      firstDate: _day,
-                      lastDate: DateTime(2100),
-                    );
-                    if (picked != null) {
-                      setState(() => _endDay = _dateOnly(picked));
-                    }
-                  },
-                  icon: const Icon(Icons.event_available),
-                  label: Text(
-                    _allDay
-                        ? '结束（不含） ${_civilDateText(_endDay)}'
-                        : '结束 ${_civilDateText(_endDay)}',
-                  ),
-                ),
-                if (!_allDay) ...[
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () async {
-                            final picked = await showTimePicker(
-                              context: context,
-                              initialTime: _start,
-                            );
-                            if (picked != null) setState(() => _start = picked);
-                          },
-                          child: Text('开始 ${_start.format(context)}'),
-                        ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        key: const ValueKey('schedule-editor-start-time'),
+                        onPressed: _pickStartTime,
+                        child: Text('开始 ${pactaClockLabel(_start)}'),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () async {
-                            final picked = await showTimePicker(
-                              context: context,
-                              initialTime: _end,
-                            );
-                            if (picked != null) setState(() => _end = picked);
-                          },
-                          child: Text('结束 ${_end.format(context)}'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-                if (_allDay)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      '全天安排按日历日期保存，结束日期不含当天。',
-                      style: Theme.of(context).textTheme.bodySmall,
                     ),
-                  ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton(
+                        key: const ValueKey('schedule-editor-end-time'),
+                        onPressed: _pickEndTime,
+                        child: Text('结束 ${pactaClockLabel(_end)}'),
+                      ),
+                    ),
+                  ],
+                ),
               ],
-            ),
-            const SizedBox(height: 12),
-            if (_isExistingRecurring) ...[
-              Text('重复安排', style: Theme.of(context).textTheme.titleSmall),
-              const SizedBox(height: 4),
-              ScheduleRepeatScopeSelector(
-                value: _scope,
-                onChanged: (next) => setState(() {
-                  _scope = next;
-                  // 两种范围各自有一个明确初值：仅本次是这条实例的提醒，
-                  // 本次及以后是规则模板的提醒。切换时直接换成对应值，
-                  // 保存时再显式提交，不把实例值悄悄写进规则。
-                  _reminderMinutesBefore = next == ScheduleRepeatScope.onlyThis
-                      ? widget.initial?.reminderMinutesBefore
-                      : widget.existingRuleReminder;
-                }),
-              ),
-              if (_scope == ScheduleRepeatScope.onlyThis)
+              if (_allDay)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(
-                    '仅本次只改这一个实例，重复规则和其他实例保持原样。',
-                    style: Theme.of(context).textTheme.bodySmall,
+                    '全天安排按日历日期保存，结束日期不含当天。',
+                    style: theme.textTheme.bodySmall,
                   ),
-                )
-              else
-                ScheduleRepeatEditor(
-                  value: _repeat,
-                  onChanged: (next) => setState(() => _repeat = next),
-                  firstDate: _day,
-                  allowDisable: false,
                 ),
-            ] else
+              if (_rangeError != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    _rangeError!,
+                    key: const ValueKey('schedule-editor-range-error'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.error,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (_isExistingRecurring) ...[
+            Text('重复安排', style: theme.textTheme.titleSmall),
+            const SizedBox(height: 4),
+            ScheduleRepeatScopeSelector(
+              value: _scope,
+              onChanged: (next) => setState(() {
+                _scope = next;
+                // 两种范围各自有一个明确初值：仅本次是这条实例的提醒，
+                // 本次及以后是规则模板的提醒。切换时直接换成对应值，
+                // 保存时再显式提交，不把实例值悄悄写进规则。
+                _reminderMinutesBefore = next == ScheduleRepeatScope.onlyThis
+                    ? widget.initial?.reminderMinutesBefore
+                    : widget.existingRuleReminder;
+              }),
+            ),
+            if (_scope == ScheduleRepeatScope.onlyThis)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  '仅本次只改这一个实例，重复规则和其他实例保持原样。',
+                  style: theme.textTheme.bodySmall,
+                ),
+              )
+            else
               ScheduleRepeatEditor(
                 value: _repeat,
                 onChanged: (next) => setState(() => _repeat = next),
                 firstDate: _day,
+                allowDisable: false,
               ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String?>(
-              initialValue: _taskId,
-              // 选中项按整行宽度排布并省略，避免真实字体（MiSans）在 360 宽下
-              // 于最小宽度的一行里溢出。菜单项同样受此约束。
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: '关联任务（可选）'),
-              items: [
-                const DropdownMenuItem<String?>(
-                  value: null,
-                  child: Text('独立事项（不关联任务）', overflow: TextOverflow.ellipsis),
+          ] else
+            ScheduleRepeatEditor(
+              value: _repeat,
+              onChanged: (next) => setState(() => _repeat = next),
+              firstDate: _day,
+            ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String?>(
+            initialValue: _taskId,
+            // 选中项按整行宽度排布并省略，避免真实字体（MiSans）在 360 宽下
+            // 于最小宽度的一行里溢出。菜单项同样受此约束。
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: '关联任务（可选）'),
+            items: [
+              const DropdownMenuItem<String?>(
+                value: null,
+                child: Text('独立事项（不关联任务）', overflow: TextOverflow.ellipsis),
+              ),
+              for (final entry in tasks)
+                DropdownMenuItem<String?>(
+                  value: entry.task.id,
+                  child: Text(
+                    entry.task.title,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-                for (final entry in tasks)
-                  DropdownMenuItem<String?>(
-                    value: entry.task.id,
-                    child: Text(
-                      entry.task.title,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                // 原关联任务已被删除时保留身份：只显示只读条目，
-                // 既不让下拉断言失败，也不允许新关联到已删除的任务。
-                if (linkedLabel != null)
-                  DropdownMenuItem<String?>(
-                    value: _taskId,
-                    enabled: false,
-                    child: Text(linkedLabel, overflow: TextOverflow.ellipsis),
-                  ),
-              ],
-              onChanged: (value) => setState(() => _taskId = value),
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<int?>(
-              // 切换修改范围会替换提醒初值；用范围作 key 让表单字段按新初值重建。
-              key: ValueKey('schedule-reminder-${_scope.name}'),
-              initialValue: _reminderMinutesBefore,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: '提醒（可选）'),
-              items: const [
-                DropdownMenuItem<int?>(value: null, child: Text('不提醒')),
-                DropdownMenuItem<int?>(value: 5, child: Text('提前 5 分钟')),
-                DropdownMenuItem<int?>(value: 10, child: Text('提前 10 分钟')),
-                DropdownMenuItem<int?>(value: 15, child: Text('提前 15 分钟')),
-                DropdownMenuItem<int?>(value: 30, child: Text('提前 30 分钟')),
-                DropdownMenuItem<int?>(value: 1440, child: Text('提前 1 天')),
-              ],
-              onChanged: (value) =>
-                  setState(() => _reminderMinutesBefore = value),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              '提醒只是提醒：到点不会自动开始专注。',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ],
-        ),
+              // 原关联任务已被删除时保留身份：只显示只读条目，
+              // 既不让下拉断言失败，也不允许新关联到已删除的任务。
+              if (linkedLabel != null)
+                DropdownMenuItem<String?>(
+                  value: _taskId,
+                  enabled: false,
+                  child: Text(linkedLabel, overflow: TextOverflow.ellipsis),
+                ),
+            ],
+            onChanged: (value) => setState(() => _taskId = value),
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<int?>(
+            // 切换修改范围会替换提醒初值；用范围作 key 让表单字段按新初值重建。
+            key: ValueKey('schedule-reminder-${_scope.name}'),
+            initialValue: _reminderMinutesBefore,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: '提醒（可选）'),
+            items: const [
+              DropdownMenuItem<int?>(value: null, child: Text('不提醒')),
+              DropdownMenuItem<int?>(value: 5, child: Text('提前 5 分钟')),
+              DropdownMenuItem<int?>(value: 10, child: Text('提前 10 分钟')),
+              DropdownMenuItem<int?>(value: 15, child: Text('提前 15 分钟')),
+              DropdownMenuItem<int?>(value: 30, child: Text('提前 30 分钟')),
+              DropdownMenuItem<int?>(value: 1440, child: Text('提前 1 天')),
+            ],
+            onChanged: (value) =>
+                setState(() => _reminderMinutesBefore = value),
+          ),
+          const SizedBox(height: 8),
+          Text('提醒只是提醒：到点不会自动开始专注。', style: theme.textTheme.bodySmall),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('取消'),
-        ),
-        FilledButton(onPressed: _save, child: const Text('保存')),
-      ],
+      actions: Row(
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              key: const ValueKey('schedule-editor-cancel'),
+              onPressed: () => Navigator.pop(context),
+              child: const Text('取消'),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: FilledButton(
+              key: const ValueKey('schedule-editor-save'),
+              onPressed: _save,
+              child: const Text('保存'),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -634,17 +876,21 @@ Future<ScheduleWindow?> showRescheduleDialog(
   required Schedule schedule,
   required String displayTimeZoneId,
 }) {
-  return showDialog<ScheduleWindow>(
+  return showModalBottomSheet<ScheduleWindow>(
     context: context,
-    builder: (_) => _RescheduleDialog(
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    constraints: pactaSheetConstraints(context),
+    builder: (_) => _RescheduleSheet(
       schedule: schedule,
       displayTimeZoneId: displayTimeZoneId,
     ),
   );
 }
 
-class _RescheduleDialog extends StatefulWidget {
-  const _RescheduleDialog({
+class _RescheduleSheet extends StatefulWidget {
+  const _RescheduleSheet({
     required this.schedule,
     required this.displayTimeZoneId,
   });
@@ -653,14 +899,20 @@ class _RescheduleDialog extends StatefulWidget {
   final String displayTimeZoneId;
 
   @override
-  State<_RescheduleDialog> createState() => _RescheduleDialogState();
+  State<_RescheduleSheet> createState() => _RescheduleSheetState();
 }
 
-class _RescheduleDialogState extends State<_RescheduleDialog> {
+class _RescheduleSheetState extends State<_RescheduleSheet> {
   late DateTime _day;
   late DateTime _endDay;
   late TimeOfDay _start;
   late TimeOfDay _end;
+  late Duration _duration;
+  final ScrollController _scrollController = ScrollController();
+
+  static const Duration _defaultDuration = Duration(hours: 1);
+
+  bool get _allDay => widget.schedule.allDay;
 
   @override
   void initState() {
@@ -675,15 +927,74 @@ class _RescheduleDialogState extends State<_RescheduleDialog> {
     _endDay = bounds.endDay;
     _start = bounds.start;
     _end = bounds.end;
+    final duration = scheduleDraftDuration(
+      allDay: bounds.allDay,
+      startDay: _day,
+      endDay: _endDay,
+      start: _start,
+      end: _end,
+    );
+    _duration = duration > Duration.zero ? duration : _defaultDuration;
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  String? get _rangeError => scheduleRangeValidation(
+    allDay: _allDay,
+    startDay: _day,
+    endDay: _endDay,
+    start: _start,
+    end: _end,
+  );
+
+  void _applyStartChange({DateTime? day, TimeOfDay? time}) {
+    setState(() {
+      _day = day ?? _day;
+      _start = time ?? _start;
+      if (_allDay) {
+        if (!_endDay.isAfter(_day)) {
+          _endDay = DateTime(_day.year, _day.month, _day.day + 1);
+        }
+        return;
+      }
+      final shifted = shiftScheduleMoment(
+        day: _day,
+        time: _start,
+        duration: _duration,
+      );
+      _endDay = shifted.day;
+      _end = shifted.time;
+    });
+  }
+
+  void _applyEndChange({DateTime? day, TimeOfDay? time}) {
+    setState(() {
+      _endDay = day ?? _endDay;
+      _end = time ?? _end;
+      if (_allDay) return;
+      final duration = scheduleDraftDuration(
+        allDay: false,
+        startDay: _day,
+        endDay: _endDay,
+        start: _start,
+        end: _end,
+      );
+      if (duration > Duration.zero) _duration = duration;
+    });
   }
 
   void _save() {
+    if (_rangeError != null) return;
     final ScheduleWindow window;
     try {
       window = buildScheduleWindow(
         displayTimeZoneId: widget.displayTimeZoneId,
         bounds: ScheduleCalendarBounds(
-          allDay: widget.schedule.allDay,
+          allDay: _allDay,
           startDay: _day,
           endDay: _endDay,
           start: _start,
@@ -697,99 +1008,133 @@ class _RescheduleDialogState extends State<_RescheduleDialog> {
     Navigator.pop(context, window);
   }
 
+  Future<void> _pickStartDay() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _day,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+    );
+    if (picked == null) return;
+    _applyStartChange(day: _dateOnly(picked));
+  }
+
+  Future<void> _pickEndDay() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _endDay.isAfter(_day)
+          ? _endDay
+          : DateTime(_day.year, _day.month, _day.day + 1),
+      firstDate: _day,
+      lastDate: DateTime(2100),
+    );
+    if (picked == null) return;
+    _applyEndChange(day: _dateOnly(picked));
+  }
+
+  Future<void> _pickStartTime() async {
+    final picked = await showPactaTimePicker(
+      context: context,
+      initialTime: _start,
+      title: '开始时间',
+    );
+    if (picked == null) return;
+    _applyStartChange(time: picked);
+  }
+
+  Future<void> _pickEndTime() async {
+    final picked = await showPactaTimePicker(
+      context: context,
+      initialTime: _end,
+      title: '结束时间',
+    );
+    if (picked == null) return;
+    _applyEndChange(time: picked);
+  }
+
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('改期'),
+    final theme = Theme.of(context);
+    return _PactaEditorSheetFrame(
+      sheetKey: const ValueKey('reschedule-sheet'),
+      title: '改期',
+      scrollController: _scrollController,
+      topInset: 0,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           OutlinedButton.icon(
-            onPressed: () async {
-              final picked = await showDatePicker(
-                context: context,
-                initialDate: _day,
-                firstDate: DateTime(2020),
-                lastDate: DateTime(2100),
-              );
-              if (picked != null) {
-                setState(() {
-                  _day = _dateOnly(picked);
-                  if (!_endDay.isAfter(_day)) {
-                    _endDay = widget.schedule.allDay
-                        ? DateTime(_day.year, _day.month, _day.day + 1)
-                        : _day;
-                  }
-                });
-              }
-            },
+            key: const ValueKey('reschedule-start-day'),
+            onPressed: _pickStartDay,
             icon: const Icon(Icons.event),
             label: Text('开始 ${_civilDateText(_day)}'),
           ),
           const SizedBox(height: 8),
           OutlinedButton.icon(
-            onPressed: () async {
-              final picked = await showDatePicker(
-                context: context,
-                initialDate: _endDay.isAfter(_day)
-                    ? _endDay
-                    : DateTime(_day.year, _day.month, _day.day + 1),
-                firstDate: _day,
-                lastDate: DateTime(2100),
-              );
-              if (picked != null) {
-                setState(() => _endDay = _dateOnly(picked));
-              }
-            },
+            key: const ValueKey('reschedule-end-day'),
+            onPressed: _pickEndDay,
             icon: const Icon(Icons.event_available),
             label: Text(
-              widget.schedule.allDay
+              _allDay
                   ? '结束（不含） ${_civilDateText(_endDay)}'
                   : '结束 ${_civilDateText(_endDay)}',
             ),
           ),
-          if (!widget.schedule.allDay) ...[
+          if (!_allDay) ...[
             const SizedBox(height: 12),
             Row(
               children: [
                 Expanded(
                   child: OutlinedButton(
-                    onPressed: () async {
-                      final picked = await showTimePicker(
-                        context: context,
-                        initialTime: _start,
-                      );
-                      if (picked != null) setState(() => _start = picked);
-                    },
-                    child: Text('开始 ${_start.format(context)}'),
+                    key: const ValueKey('reschedule-start-time'),
+                    onPressed: _pickStartTime,
+                    child: Text('开始 ${pactaClockLabel(_start)}'),
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: OutlinedButton(
-                    onPressed: () async {
-                      final picked = await showTimePicker(
-                        context: context,
-                        initialTime: _end,
-                      );
-                      if (picked != null) setState(() => _end = picked);
-                    },
-                    child: Text('结束 ${_end.format(context)}'),
+                    key: const ValueKey('reschedule-end-time'),
+                    onPressed: _pickEndTime,
+                    child: Text('结束 ${pactaClockLabel(_end)}'),
                   ),
                 ),
               ],
             ),
           ],
+          if (_rangeError != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                _rangeError!,
+                key: const ValueKey('reschedule-range-error'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.error,
+                ),
+              ),
+            ),
         ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('取消'),
-        ),
-        FilledButton(onPressed: _save, child: const Text('保存')),
-      ],
+      actions: Row(
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              key: const ValueKey('reschedule-cancel'),
+              onPressed: () => Navigator.pop(context),
+              child: const Text('取消'),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: FilledButton(
+              key: const ValueKey('reschedule-save'),
+              onPressed: _save,
+              child: const Text('保存'),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
