@@ -118,28 +118,41 @@ void main() {
     expect(plans, isEmpty);
   });
 
-  test('all-day reminders resolve the account civil midnight, never the device zone', () {
-    final plans = ScheduleReminderPlanner.plan(
-      schedules: [
-        schedule(
-          id: 'all-day',
-          startsAt: DateTime.utc(2026, 11, 15),
-          endsAt: DateTime.utc(2026, 11, 16),
-          allDay: true,
-          allDayStartDate: '2026-11-15',
-          allDayEndDateExclusive: '2026-11-16',
-          reminderMinutesBefore: 30,
-        ),
-      ],
-      now: DateTime.utc(2026, 11, 14, 1),
-      timeZoneId: 'Asia/Tokyo',
-      ownerId: 'user-a',
-    );
+  test(
+    'all-day reminders base on the account-zone 09:00, never the device zone',
+    () {
+      final plans = ScheduleReminderPlanner.plan(
+        schedules: [
+          schedule(
+            id: 'all-day',
+            startsAt: DateTime.utc(2026, 11, 15),
+            endsAt: DateTime.utc(2026, 11, 16),
+            allDay: true,
+            allDayStartDate: '2026-11-15',
+            allDayEndDateExclusive: '2026-11-16',
+            reminderMinutesBefore: 30,
+          ),
+        ],
+        now: DateTime.utc(2026, 11, 14, 1),
+        timeZoneId: 'Asia/Tokyo',
+        ownerId: 'user-a',
+      );
 
-    expect(plans.single.deliverAt, DateTime.utc(2026, 11, 14, 14, 30));
-  });
+      // 2026-11-15 09:00 JST（UTC+9）= 00:00Z，提前 30 分钟即前一日 23:30Z。
+      expect(
+        plans.single.deliverAt,
+        DateTime.utc(2026, 11, 14, 23, 30),
+        reason: '全天日程没有自己的钟点，基准是显示时区当天的 09:00',
+      );
+      expect(
+        plans.single.deliverAt,
+        isNot(DateTime.utc(2026, 11, 14, 14, 30)),
+        reason: '午夜基准必须彻底消失：它会在半夜把人叫醒',
+      );
+    },
+  );
 
-  test('all-day midnight follows the account zone daylight-saving offset', () {
+  test('the all-day baseline follows the account zone DST offset', () {
     final plans = ScheduleReminderPlanner.plan(
       schedules: [
         schedule(
@@ -157,7 +170,8 @@ void main() {
       ownerId: 'user-a',
     );
 
-    expect(plans.single.deliverAt, DateTime.utc(2027, 3, 15, 4));
+    // 2027-03-15 09:00 EDT（UTC-4，夏令时已开始）= 13:00Z。
+    expect(plans.single.deliverAt, DateTime.utc(2027, 3, 15, 13));
   });
 
   test(

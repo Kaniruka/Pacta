@@ -511,7 +511,7 @@ void main() {
           focusElapsed += const Duration(seconds: 3);
           await focus.settleDueSessions();
           await tester.pumpAndSettle();
-          await tester.tap(find.text('确认上传'));
+          await tester.tap(find.text('覆盖云端'));
           await tester.pumpAndSettle();
           expect(find.textContaining('同步未完成：'), findsNothing);
           expect(await repository.loadSyncResult(), isNotNull);
@@ -565,7 +565,7 @@ void main() {
       await tester.tap(find.text('下载'));
       await tester.pumpAndSettle();
       expect(find.textContaining('本机独有的记录将被丢弃'), findsOneWidget);
-      await tester.tap(find.text('确认下载'));
+      await tester.tap(find.text('覆盖本地'));
       await tester.pumpAndSettle();
       expect((await repository.loadSyncResult())!.cloudRevision, 3);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -876,7 +876,7 @@ void main() {
       await tester.ensureVisible(find.text('上传'));
       await tester.tap(find.text('上传'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('确认上传'));
+      await tester.tap(find.text('覆盖云端'));
       await tester.pumpAndSettle();
       expect((await repository.loadSyncResult())!.cloudRevision, 2);
       remote.gate.complete();

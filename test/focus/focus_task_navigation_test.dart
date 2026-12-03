@@ -84,11 +84,14 @@ void main() {
     expect(find.text('精锐任务'), findsOneWidget);
     expect(find.text('双模式任务'), findsOneWidget);
     expect(find.text('已完成任务'), findsNothing);
-    expect(find.textContaining('导航验收目标'), findsWidgets);
+    // 「全部」页按目标分组：目标名只在折叠头上出现一次，组内副标题
+    // 不再重复「导航验收目标，」前缀。
+    expect(find.text('导航验收目标'), findsOneWidget, reason: '目标名只在分组头上出现一次');
+    expect(find.textContaining('导航验收目标，'), findsNothing);
     // 无预计时长的任务只写「尚未专注」，不再出现「预计时长：未设置」占位。
-    expect(find.text('导航验收目标，尚未专注'), findsNWidgets(2));
+    expect(find.text('尚未专注'), findsNWidgets(2));
     expect(find.textContaining('未设置'), findsNothing);
-    expect(find.text('导航验收目标，已专注 0分 / 40分钟'), findsOneWidget);
+    expect(find.text('已专注 0分 / 40分钟'), findsOneWidget);
     await tester.tap(find.text('精锐').first);
     await tester.pumpAndSettle();
     expect(find.text('普通任务'), findsNothing);
@@ -205,10 +208,7 @@ void main() {
     await tester.tap(find.text('可选模式任务'));
     await tester.pumpAndSettle();
     // 双分类任务沿用上次模式；筛选不再替代本次明确的模式选择。
-    await tester.tap(find.byType(DropdownButtonFormField<FocusChainMode>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('精锐链').last);
-    await tester.pumpAndSettle();
+    await _selectMode(tester, '精锐链');
     await tester.tap(find.text('开始准备（15分钟）'));
     await tester.pumpAndSettle();
     final appointment = (await h.focus.getActiveAppointment())!;
@@ -231,10 +231,7 @@ void main() {
       find.descendant(of: find.byType(AlertDialog), matching: find.text('精锐链')),
       findsOneWidget,
     );
-    await tester.tap(find.byType(DropdownButtonFormField<FocusChainMode>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('普通链').last);
-    await tester.pumpAndSettle();
+    await _selectMode(tester, '普通链');
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('可选模式任务'));
@@ -243,10 +240,7 @@ void main() {
       find.descendant(of: find.byType(AlertDialog), matching: find.text('精锐链')),
       findsOneWidget,
     );
-    await tester.tap(find.byType(DropdownButtonFormField<FocusChainMode>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('普通链').last);
-    await tester.pumpAndSettle();
+    await _selectMode(tester, '普通链');
     await tester.tap(find.text('开始倒计时'));
     await tester.pumpAndSettle();
     final session = (await h.focus.getActiveSession())!;
@@ -288,10 +282,7 @@ void main() {
     await tester.tap(find.byTooltip('开始专注'));
     await tester.pumpAndSettle();
     expect(find.text('普通链'), findsOneWidget);
-    await tester.tap(find.byType(DropdownButtonFormField<FocusChainMode>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('精锐链').last);
-    await tester.pumpAndSettle();
+    await _selectMode(tester, '精锐链');
     await tester.tap(find.text('开始倒计时'));
     await tester.pumpAndSettle();
     final session = (await h.focus.getActiveSession())!;
@@ -421,6 +412,18 @@ void main() {
       await tester.pump(const Duration(milliseconds: 1));
     });
   }
+}
+
+/// 在专注设置弹窗里点选模式分段：分段标签是「链名 + #N 胶囊」，
+/// 按链名文本命中的是分段内的那一段。
+Future<void> _selectMode(WidgetTester tester, String label) async {
+  final segment = find.descendant(
+    of: find.byType(SegmentedButton<FocusChainMode>),
+    matching: find.text(label),
+  );
+  expect(segment, findsOneWidget, reason: '模式分段里应有「$label」');
+  await tester.tap(segment);
+  await tester.pumpAndSettle();
 }
 
 class _Harness {

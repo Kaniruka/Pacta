@@ -62,6 +62,7 @@ void main() {
     bool Function()? accessible,
     CloudVersionCheck? versionCheck,
     CloudSnapshotRepository? target,
+    Duration debounceDuration = Duration.zero,
   }) => CloudAutoUploadCoordinator(
     userId: _userId,
     repository: target ?? repository,
@@ -70,6 +71,7 @@ void main() {
     canAccess: () async => accessible?.call() ?? true,
     isAccessible: () async => accessible?.call() ?? true,
     versionCheck: versionCheck,
+    debounceDuration: debounceDuration,
     requestIdFactory: () => 'request-${++requestCounter}',
   );
 
@@ -646,6 +648,63 @@ void main() {
     await coordinator.trigger();
     expect(remote.uploadCalls, 1);
     expect((await store.load(_userId)).hasWork, isFalse);
+  });
+
+  test('默认去抖窗口为 10 秒，连续多次 enqueue 合并为一次上传', () async {
+    final defaultCoordinator = CloudAutoUploadCoordinator(
+      userId: _userId,
+      repository: repository,
+      preference: const CloudAutoUploadPreference(),
+      queueStore: store,
+      canAccess: () async => true,
+      isAccessible: () async => true,
+      requestIdFactory: () => 'request-${++requestCounter}',
+    );
+    expect(defaultCoordinator.debounceDuration, const Duration(seconds: 10));
+    defaultCoordinator.dispose();
+
+    final debounced = coordinatorFor(
+      debounceDuration: const Duration(milliseconds: 60),
+    );
+    addTearDown(debounced.dispose);
+    await debounced.setEnabled(true);
+
+    await debounced.enqueue();
+    await Future<void>.delayed(const Duration(milliseconds: 25));
+    await seedGoal('第二次确认');
+    await debounced.enqueue();
+    await Future<void>.delayed(const Duration(milliseconds: 25));
+    await seedGoal('第三次确认');
+    await debounced.enqueue();
+
+    // 每次 enqueue 重置窗口，窗口未满前不会触发上传。
+    expect(remote.uploadCalls, 0);
+    expect((await store.load(_userId)).pending, isTrue);
+
+    await Future<void>.delayed(const Duration(milliseconds: 110));
+    expect(remote.uploadCalls, 1);
+    expect((await store.load(_userId)).hasWork, isFalse);
+    final payload = (await remote.download(userId: _userId)).payload!;
+    expect(payload['tables']['local_goals'], hasLength(3));
+  });
+
+  test('cancelPending 与关闭开关在去抖窗口内取消待执行定时器', () async {
+    final debounced = coordinatorFor(
+      debounceDuration: const Duration(milliseconds: 50),
+    );
+    addTearDown(debounced.dispose);
+    await debounced.setEnabled(true);
+
+    await debounced.enqueue();
+    await debounced.cancelPending();
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    expect(remote.uploadCalls, 0);
+    expect((await store.load(_userId)).hasWork, isFalse);
+
+    await debounced.enqueue();
+    await debounced.setEnabled(false);
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    expect(remote.uploadCalls, 0);
   });
 }
 

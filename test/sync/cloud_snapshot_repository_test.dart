@@ -5,6 +5,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/src/focus/focus_models.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
+import 'package:pacta/src/sync/cloud_snapshot_history.dart';
 import 'package:pacta/src/sync/cloud_snapshot_repository.dart';
 import 'package:pacta/src/sync/cloud_sync_result.dart';
 import 'package:pacta/src/tasks/task_database.dart';
@@ -1416,6 +1417,212 @@ void main() {
       );
     });
   });
+
+  group('传输进度、取消、超时与去重检测', () {
+    test('uploadLocal 与 downloadCloud 按阶段上报进度并在提交期不可取消', () async {
+      await _addGoal(database, userId: 'user-a', id: 'goal-1', title: 'Local');
+      final initial = await repository.captureLocalState();
+      final uploadStages = <CloudSyncTransferProgress>[];
+      final uploaded = await repository.uploadLocal(
+        expectedRevision: 0,
+        expectedFingerprint: initial.fingerprint,
+        onProgress: uploadStages.add,
+      );
+      expect(uploaded.revision, 1);
+      expect(uploadStages.length, greaterThanOrEqualTo(3));
+      expect(uploadStages.first.fraction, greaterThan(0));
+      expect(uploadStages.first.cancellable, isTrue);
+      expect(uploadStages.last.fraction, 1.0);
+      expect(uploadStages.last.cancellable, isFalse);
+      for (var i = 1; i < uploadStages.length; i++) {
+        expect(
+          uploadStages[i].fraction,
+          greaterThanOrEqualTo(uploadStages[i - 1].fraction),
+        );
+      }
+
+      // 变更本地后下载覆盖，验证 downloadCloud 阶段及提交期 cancellable == false。
+      await _addGoal(database, userId: 'user-a', id: 'goal-2', title: 'Extra');
+      final changed = await repository.captureLocalState();
+      final downloadStages = <CloudSyncTransferProgress>[];
+      await repository.downloadCloud(
+        expectedRevision: 1,
+        expectedFingerprint: changed.fingerprint,
+        onProgress: downloadStages.add,
+      );
+      expect(downloadStages.length, greaterThanOrEqualTo(4));
+      expect(downloadStages.first.cancellable, isTrue);
+      expect(
+        downloadStages.any(
+          (stage) => !stage.cancellable && stage.fraction < 1.0,
+        ),
+        isTrue,
+        reason: '进入原子写库提交阶段时必须标为不可取消',
+      );
+      expect(downloadStages.last.fraction, 1.0);
+      expect(downloadStages.last.cancellable, isFalse);
+    });
+
+    test(
+      'CloudSyncCancellationToken 在网络等待期间取消 uploadLocal 与 downloadCloud',
+      () async {
+        await _addGoal(
+          database,
+          userId: 'user-a',
+          id: 'goal-1',
+          title: 'First',
+        );
+        final gatedRemote = _GatedTransferRemote();
+        final gatedRepo = CloudSnapshotRepository(
+          database: database,
+          remote: gatedRemote,
+          userId: 'user-a',
+          deviceId: 'device-a',
+          deviceName: 'Phone A',
+        );
+        final local = await gatedRepo.captureLocalState();
+        final uploadToken = CloudSyncCancellationToken();
+        gatedRemote.uploadGate = Completer<void>();
+
+        final uploadFuture = gatedRepo.uploadLocal(
+          expectedRevision: 0,
+          expectedFingerprint: local.fingerprint,
+          cancellationToken: uploadToken,
+        );
+        await gatedRemote.uploadStarted.future;
+        uploadToken.cancel();
+        await expectLater(uploadFuture, throwsA(isA<CloudUploadCancelled>()));
+        expect(await gatedRepo.loadSyncResult(), isNull);
+        gatedRemote.uploadGate!.complete();
+        gatedRemote.uploadGate = null;
+        await Future<void>.delayed(Duration.zero);
+
+        // 第一个请求放行后远端已有第 1 版；变更本机后测试下载取消不替换本机数据。
+        await _addGoal(
+          database,
+          userId: 'user-a',
+          id: 'goal-2',
+          title: 'Local',
+        );
+        final beforeDownload = await gatedRepo.captureLocalState();
+        final downloadToken = CloudSyncCancellationToken();
+        gatedRemote.downloadGate = Completer<void>();
+
+        final downloadFuture = gatedRepo.downloadCloud(
+          expectedRevision: 1,
+          expectedFingerprint: beforeDownload.fingerprint,
+          cancellationToken: downloadToken,
+        );
+        await gatedRemote.downloadStarted.future;
+        downloadToken.cancel();
+        await expectLater(
+          downloadFuture,
+          throwsA(isA<CloudRestoreCancelled>()),
+        );
+        expect(
+          (await gatedRepo.captureLocalState()).fingerprint,
+          beforeDownload.fingerprint,
+        );
+        gatedRemote.downloadGate!.complete();
+      },
+    );
+
+    test('网络超时在设定时间内抛出 TimeoutException', () async {
+      await _addGoal(database, userId: 'user-a', id: 'goal-1', title: 'First');
+      final gatedRemote = _GatedTransferRemote()
+        ..uploadGate = Completer<void>();
+      final gatedRepo = CloudSnapshotRepository(
+        database: database,
+        remote: gatedRemote,
+        userId: 'user-a',
+        deviceId: 'device-a',
+        deviceName: 'Phone A',
+      );
+      final local = await gatedRepo.captureLocalState();
+      await expectLater(
+        gatedRepo.uploadLocal(
+          expectedRevision: 0,
+          expectedFingerprint: local.fingerprint,
+          networkTimeout: const Duration(milliseconds: 30),
+        ),
+        throwsA(isA<TimeoutException>()),
+      );
+      gatedRemote.uploadGate!.complete();
+    });
+
+    test('isSyncedWithCloud 准确识别本机指纹与当前云端版本一致', () async {
+      await _addGoal(database, userId: 'user-a', id: 'goal-1', title: 'First');
+      final local = await repository.captureLocalState();
+      expect(
+        await repository.isSyncedWithCloud(local: local, cloud: null),
+        isFalse,
+      );
+
+      final cloud = await repository.uploadLocal(
+        expectedRevision: 0,
+        expectedFingerprint: local.fingerprint,
+      );
+      expect(
+        await repository.isSyncedWithCloud(local: local, cloud: cloud),
+        isTrue,
+      );
+
+      await _addGoal(
+        database,
+        userId: 'user-a',
+        id: 'goal-2',
+        title: 'Changed',
+      );
+      final modified = await repository.captureLocalState();
+      expect(
+        await repository.isSyncedWithCloud(local: modified, cloud: cloud),
+        isFalse,
+      );
+    });
+  });
+}
+
+class _GatedTransferRemote extends InMemoryCloudSnapshotRemote {
+  Completer<void>? uploadGate;
+  Completer<void>? downloadGate;
+  final Completer<void> uploadStarted = Completer<void>();
+  final Completer<void> downloadStarted = Completer<void>();
+
+  @override
+  Future<CloudSnapshotMetadata> upload({
+    required String userId,
+    required int expectedRevision,
+    required Map<String, dynamic> payload,
+    required String deviceId,
+    required String deviceName,
+    required DateTime dataUpdatedAt,
+    required int rowCount,
+    String? deviceManufacturer,
+    String? deviceModel,
+    String? requestId,
+  }) async {
+    if (!uploadStarted.isCompleted) uploadStarted.complete();
+    await uploadGate?.future;
+    return super.upload(
+      userId: userId,
+      expectedRevision: expectedRevision,
+      payload: payload,
+      deviceId: deviceId,
+      deviceName: deviceName,
+      dataUpdatedAt: dataUpdatedAt,
+      rowCount: rowCount,
+      deviceManufacturer: deviceManufacturer,
+      deviceModel: deviceModel,
+      requestId: requestId,
+    );
+  }
+
+  @override
+  Future<CloudSnapshotMetadata> download({required String userId}) async {
+    if (!downloadStarted.isCompleted) downloadStarted.complete();
+    await downloadGate?.future;
+    return super.download(userId: userId);
+  }
 }
 
 Future<void> _expectSnapshotRejected({

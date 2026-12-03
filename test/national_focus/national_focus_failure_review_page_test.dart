@@ -11,6 +11,7 @@ import 'package:pacta/src/national_focus/national_focus_shared_widgets.dart';
 import 'package:pacta/src/national_focus/national_focus_tree_page.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
+import 'package:pacta/src/ui/pacta_grouped_list.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fake_auth_repository.dart';
@@ -57,8 +58,11 @@ void main() {
     await database.close();
   });
 
-  Future<String> createFailedBatch(LocalNationalFocusRepository target) async {
-    for (var index = 0; index < 2; index++) {
+  Future<String> createFailedBatch(
+    LocalNationalFocusRepository target, {
+    int nodes = 2,
+  }) async {
+    for (var index = 0; index < nodes; index++) {
       final card = await target.createCard(
         NationalFocusCardDraft(
           name: '触发 $index',
@@ -126,8 +130,8 @@ void main() {
   testWidgets('失败记录页无检查点说明，批次卡用图标井与高对比结构', (tester) async {
     final batchId = await createFailedBatch(repository);
     Widget page() => MaterialApp(
+      key: UniqueKey(),
       home: NationalFocusFailureHistoryPage(
-        key: UniqueKey(),
         repository: repository,
         displayTimeZoneId: 'UTC',
       ),
@@ -135,13 +139,16 @@ void main() {
     await tester.pumpWidget(page());
     await pumpPage(tester);
 
-    // 检查点说明折叠卡整块下线，页内只剩分组标题与批次卡。
+    // 检查点说明折叠卡与重复的「失败记录」蓝字标题均已下线，页内只留中性汇总行与批次卡。
     expect(find.text('检查点说明'), findsNothing);
     expect(find.textContaining('下次检查点'), findsNothing);
-    expect(find.text('失败记录'), findsOneWidget);
+    expect(find.text('失败记录'), findsNothing);
+    expect(find.byType(PactaSectionHeader), findsNothing);
     expect(find.textContaining('未回顾 1 / 共 1 批'), findsOneWidget);
     expect(find.textContaining('2 个节点'), findsOneWidget);
     expect(find.byType(NationalFocusCardIconWell), findsNWidgets(2));
+    // 节点行不再重复顶部的红徽标「未完成今日确认」：整张批次卡内只出现一次（在徽标中）。
+    expect(find.text('未完成今日确认'), findsOneWidget);
     // 「未回顾 / 已回顾」胶囊紧跟在原因胶囊同排 Wrap 内，且位于批次标题下方。
     final titleRect = tester.getRect(find.textContaining('2 个节点'));
     final causeBadge = find.descendant(
@@ -299,6 +306,176 @@ void main() {
       (await tree.getFailures()).every((failure) => failure.isReviewed),
       isTrue,
     );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('主动熄灭无共同说明时显示原因未填写，有共同说明或独立原因时按需展示', (tester) async {
+    final noReasonCard = await repository.createCard(
+      const NationalFocusCardDraft(
+        name: '早起卡',
+        triggerCondition: '闹钟响',
+        action: '立刻起床',
+      ),
+    );
+    final customReasonCard = await repository.createCard(
+      const NationalFocusCardDraft(
+        name: '夜跑卡',
+        triggerCondition: '晚饭后',
+        action: '跑步三公里',
+      ),
+    );
+    await repository.placeCard(cardId: noReasonCard.id, parentId: null);
+    await repository.placeCard(cardId: customReasonCard.id, parentId: null);
+    await repository.lightCard(noReasonCard.id);
+    await repository.lightCard(customReasonCard.id);
+    now = DateTime.utc(2026, 9, 25, 20);
+    await repository.settleDueCheckpoints();
+    await repository.extinguishCard(cardId: noReasonCard.id);
+    await repository.extinguishCard(
+      cardId: customReasonCard.id,
+      failureReason: '下雨取消',
+    );
+    now = DateTime.utc(2026, 9, 26, 20);
+    await repository.settleDueCheckpoints();
+    final batchId = (await repository.getFailures())
+        .firstWhere((failure) => failure.cardId == noReasonCard.id)
+        .batchId;
+
+    Widget page() => MaterialApp(
+      key: UniqueKey(),
+      home: NationalFocusFailureHistoryPage(
+        repository: repository,
+        displayTimeZoneId: 'UTC',
+      ),
+    );
+    await tester.pumpWidget(page());
+    await pumpPage(tester);
+
+    expect(find.textContaining('原因未填写'), findsOneWidget);
+    expect(find.textContaining('下雨取消'), findsWidgets);
+
+    await repository.updateFailureExplanation(
+      batchId: batchId,
+      explanation: '当天集体调整作息',
+    );
+    await tester.pumpWidget(page());
+    await pumpPage(tester);
+    expect(find.textContaining('原因未填写'), findsNothing);
+    expect(find.text('当天集体调整作息'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('360dp 下批次卡底部双键同排平衡，补充说明收进右上角更多菜单', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final batchId = await createFailedBatch(repository);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: NationalFocusFailureHistoryPage(
+          repository: repository,
+          displayTimeZoneId: 'UTC',
+        ),
+      ),
+    );
+    await pumpPage(tester);
+
+    expect(find.text('补充说明'), findsNothing);
+    final openTree = find.text('查看当时树');
+    final markReviewed = find.byKey(
+      const ValueKey('national-focus-mark-reviewed'),
+    );
+    expect(openTree, findsOneWidget);
+    expect(markReviewed, findsOneWidget);
+    expect(tester.widget<Widget>(markReviewed), isA<FilledButton>());
+
+    final treeRect = tester.getRect(openTree);
+    final reviewRect = tester.getRect(markReviewed);
+    expect(
+      (treeRect.center.dy - reviewRect.center.dy).abs(),
+      lessThanOrEqualTo(4.0),
+      reason: '360dp 下查看当时树与标记已回顾应落在同一行',
+    );
+    expect(reviewRect.left, greaterThan(treeRect.right));
+
+    final menuButton = find.byKey(
+      ValueKey('national-focus-failure-batch-menu-$batchId'),
+    );
+    expect(menuButton, findsOneWidget);
+    final cardRect = tester.getRect(
+      find.byKey(ValueKey('national-focus-failure-batch-$batchId')),
+    );
+    final menuRect = tester.getRect(menuButton);
+    expect(menuRect.top, lessThan(cardRect.top + 60));
+    expect(menuRect.right, greaterThan(cardRect.right - 60));
+
+    await tester.tap(menuButton);
+    await tester.pumpAndSettle();
+    expect(find.text('补充说明'), findsOneWidget);
+    await tester.tap(find.text('补充说明'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), '周三临时开会');
+    await tester.tap(find.text('保存'));
+    await pumpPage(tester);
+    expect(find.text('周三临时开会'), findsOneWidget);
+
+    await tester.tap(menuButton);
+    await tester.pumpAndSettle();
+    expect(find.text('编辑共同说明'), findsOneWidget);
+    // Dismiss popup menu by tapping outside.
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+
+    await tester.tap(markReviewed);
+    await pumpPage(tester);
+    expect(markReviewed, findsNothing);
+    expect(openTree, findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('超过 3 个失败节点默认折叠其余节点并支持展开收起', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await createFailedBatch(repository, nodes: 5);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: NationalFocusFailureHistoryPage(
+          repository: repository,
+          displayTimeZoneId: 'UTC',
+        ),
+      ),
+    );
+    await pumpPage(tester);
+
+    expect(find.byType(NationalFocusCardIconWell), findsNWidgets(3));
+    expect(find.text('展开其余 2 个节点'), findsOneWidget);
+    expect(find.text('查看当时树'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('national-focus-mark-reviewed')),
+      findsOneWidget,
+    );
+    expect(tester.getRect(find.text('查看当时树')).bottom, lessThanOrEqualTo(800));
+
+    await tester.tap(find.text('展开其余 2 个节点'));
+    await tester.pumpAndSettle();
+    expect(find.byType(NationalFocusCardIconWell), findsNWidgets(5));
+    expect(find.text('收起'), findsOneWidget);
+
+    await tester.tap(find.text('收起'));
+    await tester.pumpAndSettle();
+    expect(find.byType(NationalFocusCardIconWell), findsNWidgets(3));
+    expect(find.text('展开其余 2 个节点'), findsOneWidget);
+
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });

@@ -552,6 +552,181 @@ void main() {
     expect(highlight.color, Colors.transparent);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('嵌套列表：拖动外层条目只有外层一个高亮，内层任务行零高亮零阴影', (tester) async {
+    await tester.pumpWidget(_NestedProxyHarness(pressedEvents: <bool>[]));
+    final highlight = find.byKey(
+      const ValueKey('pacta-hold-reorder-proxy-highlight'),
+    );
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.text('外层 0')),
+      kind: PointerDeviceKind.touch,
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await gesture.moveBy(const Offset(0, 24));
+    await tester.pump(const Duration(milliseconds: 120));
+
+    expect(highlight, findsOneWidget, reason: '只允许外层条目自己浮起一层高亮');
+    final outer = tester.widget<Material>(highlight);
+    final outerShape = outer.shape! as RoundedRectangleBorder;
+    expect(outerShape.borderRadius, BorderRadius.circular(20));
+    expect(
+      tester.getSize(highlight),
+      tester.getSize(find.byKey(const ValueKey('proxy-outer-0'))),
+      reason: '高亮贴合外层条目本体',
+    );
+    // 整张卡片是一个浮起单元：内层任务行不得再各自包一层自己的高亮，
+    // 否则外层高亮里会套着两条 60dp 的任务行高亮把卡片撕成多块。
+    expect(
+      find.descendant(of: highlight, matching: highlight),
+      findsNothing,
+      reason: '高亮不允许层层嵌套，内层任务行必须共享外层这一层',
+    );
+    expect(
+      tester.getSize(find.byKey(const ValueKey('proxy-inner-0-0'))).height,
+      lessThan(tester.getSize(highlight).height),
+      reason: '任务行只是外层条目的一部分，没有被单独浮起',
+    );
+    final innerFloats = [
+      for (final element
+          in find
+              .descendant(
+                of: find.byKey(const ValueKey('proxy-inner-list-0')),
+                matching: find.byType(Material),
+              )
+              .evaluate())
+        if ((element.widget as Material).elevation > 0) element.widget,
+    ];
+    expect(innerFloats, isEmpty, reason: '内层任务行不得出现透明 6dp 阴影穿透');
+    expect(
+      find.byKey(const ValueKey('pacta-hold-reorder-proxy-surface')),
+      findsOneWidget,
+    );
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(highlight, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('嵌套列表：拖动内层任务只浮起内层一行，外层条目零高亮', (tester) async {
+    await tester.pumpWidget(_NestedProxyHarness(pressedEvents: <bool>[]));
+    final highlight = find.byKey(
+      const ValueKey('pacta-hold-reorder-proxy-highlight'),
+    );
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.text('内层 0-0')),
+      kind: PointerDeviceKind.touch,
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await gesture.moveBy(const Offset(0, 24));
+    await tester.pump(const Duration(milliseconds: 120));
+
+    expect(highlight, findsOneWidget);
+    final inner = tester.widget<Material>(highlight);
+    final innerShape = inner.shape! as RoundedRectangleBorder;
+    expect(innerShape.borderRadius, BorderRadius.circular(12));
+    expect(
+      find.ancestor(
+        of: find.byKey(const ValueKey('proxy-inner-0-0')),
+        matching: highlight,
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.ancestor(
+        of: find.byKey(const ValueKey('proxy-outer-0')),
+        matching: highlight,
+      ),
+      findsNothing,
+      reason: '内层拖拽不得把外层条目一起浮起',
+    );
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('长按转入拖拽后不残留按压高亮', (tester) async {
+    final pressed = <bool>[];
+    await tester.pumpWidget(_NestedProxyHarness(pressedEvents: pressed));
+    pressed.clear();
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.text('内层 0-0')),
+      kind: PointerDeviceKind.touch,
+    );
+    // 按下 120ms：InkWell 的按压高亮已经出现。
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(pressed, contains(true), reason: '按下阶段应当有按压反馈');
+    // 350ms 长按转入拖拽：按压高亮必须被释放。
+    await tester.pump(const Duration(milliseconds: 280));
+    await gesture.moveBy(const Offset(0, 24));
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(pressed.last, isFalse, reason: '转入拖拽后不得残留按压高亮');
+    expect(
+      pressed.skipWhile((value) => !value).skip(1),
+      isNot(contains(true)),
+      reason: '转入拖拽之后不允许再次亮起按压高亮',
+    );
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(pressed.last, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+}
+
+/// 外层套内层的双列表：用于锁定拖拽代理高亮的作用域隔离。
+class _NestedProxyHarness extends StatelessWidget {
+  const _NestedProxyHarness({required this.pressedEvents});
+
+  /// 内层任务行的按压高亮变化，按时间顺序记录。
+  final List<bool> pressedEvents;
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    theme: pactaTheme(Brightness.light),
+    home: Scaffold(
+      body: PactaHoldReorderList(
+        itemCount: 2,
+        itemExtent: 220,
+        onReorder: (_, _) {},
+        onHoldMenu: (_) {},
+        itemBuilder: (context, index) => SizedBox(
+          key: ValueKey('proxy-outer-$index'),
+          height: 220,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(height: 60, child: Center(child: Text('外层 $index'))),
+              Expanded(
+                child: PactaHoldReorderList(
+                  key: ValueKey('proxy-inner-list-$index'),
+                  itemCount: 2,
+                  itemExtent: 60,
+                  proxyBorderRadius: 12,
+                  onReorder: (_, _) {},
+                  onHoldMenu: (_) {},
+                  itemBuilder: (context, innerIndex) => SizedBox(
+                    key: ValueKey('proxy-inner-$index-$innerIndex'),
+                    height: 60,
+                    child: InkWell(
+                      onTap: () {},
+                      onHighlightChanged: pressedEvents.add,
+                      child: Center(child: Text('内层 $index-$innerIndex')),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// 用于验证拖拽代理复用元素：静态计数只在真正创建 State 时递增。

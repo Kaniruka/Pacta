@@ -197,6 +197,7 @@ void main() {
         member('c', NationalFocusCardState.extinguished),
       ]);
       expect(tolerantMetrics.derivedState, NationalFocusCardState.lit);
+      expect(tolerantMetrics.allowsLighting, isTrue);
 
       final pendingOnly = group.copyWith(allowedFailures: 0).deriveMetrics([
         member('a', NationalFocusCardState.pendingTodayConfirmation),
@@ -206,6 +207,7 @@ void main() {
         pendingOnly.derivedState,
         NationalFocusCardState.pendingTodayConfirmation,
       );
+      expect(pendingOnly.allowsLighting, isFalse);
 
       final extinguished = group.copyWith(allowedFailures: 0).deriveMetrics([
         member('a', NationalFocusCardState.extinguished),
@@ -410,7 +412,7 @@ void main() {
       expect((await repository.getGroup(group.id)).allowedFailures, 0);
     });
 
-    test('祖先待确认不拦点亮，祖先熄灭才拦', () async {
+    test('祖先待确认与祖先熄灭均阻挡手动点亮或确认，成员所属国策组除外', () async {
       final parent = await placedCard('父卡');
       final child = await placedCard('子卡', parentId: parent.id);
       await repository.lightCard(parent.id);
@@ -420,9 +422,46 @@ void main() {
         NationalFocusCardState.pendingTodayConfirmation,
       );
 
+      // 父卡待确认时不能直接点亮或确认子卡，必须先确认父卡。
+      await expectLater(repository.lightCard(child.id), throwsStateError);
+      await repository.lightCard(parent.id);
       await repository.lightCard(child.id);
       expect(
         (await repository.getCard(child.id)).state,
+        NationalFocusCardState.lit,
+      );
+
+      // 祖先国策组待确认时同样阻挡组外下游；成员自身所属组不在祖先链上，
+      // 逐个点亮成员让组恢复到 lit 后即可点亮下游。
+      final root = await placedCard('根卡');
+      final m1 = await placedCard('成员一');
+      final m2 = await placedCard('成员二');
+      final group = await repository.createGroup(
+        draft: groupDraft(allowedFailures: 0),
+        memberCardIds: [m1.id, m2.id],
+        parentCardId: root.id,
+      );
+      final downstream = await placedCard('组下游');
+      await repository.placeCard(
+        cardId: downstream.id,
+        parentGroupId: group.id,
+      );
+      await lightAll([root, m1, m2, downstream]);
+      await moveToNextCheckpoint();
+
+      // 上游根卡待确认时，组成员与组下游都不能点亮或确认。
+      await expectLater(repository.lightCard(m1.id), throwsStateError);
+      await expectLater(repository.lightCard(downstream.id), throwsStateError);
+
+      await repository.lightCard(root.id);
+      await repository.lightCard(m1.id);
+      // 组仍为 pendingTodayConfirmation（m2 待确认且容错为 0），组下游仍被阻挡。
+      await expectLater(repository.lightCard(downstream.id), throwsStateError);
+
+      await repository.lightCard(m2.id);
+      await repository.lightCard(downstream.id);
+      expect(
+        (await repository.getCard(downstream.id)).state,
         NationalFocusCardState.lit,
       );
     });
@@ -645,6 +684,102 @@ void main() {
       expect(lit.maintenanceCycleStarted, isTrue);
     });
 
+    test('待确认祖先阻挡挂入已点亮分支或组，以及立即点亮新成员', () async {
+      final pendingCard = await placedCard('待确认父卡');
+      final pendingMember = await placedCard('待确认组成员');
+      final pendingGroup = await createGroup([pendingMember]);
+      await lightAll([pendingCard, pendingMember]);
+      await moveToPending();
+
+      final litCard = await placedCard('已点亮卡');
+      await repository.lightCard(litCard.id);
+      await expectLater(
+        repository.placeCard(cardId: litCard.id, parentId: pendingCard.id),
+        throwsStateError,
+      );
+      await expectLater(
+        repository.placeCard(
+          cardId: litCard.id,
+          parentGroupId: pendingGroup.id,
+        ),
+        throwsStateError,
+      );
+
+      // 待确认卡片挂到待确认父节点下仍允许（仍待今日确认）。
+      final pendingMovable = await placedCard('待确认子卡');
+      await repository.lightCard(pendingMovable.id);
+      await repository.moveCardToLibrary(pendingMovable.id);
+      await expectLater(
+        repository.placeCard(
+          cardId: pendingMovable.id,
+          parentId: pendingCard.id,
+        ),
+        completes,
+      );
+
+      // 建组／加成员时若上级待确认，不能选择立即点亮或带入已点亮成员。
+      final extinguishedCard = await newCard('库里熄灭卡');
+      await expectLater(
+        repository.createGroup(
+          draft: groupDraft(name: '待确认父下建组'),
+          memberCardIds: [extinguishedCard.id],
+          parentCardId: pendingCard.id,
+          lightUnlitMembers: true,
+        ),
+        throwsStateError,
+      );
+      await expectLater(
+        repository.createGroup(
+          draft: groupDraft(name: '待确认父下已点亮组'),
+          memberCardIds: [litCard.id],
+          parentCardId: pendingCard.id,
+        ),
+        throwsStateError,
+      );
+
+      final childGroup = await repository.createGroup(
+        draft: groupDraft(name: '待确认父下的组'),
+        memberCardIds: [extinguishedCard.id],
+        parentCardId: pendingCard.id,
+      );
+      final anotherExtinguished = await newCard('另一张熄灭卡');
+      await expectLater(
+        repository.addCardToGroup(
+          cardId: anotherExtinguished.id,
+          groupId: childGroup.id,
+          lightImmediately: true,
+        ),
+        throwsStateError,
+      );
+      await expectLater(
+        repository.addCardToGroup(cardId: litCard.id, groupId: childGroup.id),
+        throwsStateError,
+      );
+
+      // 不能把已点亮组重挂到待确认父节点下。
+      final litGroupMember = await placedCard('点亮组成员');
+      await repository.lightCard(litGroupMember.id);
+      final litGroup = await createGroup([litGroupMember], name: '已点亮组');
+      await expectLater(
+        repository.updateGroup(
+          groupId: litGroup.id,
+          draft: groupDraft(name: '已点亮组'),
+          parentCardId: pendingCard.id,
+        ),
+        throwsStateError,
+      );
+
+      // 熄灭组可以改挂到待确认父节点下，且不会误触发额外级联。
+      await expectLater(
+        repository.updateGroup(
+          groupId: childGroup.id,
+          draft: groupDraft(name: '待确认父下的组'),
+          parentGroupId: pendingGroup.id,
+        ),
+        completes,
+      );
+    });
+
     test('加入成员会把容错收敛回 M-1', () async {
       final first = await placedCard('第一项');
       final group = await createGroup([first], allowedFailures: 3);
@@ -849,6 +984,7 @@ void main() {
       final first = await placedCard('第一项');
       final second = await placedCard('第二项');
       final group = await createGroup([first, second], allowedFailures: 1);
+      now = now.add(const Duration(seconds: 5));
       final downstream = await placedCard('组下游');
       await repository.placeCard(
         cardId: downstream.id,
@@ -890,6 +1026,78 @@ void main() {
         NationalFocusCardState.extinguished,
       );
     });
+
+    test('带例外父节点或组被批量确认跳过时，下游保持待确认；确认后再批量解锁', () async {
+      final exceptionParent = await repository.createCard(
+        const NationalFocusCardDraft(
+          name: '例外父卡',
+          action: '父行动',
+          exceptionNotes: '出差顺延',
+        ),
+      );
+      await repository.placeCard(cardId: exceptionParent.id, parentId: null);
+      final plainChild = await placedCard(
+        '无例外子卡',
+        parentId: exceptionParent.id,
+      );
+
+      final plainMember = await placedCard('无例外成员');
+      final exceptionMember = await repository.createCard(
+        const NationalFocusCardDraft(
+          name: '例外成员',
+          action: '成员行动',
+          exceptionNotes: '特殊情况跳过',
+        ),
+      );
+      await repository.placeCard(cardId: exceptionMember.id, parentId: null);
+      final group = await createGroup([
+        plainMember,
+        exceptionMember,
+      ], allowedFailures: 0);
+      final groupDownstream = await placedCard('组下游卡');
+      await repository.placeCard(
+        cardId: groupDownstream.id,
+        parentGroupId: group.id,
+      );
+
+      await lightAll([
+        exceptionParent,
+        plainChild,
+        plainMember,
+        exceptionMember,
+        groupDownstream,
+      ]);
+      await moveToPending();
+
+      // 只有无例外的组内成员可以先确认；exceptionParent 与 exceptionMember 被跳过，
+      // 导致 plainChild 与 groupDownstream 的祖先仍在待确认态，保持待确认。
+      expect(await repository.confirmToday(), 1);
+      expect(
+        (await repository.getCard(plainMember.id)).state,
+        NationalFocusCardState.lit,
+      );
+      expect(
+        (await repository.getCard(plainChild.id)).state,
+        NationalFocusCardState.pendingTodayConfirmation,
+      );
+      expect(
+        (await repository.getCard(groupDownstream.id)).state,
+        NationalFocusCardState.pendingTodayConfirmation,
+      );
+
+      // 逐项确认父卡与例外成员后，再次批量确认即可解锁两支下游。
+      await repository.lightCard(exceptionParent.id);
+      await repository.lightCard(exceptionMember.id);
+      expect(await repository.confirmToday(), 2);
+      expect(
+        (await repository.getCard(plainChild.id)).state,
+        NationalFocusCardState.lit,
+      );
+      expect(
+        (await repository.getCard(groupDownstream.id)).state,
+        NationalFocusCardState.lit,
+      );
+    });
   });
 
   group('Q4/Q9 04:00 结算', () {
@@ -927,40 +1135,66 @@ void main() {
       expect(failures.single.treeGroups.single.allowedFailures, 1);
     });
 
-    test('超出容错的结算把下游按组归因连带熄灭', () async {
+    test('超出容错的结算把下游按组归因连带熄灭并冻结组级联快照', () async {
       final first = await placedCard('第一项');
       final second = await placedCard('第二项');
-      final group = await createGroup([first, second], allowedFailures: 0);
+      final third = await placedCard('第三项');
+      final group = await createGroup([
+        first,
+        second,
+        third,
+      ], allowedFailures: 1);
       final downstream = await placedCard('组下游');
       await repository.placeCard(
         cardId: downstream.id,
         parentGroupId: group.id,
       );
-      await lightAll([first, second, downstream]);
+      await lightAll([first, second, third, downstream]);
       await moveToPending();
-      // 只确认 first 与组下游，second 停在待确认。
+      // 确认 first、second 与组下游（此时组为 lit），third 停在待确认；
+      // 再主动熄灭 first（组退回待确认但仍未超容错，下游保持 lit）。
       await repository.lightCard(first.id);
+      await repository.lightCard(second.id);
       await repository.lightCard(downstream.id);
+      await repository.extinguishCard(cardId: first.id);
+      expect(
+        (await repository.getCard(downstream.id)).state,
+        NationalFocusCardState.lit,
+      );
+
+      // 04:00 检查点：third 漏确认导致组内 2 项熄灭 > 容错 1，下游按组归因连带熄灭。
       await moveToNextCheckpoint();
 
       expect(
-        (await repository.getCard(second.id)).state,
+        (await repository.getCard(third.id)).state,
         NationalFocusCardState.extinguished,
       );
       final cascaded = await repository.getCard(downstream.id);
       expect(cascaded.state, NationalFocusCardState.extinguished);
       expect(cascaded.cascadeSourceGroupId, group.id);
       expect(cascaded.cascadeSourceCardId, isNull);
-      // 下游当天已被逐项确认回点亮，级联前状态是 lit。
       expect(cascaded.cascadePriorState, NationalFocusCardState.lit);
-      // 兄弟 first 仍在点亮周期里。
-      expect(
-        (await repository.getCard(first.id)).state,
-        NationalFocusCardState.pendingTodayConfirmation,
+      // 下游受组连带熄灭，不累计当天成功日。
+      expect(cascaded.successfulDays, 1);
+      expect(cascaded.currentConsecutiveDays, 0);
+      // 兄弟 second 仍在点亮周期里。
+      final survived = await repository.getCard(second.id);
+      expect(survived.state, NationalFocusCardState.pendingTodayConfirmation);
+      expect(survived.successfulDays, 2);
+
+      // 失败记录只包含 first 与 third，不含被连带熄灭的 downstream。
+      final failures = await repository.getFailures();
+      expect(failures.map((f) => f.cardId).toSet(), {first.id, third.id});
+      final downstreamSnapshot = failures.first.treeSnapshot.singleWhere(
+        (card) => card.id == downstream.id,
       );
+      expect(downstreamSnapshot.cascadeSourceGroupId, group.id);
+      expect(downstreamSnapshot.cascadeSourceCardId, isNull);
+      expect(downstreamSnapshot.cascadePriorState, NationalFocusCardState.lit);
+      expect(downstreamSnapshot.failureSourceCardId, isNotNull);
     });
 
-    test('上游卡片漏确认穿透国策组，按卡片归因', () async {
+    test('上游卡片失败穿透国策组与子组，按卡片归因且不误记独立失败', () async {
       final root = await placedCard('根卡');
       final first = await placedCard('第一项');
       final second = await placedCard('第二项');
@@ -969,22 +1203,102 @@ void main() {
         memberCardIds: [first.id, second.id],
         parentCardId: root.id,
       );
-      await lightAll([root, first, second]);
-      await moveToPending();
-      // 只确认组内两名成员，root 停在待确认。
-      await repository.lightCard(first.id);
-      await repository.lightCard(second.id);
-      await moveToNextCheckpoint();
+      final innerMember = await placedCard('子组成员');
+      final innerGroup = await repository.createGroup(
+        draft: groupDraft(name: '子组'),
+        memberCardIds: [innerMember.id],
+        parentGroupId: group.id,
+      );
+      final downstream = await placedCard('深层下游');
+      await repository.placeCard(
+        cardId: downstream.id,
+        parentGroupId: innerGroup.id,
+      );
+      await lightAll([root, first, second, innerMember, downstream]);
 
-      for (final card in [first, second]) {
+      await repository.extinguishCard(cardId: root.id, failureReason: '根卡主动熄灭');
+      await moveToPending();
+
+      for (final card in [first, second, innerMember, downstream]) {
         final after = await repository.getCard(card.id);
         expect(after.state, NationalFocusCardState.extinguished);
         expect(after.cascadeSourceCardId, root.id);
         expect(after.cascadeSourceGroupId, isNull);
+        expect(after.successfulDays, 0);
       }
       final failures = await repository.getFailures();
       expect(failures.map((failure) => failure.cardId).toSet(), {root.id});
+      final snapshot = failures.single.treeSnapshot;
+      for (final card in [first, second, innerMember, downstream]) {
+        final cardSnap = snapshot.singleWhere((item) => item.id == card.id);
+        expect(cardSnap.cascadeSourceCardId, root.id);
+        expect(cardSnap.cascadeSourceGroupId, isNull);
+        expect(cardSnap.failureSourceCardId, root.id);
+      }
       expect((await repository.getGroup(group.id)).id, group.id);
+    });
+
+    test('组先主动级联下游再结算时，下游不误记为独立失败且孤立下游能正确独立失败', () async {
+      final m1 = await placedCard('成员一');
+      final m2 = await placedCard('成员二');
+      final m3 = await placedCard('成员三');
+      final group = await createGroup([m1, m2, m3], allowedFailures: 1);
+      final downstream = await placedCard('组下游');
+      await repository.placeCard(
+        cardId: downstream.id,
+        parentGroupId: group.id,
+      );
+      await lightAll([m1, m2, m3, downstream]);
+
+      // 熄灭两项超出容错 1：downstream 被组级联熄灭（cascadeSourceGroupId = group.id）。
+      await repository.extinguishCard(cardId: m1.id, failureReason: '熄灭一');
+      await repository.extinguishCard(cardId: m2.id, failureReason: '熄灭二');
+      expect(
+        (await repository.getCard(downstream.id)).cascadeSourceGroupId,
+        group.id,
+      );
+
+      // 情况 A：组在检查点仍超容错，downstream 不得被误记为 activeExtinguish。
+      await moveToPending();
+      var failures = await repository.getFailures();
+      expect(failures.map((f) => f.cardId).toSet(), {m1.id, m2.id});
+      final downstreamSnap = failures.first.treeSnapshot.singleWhere(
+        (c) => c.id == downstream.id,
+      );
+      expect(downstreamSnap.cascadeSourceGroupId, group.id);
+      expect(downstreamSnap.cascadeSourceCardId, isNull);
+      expect(downstreamSnap.failureSourceCardId, isNotNull);
+
+      // 情况 B：另建一组先超容错级联下游，再在检查点前恢复一名成员让组恢复 lit，
+      // 仍停留在熄灭态的下游变成孤立级联，应在检查点记为独立 activeExtinguish。
+      final g2m1 = await placedCard('二组一');
+      final g2m2 = await placedCard('二组二');
+      final g2m3 = await placedCard('二组三');
+      final g2 = await createGroup(
+        [g2m1, g2m2, g2m3],
+        allowedFailures: 1,
+        name: '二组',
+      );
+      final g2Downstream = await placedCard('二组下游');
+      await repository.placeCard(cardId: g2Downstream.id, parentGroupId: g2.id);
+      await lightAll([g2m1, g2m2, g2m3, g2Downstream]);
+      await repository.extinguishCard(cardId: g2m1.id, failureReason: '二组熄灭一');
+      await repository.extinguishCard(cardId: g2m2.id, failureReason: '二组熄灭二');
+      await repository.lightCard(g2m2.id);
+
+      await moveToNextCheckpoint();
+      failures = await repository.getFailures();
+      final g2Failures = failures
+          .where((f) => f.cardId == g2m1.id || f.cardId == g2Downstream.id)
+          .toList();
+      expect(g2Failures.map((f) => f.cardId).toSet(), {
+        g2m1.id,
+        g2Downstream.id,
+      });
+      expect(
+        g2Failures.singleWhere((f) => f.cardId == g2Downstream.id).cause,
+        NationalFocusFailureCause.activeExtinguish,
+      );
     });
 
     test('失败快照严格使用 v5 对象结构并冻结组结构', () async {

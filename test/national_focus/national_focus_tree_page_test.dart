@@ -667,10 +667,10 @@ void main() {
 
     expect(find.text('国策失败记录'), findsOneWidget);
     expect(find.text('查看失败记录'), findsNothing);
-    // 折叠式检查点说明整块移除：页内只剩分组标题与批次卡片。
+    // 折叠式检查点说明与重复的「失败记录」蓝字标题均已下线，页内只留中性汇总与批次卡片。
     expect(find.text('检查点说明'), findsNothing);
     expect(find.textContaining('下次检查点'), findsNothing);
-    expect(find.text('失败记录'), findsOneWidget);
+    expect(find.text('失败记录'), findsNothing);
     expect(find.text('还没有记录'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
@@ -786,7 +786,7 @@ void main() {
     );
     await pumpNationalFocusUi(tester);
     await openRecords(tester);
-    expect(find.text('失败记录'), findsOneWidget);
+    expect(find.text('失败记录'), findsNothing);
     expect(find.textContaining('未回顾'), findsWidgets);
     expect(find.text('检查点说明'), findsNothing);
     await tester.tap(find.textContaining('1 个节点'));
@@ -799,9 +799,14 @@ void main() {
     await tester.pageBack();
     await pumpNationalFocusUi(tester);
     expect(find.text('国策失败记录'), findsOneWidget);
-    expect(find.text('失败记录'), findsOneWidget);
+    expect(find.text('失败记录'), findsNothing);
     expect(find.text('查看当时树'), findsOneWidget);
+    expect(find.text('补充说明'), findsNothing);
+    await tester.tap(find.byTooltip('更多'));
+    await pumpNationalFocusUi(tester);
     expect(find.text('补充说明'), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await pumpNationalFocusUi(tester);
     expect(find.text('检查点说明'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
@@ -1064,10 +1069,14 @@ void main() {
     await tester.tap(find.textContaining('（1 个节点）'));
     await pumpNationalFocusUi(tester);
     expect(find.text(card.name), findsWidgets);
+    await tester.tap(find.byTooltip('更多'));
+    await pumpNationalFocusUi(tester);
     await tester.tap(find.text('补充说明'));
     await pumpNationalFocusUi(tester);
     await tester.enterText(find.byType(TextFormField), '临时照顾家人');
     await tester.tap(find.text('保存'));
+    await pumpNationalFocusUi(tester);
+    await tester.tap(find.byTooltip('更多'));
     await pumpNationalFocusUi(tester);
     expect(find.text('编辑共同说明'), findsOneWidget);
     await tester.tap(find.text('编辑共同说明'));
@@ -1197,6 +1206,7 @@ void main() {
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
     });
     await tester.pumpWidget(
       MaterialApp(
@@ -1219,6 +1229,7 @@ void main() {
   testWidgets('添加子节点中新建后直接挂到发起父节点且不点亮', (tester) async {
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 1));
       await tester.pump(const Duration(seconds: 1));
     });
     final parent = await createPlacedCard();
@@ -1247,6 +1258,7 @@ void main() {
   testWidgets('添加待确认库卡保留原状态且提示确认，不自动点亮', (tester) async {
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 1));
       await tester.pump(const Duration(seconds: 1));
     });
     final parent = await createPlacedCard();
@@ -1429,6 +1441,7 @@ void main() {
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
     });
     tester.view.physicalSize = const Size(800, 1000);
     tester.view.devicePixelRatio = 1;
@@ -1487,6 +1500,7 @@ void main() {
   testWidgets('详细视图在窄屏两倍字号下无顶部状态条、有三行规则且不再有 根 胶囊', (tester) async {
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 1));
       await tester.pump(const Duration(seconds: 1));
     });
     tester.view.physicalSize = const Size(320, 900);
@@ -1784,4 +1798,110 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     });
   }
+
+  testWidgets('祖先待确认与熄灭在操作面板中区分提示，覆盖独立子节点与组成员', (tester) async {
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+    });
+    final root = await createPlacedCard();
+    final child = await repository.createCard(
+      const NationalFocusCardDraft(name: '子卡', action: '子行动'),
+    );
+    await repository.placeCard(cardId: child.id, parentId: root.id);
+    final member = await repository.createCard(
+      const NationalFocusCardDraft(name: '组成员', action: '成员行动'),
+    );
+    await repository.placeCard(cardId: member.id, parentId: null);
+    final group = await repository.createGroup(
+      draft: NationalFocusGroupDraft(name: '上级组', allowedFailures: 0),
+      memberCardIds: [member.id],
+      parentCardId: root.id,
+    );
+    final downstream = await repository.createCard(
+      const NationalFocusCardDraft(name: '组下游', action: '下游行动'),
+    );
+    await repository.placeCard(cardId: downstream.id, parentGroupId: group.id);
+    await repository.lightCard(root.id);
+    await repository.lightCard(child.id);
+    await repository.lightCard(member.id);
+    await repository.lightCard(downstream.id);
+
+    // 换日后全部进入待今日确认：子节点与组成员均被待确认祖先阻挡。
+    now = DateTime.utc(2026, 9, 25, 20);
+    await repository.settleDueCheckpoints();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NationalFocusTreePage(repository: repository, now: () => now),
+        ),
+      ),
+    );
+    await pumpNationalFocusUi(tester);
+
+    Future<void> expectPrimaryButton({
+      required NationalFocusCard card,
+      required bool enabled,
+      required String label,
+    }) async {
+      await openNode(tester, card);
+      final primaryAction = find.byKey(
+        const ValueKey('national-focus-primary-state-action'),
+      );
+      final button = tester.widget<FilledButton>(primaryAction);
+      expect(button.onPressed != null, enabled);
+      expect(
+        find.descendant(of: primaryAction, matching: find.text(label)),
+        findsOneWidget,
+      );
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+    }
+
+    await expectPrimaryButton(
+      card: child,
+      enabled: false,
+      label: '请先确认父节点今日有效',
+    );
+    await expectPrimaryButton(
+      card: member,
+      enabled: false,
+      label: '请先确认父节点今日有效',
+    );
+    await expectPrimaryButton(
+      card: downstream,
+      enabled: false,
+      label: '请先确认父节点今日有效',
+    );
+
+    // 确认 root 后：child 与 member 解除阻挡；group 仍待确认故 downstream 仍受阻。
+    await repository.lightCard(root.id);
+    await pumpNationalFocusUi(tester);
+    await expectPrimaryButton(card: child, enabled: true, label: '确认');
+    await expectPrimaryButton(card: member, enabled: true, label: '确认');
+    await expectPrimaryButton(
+      card: downstream,
+      enabled: false,
+      label: '请先确认父节点今日有效',
+    );
+
+    // 确认 member 使 group 成为 lit 后，downstream 解除阻挡；若熄灭 root，
+    // member 与 downstream 提示改为「请先点亮父节点」。
+    await repository.lightCard(member.id);
+    await pumpNationalFocusUi(tester);
+    await expectPrimaryButton(card: downstream, enabled: true, label: '确认');
+
+    await repository.extinguishCard(cardId: root.id);
+    await pumpNationalFocusUi(tester);
+    await expectPrimaryButton(card: member, enabled: false, label: '请先点亮父节点');
+    await expectPrimaryButton(
+      card: downstream,
+      enabled: false,
+      label: '请先点亮父节点',
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
 }

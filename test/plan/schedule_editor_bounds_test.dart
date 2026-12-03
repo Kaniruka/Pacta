@@ -267,7 +267,7 @@ void main() {
     expect(tester.takeException(), isNull, reason: '下拉菜单在 360 宽下不应溢出');
   });
 
-  testWidgets('跨夜结束按当地日历日推进：春季 DST 缺口', (tester) async {
+  testWidgets('跨夜窗口由结束日显式给出：春季 DST 缺口仍按当地日历日推进', (tester) async {
     // 纽约 2026-03-07 22:00 EST = 03-08T03:00Z；次日 06:00 EDT = 03-08T10:00Z。
     // 用 UTC +24h 会得到 03-08T11:00Z，正好差一小时。
     final window = buildScheduleWindow(
@@ -275,7 +275,7 @@ void main() {
       bounds: ScheduleCalendarBounds(
         allDay: false,
         startDay: DateTime(2026, 3, 7),
-        endDay: DateTime(2026, 3, 7),
+        endDay: DateTime(2026, 3, 8),
         start: const TimeOfDay(hour: 22, minute: 0),
         end: const TimeOfDay(hour: 6, minute: 0),
       ),
@@ -284,7 +284,7 @@ void main() {
     expect(window.endsAt, DateTime.utc(2026, 3, 8, 10));
   });
 
-  testWidgets('跨夜结束按当地日历日推进：秋季 DST 回拨', (tester) async {
+  testWidgets('跨夜窗口由结束日显式给出：秋季 DST 回拨仍按当地日历日推进', (tester) async {
     // 纽约 2026-10-31 23:30 EDT = 11-01T03:30Z；
     // 次日 01:30 落在回拨的重复小时，取较早一次（EDT）= 11-01T05:30Z。
     final window = buildScheduleWindow(
@@ -292,13 +292,44 @@ void main() {
       bounds: ScheduleCalendarBounds(
         allDay: false,
         startDay: DateTime(2026, 10, 31),
-        endDay: DateTime(2026, 10, 31),
+        endDay: DateTime(2026, 11, 1),
         start: const TimeOfDay(hour: 23, minute: 30),
         end: const TimeOfDay(hour: 1, minute: 30),
       ),
     );
     expect(window.startsAt, DateTime.utc(2026, 11, 1, 3, 30));
     expect(window.endsAt, DateTime.utc(2026, 11, 1, 5, 30));
+  });
+
+  testWidgets('同日结束不晚于开始：显式报错，不再静默滚到次日', (tester) async {
+    // 旧的兜底会把 22:00–06:00 悄悄换成次日 06:00，凭空造出一条跨夜安排。
+    expect(
+      () => buildScheduleWindow(
+        displayTimeZoneId: _newYork,
+        bounds: ScheduleCalendarBounds(
+          allDay: false,
+          startDay: DateTime(2026, 3, 7),
+          endDay: DateTime(2026, 3, 7),
+          start: const TimeOfDay(hour: 22, minute: 0),
+          end: const TimeOfDay(hour: 6, minute: 0),
+        ),
+      ),
+      throwsArgumentError,
+    );
+    expect(
+      () => buildScheduleWindow(
+        displayTimeZoneId: _newYork,
+        bounds: ScheduleCalendarBounds(
+          allDay: false,
+          startDay: DateTime(2026, 3, 7),
+          endDay: DateTime(2026, 3, 7),
+          start: const TimeOfDay(hour: 9, minute: 0),
+          end: const TimeOfDay(hour: 9, minute: 0),
+        ),
+      ),
+      throwsArgumentError,
+      reason: '零长度窗口同样非法',
+    );
   });
 
   testWidgets('已删除任务的既有链接保留可读，新链接仍被拒绝', (tester) async {

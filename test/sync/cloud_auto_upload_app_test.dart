@@ -209,6 +209,8 @@ void main() {
       await tester.tap(find.text('国策树'));
       await settleUi(tester);
       await tester.tap(find.text('全部确认 (2)'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 10));
       await settleUi(tester);
       expect(remote.uploadCalls, 1);
       expect(await remote.history(userId: _userId), hasLength(1));
@@ -276,6 +278,8 @@ void main() {
       await tester.tap(find.text('国策树'));
       await settleUi(tester);
       await tester.tap(find.text('全部确认 (1)'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 10));
       await settleUi(tester);
       await settleUi(tester);
 
@@ -323,6 +327,8 @@ void main() {
       await tester.tap(find.text('国策树'));
       await settleUi(tester);
       await tester.tap(find.text('全部确认 (1)'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 10));
       await settleUi(tester);
       await settleUi(tester);
       expect(remote.uploadCalls, 1);
@@ -378,6 +384,8 @@ void main() {
       await tester.tap(find.text('国策树'));
       await settleUi(tester);
       await tester.tap(find.text('全部确认 (1)'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 10));
       await settleUi(tester);
       await settleUi(tester);
       expect(remote.uploadCalls, 1);

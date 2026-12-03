@@ -3,10 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../focus/focus_repository.dart';
+import '../theme/pacta_icon_sizes.dart';
+import '../theme/pacta_spacing.dart';
 import '../ui/pacta_date_format.dart';
 import '../ui/pacta_error_text.dart';
+import '../ui/pacta_grouped_list.dart';
 
 import 'cloud_auto_upload.dart';
+import 'cloud_snapshot_history.dart';
 import 'cloud_snapshot_history_page.dart';
 import 'cloud_snapshot_repository.dart';
 import 'cloud_sync_result.dart';
@@ -102,6 +106,7 @@ class _CloudSyncCardState extends State<CloudSyncCard> {
   int _presentedCheck = 0;
   StreamSubscription<dynamic>? _focusSubscription;
   ModalRoute<dynamic>? _modalRoute;
+  _CloudSyncTransferSession? _activeTransfer;
 
   void _watchFocus() {
     _focusSubscription?.cancel();
@@ -174,7 +179,6 @@ class _CloudSyncCardState extends State<CloudSyncCard> {
     }
   }
 
-  String? _message;
   String? _resultError;
   CloudSyncResult? _result;
   String? _displayTimeZoneId;
@@ -238,12 +242,14 @@ class _CloudSyncCardState extends State<CloudSyncCard> {
           obsoleteRoute!.navigator?.removeRoute(obsoleteRoute);
         }
       });
+      _activeTransfer?.removeListener(_activeTransferChanged);
+      _activeTransfer?.detachAll();
+      _activeTransfer = null;
       _presentedCheck = 0;
       _deferred = false;
       _working = false;
       _result = null;
       _resultError = null;
-      _message = null;
       _loadResult();
     }
   }
@@ -268,10 +274,17 @@ class _CloudSyncCardState extends State<CloudSyncCard> {
         obsoleteRoute!.navigator?.removeRoute(obsoleteRoute);
       }
     });
+    _activeTransfer?.removeListener(_activeTransferChanged);
+    _activeTransfer?.detachAll();
+    _activeTransfer = null;
     widget.versionCheck?.removeListener(_versionChanged);
     widget.autoUpload?.removeListener(_autoUploadChanged);
     _focusSubscription?.cancel();
     super.dispose();
+  }
+
+  void _activeTransferChanged() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _loadResult() async {
@@ -355,15 +368,16 @@ class _CloudSyncCardState extends State<CloudSyncCard> {
     CloudSnapshotMetadata? initialCloud,
   }) async {
     final repository = widget.repository;
-    if (repository == null || _working) return;
+    if (repository == null || _working || _activeTransfer?.running == true) {
+      return;
+    }
     setState(() {
       _working = true;
-      _message = null;
     });
-    bool? selectedDirection;
     final messenger = ScaffoldMessenger.of(context);
     // 面板会重新读取两端状态并自带失败提示，旧的同步反馈不叠在面板上。
     messenger.hideCurrentSnackBar();
+    var handedOffToTransfer = false;
     try {
       var readyLocal = initialLocal;
       final readyCloud = automatic
@@ -396,84 +410,54 @@ class _CloudSyncCardState extends State<CloudSyncCard> {
         return;
       }
       final direction = selection.upload;
-      selectedDirection = direction;
       final local = selection.local;
       final cloud = selection.cloud;
-      final confirmed = await _showModal<bool>((context, sheet) {
-        final dialog = _directionConfirm(
-          upload: direction,
-          local: local,
-          cloud: cloud,
-        );
-        return sheet ? _sheetSurface(context, dialog) : dialog;
-      });
-      if (confirmed != true || !mounted || widget.repository != repository) {
+
+      if (direction &&
+          await repository.isSyncedWithCloud(local: local, cloud: cloud)) {
+        if (!mounted || widget.repository != repository) return;
+        _announce('本机与云端数据一致，无需重复上传');
         return;
       }
-      if (direction) {
-        await repository.uploadLocal(
-          expectedRevision: cloud?.revision ?? 0,
-          expectedFingerprint: local.fingerprint,
-        );
-        // 本次上传已覆盖排队意图；残留请求不再需要执行。
-        await widget.autoUpload?.cancelPending();
-      } else {
-        // 下载前先取消旧请求：恢复内容不得随后被自动上传。
-        await widget.autoUpload?.cancelPending();
-        await repository.downloadCloud(
-          expectedRevision: cloud!.revision,
-          expectedFingerprint: local.fingerprint,
-        );
-      }
       if (!mounted || widget.repository != repository) return;
-      widget.versionCheck?.handled();
-      await _loadResult();
-      if (!mounted || widget.repository != repository) return;
-      if (messenger.mounted) {
-        messenger.hideCurrentSnackBar();
-        messenger.showSnackBar(
-          SnackBar(
-            content: Text(direction ? '上传完成，已覆盖云端数据。' : '下载完成，已覆盖本机数据。'),
-          ),
-        );
-      }
-      if (!direction && mounted && widget.repository == repository) {
-        await widget.onDownloaded();
-      }
-    } on CloudSyncResultPersistenceException {
-      if (mounted && widget.repository == repository) {
-        widget.versionCheck?.handled();
-      }
-      final message = selectedDirection == true
-          ? '数据已上传，但本机同步记录未保存。请重新查看云端核对结果，勿重复上传。'
-          : '数据已下载，但本机同步记录未保存。请重新查看云端核对结果，勿重复下载。';
-      if (!mounted || widget.repository != repository) return;
-      await _loadResult();
-      if (!mounted || widget.repository != repository) return;
-      setState(() {
-        _message = message;
-      });
-      if (messenger.mounted) {
-        messenger.hideCurrentSnackBar();
-        messenger.showSnackBar(SnackBar(content: Text(message)));
-      }
-      if (selectedDirection == false &&
-          mounted &&
-          widget.repository == repository) {
-        await widget.onDownloaded();
-      }
-    } catch (error) {
-      if (mounted && widget.repository == repository) {
-        setState(
-          () => _message =
-              '同步未完成：${_snapshotFailureText(error)} 请重新查看云端数据后再选择方向。',
-        );
-      }
+
+      final session = _CloudSyncTransferSession(
+        repository: repository,
+        upload: direction,
+        local: local,
+        cloud: cloud,
+        onBeforeDownload: () async => widget.autoUpload?.cancelPending(),
+        onAfterUpload: () async => widget.autoUpload?.cancelPending(),
+        onSuccessHandled: () {
+          if (mounted && widget.repository == repository) {
+            widget.versionCheck?.handled();
+          }
+        },
+        onResultRefresh: () async {
+          if (mounted && widget.repository == repository) {
+            await _loadResult();
+          }
+        },
+        onDownloaded: () async {
+          if (mounted && widget.repository == repository) {
+            await widget.onDownloaded();
+          }
+        },
+        onBackgroundFinished: (message, {required isFailure}) {
+          if (!mounted || widget.repository != repository) return;
+          _clearActiveTransfer();
+          _announce(message);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            unawaited(_maybeAutomatic());
+          });
+        },
+      );
+      _setActiveTransfer(session);
+      handedOffToTransfer = true;
+      await _presentTransferModal(session);
     } finally {
-      if (mounted && widget.repository == repository) {
+      if (!handedOffToTransfer && mounted && widget.repository == repository) {
         setState(() => _working = false);
-        final message = _message;
-        if (message != null) _announce(message);
         WidgetsBinding.instance.addPostFrameCallback((_) {
           unawaited(_maybeAutomatic());
         });
@@ -481,66 +465,57 @@ class _CloudSyncCardState extends State<CloudSyncCard> {
     }
   }
 
-  AlertDialog _directionConfirm({
-    required bool upload,
-    required CloudSnapshotLocalState local,
-    required CloudSnapshotMetadata? cloud,
-  }) {
-    return AlertDialog(
-      constraints: const BoxConstraints(maxWidth: 560),
-      title: Text(upload ? '上传并覆盖云端？' : '下载并覆盖本地？'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '本机数据更新：${formatPactaDateTimeSeconds(local.dataUpdatedAt, timeZoneId: _displayTimeZoneId)}',
-            ),
-            Text('本机记录：${local.rowCount} 条'),
-            const SizedBox(height: 8),
-            if (cloud == null)
-              const Text('云端暂无备份。')
-            else ...[
-              Text(
-                '云端数据更新：${formatPactaDateTimeSeconds(cloud.dataUpdatedAt, timeZoneId: _displayTimeZoneId)}',
-              ),
-              Text('云端记录：${cloud.rowCount} 条'),
-              Text('来源：${cloud.deviceName}'),
-              Text(
-                '上传时间：${formatPactaDateTimeSeconds(cloud.uploadedAt, timeZoneId: _displayTimeZoneId)}',
-              ),
-              const SizedBox(height: 8),
-              Text(_age(cloud.dataUpdatedAt, local.dataUpdatedAt)),
-            ],
-            const SizedBox(height: 12),
-            Text(
-              upload
-                  ? (cloud == null
-                        ? '本机数据将作为首份云端快照。'
-                        : '将用本机整份业务数据替换云端数据。云端独有的记录将被丢弃，其他设备需手动下载才能更新。')
-                  : '将用来自“${cloud!.deviceName}”的整份云端业务数据替换本机数据。本机独有的记录将被丢弃。',
-            ),
-            if (!upload) ...[
-              const SizedBox(height: 8),
-              Text(_baselineNote(local)),
-            ],
-            const SizedBox(height: 8),
-            const Text('设备设置和登录状态不变。'),
-          ],
+  void _setActiveTransfer(_CloudSyncTransferSession session) {
+    _activeTransfer?.removeListener(_activeTransferChanged);
+    _activeTransfer = session;
+    session.addListener(_activeTransferChanged);
+    if (mounted) setState(() {});
+  }
+
+  void _clearActiveTransfer() {
+    final current = _activeTransfer;
+    if (current == null) return;
+    current.removeListener(_activeTransferChanged);
+    current.dispose();
+    _activeTransfer = null;
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _presentTransferModal(_CloudSyncTransferSession session) async {
+    final repository = widget.repository;
+    if (repository == null || !mounted) return;
+    setState(() => _working = true);
+    try {
+      final outcome = await _showModal<_TransferModalOutcome>(
+        (context, sheet) => _CloudSyncTransferModal(
+          sheet: sheet,
+          session: session,
+          displayTimeZoneId: _displayTimeZoneId,
+          baselineNote: _baselineNote(session.local),
         ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('取消'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, true),
-          child: Text(upload ? '确认上传' : '确认下载'),
-        ),
-      ],
-    );
+      );
+      if (!mounted || widget.repository != repository) return;
+      if (outcome == _TransferModalOutcome.backgrounded || session.running) {
+        setState(() => _working = false);
+        return;
+      }
+      _clearActiveTransfer();
+      if (outcome == _TransferModalOutcome.succeeded || session.succeeded) {
+        _announce(session.upload ? '上传完成，已覆盖云端数据。' : '下载完成，已覆盖本机数据。');
+      } else if (outcome == _TransferModalOutcome.cancelled ||
+          session.cancelled) {
+        _announce(session.upload ? '已取消上传。' : '已取消下载，本机数据保持不变。');
+      }
+    } finally {
+      if (mounted && widget.repository == repository) {
+        setState(() => _working = false);
+        if (!session.running) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            unawaited(_maybeAutomatic());
+          });
+        }
+      }
+    }
   }
 
   String _baselineNote(CloudSnapshotLocalState local) =>
@@ -550,15 +525,13 @@ class _CloudSyncCardState extends State<CloudSyncCard> {
       ? '本机有尚未同步的修改；下载将丢弃这些修改。'
       : '本机数据与上次成功同步时一致。';
 
-  static String _age(DateTime cloud, DateTime local) => cloud.isAfter(local)
-      ? '云端数据时间较新，请选择要保留的数据。'
-      : cloud.isBefore(local)
-      ? '本地数据时间较新，请选择要保留的数据。'
-      : '更新时间相同，内容仍可能不同，请选择要保留的数据。';
-
   /// 常驻摘要只报最近一次成功同步的相对时间；方向、检查中与失败反馈改为弹层
   /// 内容或非阻断 SnackBar，不再占用常驻摘要。
   String get _summary {
+    final transfer = _activeTransfer;
+    if (transfer != null && transfer.running && !transfer.foregrounded) {
+      return transfer.upload ? '正在上传…' : '正在下载…';
+    }
     if (widget.repository == null) return '当前未配置云端连接。';
     final result = _result;
     if (result == null) return '尚未同步';
@@ -592,88 +565,674 @@ class _CloudSyncCardState extends State<CloudSyncCard> {
   }
 
   @override
-  Widget build(BuildContext context) => Card(
-    clipBehavior: Clip.antiAlias,
-    child: Tooltip(
-      message: widget.versionCheck?.failed == true ? '重试云端检查' : '查看云同步',
-      child: InkWell(
-        onTap: widget.repository == null || _working
-            ? null
+  Widget build(BuildContext context) {
+    final transfer = _activeTransfer;
+    final backgroundRunning =
+        transfer != null && transfer.running && !transfer.foregrounded;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Tooltip(
+        message: backgroundRunning
+            ? '查看同步进度'
             : widget.versionCheck?.failed == true
-            ? () => widget.versionCheck!.check(force: true)
-            : () => _inspect(),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              // 窄屏（< 400dp）把时间放到标题下一行时，两者必须在同一个
-              // 列里左对齐：状态行留在图标右侧的内容列内，就不能掉到图标
-              // 正下方，也不会因尾部箭头压缩而错位。
-              final compact = constraints.maxWidth < 400;
-              // 时间戳始终是一行：窄屏下它跟标题同列左对齐，宽屏下右对齐。
-              // 平板/桌面（≥400dp）下的错位来自「标题与状态各占一半 flex」：
-              // 状态短的时候文本从 50% 分界处开始右对齐，看上去飘在卡片中间。
-              // 这里让状态只按内容取宽、紧贴箭头，剩余宽度全给标题。
-              final status = Text(
-                _summary,
-                style: Theme.of(context).textTheme.bodySmall,
-                textAlign: compact ? TextAlign.start : TextAlign.end,
-                softWrap: false,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              );
-              final heading = Text(
-                '数据同步',
-                style: Theme.of(context).textTheme.titleMedium,
-              );
-              return Row(
-                // 标题、状态与箭头严格同一条水平中线：任一侧换行或行高不同
-                // 都不会把另一侧顶偏。
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  const Icon(Icons.cloud_sync_outlined),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: compact
-                        ? Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              heading,
-                              const SizedBox(height: 4),
-                              status,
-                            ],
-                          )
-                        : Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              Expanded(child: heading),
-                              const SizedBox(width: 12),
-                              // 非 flex 子项按内容取宽并夹紧上限：状态贴着
-                              // 箭头右对齐，只有真放不下才省略。
-                              ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  maxWidth: constraints.maxWidth * 0.5,
+            ? '重试云端检查'
+            : '查看云同步',
+        child: InkWell(
+          onTap: backgroundRunning
+              ? () => _presentTransferModal(transfer)
+              : widget.repository == null || _working
+              ? null
+              : widget.versionCheck?.failed == true
+              ? () => widget.versionCheck!.check(force: true)
+              : () => _inspect(),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                // 窄屏（< 400dp）把时间放到标题下一行时，两者必须在同一个
+                // 列里左对齐：状态行留在图标右侧的内容列内，就不能掉到图标
+                // 正下方，也不会因尾部箭头压缩而错位。
+                final compact = constraints.maxWidth < 400;
+                // 时间戳始终是一行：窄屏下它跟标题同列左对齐，宽屏下右对齐。
+                // 平板/桌面（≥400dp）下的错位来自「标题与状态各占一半 flex」：
+                // 状态短的时候文本从 50% 分界处开始右对齐，看上去飘在卡片中间。
+                // 这里让状态只按内容取宽、紧贴箭头，剩余宽度全给标题。
+                final status = Text(
+                  _summary,
+                  style: Theme.of(context).textTheme.bodySmall,
+                  textAlign: compact ? TextAlign.start : TextAlign.end,
+                  softWrap: false,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                );
+                final heading = Text(
+                  '数据同步',
+                  style: Theme.of(context).textTheme.titleMedium,
+                );
+                return Row(
+                  // 标题、状态与箭头严格同一条水平中线：任一侧换行或行高不同
+                  // 都不会把另一侧顶偏。
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.cloud_sync_outlined),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: compact
+                          ? Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                heading,
+                                const SizedBox(height: 4),
+                                status,
+                              ],
+                            )
+                          : Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Expanded(child: heading),
+                                const SizedBox(width: 12),
+                                // 非 flex 子项按内容取宽并夹紧上限：状态贴着
+                                // 箭头右对齐，只有真放不下才省略。
+                                ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth: constraints.maxWidth * 0.5,
+                                  ),
+                                  child: status,
                                 ),
-                                child: status,
-                              ),
-                            ],
-                          ),
-                  ),
-                  const SizedBox(width: 4),
-                  Icon(
-                    widget.versionCheck?.failed == true
-                        ? Icons.refresh
-                        : Icons.chevron_right,
-                  ),
-                ],
-              );
-            },
+                              ],
+                            ),
+                    ),
+                    const SizedBox(width: 4),
+                    if (backgroundRunning)
+                      SizedBox(
+                        width: PactaIconSizes.compact,
+                        height: PactaIconSizes.compact,
+                        child: CircularProgressIndicator(
+                          value: transfer.progress.fraction.clamp(0.05, 1.0),
+                          strokeWidth: 2.5,
+                        ),
+                      )
+                    else
+                      Icon(
+                        widget.versionCheck?.failed == true
+                            ? Icons.refresh
+                            : Icons.chevron_right,
+                      ),
+                  ],
+                );
+              },
+            ),
           ),
         ),
       ),
-    ),
+    );
+  }
+}
+
+enum _TransferModalOutcome {
+  succeeded,
+  cancelled,
+  backgrounded,
+  dismissedError,
+}
+
+class _CloudSyncTransferSession extends ChangeNotifier {
+  _CloudSyncTransferSession({
+    required this.repository,
+    required this.upload,
+    required this.local,
+    required this.cloud,
+    required this.onBeforeDownload,
+    required this.onAfterUpload,
+    required this.onSuccessHandled,
+    required this.onResultRefresh,
+    required this.onDownloaded,
+    required this.onBackgroundFinished,
+  });
+
+  final CloudSnapshotRepository repository;
+  final bool upload;
+  final CloudSnapshotLocalState local;
+  final CloudSnapshotMetadata? cloud;
+  final Future<void> Function() onBeforeDownload;
+  final Future<void> Function() onAfterUpload;
+  final VoidCallback onSuccessHandled;
+  final Future<void> Function() onResultRefresh;
+  final Future<void> Function() onDownloaded;
+  final void Function(String message, {required bool isFailure})
+  onBackgroundFinished;
+
+  bool started = false;
+  bool running = false;
+  bool succeeded = false;
+  bool cancelled = false;
+  bool persistenceFailed = false;
+  bool retryable = true;
+  String? errorMessage;
+  CloudSyncTransferProgress progress = const CloudSyncTransferProgress(
+    fraction: 0,
+    stageLabel: '准备中…',
   );
+
+  CloudSyncCancellationToken? _token;
+  bool foregrounded = false;
+  bool _detached = false;
+
+  void attachModal() {
+    foregrounded = true;
+  }
+
+  void detachModal() {
+    foregrounded = false;
+  }
+
+  void detachAll() {
+    _detached = true;
+    _token?.cancel();
+    dispose();
+  }
+
+  void cancel() {
+    if (!running || !progress.cancellable) return;
+    _token?.cancel();
+  }
+
+  void _onProgress(CloudSyncTransferProgress value) {
+    if (_detached) return;
+    progress = value;
+    notifyListeners();
+  }
+
+  Future<void> start() async {
+    if (running || _detached) return;
+    started = true;
+    running = true;
+    succeeded = false;
+    cancelled = false;
+    persistenceFailed = false;
+    retryable = true;
+    errorMessage = null;
+    progress = CloudSyncTransferProgress(
+      fraction: 0.05,
+      stageLabel: upload ? '正在准备本机快照…' : '正在校验本机状态…',
+    );
+    final token = CloudSyncCancellationToken();
+    _token = token;
+    notifyListeners();
+
+    try {
+      if (upload) {
+        await repository.uploadLocal(
+          expectedRevision: cloud?.revision ?? 0,
+          expectedFingerprint: local.fingerprint,
+          cancellationToken: token,
+          onProgress: _onProgress,
+        );
+        if (_detached) return;
+        if (token.isCancelled) {
+          _handleCancel();
+          return;
+        }
+        await onAfterUpload();
+      } else {
+        await onBeforeDownload();
+        if (_detached) return;
+        if (token.isCancelled) {
+          _handleCancel();
+          return;
+        }
+        await repository.downloadCloud(
+          expectedRevision: cloud!.revision,
+          expectedFingerprint: local.fingerprint,
+          cancellationToken: token,
+          onProgress: _onProgress,
+        );
+        if (_detached) return;
+        if (token.isCancelled) {
+          _handleCancel();
+          return;
+        }
+      }
+      if (_detached) return;
+      onSuccessHandled();
+      await onResultRefresh();
+      if (_detached) return;
+      if (!upload) {
+        await onDownloaded();
+      }
+      if (_detached) return;
+      running = false;
+      succeeded = true;
+      progress = CloudSyncTransferProgress(
+        fraction: 1.0,
+        stageLabel: upload ? '上传完成' : '下载完成',
+        cancellable: false,
+      );
+      if (foregrounded) {
+        notifyListeners();
+      } else {
+        onBackgroundFinished(
+          upload ? '上传完成，已覆盖云端数据。' : '下载完成，已覆盖本机数据。',
+          isFailure: false,
+        );
+      }
+    } on CloudUploadCancelled {
+      _handleCancel();
+    } on CloudRestoreCancelled {
+      _handleCancel();
+    } on CloudSyncResultPersistenceException {
+      if (_detached) return;
+      onSuccessHandled();
+      await onResultRefresh();
+      if (_detached) return;
+      if (!upload) {
+        await onDownloaded();
+      }
+      if (_detached) return;
+      running = false;
+      persistenceFailed = true;
+      retryable = false;
+      errorMessage = upload
+          ? '数据已上传，但本机同步记录未保存。请重新查看云端核对结果，勿重复上传。'
+          : '数据已下载，但本机同步记录未保存。请重新查看云端核对结果，勿重复下载。';
+      if (foregrounded) {
+        notifyListeners();
+      } else {
+        onBackgroundFinished(errorMessage!, isFailure: true);
+      }
+    } catch (error) {
+      if (_detached) return;
+      running = false;
+      final isStale =
+          error is CloudUploadRevisionChanged ||
+          (error is StateError &&
+              (error.message.contains('确认期间发生变化') ||
+                  error.message.contains('云端快照已变化')));
+      retryable = !isStale;
+      errorMessage = isStale
+          ? '同步未完成：${_snapshotFailureText(error)} 请重新查看云端数据后再选择方向。'
+          : '同步未完成：${_snapshotFailureText(error)}';
+      if (foregrounded) {
+        notifyListeners();
+      } else {
+        onBackgroundFinished(errorMessage!, isFailure: true);
+      }
+    }
+  }
+
+  void _handleCancel() {
+    if (_detached) return;
+    running = false;
+    cancelled = true;
+    if (foregrounded) {
+      notifyListeners();
+    } else {
+      onBackgroundFinished(
+        upload ? '已取消上传。' : '已取消下载，本机数据保持不变。',
+        isFailure: false,
+      );
+    }
+  }
+}
+
+class _CloudSyncTransferModal extends StatefulWidget {
+  const _CloudSyncTransferModal({
+    required this.sheet,
+    required this.session,
+    required this.displayTimeZoneId,
+    required this.baselineNote,
+  });
+
+  final bool sheet;
+  final _CloudSyncTransferSession session;
+  final String? displayTimeZoneId;
+  final String baselineNote;
+
+  @override
+  State<_CloudSyncTransferModal> createState() =>
+      _CloudSyncTransferModalState();
+}
+
+class _CloudSyncTransferModalState extends State<_CloudSyncTransferModal> {
+  bool _popped = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.session.attachModal();
+    widget.session.addListener(_onSessionChanged);
+  }
+
+  @override
+  void dispose() {
+    widget.session.removeListener(_onSessionChanged);
+    widget.session.detachModal();
+    super.dispose();
+  }
+
+  void _onSessionChanged() {
+    if (!mounted) return;
+    if (widget.session.succeeded) {
+      _closeWith(_TransferModalOutcome.succeeded);
+      return;
+    }
+    if (widget.session.cancelled) {
+      _closeWith(_TransferModalOutcome.cancelled);
+      return;
+    }
+    setState(() {});
+  }
+
+  void _closeWith(_TransferModalOutcome? outcome) {
+    if (_popped || !mounted) return;
+    _popped = true;
+    Navigator.of(context).pop(outcome);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final session = widget.session;
+    final dialog = !session.started
+        ? _buildConfirmDialog(context)
+        : session.running
+        ? _buildProgressDialog(context)
+        : _buildErrorDialog(context);
+    return widget.sheet ? _sheetSurface(context, dialog) : dialog;
+  }
+
+  AlertDialog _buildConfirmDialog(BuildContext context) {
+    final session = widget.session;
+    final upload = session.upload;
+    final local = session.local;
+    final cloud = session.cloud;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final localIsNewer =
+        cloud != null && local.dataUpdatedAt.isAfter(cloud.dataUpdatedAt);
+    final cloudIsNewer =
+        cloud != null && cloud.dataUpdatedAt.isAfter(local.dataUpdatedAt);
+    final isDestructive = upload ? cloud != null : local.rowCount > 0;
+    final overwritingNewer = upload ? cloudIsNewer : localIsNewer;
+    final (Color calloutBg, Color calloutFg) = overwritingNewer
+        ? (colors.errorContainer, colors.onErrorContainer)
+        : isDestructive
+        ? (colors.tertiaryContainer, colors.onTertiaryContainer)
+        : (colors.surfaceContainerLow, colors.onSurfaceVariant);
+
+    final tabularStyle = theme.textTheme.bodyMedium?.copyWith(
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final secondaryTabularStyle = theme.textTheme.bodySmall?.copyWith(
+      color: colors.onSurfaceVariant,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+
+    final actionLabel = upload
+        ? (cloud == null ? '确认上传' : '覆盖云端')
+        : (local.rowCount > 0 ? '覆盖本地' : '确认下载');
+
+    return AlertDialog(
+      constraints: const BoxConstraints(maxWidth: 560),
+      title: Text(upload ? '上传并覆盖云端？' : '下载并覆盖本地？'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _SnapshotComparisonCard(
+              key: const ValueKey('cloud-sync-compare-local'),
+              icon: Icons.smartphone_outlined,
+              title: '本机数据',
+              isNewer: localIsNewer,
+              children: [
+                Text('本机记录：${local.rowCount} 条', style: tabularStyle),
+                const SizedBox(height: PactaSpacing.xs),
+                Text(
+                  '本机数据更新：${formatPactaDateTimeSeconds(local.dataUpdatedAt, timeZoneId: widget.displayTimeZoneId)}',
+                  style: secondaryTabularStyle,
+                ),
+              ],
+            ),
+            const SizedBox(height: PactaSpacing.sm),
+            _SnapshotComparisonCard(
+              key: const ValueKey('cloud-sync-compare-cloud'),
+              icon: Icons.cloud_outlined,
+              title: '云端数据',
+              isNewer: cloudIsNewer,
+              children: cloud == null
+                  ? [Text('云端暂无备份。', style: secondaryTabularStyle)]
+                  : [
+                      Text('云端记录：${cloud.rowCount} 条', style: tabularStyle),
+                      const SizedBox(height: PactaSpacing.xs),
+                      Text(
+                        '云端数据更新：${formatPactaDateTimeSeconds(cloud.dataUpdatedAt, timeZoneId: widget.displayTimeZoneId)}',
+                        style: secondaryTabularStyle,
+                      ),
+                      const SizedBox(height: PactaSpacing.xs),
+                      Text(
+                        '来源：${cloud.deviceName}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: PactaSpacing.xs),
+                      Text(
+                        '上传时间：${formatPactaDateTimeSeconds(cloud.uploadedAt, timeZoneId: widget.displayTimeZoneId)}',
+                        style: secondaryTabularStyle,
+                      ),
+                    ],
+            ),
+            const SizedBox(height: PactaSpacing.md),
+            Container(
+              key: const ValueKey('cloud-sync-risk-callout'),
+              padding: const EdgeInsets.all(PactaSpacing.md),
+              decoration: BoxDecoration(
+                color: calloutBg,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    overwritingNewer || isDestructive
+                        ? Icons.warning_amber_rounded
+                        : Icons.info_outline,
+                    size: PactaIconSizes.sm,
+                    color: calloutFg,
+                  ),
+                  const SizedBox(width: PactaSpacing.sm),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (cloud != null) ...[
+                          Text(
+                            _age(
+                              cloud.dataUpdatedAt,
+                              local.dataUpdatedAt,
+                              upload: upload,
+                            ),
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: calloutFg,
+                            ),
+                          ),
+                          const SizedBox(height: PactaSpacing.xs),
+                        ],
+                        Text(
+                          upload
+                              ? (cloud == null
+                                    ? '本机数据将作为首份云端快照。'
+                                    : '将用本机整份业务数据替换云端数据。云端独有的记录将被丢弃，其他设备需手动下载才能更新。')
+                              : '将用来自“${cloud!.deviceName}”的整份云端业务数据替换本机数据。本机独有的记录将被丢弃。',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: calloutFg,
+                          ),
+                        ),
+                        if (!upload) ...[
+                          const SizedBox(height: PactaSpacing.xs),
+                          Text(
+                            widget.baselineNote,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: calloutFg,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: PactaSpacing.sm),
+            Text(
+              '设备设置和登录状态不变。',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => _closeWith(null), child: const Text('取消')),
+        FilledButton(
+          style: isDestructive
+              ? FilledButton.styleFrom(
+                  backgroundColor: colors.error,
+                  foregroundColor: colors.onError,
+                )
+              : null,
+          onPressed: () => unawaited(session.start()),
+          child: Text(actionLabel),
+        ),
+      ],
+    );
+  }
+
+  AlertDialog _buildProgressDialog(BuildContext context) {
+    final session = widget.session;
+    final progress = session.progress;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final percent = (progress.fraction.clamp(0.0, 1.0) * 100).round();
+    return AlertDialog(
+      constraints: const BoxConstraints(maxWidth: 560),
+      title: Text(session.upload ? '正在上传到云端' : '正在从云端更新'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LinearProgressIndicator(value: progress.fraction.clamp(0.0, 1.0)),
+          const SizedBox(height: PactaSpacing.md),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  progress.stageLabel,
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ),
+              const SizedBox(width: PactaSpacing.sm),
+              Text(
+                '$percent%',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+          if (!progress.cancellable) ...[
+            const SizedBox(height: PactaSpacing.sm),
+            Text(
+              '正在提交数据，请稍候…',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: progress.cancellable ? session.cancel : null,
+          child: const Text('取消'),
+        ),
+        FilledButton.tonal(
+          onPressed: () {
+            session.detachModal();
+            _closeWith(_TransferModalOutcome.backgrounded);
+          },
+          child: const Text('转入后台'),
+        ),
+      ],
+    );
+  }
+
+  AlertDialog _buildErrorDialog(BuildContext context) {
+    final session = widget.session;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return AlertDialog(
+      constraints: const BoxConstraints(maxWidth: 560),
+      title: Text(session.upload ? '上传未完成' : '下载未完成'),
+      content: Container(
+        padding: const EdgeInsets.all(PactaSpacing.md),
+        decoration: BoxDecoration(
+          color: colors.errorContainer,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              Icons.error_outline,
+              size: PactaIconSizes.sm,
+              color: colors.onErrorContainer,
+            ),
+            const SizedBox(width: PactaSpacing.sm),
+            Expanded(
+              child: Text(
+                session.errorMessage ?? '同步未完成，请重试。',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onErrorContainer,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => _closeWith(_TransferModalOutcome.dismissedError),
+          child: const Text('关闭'),
+        ),
+        if (session.retryable)
+          FilledButton(
+            onPressed: () => unawaited(session.start()),
+            child: const Text('重试'),
+          ),
+      ],
+    );
+  }
+
+  static String _age(DateTime cloud, DateTime local, {required bool upload}) {
+    if (cloud.isAfter(local)) {
+      return upload
+          ? '云端数据更新时间较新，继续上传将用较旧的本机数据覆盖云端。'
+          : '云端数据更新时间较新，将用云端数据更新本机。';
+    }
+    if (cloud.isBefore(local)) {
+      return upload
+          ? '本机数据更新时间较新，将用本机数据更新云端。'
+          : '本机数据更新时间较新，继续下载将用较旧的云端数据覆盖本机。';
+    }
+    return upload
+        ? '两端数据更新时间相同，内容仍可能不同；继续上传将用本机数据覆盖云端。'
+        : '两端数据更新时间相同，内容仍可能不同；继续下载将用云端数据覆盖本机。';
+  }
 }
 
 /// 用户在操作面板里选中的方向，以及当时读到的两端状态。
@@ -979,6 +1538,60 @@ class _CloudSyncOperationsModalState extends State<_CloudSyncOperationsModal> {
           },
         ),
       ],
+    );
+  }
+}
+
+class _SnapshotComparisonCard extends StatelessWidget {
+  const _SnapshotComparisonCard({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.isNewer,
+    required this.children,
+  });
+
+  final IconData icon;
+  final String title;
+  final bool isNewer;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(PactaSpacing.md),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                icon,
+                size: PactaIconSizes.sm,
+                color: colors.onSurfaceVariant,
+              ),
+              const SizedBox(width: PactaSpacing.sm),
+              Expanded(child: Text(title, style: theme.textTheme.titleSmall)),
+              if (isNewer) ...[
+                const SizedBox(width: PactaSpacing.sm),
+                const PactaStatusBadge(
+                  label: '较新',
+                  tone: PactaStatusBadgeTone.primary,
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: PactaSpacing.sm),
+          ...children,
+        ],
+      ),
     );
   }
 }

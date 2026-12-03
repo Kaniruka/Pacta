@@ -334,10 +334,17 @@ class NationalFocusGroupDerivedMetrics {
   bool get isExtinguished =>
       derivedState == NationalFocusCardState.extinguished;
 
-  /// 是否还能点亮成员 / 解锁下游：点亮与待确认都算达标。
-  bool get allowsLighting =>
-      derivedState == NationalFocusCardState.lit ||
-      derivedState == NationalFocusCardState.pendingTodayConfirmation;
+  /// 是否允许下游节点被点亮或确认：只有组自身处于点亮态时允许。
+  bool get allowsLighting => derivedState == NationalFocusCardState.lit;
+}
+
+/// 节点或成员被祖先阻挡手动点亮／确认的原因。
+enum NationalFocusAncestorBlockReason {
+  /// 祖先链上存在已熄灭的卡片或已熄灭的国策组。
+  extinguished,
+
+  /// 祖先链上不存在已熄灭节点，但存在待今日确认的卡片或国策组。
+  pendingTodayConfirmation,
 }
 
 class NationalFocusGroup {

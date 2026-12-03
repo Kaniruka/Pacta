@@ -26,10 +26,16 @@ class FocusSetupDialog extends ConsumerStatefulWidget {
     super.key,
     required this.task,
     required this.initialMode,
+    this.streaks,
   });
 
   final Task task;
   final FocusChainMode initialMode;
+
+  /// 两条链的当前连续；为空时弹窗自行读取，读不到按 0 显示。
+  ///
+  /// 可选且缺省安全：外部调用方（计划页任务行等）无需改动即可继续使用。
+  final Map<FocusChainMode, int>? streaks;
 
   @override
   ConsumerState<FocusSetupDialog> createState() => _FocusSetupDialogState();
@@ -50,6 +56,9 @@ class _FocusSetupDialogState extends ConsumerState<FocusSetupDialog> {
   String? _error;
   bool _busy = false;
 
+  /// 模式选择器上的当前连续；缺省为 0，读到记录后重建。
+  Map<FocusChainMode, int> _streaks = const {};
+
   @override
   void initState() {
     super.initState();
@@ -59,6 +68,26 @@ class _FocusSetupDialogState extends ConsumerState<FocusSetupDialog> {
     _preparation = TextEditingController(
       text: '${AppointmentPreparationDuration.defaultMinutes}',
     );
+    final provided = widget.streaks;
+    if (provided != null) {
+      _streaks = provided;
+    } else {
+      unawaited(_loadStreaks());
+    }
+  }
+
+  /// 自己读取当前连续：外部调用方不传参数时，选择器仍有真实数字。
+  Future<void> _loadStreaks() async {
+    Map<FocusChainMode, int> streaks;
+    try {
+      streaks = focusStreakByMode(
+        await ref.read(focusRepositoryProvider).getChainRecords(),
+      );
+    } catch (_) {
+      streaks = focusStreakByMode(const []);
+    }
+    if (!mounted) return;
+    setState(() => _streaks = streaks);
   }
 
   @override
@@ -245,16 +274,44 @@ class _FocusSetupDialogState extends ConsumerState<FocusSetupDialog> {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: PactaSpacing.sm),
-              DropdownButtonFormField<FocusChainMode>(
-                initialValue: _mode,
-                decoration: const InputDecoration(labelText: '专注模式'),
-                items: [
-                  for (final mode in FocusChainMode.values)
-                    DropdownMenuItem(value: mode, child: Text(mode.label)),
-                ],
-                onChanged: _busy
-                    ? null
-                    : (value) => setState(() => _mode = value!),
+              // 模式选择：分段态 + `#N` 胶囊态，取代纯文本下拉框。
+              // 高度固定 48dp（较原 56dp 下拉框还省 8dp），360dp 弹窗的
+              // 「输入框在上 + 两行提示 + 三档单排」契约因此不变。
+              // 整体套 FittedBox：360dp 内容区约 232dp，两段标签带 `#N` 时
+              // 等比收缩而不是换行；与专注历史的三链切换同一套做法。
+              Semantics(
+                label: '专注模式',
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: SegmentedButton<FocusChainMode>(
+                    key: const ValueKey('focus-setup-mode-switch'),
+                    showSelectedIcon: false,
+                    style: SegmentedButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                      visualDensity: VisualDensity.standard,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: PactaSpacing.xs,
+                        vertical: PactaSpacing.xs,
+                      ),
+                    ),
+                    segments: [
+                      for (final mode in FocusChainMode.values)
+                        ButtonSegment<FocusChainMode>(
+                          value: mode,
+                          label: FocusModeSegmentLabel(
+                            mode: mode,
+                            current: _streaks[mode] ?? 0,
+                          ),
+                          enabled: !_busy,
+                        ),
+                    ],
+                    selected: {_mode},
+                    onSelectionChanged: _busy
+                        ? null
+                        : (values) => setState(() => _mode = values.single),
+                  ),
+                ),
               ),
               const SizedBox(height: PactaSpacing.sm),
               TextField(

@@ -655,7 +655,18 @@ void main() {
 
     now = DateTime.utc(2026, 9, 25, 20);
     await repository.settleDueCheckpoints();
+    await repository.lightCard(parent.id);
     await repository.lightCard(child.id);
+    await (database.update(database.localNationalFocusCards)..where(
+          (row) => row.userId.equals('user-a') & row.id.equals(parent.id),
+        ))
+        .write(
+          LocalNationalFocusCardsCompanion(
+            state: Value(
+              NationalFocusCardState.pendingTodayConfirmation.storageValue,
+            ),
+          ),
+        );
     now = DateTime.utc(2026, 9, 26, 20);
     await repository.settleDueCheckpoints();
 
@@ -723,7 +734,18 @@ void main() {
 
     now = DateTime.utc(2026, 9, 25, 20);
     await repository.settleDueCheckpoints();
+    await repository.lightCard(parent.id);
     await repository.lightCard(confirmedChild.id);
+    await (database.update(database.localNationalFocusCards)..where(
+          (row) => row.userId.equals('user-a') & row.id.equals(parent.id),
+        ))
+        .write(
+          LocalNationalFocusCardsCompanion(
+            state: Value(
+              NationalFocusCardState.pendingTodayConfirmation.storageValue,
+            ),
+          ),
+        );
     now = DateTime.utc(2026, 9, 26, 20);
     await repository.settleDueCheckpoints();
 

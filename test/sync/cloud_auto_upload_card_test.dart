@@ -42,6 +42,7 @@ void main() {
       queueStore: store,
       canAccess: () async => true,
       isAccessible: () async => true,
+      debounceDuration: Duration.zero,
       requestIdFactory: () => 'request-1',
     );
   });
@@ -132,7 +133,7 @@ void main() {
     await tester.ensureVisible(find.text('下载'));
     await tester.tap(find.text('下载'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('确认下载'));
+    await tester.tap(find.text('覆盖本地'));
     await settleAsync(tester);
     await settleAsync(tester);
 

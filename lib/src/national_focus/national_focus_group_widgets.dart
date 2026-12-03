@@ -638,11 +638,24 @@ class NationalFocusTreeStructure {
   }
 
   /// 节点的祖先链（由近及远）：卡片与国策组交替出现。
+  ///
+  /// 组成员跳过自身所属组，从组的父节点继续上行。
   List<NationalFocusTreeNodeRef> ancestorsOf(NationalFocusTreeNodeRef node) {
     final chain = <NationalFocusTreeNodeRef>[];
     final visited = <String>{node.id};
-    String? nextCardId = node.parentCardId;
-    String? nextGroupId = node.parentGroupId;
+    String? nextCardId;
+    String? nextGroupId;
+    final nodeCard = node.card;
+    if (nodeCard != null && nodeCard.groupId != null) {
+      final ownGroup = groupsById[nodeCard.groupId!];
+      if (ownGroup == null) return chain;
+      visited.add(ownGroup.id);
+      nextCardId = ownGroup.parentCardId;
+      nextGroupId = ownGroup.parentGroupId;
+    } else {
+      nextCardId = node.parentCardId;
+      nextGroupId = node.parentGroupId;
+    }
     while (nextCardId != null || nextGroupId != null) {
       final cardId = nextCardId;
       if (cardId != null) {
@@ -665,24 +678,45 @@ class NationalFocusTreeStructure {
     return chain;
   }
 
-  /// 祖先链上是否存在熄灭的卡片或熄灭的国策组。
-  bool hasExtinguishedAncestor(NationalFocusTreeNodeRef node) {
+  /// 祖先链是否阻挡当前节点手动点亮／确认以及阻挡原因；全部祖先均为已点亮时返回 `null`。
+  NationalFocusAncestorBlockReason? ancestorBlockReason(
+    NationalFocusTreeNodeRef node,
+  ) {
+    var hasPending = false;
     for (final ancestor in ancestorsOf(node)) {
       final card = ancestor.card;
-      if (card != null) {
-        if (card.state == NationalFocusCardState.extinguished) return true;
-      } else if (metricsOf(ancestor.id).isExtinguished) {
-        return true;
+      final state = card != null
+          ? card.state
+          : metricsOf(ancestor.id).derivedState;
+      if (state == NationalFocusCardState.extinguished) {
+        return NationalFocusAncestorBlockReason.extinguished;
+      }
+      if (state == NationalFocusCardState.pendingTodayConfirmation) {
+        hasPending = true;
       }
     }
-    return false;
+    return hasPending
+        ? NationalFocusAncestorBlockReason.pendingTodayConfirmation
+        : null;
   }
 
-  bool hasExtinguishedAncestorOfCard(String cardId) {
+  NationalFocusAncestorBlockReason? ancestorBlockReasonOfCard(String cardId) {
     final card = cardsById[cardId];
-    if (card == null) return false;
-    return hasExtinguishedAncestor(NationalFocusTreeNodeRef.card(card));
+    if (card == null) return null;
+    return ancestorBlockReason(NationalFocusTreeNodeRef.card(card));
   }
+
+  bool hasBlockedAncestor(NationalFocusTreeNodeRef node) =>
+      ancestorBlockReason(node) != null;
+
+  /// 祖先链上是否存在熄灭的卡片或熄灭的国策组。
+  bool hasExtinguishedAncestor(NationalFocusTreeNodeRef node) =>
+      ancestorBlockReason(node) ==
+      NationalFocusAncestorBlockReason.extinguished;
+
+  bool hasExtinguishedAncestorOfCard(String cardId) =>
+      ancestorBlockReasonOfCard(cardId) ==
+      NationalFocusAncestorBlockReason.extinguished;
 
   /// 组自身是否已熄灭（供组头渲染与放置判定共用）。
   bool isGroupExtinguished(String groupId) => metricsOf(groupId).isExtinguished;
