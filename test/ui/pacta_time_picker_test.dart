@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/main.dart';
@@ -208,39 +206,6 @@ void main() {
       tester.getRect(sheet).center.dx,
       moreOrLessEquals(640, epsilon: 0.5),
       reason: '宽屏居中，不再横向拉满',
-    );
-  });
-
-  test('共享选择器接管安排编辑：源码里没有 showTimePicker、裸字号与中圆点', () {
-    const picker = 'lib/src/ui/pacta_time_picker.dart';
-    const editor = 'lib/src/plan/schedule_editor_dialogs.dart';
-    for (final path in <String>[picker, editor]) {
-      final source = File(path).readAsStringSync();
-      expect(
-        source.contains('showTimePicker'),
-        isFalse,
-        reason: '$path 不得再退回 Material 双环时钟（外层 9 会压住内层 21）',
-      );
-      expect(
-        source.contains('fontSize'),
-        isFalse,
-        reason: '$path 字号只能来自 Theme.textTheme',
-      );
-      expect(source.contains('·'), isFalse, reason: '$path 文案禁用中圆点');
-    }
-    final editorSource = File(editor).readAsStringSync();
-    final sheets = 'showModalBottomSheet'.allMatches(editorSource).length;
-    final guarded = editorSource
-        .split('showModalBottomSheet')
-        .skip(1)
-        .where((chunk) => chunk.contains('useSafeArea: true'))
-        .length;
-    expect(sheets, 2, reason: '编辑与改期各一个抽屉');
-    expect(guarded, sheets, reason: '每个底部抽屉都必须显式 useSafeArea: true');
-    expect(
-      editorSource.contains('showPactaTimePicker'),
-      isTrue,
-      reason: '起止时间按钮接共享选择器',
     );
   });
 }

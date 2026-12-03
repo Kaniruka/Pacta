@@ -1104,41 +1104,44 @@ class _FocusTaskPickerPageState extends ConsumerState<FocusTaskPickerPage> {
             key: ValueKey('focus-task-group-toggle-${goal.id}'),
             borderRadius: BorderRadius.circular(PactaSpacing.sm),
             onTap: () => _toggleGoalGroup(goal.id),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: PactaSpacing.xs,
-                vertical: PactaSpacing.sm,
-              ),
-              child: Row(
-                children: [
-                  if (goal.isPinned) ...[
-                    Icon(
-                      Icons.push_pin,
-                      size: PactaIconSizes.micro,
-                      color: colors.primary,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: PactaSpacing.xs,
+                  vertical: PactaSpacing.sm,
+                ),
+                child: Row(
+                  children: [
+                    if (goal.isPinned) ...[
+                      Icon(
+                        Icons.push_pin,
+                        size: PactaIconSizes.micro,
+                        color: colors.primary,
+                      ),
+                      const SizedBox(width: PactaSpacing.xxs),
+                    ],
+                    Expanded(
+                      child: Text(
+                        goal.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall,
+                      ),
+                    ),
+                    const SizedBox(width: PactaSpacing.xs),
+                    PactaStatusBadge(
+                      label: '${tasks.length} 项',
+                      tone: PactaStatusBadgeTone.neutral,
                     ),
                     const SizedBox(width: PactaSpacing.xxs),
-                  ],
-                  Expanded(
-                    child: Text(
-                      goal.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall,
+                    Icon(
+                      collapsed ? Icons.expand_more : Icons.expand_less,
+                      size: PactaIconSizes.compact,
+                      color: colors.onSurfaceVariant,
                     ),
-                  ),
-                  const SizedBox(width: PactaSpacing.xs),
-                  PactaStatusBadge(
-                    label: '${tasks.length} 项',
-                    tone: PactaStatusBadgeTone.neutral,
-                  ),
-                  const SizedBox(width: PactaSpacing.xxs),
-                  Icon(
-                    collapsed ? Icons.expand_more : Icons.expand_less,
-                    size: PactaIconSizes.compact,
-                    color: colors.onSurfaceVariant,
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

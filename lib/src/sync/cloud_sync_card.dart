@@ -769,17 +769,30 @@ class _CloudSyncTransferSession extends ChangeNotifier {
           cancellationToken: token,
           onProgress: _onProgress,
         );
-        if (_detached || token.isCancelled) return;
+        if (_detached) return;
+        if (token.isCancelled) {
+          _handleCancel();
+          return;
+        }
         await onAfterUpload();
       } else {
         await onBeforeDownload();
-        if (_detached || token.isCancelled) return;
+        if (_detached) return;
+        if (token.isCancelled) {
+          _handleCancel();
+          return;
+        }
         await repository.downloadCloud(
           expectedRevision: cloud!.revision,
           expectedFingerprint: local.fingerprint,
           cancellationToken: token,
           onProgress: _onProgress,
         );
+        if (_detached) return;
+        if (token.isCancelled) {
+          _handleCancel();
+          return;
+        }
       }
       if (_detached) return;
       onSuccessHandled();

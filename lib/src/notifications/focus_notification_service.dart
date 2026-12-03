@@ -351,7 +351,7 @@ class FocusNotificationService {
   }
 
   Future<bool> notificationsAllowed() async {
-    if (Platform.isWindows) return true;
+    if (androidPlatformOverride != true && Platform.isWindows) return true;
     if (!_isAndroid) return false;
     final android = _androidNotifications
         .resolvePlatformSpecificImplementation<
@@ -408,7 +408,7 @@ class FocusNotificationService {
   }
 
   Future<bool> requestNotificationPermission() async {
-    if (Platform.isWindows) return true;
+    if (androidPlatformOverride != true && Platform.isWindows) return true;
     if (!_isAndroid) return false;
     final android = _androidNotifications
         .resolvePlatformSpecificImplementation<

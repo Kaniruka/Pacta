@@ -59,6 +59,11 @@ void main() {
       const ValueKey('focus-task-group-toggle-goal-a'),
     );
     expect(
+      tester.getSize(headerA).height,
+      greaterThanOrEqualTo(48),
+      reason: '可点目标分组头满足 48dp 最小命中区',
+    );
+    expect(
       find.descendant(of: headerA, matching: find.text('置顶目标')),
       findsOneWidget,
     );
@@ -104,6 +109,11 @@ void main() {
     final headerA = find.byKey(
       const ValueKey('focus-task-group-toggle-goal-a'),
     );
+    expect(
+      tester.getSize(headerA).height,
+      greaterThanOrEqualTo(48),
+      reason: '可点目标分组头满足 48dp 最小命中区',
+    );
     await tester.tap(headerA);
     await tester.pumpAndSettle();
 
@@ -141,6 +151,11 @@ void main() {
 
     final headerA = find.byKey(
       const ValueKey('focus-task-group-toggle-goal-a'),
+    );
+    expect(
+      tester.getSize(headerA).height,
+      greaterThanOrEqualTo(48),
+      reason: '可点目标分组头满足 48dp 最小命中区',
     );
     await tester.tap(headerA);
     await tester.pumpAndSettle();

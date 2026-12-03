@@ -78,10 +78,14 @@ class FocusTimerForegroundService : Service() {
         }
 
         request = incoming
-        // 新阶段或 Dart 显式重新同步：上一次的划除标记不再适用。
-        if (dismissedStage != null && dismissedStage != incoming.stageKey) {
-            dismissedStage = null
+        // 同一阶段被用户手动划除后的 UPDATE（如状态流重放）尊重这次划除，不把它强行塞回状态栏，
+        // 也不让进度条在看似静止的通知上卡死；只有阶段切换或显式 START 重新进入时才清除划除标记并重贴。
+        if (incoming.action == ACTION_UPDATE &&
+            dismissedStage == incoming.stageKey &&
+            foregroundStarted) {
+            return START_NOT_STICKY
         }
+        dismissedStage = null
         foregroundStarted = enterForeground(incoming)
         // 进入前台失败时系统已经在 enterForeground 里收尾：此时再画一张通知或
         // 启动 ticker，只会在通知栏闪一下谁也不会更新的幽灵倒计时。
