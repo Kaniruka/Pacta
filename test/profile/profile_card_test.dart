@@ -54,6 +54,7 @@ class _FakeProfileRepository implements ProfileRepository {
   ProfileAvatar? lastSavedAvatar;
   bool? lastClearAvatar;
   String? lastTimeZoneId;
+  String? lastPersonalSignature;
   String? lastDeviceTimeZoneId;
   int ensureTimeZoneCalls = 0;
 
@@ -72,11 +73,13 @@ class _FakeProfileRepository implements ProfileRepository {
     ProfileAvatar? avatar,
     bool clearAvatar = false,
     String? timeZoneId,
+    String? personalSignature,
   }) async {
     saveCalls++;
     lastSavedAvatar = avatar;
     lastClearAvatar = clearAvatar;
     lastTimeZoneId = timeZoneId;
+    lastPersonalSignature = personalSignature;
     final failure = saveErrorMessage;
     _account = _account.copyWith(
       displayName: displayName,
@@ -84,6 +87,7 @@ class _FakeProfileRepository implements ProfileRepository {
       clearAvatar: clearAvatar,
       // null 表示"保留账号时区"，与本仓储契约一致；只有显式选择才改写。
       displayTimeZoneId: timeZoneId ?? _account.displayTimeZoneId,
+      personalSignature: personalSignature ?? _account.personalSignature,
       updatedAt: DateTime.utc(2026, 11, 13),
       hasPendingSave: failure != null,
       clearSyncError: true,
@@ -609,11 +613,11 @@ void main() {
 
     await tester.tap(find.byTooltip('编辑资料'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '小林二号');
-    await tester.ensureVisible(find.text('保存'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('保存'));
-    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('profile-nickname-field')),
+      '小林二号',
+    );
+    await tapSaveButton(tester);
 
     // 编辑页原地显示原因并提供就地重试。
     expect(find.text('保存失败：云端暂不可用'), findsOneWidget);
@@ -673,11 +677,11 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 50));
     });
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '小林');
-    await tester.ensureVisible(find.text('保存'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('保存'));
-    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('profile-nickname-field')),
+      '小林',
+    );
+    await tapSaveButton(tester);
 
     expect(repository.saveCalls, 1);
     expect(repository.lastSavedAvatar?.mimeType, 'image/png');
@@ -716,10 +720,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('选择头像'), findsOneWidget, reason: '移除后入口回到选择态');
 
-    await tester.ensureVisible(find.text('保存'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('保存'));
-    await tester.pumpAndSettle();
+    await tapSaveButton(tester);
 
     expect(repository.saveCalls, 1);
     expect(repository.lastClearAvatar, isTrue);
@@ -740,11 +741,11 @@ void main() {
     );
     await tester.pump();
 
-    await tester.enterText(find.byType(TextField), '小林');
-    await tester.ensureVisible(find.text('保存'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('保存'));
-    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('profile-nickname-field')),
+      '小林',
+    );
+    await tapSaveButton(tester);
 
     expect(find.text('保存失败：云端暂不可用'), findsOneWidget);
     expect(find.text('重试同步'), findsOneWidget);
@@ -776,13 +777,15 @@ void main() {
     await tester.pump();
 
     // 选择东京后保存失败：停留在编辑页，等待就地重试。
+    await tester.ensureVisible(find.text('东京'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('东京'));
     await tester.pump();
-    await tester.enterText(find.byType(TextField), '小林');
-    await tester.ensureVisible(find.text('保存'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('保存'));
-    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('profile-nickname-field')),
+      '小林',
+    );
+    await tapSaveButton(tester);
     expect(find.text('保存失败：云端暂不可用'), findsOneWidget);
     expect(find.text('重试同步'), findsOneWidget);
 
@@ -848,15 +851,17 @@ void main() {
       reason: '摘要不得折成两行',
     );
 
+    await tester.ensureVisible(find.text('东京'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('东京'));
     await tester.pump();
     expect(find.textContaining('东京（Asia/Tokyo）'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField), '小林');
-    await tester.ensureVisible(find.text('保存'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('保存'));
-    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('profile-nickname-field')),
+      '小林',
+    );
+    await tapSaveButton(tester);
 
     expect(repository.lastTimeZoneId, 'Asia/Tokyo');
     expect((await repository.getProfile()).displayTimeZoneId, 'Asia/Tokyo');
@@ -882,11 +887,11 @@ void main() {
     await tester.pump();
 
     expect(find.text('当前时区'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), '小林');
-    await tester.ensureVisible(find.text('保存'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('保存'));
-    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('profile-nickname-field')),
+      '小林',
+    );
+    await tapSaveButton(tester);
 
     // 没有改动时区时，保存请求会省略时区（null=保留），因此断言账号最终值
     // 保持 Kathmandu，而不是要求一个可选参数被重新发送。
@@ -1098,6 +1103,8 @@ void main() {
 
     await tester.ensureVisible(find.text('纽约'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('纽约'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('纽约'));
     await tester.pumpAndSettle();
 
@@ -1114,6 +1121,75 @@ void main() {
     expect(repository.saveCalls, 0, reason: '预览不写账号');
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('名片有个性签名时在昵称下方渲染签名文本', (tester) async {
+    final repository = _FakeProfileRepository(
+      account: ProfileAccount(
+        userId: 'user-a',
+        displayName: '小林',
+        personalSignature: '每天进步一点点',
+      ),
+    );
+    final overview = _FakeOverviewSource();
+    await pumpCard(tester, repository: repository, overview: overview);
+    await overview.emit();
+    await tester.pump();
+
+    expect(find.text('每天进步一点点'), findsOneWidget);
+  });
+
+  testWidgets('名片无个性签名时不渲染签名文本', (tester) async {
+    final repository = _FakeProfileRepository(
+      account: ProfileAccount(userId: 'user-a', displayName: '小林'),
+    );
+    final overview = _FakeOverviewSource();
+    await pumpCard(tester, repository: repository, overview: overview);
+    await overview.emit();
+    await tester.pump();
+
+    expect(find.text(''), findsNothing);
+    // 确认名片整体结构正常
+    expect(find.text('小林'), findsOneWidget);
+  });
+
+  testWidgets('编辑页通过仓储保存个性签名', (tester) async {
+    final repository = _FakeProfileRepository(
+      account: ProfileAccount(userId: 'user-a', displayName: '小林'),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ProfileEditPage(
+          repository: repository,
+          avatarPicker: _FakeAvatarPicker(null),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.enterText(
+      find.byKey(const ValueKey('profile-signature-field')),
+      '不忘初心',
+    );
+    await tapSaveButton(tester);
+
+    expect(repository.saveCalls, 1);
+    expect(repository.lastPersonalSignature, '不忘初心');
+  });
+}
+
+/// 点击「保存」。
+///
+/// 个性签名输入框把保存按钮推到 600dp 测试视口之外；输入框仍持有焦点时
+/// [WidgetTester.ensureVisible] 会被输入框的原生滚动锚点拉回去，点击落空。
+/// 先收起焦点让滚动位置稳定，再滚到按钮处点击。
+Future<void> tapSaveButton(WidgetTester tester) async {
+  FocusManager.instance.primaryFocus?.unfocus();
+  await tester.pumpAndSettle();
+  final save = find.widgetWithText(FilledButton, '保存');
+  await tester.ensureVisible(save);
+  await tester.pumpAndSettle();
+  await tester.tap(save);
+  await tester.pumpAndSettle();
 }
 
 /// 只记录显式登出时释放了哪个账号的提醒绑定。

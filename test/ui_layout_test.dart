@@ -495,6 +495,7 @@ class _LayoutProfileRepository implements ProfileRepository {
     ProfileAvatar? avatar,
     bool clearAvatar = false,
     String? timeZoneId,
+    String? personalSignature,
   }) async => _account;
 
   @override

@@ -83,6 +83,7 @@ class PlanUiConflictProfileRemote implements ProfileRemote {
     required DateTime updatedAt,
     String? displayTimeZoneId,
     int? timeZoneRevision,
+    String? personalSignature,
   }) async {
     if (displayTimeZoneId != null && timeZoneRevision != revision) {
       return _snapshot(conflict: true);

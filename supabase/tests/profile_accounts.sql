@@ -436,6 +436,116 @@ begin
 end
 $time_zone_save_ordering$;
 
+-- C13: the account-level personal signature shares the profile row, is stored
+-- normalized, and an over-long value is rejected with 22001. A save that omits
+-- the parameter must leave the stored signature untouched.
+do $personal_signature$
+declare
+  stored jsonb;
+begin
+  -- Setting a signature on an account whose nickname is already set.
+  stored := public.save_profile_account(
+    '恢复昵称', null, false, null, null, '  每天读十页  '
+  );
+  if stored ->> 'personalSignature' <> '每天读十页' then
+    raise exception 'signature_was_not_stored_normalized: %',
+      stored ->> 'personalSignature';
+  end if;
+  if stored ->> 'displayName' <> '恢复昵称' then
+    raise exception 'signature_save_dropped_the_nickname';
+  end if;
+
+  -- A nickname-only save (no signature argument) keeps the stored signature.
+  stored := public.save_profile_account('改名后的昵称', null, false);
+  if stored ->> 'personalSignature' <> '每天读十页' then
+    raise exception 'nickname_save_dropped_the_signature';
+  end if;
+
+  -- Interior whitespace and newlines collapse to single spaces.
+  stored := public.save_profile_account(
+    '改名后的昵称', null, false, null, null, E'第一行\n第二行   第三段'
+  );
+  if stored ->> 'personalSignature' <> '第一行 第二行 第三段' then
+    raise exception 'signature_was_not_collapsed: %',
+      stored ->> 'personalSignature';
+  end if;
+
+  -- An all-whitespace signature is stored as the empty string, which is the
+  -- ordinary "no signature" value, not null and not a rejection.
+  stored := public.save_profile_account(
+    '改名后的昵称', null, false, null, null, '    '
+  );
+  if stored ->> 'personalSignature' <> '' then
+    raise exception 'blank_signature_did_not_clear';
+  end if;
+
+  -- Over-long input is rejected with 22001 and the stored value survives.
+  begin
+    perform public.save_profile_account(
+      '改名后的昵称', null, false, null, null, repeat('长', 241)
+    );
+    raise exception 'overlong_signature_was_accepted';
+  exception
+    when sqlstate '22001' then null;
+  end;
+  if public.read_profile_account() ->> 'personalSignature' <> '' then
+    raise exception 'rejected_overlong_signature_changed_the_value';
+  end if;
+
+  -- Exactly 240 characters is accepted.
+  stored := public.save_profile_account(
+    '改名后的昵称', null, false, null, null, repeat('长', 240)
+  );
+  if char_length(stored ->> 'personalSignature') <> 240 then
+    raise exception 'boundary_signature_was_truncated';
+  end if;
+
+  -- The column constraint refuses a value written outside the RPC path.
+  begin
+    update public.profile_accounts
+    set personal_signature = repeat('超', 241)
+    where user_id = current_setting('profile_test.owner_id')::uuid;
+    raise exception 'check_constraint_allowed_an_overlong_value';
+  exception
+    when sqlstate '23514' then null;
+  end;
+end
+$personal_signature$;
+
+-- A signature may also be set on an account whose nickname is still unset: the
+-- blank-name allowance covers the signature parameter the same way it covers
+-- the time zone. This block owns its own account because it needs an empty
+-- display name.
+do $personal_signature_only$
+declare
+  stored jsonb;
+begin
+  update public.profile_accounts
+  set display_name = ''
+  where user_id = current_setting('profile_test.owner_id')::uuid;
+  stored := public.save_profile_account(
+    '', null, false, null, null, '只设置签名'
+  );
+  if stored ->> 'personalSignature' <> '只设置签名'
+    or stored ->> 'displayName' <> '' then
+    raise exception 'signature_only_save_was_rejected';
+  end if;
+  -- A blank name with neither a zone nor a signature is still rejected, so the
+  -- allowance did not widen into "any blank save is fine".
+  begin
+    perform public.save_profile_account('', null, false);
+    raise exception 'blank_name_without_zone_or_signature_was_accepted';
+  exception
+    when sqlstate '22023' then null;
+  end;
+  -- Restore the named account for the remaining probes.
+  stored := public.save_profile_account('恢复昵称', null, false);
+  if stored ->> 'displayName' <> '恢复昵称' then
+    raise exception 'signature_only_block_left_the_account_blank';
+  end if;
+end
+$personal_signature_only$;
+
 do $time_zone_validation$
 begin
   begin

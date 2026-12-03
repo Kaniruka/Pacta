@@ -11,12 +11,14 @@ class RemoteProfile {
     required this.displayName,
     required this.avatar,
     required this.updatedAt,
+    this.personalSignature = '',
     this.displayTimeZoneId,
     this.timeZoneRevision = 0,
     this.timeZoneConflict = false,
   });
 
   final String displayName;
+  final String personalSignature;
   final ProfileAvatar? avatar;
   final DateTime updatedAt;
 
@@ -36,6 +38,27 @@ class RemoteProfile {
   /// The returned [displayTimeZoneId] and [timeZoneRevision] are then the
   /// canonical winner, and the caller adopts them instead of retrying.
   final bool timeZoneConflict;
+
+  bool get hasPersonalSignature => personalSignature.isNotEmpty;
+
+  RemoteProfile copyWith({
+    String? displayName,
+    String? personalSignature,
+    ProfileAvatar? avatar,
+    bool clearAvatar = false,
+    DateTime? updatedAt,
+    String? displayTimeZoneId,
+    int? timeZoneRevision,
+    bool? timeZoneConflict,
+  }) => RemoteProfile(
+    displayName: displayName ?? this.displayName,
+    personalSignature: personalSignature ?? this.personalSignature,
+    avatar: clearAvatar ? null : (avatar ?? this.avatar),
+    updatedAt: updatedAt ?? this.updatedAt,
+    displayTimeZoneId: displayTimeZoneId ?? this.displayTimeZoneId,
+    timeZoneRevision: timeZoneRevision ?? this.timeZoneRevision,
+    timeZoneConflict: timeZoneConflict ?? this.timeZoneConflict,
+  );
 }
 
 /// Account profile storage. It is not part of the business snapshot.
@@ -63,6 +86,7 @@ abstract interface class ProfileRemote {
     required DateTime updatedAt,
     String? displayTimeZoneId,
     int? timeZoneRevision,
+    String? personalSignature,
   });
 
   /// Writes [displayTimeZoneId] only when the account has no value yet.
@@ -100,6 +124,7 @@ class UnavailableProfileRemote implements ProfileRemote {
     required DateTime updatedAt,
     String? displayTimeZoneId,
     int? timeZoneRevision,
+    String? personalSignature,
   }) async => throw StateError('尚未配置 Supabase，资料只保存在本机。');
 
   @override
@@ -145,6 +170,7 @@ class SupabaseProfileRemote implements ProfileRemote {
     required DateTime updatedAt,
     String? displayTimeZoneId,
     int? timeZoneRevision,
+    String? personalSignature,
   }) async {
     _assertCurrentUser(userId);
     return saveAccountProfile(
@@ -153,6 +179,7 @@ class SupabaseProfileRemote implements ProfileRemote {
       avatar: avatar,
       displayTimeZoneId: displayTimeZoneId,
       timeZoneRevision: timeZoneRevision,
+      personalSignature: personalSignature,
     );
   }
 
@@ -184,6 +211,10 @@ typedef ProfileAccountRpc = Future<Object?> Function(
 /// 云端还没有部署含账号时区的 save_profile_account 时给用户看的中文提示。
 const accountTimeZoneRpcMissingMessage =
     '云端尚未部署含账号时区的最新接口，暂时无法保存时区修改；昵称与头像未受影响。';
+
+/// 云端还没有部署含个性签名的 save_profile_account 时给用户看的中文提示。
+const accountPersonalSignatureRpcMissingMessage =
+    '云端尚未部署含个性签名的最新接口，暂时无法保存个性签名；其他资料已保存。';
 
 /// 判断异常是否表示"服务端没有这个函数签名"（PostgREST 的 schema cache 未命中）。
 ///
@@ -234,26 +265,31 @@ Future<RemoteProfile> saveAccountProfile(
   required ProfileAvatar? avatar,
   required String? displayTimeZoneId,
   required int? timeZoneRevision,
+  String? personalSignature,
 }) async {
   final baseParams = <String, dynamic>{
     'p_display_name': displayName,
     'p_avatar_base64': avatar == null ? null : base64Encode(avatar.bytes),
     'p_clear_avatar': avatar == null,
   };
-  final Object? response;
-  if (displayTimeZoneId == null) {
-    try {
-      response = await rpc('save_profile_account', baseParams);
-    } on PostgrestException catch (error) {
-      throw StateError(postgrestFailureText(error, prefix: '保存失败'));
+  final paramsWithZone = displayTimeZoneId == null
+      ? baseParams
+      : <String, dynamic>{
+          ...baseParams,
+          'p_time_zone_id': displayTimeZoneId,
+          'p_time_zone_revision': timeZoneRevision,
+        };
+
+  Future<Object?> saveWithoutSignature() async {
+    if (displayTimeZoneId == null) {
+      try {
+        return await rpc('save_profile_account', baseParams);
+      } on PostgrestException catch (error) {
+        throw StateError(postgrestFailureText(error, prefix: '保存失败'));
+      }
     }
-  } else {
     try {
-      response = await rpc('save_profile_account', {
-        ...baseParams,
-        'p_time_zone_id': displayTimeZoneId,
-        'p_time_zone_revision': timeZoneRevision,
-      });
+      return await rpc('save_profile_account', paramsWithZone);
     } on PostgrestException catch (error) {
       if (!isMissingProfileAccountRpc(error)) {
         throw StateError(postgrestFailureText(error, prefix: '保存失败'));
@@ -264,6 +300,29 @@ Future<RemoteProfile> saveAccountProfile(
         // 基础保存也不可用时时区同样没有提交，提示语义不变。
       }
       throw StateError(accountTimeZoneRpcMissingMessage);
+    }
+  }
+
+  // 个性签名是 6 参数版本才有的能力：签名非空时先试 6 参数，服务端还没有
+  // 该签名时退回原来的 3/5 参数把其余资料写回去，再给出明确的中文提示；
+  // 签名为空（用户清空或从未设置）则退回后仍然认为保存成功。
+  Object? response;
+  if (personalSignature == null) {
+    response = await saveWithoutSignature();
+  } else {
+    try {
+      response = await rpc('save_profile_account', {
+        ...paramsWithZone,
+        'p_personal_signature': personalSignature,
+      });
+    } on PostgrestException catch (error) {
+      if (!isMissingProfileAccountRpc(error)) {
+        throw StateError(postgrestFailureText(error, prefix: '保存失败'));
+      }
+      response = await saveWithoutSignature();
+      if (personalSignature.isNotEmpty) {
+        throw StateError(accountPersonalSignatureRpcMissingMessage);
+      }
     }
   }
   final profile = remoteProfileFromJson(response);
@@ -291,6 +350,7 @@ RemoteProfile? remoteProfileFromJson(Object? response) {
   final conflict = json['timeZoneConflict'];
   return RemoteProfile(
     displayName: json['displayName'] as String? ?? '',
+    personalSignature: json['personalSignature'] as String? ?? '',
     avatar: avatar,
     updatedAt: updatedAt.toUtc(),
     displayTimeZoneId: timeZoneId is String && timeZoneId.isNotEmpty
