@@ -7,6 +7,7 @@ import 'package:timezone/timezone.dart' as timezone;
 import '../calendar/calendar_repository.dart';
 import '../calendar/manual_calendar_import.dart';
 import '../focus/focus_time_zones.dart';
+import '../national_focus/national_focus_models.dart';
 import '../schedules/schedule_models.dart';
 import '../schedules/schedule_repeat.dart';
 import '../schedules/schedule_repeat_editor.dart';
@@ -48,12 +49,22 @@ class PlanCalendarView extends StatefulWidget {
     this.almanac,
     this.onReminderPermissionNeeded,
     this.onOpenNotificationSettings,
+    this.nationalFocusCards = const [],
+    this.onOpenNationalFocusCard,
   });
 
   final ScheduleRepository repository;
   final List<Goal> goals;
   final String displayTimeZoneId;
   final DateTime Function()? now;
+
+  /// 可关联的国策卡（含已软删除的卡，用于保留既有链接的可读身份）。
+  ///
+  /// 为空时编辑器不显示「关联国策卡」档，卡片块也不会出现关联行。
+  final List<NationalFocusCard> nationalFocusCards;
+
+  /// 打开一张国策卡的详情；为空时关联行只显示名称，不提供跳转。
+  final ValueChanged<String>? onOpenNationalFocusCard;
 
   /// 手动导入的来源读取入口；为 null 时页面不显示导入入口。
   final CalendarRepository? calendarRepository;
@@ -682,6 +693,7 @@ class _PlanCalendarViewState extends State<PlanCalendarView> {
               highlighted: schedule.id == _highlightedScheduleId,
               timeLabel: scheduleTimeLabel(schedule, widget.displayTimeZoneId),
               taskLabel: _taskLabel(schedule.taskId),
+              cardLabel: _cardLabel(schedule.nationalFocusCardId),
               onToggleCompletion: (value) => _setCompletion(schedule, value),
               onEdit: () => _editSchedule(schedule),
               onReschedule: () => _reschedule(schedule),
@@ -780,6 +792,24 @@ class _PlanCalendarViewState extends State<PlanCalendarView> {
     return '已删除的任务';
   }
 
+  /// 关联国策卡的显示名。
+  ///
+  /// 卡被软删除时链接仍然保留：用可读名称说明它已删除，不静默退回"独立
+  /// 事项"，否则用户会以为关联丢了。
+  String? _cardLabel(String? cardId) {
+    if (cardId == null) return null;
+    final card = _nationalFocusCardById(cardId);
+    if (card == null) return '已删除的国策卡';
+    return card.isDeleted ? '已删除的国策卡：${card.name}' : card.name;
+  }
+
+  NationalFocusCard? _nationalFocusCardById(String cardId) {
+    for (final card in widget.nationalFocusCards) {
+      if (card.id == cardId) return card;
+    }
+    return null;
+  }
+
   /// 每天只保留三档事实：无安排、仍有未完成、当天全部完成。
   /// 背景色、微标识与 Semantics 都从这一份投影出，避免每个日期格各自重算。
   Map<DateTime, _DayScheduleState> _dayStates(List<Schedule> schedules) {
@@ -832,6 +862,7 @@ class _PlanCalendarViewState extends State<PlanCalendarView> {
       displayTimeZoneId: widget.displayTimeZoneId,
       initialDay: day ?? _selectedDay,
       now: widget.now,
+      nationalFocusCards: widget.nationalFocusCards,
     );
     if (result == null) return;
     // 带提醒的安排在保存前先确认权限：否则用户以为设了提醒，系统却排不下。
@@ -936,6 +967,7 @@ class _PlanCalendarViewState extends State<PlanCalendarView> {
       now: widget.now,
       existingRepeat: ruleState?.selection,
       existingRuleReminder: ruleState?.reminder,
+      nationalFocusCards: widget.nationalFocusCards,
     );
     if (result == null) return;
     await _ensureReminderPermissions(result.reminderMinutesBefore);
@@ -995,6 +1027,7 @@ class _PlanCalendarViewState extends State<PlanCalendarView> {
             notes: schedule.notes,
             window: window,
             taskId: schedule.taskId,
+            nationalFocusCardId: schedule.nationalFocusCardId,
           ),
           scope: scope,
         );
@@ -1049,6 +1082,7 @@ class _ScheduleTile extends StatelessWidget {
     required this.highlighted,
     required this.timeLabel,
     required this.taskLabel,
+    this.cardLabel,
     required this.onToggleCompletion,
     required this.onEdit,
     required this.onReschedule,
@@ -1061,6 +1095,9 @@ class _ScheduleTile extends StatelessWidget {
   final bool highlighted;
   final String timeLabel;
   final String? taskLabel;
+
+  /// 关联国策卡的显示名（含"已删除"前缀）；无关联时为 null。
+  final String? cardLabel;
   final ValueChanged<bool> onToggleCompletion;
   final VoidCallback onEdit;
   final VoidCallback onReschedule;
@@ -1115,7 +1152,13 @@ class _ScheduleTile extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(timeLabel),
-              if (taskLabel != null)
+              if (cardLabel != null)
+                Text(
+                  '国策点亮：$cardLabel',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                )
+              else if (taskLabel != null)
                 Text(
                   '任务：$taskLabel',
                   maxLines: 1,

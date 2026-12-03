@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:timezone/timezone.dart' as timezone;
 
 import '../focus/focus_time_zones.dart';
+import '../national_focus/national_focus_models.dart';
 import '../notifications/schedule_reminder_plan.dart';
 import '../schedules/schedule_models.dart';
 import '../schedules/schedule_repeat.dart';
@@ -15,6 +16,12 @@ import '../ui/pacta_time_picker.dart';
 const String scheduleRangeErrorMessage = '结束时间必须晚于开始时间。';
 
 const String _allDayRangeErrorMessage = '结束（不含）日期必须晚于开始日期。';
+
+/// 一条安排服务于哪个上层目标：独立、关联任务，或关联国策卡。
+///
+/// 三档互斥。任务表示可执行的下一步，国策卡表示长期方向；同时挂两个会让
+/// 完成度归属含糊，所以切换档位时清空另一侧。
+enum _LinkMode { standalone, task, nationalFocusCard }
 
 void _showError(BuildContext context, String message) {
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
@@ -210,6 +217,8 @@ Future<ScheduleEditorResult?> showScheduleEditor(
   ScheduleRepeatSelection? initialRepeat,
   ScheduleRepeatSelection? existingRepeat,
   int? existingRuleReminder,
+  List<NationalFocusCard> nationalFocusCards = const [],
+  String? initialNationalFocusCardId,
 }) {
   return showModalBottomSheet<ScheduleEditorResult>(
     context: context,
@@ -226,6 +235,8 @@ Future<ScheduleEditorResult?> showScheduleEditor(
       initialRepeat: initialRepeat,
       existingRepeat: existingRepeat,
       existingRuleReminder: existingRuleReminder,
+      nationalFocusCards: nationalFocusCards,
+      initialNationalFocusCardId: initialNationalFocusCardId,
     ),
   );
 }
@@ -367,6 +378,8 @@ class _ScheduleEditorSheet extends StatefulWidget {
     this.initialRepeat,
     this.existingRepeat,
     this.existingRuleReminder,
+    this.nationalFocusCards = const [],
+    this.initialNationalFocusCardId,
   });
 
   final List<Goal> goals;
@@ -384,6 +397,15 @@ class _ScheduleEditorSheet extends StatefulWidget {
   /// 新建时的初始重复选择（默认不重复）。
   final ScheduleRepeatSelection? initialRepeat;
 
+  /// 可关联的国策卡（含已软删除的卡，用于保留既有链接的身份）。
+  ///
+  /// 为空时不显示「关联国策卡」这一档：没有卡片的账号看不到一个永远选不
+  /// 出结果的选项。
+  final List<NationalFocusCard> nationalFocusCards;
+
+  /// 从国策卡详情页发起「安排点亮计划」时预置的关联卡。
+  final String? initialNationalFocusCardId;
+
   @override
   State<_ScheduleEditorSheet> createState() => _ScheduleEditorSheetState();
 }
@@ -400,6 +422,14 @@ class _ScheduleEditorSheetState extends State<_ScheduleEditorSheet> {
   /// 当前区间的跨度：改开始日期/时间时用它平移结束，改结束时重算它。
   late Duration _duration;
   String? _taskId;
+  String? _nationalFocusCardId;
+
+  /// 当前选中的关联档位。
+  ///
+  /// 不能只从 [_taskId] / [_nationalFocusCardId] 反推：用户刚切到「关联任务」
+  /// 但还没选具体任务时，两个 id 都是 null，反推会把界面弹回独立事项，档位
+  /// 切换看似无效。档位是独立状态，只有保存时才落到具体 id 上。
+  _LinkMode _linkMode = _LinkMode.standalone;
   int? _reminderMinutesBefore;
   late ScheduleRepeatSelection _repeat;
   var _scope = ScheduleRepeatScope.onlyThis;
@@ -421,6 +451,14 @@ class _ScheduleEditorSheetState extends State<_ScheduleEditorSheet> {
     _title = TextEditingController(text: initial?.title ?? '');
     _notes = TextEditingController(text: initial?.notes ?? '');
     _taskId = initial?.taskId;
+    // 任务与国策卡互斥：既有安排已有关联时按它的值走；从国策卡详情页
+    // 发起新建时由 initialNationalFocusCardId 预置，任务保持空。
+    _nationalFocusCardId =
+        initial?.nationalFocusCardId ??
+        (initial == null ? widget.initialNationalFocusCardId : null);
+    _linkMode = _nationalFocusCardId != null
+        ? _LinkMode.nationalFocusCard
+        : (_taskId != null ? _LinkMode.task : _LinkMode.standalone);
     _reminderMinutesBefore = initial?.reminderMinutesBefore;
     _repeat =
         widget.existingRepeat ??
@@ -607,6 +645,7 @@ class _ScheduleEditorSheetState extends State<_ScheduleEditorSheet> {
           notes: _notes.text.trim(),
           window: window,
           taskId: _taskId,
+          nationalFocusCardId: _nationalFocusCardId,
         ),
         reminderMinutesBefore: _reminderMinutesBefore,
         repeat: _repeat,
@@ -629,6 +668,133 @@ class _ScheduleEditorSheetState extends State<_ScheduleEditorSheet> {
       }
     }
     return '已删除的任务（保留原关联）';
+  }
+
+  /// 关联目标的三选一。
+  ///
+  /// 一条安排只能挂在任务或国策卡其中之一上：两者都表示"这件事服务于哪
+  /// 个上层目标"，同时挂两个会让进度归属含糊。切换到其中一档时清空另一档，
+  /// 而不是让两个下拉各自保留上一次的选择。
+  Widget _linkSelector(
+    List<({Goal goal, Task task})> tasks,
+    String? linkedTaskLabel,
+    ThemeData theme,
+  ) {
+    final cards = [
+      for (final card in widget.nationalFocusCards)
+        if (!card.isDeleted) card,
+    ];
+    // 原关联卡已被删除时保留只读身份，与已删除任务的处理一致。
+    final linkedCard = widget.nationalFocusCards
+        .where((card) => card.id == _nationalFocusCardId)
+        .firstOrNull;
+    final mode = _linkMode;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SegmentedButton<_LinkMode>(
+          key: const ValueKey('schedule-editor-link-mode'),
+          showSelectedIcon: false,
+          segments: [
+            const ButtonSegment<_LinkMode>(
+              value: _LinkMode.standalone,
+              label: Text('独立事项'),
+            ),
+            const ButtonSegment<_LinkMode>(
+              value: _LinkMode.task,
+              label: Text('关联任务'),
+            ),
+            if (cards.isNotEmpty || linkedCard != null)
+              const ButtonSegment<_LinkMode>(
+                value: _LinkMode.nationalFocusCard,
+                label: Text('关联国策卡'),
+              ),
+          ],
+          selected: {mode},
+          onSelectionChanged: (selection) {
+            final next = selection.single;
+            setState(() {
+              _linkMode = next;
+              switch (next) {
+                case _LinkMode.standalone:
+                  _taskId = null;
+                  _nationalFocusCardId = null;
+                case _LinkMode.task:
+                  _nationalFocusCardId = null;
+                case _LinkMode.nationalFocusCard:
+                  _taskId = null;
+              }
+            });
+          },
+        ),
+        if (mode == _LinkMode.task) ...[
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String?>(
+            // 上一档的选择会替换初值；用档位作 key 让字段按新初值重建。
+            key: const ValueKey('schedule-editor-task-link'),
+            initialValue: _taskId,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: '任务'),
+            items: [
+              const DropdownMenuItem<String?>(
+                value: null,
+                child: Text('不关联任务', overflow: TextOverflow.ellipsis),
+              ),
+              for (final entry in tasks)
+                DropdownMenuItem<String?>(
+                  value: entry.task.id,
+                  child: Text(
+                    entry.task.title,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              if (linkedTaskLabel != null)
+                DropdownMenuItem<String?>(
+                  value: _taskId,
+                  enabled: false,
+                  child: Text(linkedTaskLabel, overflow: TextOverflow.ellipsis),
+                ),
+            ],
+            onChanged: (value) => setState(() => _taskId = value),
+          ),
+        ],
+        if (mode == _LinkMode.nationalFocusCard) ...[
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String?>(
+            key: const ValueKey('schedule-editor-card-link'),
+            initialValue: _nationalFocusCardId,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: '国策卡'),
+            items: [
+              for (final card in cards)
+                DropdownMenuItem<String?>(
+                  value: card.id,
+                  child: Text(card.name, overflow: TextOverflow.ellipsis),
+                ),
+              if (linkedCard != null && linkedCard.isDeleted)
+                DropdownMenuItem<String?>(
+                  value: linkedCard.id,
+                  enabled: false,
+                  child: Text(
+                    '已删除的国策卡：${linkedCard.name}',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+            onChanged: (value) => setState(() => _nationalFocusCardId = value),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              '关联只表示这张卡的服务对象；点亮与否仍由你在国策页决定。',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
   }
 
   Future<void> _pickStartDay() async {
@@ -828,36 +994,7 @@ class _ScheduleEditorSheetState extends State<_ScheduleEditorSheet> {
               firstDate: _day,
             ),
           const SizedBox(height: 12),
-          DropdownButtonFormField<String?>(
-            initialValue: _taskId,
-            // 选中项按整行宽度排布并省略，避免真实字体（MiSans）在 360 宽下
-            // 于最小宽度的一行里溢出。菜单项同样受此约束。
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: '关联任务（可选）'),
-            items: [
-              const DropdownMenuItem<String?>(
-                value: null,
-                child: Text('独立事项（不关联任务）', overflow: TextOverflow.ellipsis),
-              ),
-              for (final entry in tasks)
-                DropdownMenuItem<String?>(
-                  value: entry.task.id,
-                  child: Text(
-                    entry.task.title,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              // 原关联任务已被删除时保留身份：只显示只读条目，
-              // 既不让下拉断言失败，也不允许新关联到已删除的任务。
-              if (linkedLabel != null)
-                DropdownMenuItem<String?>(
-                  value: _taskId,
-                  enabled: false,
-                  child: Text(linkedLabel, overflow: TextOverflow.ellipsis),
-                ),
-            ],
-            onChanged: (value) => setState(() => _taskId = value),
-          ),
+          _linkSelector(tasks, linkedLabel, theme),
           const SizedBox(height: 12),
           DropdownButtonFormField<int?>(
             // 切换修改范围会替换提醒初值；用范围作 key 让表单字段按新初值重建。

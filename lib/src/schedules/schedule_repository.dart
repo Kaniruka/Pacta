@@ -95,6 +95,9 @@ abstract interface class ScheduleRepository {
 
   Stream<List<Schedule>> watchSchedules({DateTime? from, DateTime? to});
 
+  /// 按关联的国策卡 id 过滤安排（实时）。
+  Stream<List<Schedule>> watchSchedulesForNationalFocusCard(String cardId);
+
   /// Promotes the legacy calendar-block projection into owned schedule copies,
   /// once per account. Repeated calls report the recorded result.
   Future<SchedulePromotionResult> promoteLegacyCalendarBlocks();
@@ -479,7 +482,12 @@ class LocalScheduleRepository implements ScheduleRepository {
     await lifecycleAccess.requireActive();
     final title = _requiredTitle(draft.title);
     final window = _validateWindow(draft.window);
+    _assertSingleLink(taskId: draft.taskId, cardId: draft.nationalFocusCardId);
     final taskId = await _requiredTaskId(draft.taskId);
+    final cardId = await _requiredNationalFocusCardId(
+      draft.nationalFocusCardId,
+      taskId: taskId,
+    );
     final timestamp = _nextTimestamp();
     final schedule = Schedule(
       id: _uuid.v4(),
@@ -491,6 +499,7 @@ class LocalScheduleRepository implements ScheduleRepository {
       allDayStartDate: window.allDayStartDate,
       allDayEndDateExclusive: window.allDayEndDateExclusive,
       taskId: taskId,
+      nationalFocusCardId: cardId,
       createdAt: timestamp,
       updatedAt: timestamp,
     );
@@ -506,17 +515,25 @@ class LocalScheduleRepository implements ScheduleRepository {
     await lifecycleAccess.requireActive();
     final existing = await _findSchedule(scheduleId);
     final window = _validateWindow(draft.window);
+    _assertSingleLink(taskId: draft.taskId, cardId: draft.nationalFocusCardId);
     // 原关联任务若已被删除（墓碑），未改动就保留链接身份；改指新任务仍要求
     // 目标存在且未删除，因此不会出现"新建链接到已删除任务"。
     final taskId = draft.taskId == existing.taskId
         ? existing.taskId
         : await _requiredTaskId(draft.taskId);
+    final cardId = await _requiredNationalFocusCardId(
+      draft.nationalFocusCardId,
+      taskId: taskId,
+      retainedCardId: existing.nationalFocusCardId,
+    );
     final updated = _replaceFields(
       existing,
       title: _requiredTitle(draft.title),
       notes: draft.notes.trim(),
       window: window,
       taskId: taskId,
+      nationalFocusCardId: cardId,
+      clearNationalFocusCardId: cardId == null,
     );
     await _saveSchedule(updated);
     return updated;
@@ -535,6 +552,7 @@ class LocalScheduleRepository implements ScheduleRepository {
       notes: existing.notes,
       window: _validateWindow(window),
       taskId: existing.taskId,
+      nationalFocusCardId: existing.nationalFocusCardId,
     );
     await _saveSchedule(updated);
     return updated;
@@ -609,7 +627,12 @@ class LocalScheduleRepository implements ScheduleRepository {
     await lifecycleAccess.requireActive();
     final title = _requiredTitle(draft.title);
     final window = _validateWindow(draft.window);
+    _assertSingleLink(taskId: draft.taskId, cardId: draft.nationalFocusCardId);
     final taskId = await _requiredTaskId(draft.taskId);
+    final cardId = await _requiredNationalFocusCardId(
+      draft.nationalFocusCardId,
+      taskId: taskId,
+    );
     final reminder = _validatedReminder(reminderMinutesBefore);
     final rule =
         buildRepeatRule(
@@ -621,6 +644,7 @@ class LocalScheduleRepository implements ScheduleRepository {
           title: title,
           notes: draft.notes.trim(),
           taskId: taskId,
+          nationalFocusCardId: cardId,
           reminderMinutesBefore: reminder,
         );
     late List<Schedule> occurrences;
@@ -660,9 +684,15 @@ class LocalScheduleRepository implements ScheduleRepository {
     if (rule == null) throw StateError('重复规则不存在，请重新展开后再修改。');
     final title = _requiredTitle(draft.title);
     final window = _validateWindow(draft.window);
+    _assertSingleLink(taskId: draft.taskId, cardId: draft.nationalFocusCardId);
     final taskId = await _requiredTaskId(
       draft.taskId,
       retainedTaskId: existing.taskId,
+    );
+    final cardId = await _requiredNationalFocusCardId(
+      draft.nationalFocusCardId,
+      taskId: taskId,
+      retainedCardId: existing.nationalFocusCardId ?? rule.nationalFocusCardId,
     );
     final seriesId = existing.recurrenceSeriesId ?? rule.id;
 
@@ -682,6 +712,8 @@ class LocalScheduleRepository implements ScheduleRepository {
           allDayEndDateExclusive: window.allDayEndDateExclusive,
           taskId: taskId,
           clearTaskId: taskId == null,
+          nationalFocusCardId: cardId,
+          clearNationalFocusCardId: cardId == null,
           reminderMinutesBefore: instanceReminder,
           clearReminder: instanceReminder == null,
           isRecurrenceException: true,
@@ -796,6 +828,8 @@ class LocalScheduleRepository implements ScheduleRepository {
             title: title,
             notes: draft.notes.trim(),
             taskId: taskId,
+            nationalFocusCardId: cardId,
+            clearNationalFocusCardId: cardId == null,
             reminderMinutesBefore: ruleReminder,
           );
       final updated = existing.copyWith(
@@ -808,6 +842,8 @@ class LocalScheduleRepository implements ScheduleRepository {
         allDayEndDateExclusive: window.allDayEndDateExclusive,
         taskId: taskId,
         clearTaskId: taskId == null,
+        nationalFocusCardId: cardId,
+        clearNationalFocusCardId: cardId == null,
         reminderMinutesBefore: instanceReminder,
         clearReminder: instanceReminder == null,
         recurrenceId: newRule.id,
@@ -958,6 +994,23 @@ class LocalScheduleRepository implements ScheduleRepository {
   Stream<List<Schedule>> watchSchedules({DateTime? from, DateTime? to}) =>
       _ScheduleWatch(repository: this, from: from, to: to).stream;
 
+  /// 按关联国策卡过滤的实时流。
+  ///
+  /// 复用同一条观察通道：`from`/`to` 为 null，卡关联与时间窗口无关——一张卡
+  /// 的点亮计划可能落在任何日期。过滤在读取后按 [Schedule.nationalFocusCardId]
+  /// 精确相等完成，不做前缀或模糊匹配。
+  @override
+  Stream<List<Schedule>> watchSchedulesForNationalFocusCard(String cardId) {
+    final normalized = cardId.trim();
+    if (normalized.isEmpty) return Stream.value(const []);
+    return watchSchedules().map(
+      (schedules) => [
+        for (final schedule in schedules)
+          if (schedule.nationalFocusCardId == normalized) schedule,
+      ],
+    );
+  }
+
   void _forgetWatch(_ScheduleWatch watch) => _watches.remove(watch);
 
   bool _overlaps(LocalSchedule row, DateTime? from, DateTime? to) {
@@ -985,6 +1038,8 @@ class LocalScheduleRepository implements ScheduleRepository {
     required String notes,
     required ScheduleWindow window,
     required String? taskId,
+    String? nationalFocusCardId,
+    bool clearNationalFocusCardId = false,
   }) {
     return existing.copyWith(
       title: title,
@@ -996,6 +1051,8 @@ class LocalScheduleRepository implements ScheduleRepository {
       allDayEndDateExclusive: window.allDayEndDateExclusive,
       taskId: taskId,
       clearTaskId: taskId == null,
+      nationalFocusCardId: nationalFocusCardId,
+      clearNationalFocusCardId: clearNationalFocusCardId,
       updatedAt: _nextTimestamp(existing.updatedAt),
     );
   }
@@ -1017,6 +1074,7 @@ class LocalScheduleRepository implements ScheduleRepository {
             isCompleted: Value(schedule.isCompleted),
             completedAt: Value(schedule.completedAt),
             taskId: Value(schedule.taskId),
+            nationalFocusCardId: Value(schedule.nationalFocusCardId),
             reminderMinutesBefore: Value(schedule.reminderMinutesBefore),
             origin: Value(schedule.origin.storageValue),
             sourceIds: Value(jsonEncode(schedule.sourceIds)),
@@ -1049,6 +1107,7 @@ class LocalScheduleRepository implements ScheduleRepository {
     isCompleted: row.isCompleted,
     completedAt: row.completedAt?.toUtc(),
     taskId: row.taskId,
+    nationalFocusCardId: row.nationalFocusCardId,
     reminderMinutesBefore: row.reminderMinutesBefore,
     origin: ScheduleOrigin.fromStorage(row.origin),
     sourceIds: _decodeStrings(row.sourceIds),
@@ -1109,6 +1168,7 @@ class LocalScheduleRepository implements ScheduleRepository {
         title: row.title,
         notes: row.notes,
         taskId: row.taskId,
+        nationalFocusCardId: row.nationalFocusCardId,
         reminderMinutesBefore: row.reminderMinutesBefore,
       );
 
@@ -1141,6 +1201,7 @@ class LocalScheduleRepository implements ScheduleRepository {
             title: Value(rule.title),
             notes: Value(rule.notes),
             taskId: Value(rule.taskId),
+            nationalFocusCardId: Value(rule.nationalFocusCardId),
             reminderMinutesBefore: Value(rule.reminderMinutesBefore),
             createdAt: timestamp,
             updatedAt: timestamp,
@@ -1236,12 +1297,17 @@ class LocalScheduleRepository implements ScheduleRepository {
   /// 模板随规则持久化：按范围补齐的实例只从所属规则取内容，"仅本次"例外
   /// 与更早的其它分段都不会污染它。只有模板列出现之前创建的旧规则才回退到
   /// 该系列最早的非例外实例。
-  Future<({String title, String notes, String? taskId})?> _ruleTemplate(
-    ScheduleRepeatRule rule,
-    String seriesId,
-  ) async {
+  Future<
+    ({String title, String notes, String? taskId, String? nationalFocusCardId})?
+  >
+  _ruleTemplate(ScheduleRepeatRule rule, String seriesId) async {
     if (rule.title.trim().isNotEmpty) {
-      return (title: rule.title, notes: rule.notes, taskId: rule.taskId);
+      return (
+        title: rule.title,
+        notes: rule.notes,
+        taskId: rule.taskId,
+        nationalFocusCardId: rule.nationalFocusCardId,
+      );
     }
     return _seriesTemplate(seriesId);
   }
@@ -1249,9 +1315,10 @@ class LocalScheduleRepository implements ScheduleRepository {
   /// 旧规则的兜底模板：该系列最早的一条**非例外**实例。
   ///
   /// 例外实例承载的是用户对某一次的改写，不能当作后续实例的模板。
-  Future<({String title, String notes, String? taskId})?> _seriesTemplate(
-    String seriesId,
-  ) async {
+  Future<
+    ({String title, String notes, String? taskId, String? nationalFocusCardId})?
+  >
+  _seriesTemplate(String seriesId) async {
     final row =
         await (database.select(database.localSchedules)
               ..where((row) => row.userId.equals(userId))
@@ -1261,7 +1328,12 @@ class LocalScheduleRepository implements ScheduleRepository {
               ..limit(1))
             .getSingleOrNull();
     if (row == null) return null;
-    return (title: row.title, notes: row.notes, taskId: row.taskId);
+    return (
+      title: row.title,
+      notes: row.notes,
+      taskId: row.taskId,
+      nationalFocusCardId: row.nationalFocusCardId,
+    );
   }
 
   Future<List<Schedule>> _materializeRule({
@@ -1303,6 +1375,7 @@ class LocalScheduleRepository implements ScheduleRepository {
         allDayStartDate: window.allDayStartDate,
         allDayEndDateExclusive: window.allDayEndDateExclusive,
         taskId: resolved.taskId,
+        nationalFocusCardId: resolved.nationalFocusCardId,
         reminderMinutesBefore: rule.reminderMinutesBefore,
         recurrenceId: rule.id,
         recurrenceSeriesId: seriesId,
@@ -1364,6 +1437,52 @@ class LocalScheduleRepository implements ScheduleRepository {
     if (row == null) throw StateError('任务不存在或已删除。');
     if (row.deletedAt != null && normalized != retainedTaskId) {
       throw StateError('任务不存在或已删除。');
+    }
+    return normalized;
+  }
+
+  /// 关联目标互斥的前置判定。
+  ///
+  /// 放在两次存在性查询之前：[taskId] 与 [cardId] 同时给出时，用户真正需要
+  /// 知道的是"一条安排只能挂一个上层目标"，而不是先被告知某个 id 不存在。
+  void _assertSingleLink({String? taskId, String? cardId}) {
+    final hasTask = taskId != null && taskId.trim().isNotEmpty;
+    final hasCard = cardId != null && cardId.trim().isNotEmpty;
+    if (hasTask && hasCard) {
+      throw StateError('一次安排只能关联任务或国策卡其中之一。');
+    }
+  }
+
+  /// 校验并归一化关联国策卡 id。
+  ///
+  /// 与 [_requiredTaskId] 同一套语义：卡片必须属于当前账号；软删除的卡片只
+  /// 在「原本就关联着它」时才允许保留，避免用户编辑别的字段时被一张已删除
+  /// 的卡卡住，同时也不让新关联指向已删除的卡。硬删除的卡在库里已经没有行，
+  /// 同样只在身份未变时保留链接——否则用户会连改标题都被一条悬空引用拦住。
+  ///
+  /// 关联任务与关联国策卡互斥：两者同时存在时直接拒绝，不静默丢弃其中一个。
+  /// 这个判定先于任何一次存在性查询，两个参数都填错时先报互斥，语义更直接。
+  Future<String?> _requiredNationalFocusCardId(
+    String? cardId, {
+    String? taskId,
+    String? retainedCardId,
+  }) async {
+    final normalized = cardId?.trim();
+    if (normalized == null || normalized.isEmpty) return null;
+    if (taskId != null) {
+      throw StateError('一次安排只能关联任务或国策卡其中之一。');
+    }
+    final row =
+        await (database.select(database.localNationalFocusCards)
+              ..where((card) => card.userId.equals(userId))
+              ..where((card) => card.id.equals(normalized)))
+            .getSingleOrNull();
+    if (row == null) {
+      if (normalized == retainedCardId) return normalized;
+      throw StateError('国策卡不存在或已删除。');
+    }
+    if (row.deletedAt != null && normalized != retainedCardId) {
+      throw StateError('国策卡不存在或已删除。');
     }
     return normalized;
   }
@@ -1666,6 +1785,10 @@ class UnavailableScheduleRepository implements ScheduleRepository {
 
   @override
   Stream<List<Schedule>> watchSchedules({DateTime? from, DateTime? to}) =>
+      Stream.value(const []);
+
+  @override
+  Stream<List<Schedule>> watchSchedulesForNationalFocusCard(String cardId) =>
       Stream.value(const []);
 
   @override
