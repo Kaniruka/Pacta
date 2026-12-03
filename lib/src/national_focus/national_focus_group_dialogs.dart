@@ -164,6 +164,10 @@ Future<NationalFocusGroupAddMemberResult?> showNationalFocusAddMemberDialog(
       ancestor.id,
   };
   final candidates = structure.groupMemberCandidates(excludeIds: ancestors);
+  final parentBlockReason = structure.ancestorBlockReason(
+    NationalFocusTreeNodeRef.group(group),
+  );
+  final parentHealthy = parentBlockReason == null;
   final selected = <String>{};
   var lightImmediately = true;
   return showDialog<NationalFocusGroupAddMemberResult>(
@@ -220,7 +224,7 @@ Future<NationalFocusGroupAddMemberResult?> showNationalFocusAddMemberDialog(
                     ),
                   ),
                 ),
-              if (hasExtinguishedSelection) ...[
+              if (hasExtinguishedSelection && parentHealthy) ...[
                 const SizedBox(height: PactaSpacing.md),
                 Text(
                   '所选卡片中有已熄灭的成员',
@@ -232,6 +236,15 @@ Future<NationalFocusGroupAddMemberResult?> showNationalFocusAddMemberDialog(
                   lightImmediately: lightImmediately,
                   onChanged: (value) =>
                       setState(() => lightImmediately = value),
+                ),
+              ],
+              if (hasExtinguishedSelection && !parentHealthy) ...[
+                const SizedBox(height: PactaSpacing.md),
+                Text(
+                  _blockedMembersHint(parentBlockReason),
+                  style: Theme.of(dialogContext).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(dialogContext).colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ],
             ],
@@ -248,7 +261,9 @@ Future<NationalFocusGroupAddMemberResult?> showNationalFocusAddMemberDialog(
                   : () => Navigator.of(dialogContext).pop(
                       NationalFocusGroupAddMemberResult(
                         cardIds: [...selected],
-                        lightImmediately: lightImmediately,
+                        lightImmediately: parentHealthy
+                            ? lightImmediately
+                            : false,
                       ),
                     ),
               child: const Text('加入国策组'),
@@ -259,6 +274,14 @@ Future<NationalFocusGroupAddMemberResult?> showNationalFocusAddMemberDialog(
     ),
   );
 }
+
+String _blockedMembersHint(NationalFocusAncestorBlockReason reason) =>
+    switch (reason) {
+      NationalFocusAncestorBlockReason.extinguished =>
+        '上级节点熄灭期间不能点亮组成员，这些卡片会保留熄灭态加入。',
+      NationalFocusAncestorBlockReason.pendingTodayConfirmation =>
+        '上级节点待今日确认期间不能点亮组成员，这些卡片会保留熄灭态加入。',
+    };
 
 /// 移除成员：选择留在国策树还是放进卡片库。
 Future<NationalFocusGroupRemoveTarget?> showNationalFocusRemoveMemberDialog(
@@ -899,26 +922,40 @@ class _NationalFocusGroupFormDialogState
     return key.substring('group:'.length);
   }
 
-  /// 所选父节点及其祖先里有没有熄灭的卡片或组：决定"立即点亮"是否可选。
-  bool get _parentHealthy {
+  /// 所选父节点及其祖先里有没有熄灭或待今日确认的卡片或组：决定"立即点亮"是否可选。
+  NationalFocusAncestorBlockReason? get _parentBlockReason {
     final cardId = _parentCardId;
     final groupId = _parentGroupId;
-    if (cardId == null && groupId == null) return true;
+    if (cardId == null && groupId == null) return null;
+    final NationalFocusTreeNodeRef parentRef;
+    final NationalFocusCardState ownState;
     if (cardId != null) {
       final card = widget.structure.cardsById[cardId];
-      if (card == null) return true;
-      if (card.state == NationalFocusCardState.extinguished) return false;
-      return !widget.structure.hasExtinguishedAncestor(
-        NationalFocusTreeNodeRef.card(card),
-      );
+      if (card == null) return null;
+      parentRef = NationalFocusTreeNodeRef.card(card);
+      ownState = card.state;
+    } else {
+      final group = widget.structure.groupsById[groupId];
+      if (group == null) return null;
+      parentRef = NationalFocusTreeNodeRef.group(group);
+      ownState = widget.structure.metricsOf(group.id).derivedState;
     }
-    final group = widget.structure.groupsById[groupId];
-    if (group == null) return true;
-    if (widget.structure.metricsOf(group.id).isExtinguished) return false;
-    return !widget.structure.hasExtinguishedAncestor(
-      NationalFocusTreeNodeRef.group(group),
-    );
+    if (ownState == NationalFocusCardState.extinguished) {
+      return NationalFocusAncestorBlockReason.extinguished;
+    }
+    final ancestorReason = widget.structure.ancestorBlockReason(parentRef);
+    if (ancestorReason == NationalFocusAncestorBlockReason.extinguished) {
+      return NationalFocusAncestorBlockReason.extinguished;
+    }
+    if (ownState == NationalFocusCardState.pendingTodayConfirmation ||
+        ancestorReason ==
+            NationalFocusAncestorBlockReason.pendingTodayConfirmation) {
+      return NationalFocusAncestorBlockReason.pendingTodayConfirmation;
+    }
+    return null;
   }
+
+  bool get _parentHealthy => _parentBlockReason == null;
 
   bool get _hasExtinguishedSelection => _memberCandidates.any(
     (card) =>
@@ -1144,10 +1181,10 @@ class _NationalFocusGroupFormDialogState
                     setState(() => _lightUnlitMembers = value),
               ),
             ],
-            if (_hasExtinguishedSelection && !_parentHealthy) ...[
+            if (_hasExtinguishedSelection && _parentBlockReason != null) ...[
               const SizedBox(height: PactaSpacing.md),
               Text(
-                '上级节点熄灭期间不能点亮组成员，这些卡片会保留熄灭态加入。',
+                _blockedMembersHint(_parentBlockReason!),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colors.onSurfaceVariant,
                 ),
@@ -1176,7 +1213,9 @@ class _NationalFocusGroupFormDialogState
                     memberCardIds: [..._selected],
                     parentCardId: _parentCardId,
                     parentGroupId: _parentGroupId,
-                    lightUnlitMembers: _lightUnlitMembers,
+                    lightUnlitMembers: _parentHealthy
+                        ? _lightUnlitMembers
+                        : false,
                   ),
                 ),
           child: Text(editing ? '保存' : '新建国策组'),

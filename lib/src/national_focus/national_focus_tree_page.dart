@@ -466,13 +466,18 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
 
   Future<List<NationalFocusCard>> _loadedExceptionPendingCards() async {
     final cards = await widget.repository.getTreeCards();
-    final byId = {for (final card in cards) card.id: card};
+    final groups = await widget.repository.getTreeGroups();
+    final structure = NationalFocusTreeStructure(cards: cards, groups: groups);
     final pending =
         [
           for (final card in cards)
             if (card.state == NationalFocusCardState.pendingTodayConfirmation &&
                 (card.exceptionNotes?.trim().isNotEmpty ?? false) &&
-                !_hasExtinguishedAncestor(card, byId))
+                !_hasExtinguishedAncestor(card, structure) &&
+                structure.ancestorBlockReason(
+                      NationalFocusTreeNodeRef.card(card),
+                    ) ==
+                    null)
               card,
         ]..sort((first, second) {
           final byCreated = first.createdAt.compareTo(second.createdAt);
@@ -483,18 +488,8 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
 
   bool _hasExtinguishedAncestor(
     NationalFocusCard card,
-    Map<String, NationalFocusCard> cardsById,
-  ) {
-    var ancestorId = card.parentId;
-    final visited = <String>{card.id};
-    while (ancestorId != null && visited.add(ancestorId)) {
-      final ancestor = cardsById[ancestorId];
-      if (ancestor == null) return false;
-      if (ancestor.state == NationalFocusCardState.extinguished) return true;
-      ancestorId = ancestor.parentId;
-    }
-    return false;
-  }
+    NationalFocusTreeStructure structure,
+  ) => structure.hasExtinguishedAncestor(NationalFocusTreeNodeRef.card(card));
 
   Future<void> _lightCard(
     NationalFocusCard card, {
@@ -613,7 +608,7 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
 
   Future<void> _openNodeActions({
     required NationalFocusCard card,
-    required bool lightBlocked,
+    required NationalFocusAncestorBlockReason? ancestorBlockReason,
     required String? cascadeSourceLabel,
   }) async {
     final windowEnd = _confirmationWindowEnd();
@@ -630,7 +625,7 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
         top: false,
         child: _NodeActionsSheet(
           card: card,
-          lightBlocked: lightBlocked,
+          ancestorBlockReason: ancestorBlockReason,
           group: group,
           onAction: (action) async {
             Navigator.of(sheetContext).pop();
@@ -651,7 +646,7 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
                     builder: (_) => NationalFocusCardDetailPage(
                       repository: widget.repository,
                       card: card,
-                      lightBlocked: lightBlocked,
+                      lightBlocked: ancestorBlockReason != null,
                       cascadeSourceLabel: cascadeSourceLabel,
                       cascadeSourceGroupName: card.cascadeSourceGroupId == null
                           ? null
@@ -828,7 +823,7 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
           onRemoveMember: _removeMemberFromGroup,
           onOpenMember: (card, structure) => _openNodeActions(
             card: card,
-            lightBlocked: structure.hasExtinguishedAncestor(
+            ancestorBlockReason: structure.ancestorBlockReason(
               NationalFocusTreeNodeRef.card(card),
             ),
             cascadeSourceLabel: _cascadeSourceLabelOf(card, structure),
@@ -1204,6 +1199,9 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
         final placementContainsActiveCard =
             placementRef != null &&
             _branchContainsActiveCard(placementRef, structure);
+        final placementContainsLitCard =
+            placementRef != null &&
+            _branchContainsLitCard(placementRef, structure);
 
         // 页头、工具栏、提示横幅、空态与画布共用同一条纵轴：横向边距只能
         // 来自这一个 gutter 真源，页面里不再散落硬编码的 20dp。
@@ -1356,7 +1354,10 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
                                   blockedParentIds: blockedParentIds,
                                   placementContainsActiveCard:
                                       placementContainsActiveCard,
+                                  placementContainsLitCard:
+                                      placementContainsLitCard,
                                   hasExtinguishedAncestor: false,
+                                  hasPendingAncestor: false,
                                 ),
                             ],
                           ),
@@ -1389,15 +1390,25 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
     required NationalFocusTreeStructure structure,
     required Set<String> blockedParentIds,
     required bool placementContainsActiveCard,
+    required bool placementContainsLitCard,
     required bool hasExtinguishedAncestor,
+    required bool hasPendingAncestor,
   }) {
     final children = structure.childrenOf(node);
     final selecting = _placementCard != null;
     final targetBranchIsExtinguished =
         hasExtinguishedAncestor || _nodeIsExtinguished(node, structure);
+    final targetBranchIsPending =
+        hasPendingAncestor || _nodeIsPending(node, structure);
     final isBlocked =
         blockedParentIds.contains(node.id) ||
-        (placementContainsActiveCard && targetBranchIsExtinguished);
+        (placementContainsActiveCard && targetBranchIsExtinguished) ||
+        (placementContainsLitCard && targetBranchIsPending);
+    final ancestorBlockReason = hasExtinguishedAncestor
+        ? NationalFocusAncestorBlockReason.extinguished
+        : (hasPendingAncestor
+              ? NationalFocusAncestorBlockReason.pendingTodayConfirmation
+              : null);
     final Widget nodeWidget;
     if (node.isCard) {
       final card = node.card!;
@@ -1412,7 +1423,7 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
             ? null
             : () => _openNodeActions(
                 card: card,
-                lightBlocked: hasExtinguishedAncestor,
+                ancestorBlockReason: ancestorBlockReason,
                 cascadeSourceLabel: _cascadeSourceLabelOf(card, structure),
               ),
       );
@@ -1493,7 +1504,9 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
                     structure: structure,
                     blockedParentIds: blockedParentIds,
                     placementContainsActiveCard: placementContainsActiveCard,
+                    placementContainsLitCard: placementContainsLitCard,
                     hasExtinguishedAncestor: targetBranchIsExtinguished,
+                    hasPendingAncestor: targetBranchIsPending,
                   ),
               ],
             ),
@@ -1536,7 +1549,7 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
                     ? null
                     : () => _openNodeActions(
                         card: member,
-                        lightBlocked: structure.hasExtinguishedAncestor(
+                        ancestorBlockReason: structure.ancestorBlockReason(
                           NationalFocusTreeNodeRef.card(member),
                         ),
                         cascadeSourceLabel: _cascadeSourceLabelOf(
@@ -1572,6 +1585,18 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
       return node.card!.state == NationalFocusCardState.extinguished;
     }
     return structure.metricsOf(node.id).isExtinguished;
+  }
+
+  bool _nodeIsPending(
+    NationalFocusTreeNodeRef node,
+    NationalFocusTreeStructure structure,
+  ) {
+    if (node.isCard) {
+      return node.card!.state ==
+          NationalFocusCardState.pendingTodayConfirmation;
+    }
+    return structure.metricsOf(node.id).derivedState ==
+        NationalFocusCardState.pendingTodayConfirmation;
   }
 
   int _groupColumns(int memberCount) => _detailed
@@ -1677,6 +1702,19 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
               .any(
                 (card) => card.state != NationalFocusCardState.extinguished,
               ) &&
+          !node.isCard);
+
+  /// 分支里是否有任何已点亮的卡片：决定能否放进待确认父节点下。
+  bool _branchContainsLitCard(
+    NationalFocusTreeNodeRef node,
+    NationalFocusTreeStructure structure,
+  ) =>
+      structure
+          .branchCardsOf(node.isCard ? node.id : '')
+          .any((card) => card.state == NationalFocusCardState.lit) ||
+      (structure
+              .membersOf(node.id)
+              .any((card) => card.state == NationalFocusCardState.lit) &&
           !node.isCard);
 }
 
@@ -2084,12 +2122,12 @@ class _TreePageHeader extends StatelessWidget {
 class _NodeActionsSheet extends StatelessWidget {
   const _NodeActionsSheet({
     required this.card,
-    required this.lightBlocked,
+    required this.ancestorBlockReason,
     required this.onAction,
     this.group,
   });
   final NationalFocusCard card;
-  final bool lightBlocked;
+  final NationalFocusAncestorBlockReason? ancestorBlockReason;
   final ValueChanged<_NodeAction> onAction;
 
   /// 卡片所属的国策组；非空时这张卡是单层原子成员。
@@ -2101,8 +2139,9 @@ class _NodeActionsSheet extends StatelessWidget {
     final colors = theme.colorScheme;
     final memberGroup = group;
     final isMember = memberGroup != null;
-    final bool isLightBlocked =
-        lightBlocked && card.state != NationalFocusCardState.lit;
+    final blockReason = card.state == NationalFocusCardState.lit
+        ? null
+        : ancestorBlockReason;
     Widget action(_NodeAction kind, IconData icon, String title) => ListTile(
       contentPadding: EdgeInsets.zero,
       leading: Icon(
@@ -2164,7 +2203,7 @@ class _NodeActionsSheet extends StatelessWidget {
                 child: FilledButton.icon(
                   key: const ValueKey('national-focus-primary-state-action'),
                   style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
-                  onPressed: !isLightBlocked
+                  onPressed: blockReason == null
                       ? () => onAction(
                           card.state == NationalFocusCardState.lit
                               ? _NodeAction.extinguish
@@ -2177,16 +2216,16 @@ class _NodeActionsSheet extends StatelessWidget {
                         : Icons.lightbulb,
                     size: PactaIconSizes.sm,
                   ),
-                  label: Text(
-                    isLightBlocked
-                        ? '请先点亮父节点'
-                        : switch (card.state) {
-                            NationalFocusCardState.lit => '熄灭',
-                            NationalFocusCardState.pendingTodayConfirmation =>
-                              '确认',
-                            NationalFocusCardState.extinguished => '点亮',
-                          },
-                  ),
+                  label: Text(switch (blockReason) {
+                    NationalFocusAncestorBlockReason.extinguished => '请先点亮父节点',
+                    NationalFocusAncestorBlockReason.pendingTodayConfirmation =>
+                      '请先确认父节点今日有效',
+                    null => switch (card.state) {
+                      NationalFocusCardState.lit => '熄灭',
+                      NationalFocusCardState.pendingTodayConfirmation => '确认',
+                      NationalFocusCardState.extinguished => '点亮',
+                    },
+                  }),
                 ),
               ),
               if (card.state ==

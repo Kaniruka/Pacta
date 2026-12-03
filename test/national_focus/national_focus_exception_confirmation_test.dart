@@ -419,4 +419,73 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
   });
+
+  testWidgets('跨国策组遍历待确认例外父节点：先确认父节点再逐项确认组下游例外节点', (tester) async {
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 1));
+    });
+    final parent = await createPlacedCard(
+      name: '例外父卡',
+      action: '父规则',
+      exceptionNotes: '父例外',
+    );
+    final member = await createPlacedCard(name: '组成员', action: '成员规则');
+    final group = await repository.createGroup(
+      draft: NationalFocusGroupDraft(name: '中继组', allowedFailures: 0),
+      memberCardIds: [member.id],
+      parentCardId: parent.id,
+    );
+    now = now.add(const Duration(seconds: 2));
+    final downstream = await repository.createCard(
+      const NationalFocusCardDraft(
+        name: '组下游例外卡',
+        action: '下游例外规则',
+        exceptionNotes: '下游例外',
+      ),
+    );
+    await repository.placeCard(cardId: downstream.id, parentGroupId: group.id);
+    await repository.lightCard(parent.id);
+    await repository.lightCard(member.id);
+    await repository.lightCard(downstream.id);
+    await moveToPending();
+    await pumpPage(tester);
+
+    await tester.tap(find.text('全部确认 (3)'));
+    await settleUi(tester);
+    // 先呈现祖先父规则，而不是跨过父节点直接弹出下游例外卡。
+    expect(find.text('父规则'), findsOneWidget);
+    expect(find.text('下游例外规则'), findsNothing);
+
+    await tester.tap(find.text('确认'));
+    await settleUi(tester);
+    expect(
+      (await repository.getCard(parent.id)).state,
+      NationalFocusCardState.lit,
+    );
+
+    // 确认父卡后，组下游例外卡仍被待确认的组成员/组挡住，等待成员确认。
+    expect(find.text('下游例外规则'), findsNothing);
+    expect(
+      (await repository.getCard(downstream.id)).state,
+      NationalFocusCardState.pendingTodayConfirmation,
+    );
+
+    // 确认无例外的组成员后，再点「全部确认」即可逐项确认下游例外卡。
+    await tester.tap(find.text('全部确认 (2)'));
+    await settleUi(tester);
+    expect(
+      (await repository.getCard(member.id)).state,
+      NationalFocusCardState.lit,
+    );
+    expect(find.text('下游例外规则'), findsOneWidget);
+    await tester.tap(find.text('确认'));
+    await settleUi(tester);
+    expect(
+      (await repository.getCard(downstream.id)).state,
+      NationalFocusCardState.lit,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
 }
