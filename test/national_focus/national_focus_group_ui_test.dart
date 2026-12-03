@@ -406,6 +406,55 @@ void main() {
       expect(find.text('3/3 点亮'), findsOneWidget);
     });
 
+    treeTest('上级待确认时添加已熄灭成员保留熄灭态并提示原因', (tester) async {
+      final root = await placedCard('根卡');
+      final member = await placedCard('成员一');
+      final group = await repository.createGroup(
+        draft: NationalFocusGroupDraft(name: '晨间组', allowedFailures: 0),
+        memberCardIds: [member.id],
+        parentCardId: root.id,
+      );
+      await lightAll([root, member]);
+      now = DateTime.utc(2026, 9, 25, 20);
+      await repository.settleDueCheckpoints();
+      final library = await libraryExtinguishedCard('库里熄灭卡');
+
+      await pumpTree(tester);
+      await tapAndSettle(
+        tester,
+        find.byKey(ValueKey('national-focus-group-menu-${group.id}')),
+      );
+      await tapAndSettle(
+        tester,
+        find.byKey(
+          const ValueKey('national-focus-group-manage-members-action'),
+        ),
+      );
+      await tapAndSettle(
+        tester,
+        find.byKey(const ValueKey('national-focus-group-add-member-action')),
+      );
+      await tapAndSettle(
+        tester,
+        find.byKey(ValueKey('national-focus-group-add-member-${library.id}')),
+      );
+
+      expect(
+        find.byKey(const ValueKey('national-focus-group-add-member-light-now')),
+        findsNothing,
+      );
+      expect(find.text('上级节点待今日确认期间不能点亮组成员，这些卡片会保留熄灭态加入。'), findsOneWidget);
+      await tapAndSettle(
+        tester,
+        find.byKey(const ValueKey('national-focus-group-add-member-submit')),
+      );
+      await settle(tester);
+
+      final added = await repository.getCard(library.id);
+      expect(added.groupId, group.id);
+      expect(added.state, NationalFocusCardState.extinguished);
+    });
+
     treeTest('加入但暂不点亮触发下游级联时弹出确认并可继续', (tester) async {
       final first = await placedCard('成员一');
       final second = await placedCard('成员二');

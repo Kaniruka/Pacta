@@ -788,11 +788,11 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
         if (walk.broken) {
           throw StateError('所选父节点的树结构无效，无法继续放置。');
         }
-        final hasExtinguishedAncestor = index.isBlockedByAncestor([
+        final blockReason = index.ancestorBlockReason([
           targetRef,
           ...walk.chain,
         ]);
-        if (hasExtinguishedAncestor) {
+        if (blockReason == NationalFocusAncestorBlockReason.extinguished) {
           final movedBranch = [card, ...index.descendantCardsOf(cardId)];
           if (movedBranch.any((candidate) {
             final state = NationalFocusCardState.fromStorage(candidate.state);
@@ -800,6 +800,16 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
                 state == NationalFocusCardState.pendingTodayConfirmation;
           })) {
             throw StateError('不能把仍在点亮或待确认的分支放到熄灭父节点下。');
+          }
+        } else if (blockReason ==
+            NationalFocusAncestorBlockReason.pendingTodayConfirmation) {
+          final movedBranch = [card, ...index.descendantCardsOf(cardId)];
+          if (movedBranch.any(
+            (candidate) =>
+                NationalFocusCardState.fromStorage(candidate.state) ==
+                NationalFocusCardState.lit,
+          )) {
+            throw StateError('不能把已点亮的分支放到待确认父节点下。');
           }
         }
       }
@@ -1036,23 +1046,37 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
           throw StateError('这个节点已按检查点结算，不能再按旧确认点亮。');
         }
       }
-      // 上游熄灭的卡片与上游熄灭的国策组都挡住点亮；祖先待确认不拦（Q4）。
-      // 组成员自己的组不在祖先链上，因此重新点亮组内成员始终可行——这正是
-      // 组从熄灭恢复的唯一途径。
+      // 上游未点亮的卡片与上游未点亮的国策组都挡住手动点亮/确认（熄灭或待今日确认）。
+      // 组成员自己的组不在祖先链上，因此重新点亮/确认组内成员始终可行——这正是
+      // 组从熄灭或待确认推进到点亮的唯一途径。
       final ancestors = index.ancestorsOf(_NationalFocusTreeRef.card(card));
       if (ancestors.broken) {
         throw StateError('现有国策树结构无效，无法点亮节点。');
       }
+      String? pendingBlockMessage;
       for (final ancestor in ancestors.chain) {
         final ancestorCard = ancestor.card;
         if (ancestorCard != null) {
-          if (ancestorCard.state ==
-              NationalFocusCardState.extinguished.storageValue) {
+          final ancestorState = index.stateOf(ancestorCard);
+          if (ancestorState == NationalFocusCardState.extinguished) {
             throw StateError('父节点熄灭期间不能点亮子节点。');
           }
-        } else if (index.metricsFor(ancestor.id).isExtinguished) {
-          throw StateError('上级国策组熄灭期间不能点亮它的下游节点。');
+          if (ancestorState ==
+              NationalFocusCardState.pendingTodayConfirmation) {
+            pendingBlockMessage ??= '请先确认父节点今日有效。';
+          }
+        } else {
+          final groupState = index.metricsFor(ancestor.id).derivedState;
+          if (groupState == NationalFocusCardState.extinguished) {
+            throw StateError('上级国策组熄灭期间不能点亮它的下游节点。');
+          }
+          if (groupState == NationalFocusCardState.pendingTodayConfirmation) {
+            pendingBlockMessage ??= '请先确认上级国策组今日有效。';
+          }
         }
+      }
+      if (pendingBlockMessage != null) {
+        throw StateError(pendingBlockMessage);
       }
       if (card.state == NationalFocusCardState.lit.storageValue) return;
 
@@ -1123,7 +1147,7 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
           groupId,
           extraMemberStates: {card.id: NationalFocusCardState.extinguished},
         );
-        if (!metricsAfter.allowsLighting) {
+        if (metricsAfter.isExtinguished) {
           await _cascadeDownstreamOfGroup(
             index,
             groupId: groupId,
@@ -1350,15 +1374,25 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
               .toList(growable: false);
     if (cards.isEmpty) return;
 
-    final plannedFailures = _planIndependentFailures(storedCards);
+    final plannedFailures = _planIndependentFailures(storedCards, index);
     final failureSourceCardIds = _failureSourceCardIds(
       storedCards,
+      index,
       plannedFailures,
+    );
+    final failedCardIds = {
+      for (final entry in failureSourceCardIds.entries)
+        if (entry.key == entry.value) entry.key,
+    };
+    final plannedCascades = _planSettledCascades(
+      index,
+      failedCardIds: failedCardIds,
     );
     final snapshotJson = await _failureSnapshotJson(
       index,
       storedCards,
       failureSourceCardIds: failureSourceCardIds,
+      plannedCascades: plannedCascades,
     );
     final missedConfirmationBatchId =
         plannedFailures.values.any(
@@ -1395,6 +1429,11 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
             card.cascadeSourceGroupId == null) {
           continue;
         }
+        final cascade = plannedCascades[card.id];
+        final preserveExistingCascade =
+            cascade == null &&
+            !card.maintenanceCycleStarted &&
+            failureSourceId == null;
         await _updateCard(
           card,
           LocalNationalFocusCardsCompanion(
@@ -1402,9 +1441,15 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
             currentConsecutiveDays: const Value(0),
             maintenanceCycleStarted: const Value(false),
             failureReason: const Value(null),
-            cascadeSourceCardId: const Value(null),
-            cascadeSourceGroupId: const Value(null),
-            cascadePriorState: const Value(null),
+            cascadeSourceCardId: preserveExistingCascade
+                ? const Value.absent()
+                : Value(cascade?.cascadeSourceCardId),
+            cascadeSourceGroupId: preserveExistingCascade
+                ? const Value.absent()
+                : Value(cascade?.cascadeSourceGroupId),
+            cascadePriorState: preserveExistingCascade
+                ? const Value.absent()
+                : Value(cascade?.cascadePriorState.storageValue),
             updatedAt: Value(checkpoint),
           ),
         );
@@ -1438,55 +1483,84 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
             NationalFocusCardState.pendingTodayConfirmation;
       }
     }
-
-    // 结算后自顶向下扩散本次真正转为熄灭的节点：组内兄弟永不互相熄灭
-    // （Q4）；上游卡片熄灭穿透国策组（Q9）。只处理本次过渡的节点，避免
-    // 每次结算都把历史归因重写一遍。
-    await _cascadeSettledTree(
-      index,
-      checkpoint: checkpoint,
-      failedCardIds: {
-        for (final entry in failureSourceCardIds.entries)
-          if (entry.key == entry.value) entry.key,
-      },
-    );
   }
 
-  Future<void> _cascadeSettledTree(
+  /// 按自顶向下拓扑顺序推导本次检查点结算后的级联归因（卡片与国策组）。
+  ///
+  /// 冻结快照与写库更新共用同一份结果，确保 `tree_snapshot` 与树表上的
+  /// `cascadeSourceCardId` / `cascadeSourceGroupId` / `cascadePriorState` 一致。
+  Map<String, _PlannedNationalFocusCascade> _planSettledCascades(
     _NationalFocusTreeIndex index, {
-    required DateTime checkpoint,
     required Set<String> failedCardIds,
-  }) async {
+  }) {
+    final cascades = <String, _PlannedNationalFocusCascade>{};
+
+    void recordCascade(
+      LocalNationalFocusCard target, {
+      required String? sourceCardId,
+      required String? sourceGroupId,
+    }) {
+      if (failedCardIds.contains(target.id)) return;
+      if (cascades.containsKey(target.id)) return;
+      final state = NationalFocusCardState.fromStorage(target.state);
+      final hasExistingCascade =
+          target.cascadeSourceCardId != null ||
+          target.cascadeSourceGroupId != null;
+      if (state == NationalFocusCardState.extinguished && !hasExistingCascade) {
+        return;
+      }
+      final prior = target.cascadePriorState == null
+          ? state
+          : NationalFocusCardState.fromStorage(target.cascadePriorState!);
+      cascades[target.id] = _PlannedNationalFocusCascade(
+        cascadeSourceCardId: sourceCardId,
+        cascadeSourceGroupId: sourceGroupId,
+        cascadePriorState: prior,
+      );
+    }
+
     for (final card in index.treeCardsInTopologicalOrder()) {
       if (!failedCardIds.contains(card.id)) continue;
-      if (index.stateOf(card) != NationalFocusCardState.extinguished) continue;
       if (card.cascadeSourceCardId != null ||
           card.cascadeSourceGroupId != null) {
         continue;
       }
-      await _cascadeDownstreamOfCard(
-        index,
-        card: card,
-        cascadeSourceCardId: card.id,
-        updatedAt: checkpoint,
-      );
+      for (final descendant in index.descendantCardsOf(
+        card.id,
+        includeGroupMembers: true,
+      )) {
+        recordCascade(descendant, sourceCardId: card.id, sourceGroupId: null);
+      }
     }
-    final touchedGroupIds = <String>{
-      for (final group in index.groupsById.values)
-        if ((index.membersByGroup[group.id] ?? const []).any(
-          (member) => failedCardIds.contains(member.id),
-        ))
-          group.id,
-    };
-    for (final groupId in touchedGroupIds) {
-      if (!index.metricsFor(groupId).isExtinguished) continue;
-      await _cascadeDownstreamOfGroup(
-        index,
-        groupId: groupId,
-        cascadeSourceCardId: null,
-        updatedAt: checkpoint,
+
+    final touchedGroups =
+        [
+          for (final group in index.groupsById.values)
+            if ((index.membersByGroup[group.id] ?? const []).any(
+              (member) => failedCardIds.contains(member.id),
+            ))
+              group,
+        ]..sort(
+          (left, right) =>
+              _groupDepth(left, index).compareTo(_groupDepth(right, index)),
+        );
+    for (final group in touchedGroups) {
+      final members = index.membersByGroup[group.id] ?? const [];
+      final settledMetrics = index.metricsFor(
+        group.id,
+        extraMemberStates: {
+          for (final member in members)
+            if (failedCardIds.contains(member.id))
+              member.id: NationalFocusCardState.extinguished,
+        },
       );
+      if (!settledMetrics.isExtinguished) continue;
+      for (final downstream in index.downstreamCardsOfGroup(group.id)) {
+        recordCascade(downstream, sourceCardId: null, sourceGroupId: group.id);
+      }
     }
+
+    return cascades;
   }
 
   /// 冻结失败那一刻的整棵树：Cloud Snapshot v5 的
@@ -1495,12 +1569,14 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
     _NationalFocusTreeIndex index,
     List<LocalNationalFocusCard> cards, {
     required Map<String, String> failureSourceCardIds,
+    required Map<String, _PlannedNationalFocusCascade> plannedCascades,
   }) async {
     final snapshotCards = await Future.wait(
       cards.map(
         (card) => _snapshotJson(
           card,
           failureSourceCardId: failureSourceCardIds[card.id],
+          cascadeAttribution: plannedCascades[card.id],
         ),
       ),
     );
@@ -2005,10 +2081,34 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
       final ancestors = parentRef == null
           ? const _NationalFocusAncestorWalk(chain: [], broken: false)
           : index.ancestorsOf(parentRef);
-      final ancestorBlocked =
-          ancestors.broken || index.isBlockedByAncestor(ancestors.chain);
+      final ancestorChain = parentRef == null
+          ? const <_NationalFocusTreeRef>[]
+          : <_NationalFocusTreeRef>[parentRef, ...ancestors.chain];
+      final blockReason = ancestors.broken
+          ? NationalFocusAncestorBlockReason.extinguished
+          : index.ancestorBlockReason(ancestorChain);
+      final ancestorBlocked = blockReason != null;
       if (lightUnlitMembers && ancestorBlocked) {
-        throw StateError('上级节点熄灭期间不能点亮国策组成员。');
+        throw StateError(
+          blockReason ==
+                  NationalFocusAncestorBlockReason.pendingTodayConfirmation
+              ? '上级节点待今日确认期间不能点亮国策组成员。'
+              : '上级节点熄灭期间不能点亮国策组成员。',
+        );
+      }
+      if (blockReason == NationalFocusAncestorBlockReason.extinguished &&
+          members.any(
+            (member) =>
+                index.stateOf(member) != NationalFocusCardState.extinguished,
+          )) {
+        throw StateError('不能把仍在点亮或待确认的卡片放到熄灭父节点下。');
+      }
+      if (blockReason ==
+              NationalFocusAncestorBlockReason.pendingTodayConfirmation &&
+          members.any(
+            (member) => index.stateOf(member) == NationalFocusCardState.lit,
+          )) {
+        throw StateError('不能把已点亮的卡片放到待确认父节点下。');
       }
 
       final timestamp = _nextTimestamp();
@@ -2213,15 +2313,39 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
               parentGroupId: nextParentGroupId,
             )
           : const _NationalFocusAncestorWalk(chain: [], broken: false);
+      final nextBlockReason = !reparented
+          ? null
+          : (nextAncestors.broken
+                ? NationalFocusAncestorBlockReason.extinguished
+                : index.ancestorBlockReason(nextAncestors.chain));
       final underExtinguishedAncestor =
-          reparented &&
-          (nextAncestors.broken ||
-              index.isBlockedByAncestor(nextAncestors.chain));
+          nextBlockReason == NationalFocusAncestorBlockReason.extinguished;
+      final underPendingAncestor =
+          nextBlockReason ==
+          NationalFocusAncestorBlockReason.pendingTodayConfirmation;
       final before = index.metricsFor(groupId);
       final after = index.metricsFor(groupId, allowedFailuresOverride: clamped);
-      final tipsOver = before.allowsLighting && !after.allowsLighting;
-      if (underExtinguishedAncestor && before.allowsLighting) {
+      final tipsOver = !before.isExtinguished && after.isExtinguished;
+      if (underExtinguishedAncestor &&
+          (!before.isExtinguished ||
+              members.any(
+                (member) =>
+                    index.stateOf(member) !=
+                    NationalFocusCardState.extinguished,
+              ))) {
         throw StateError('不能把仍在点亮或待确认的国策组放到熄灭父节点下。');
+      }
+      if (underPendingAncestor &&
+          (before.derivedState == NationalFocusCardState.lit ||
+              members.any(
+                (member) => index.stateOf(member) == NationalFocusCardState.lit,
+              ) ||
+              index
+                  .downstreamCardsOfGroup(groupId)
+                  .any(
+                    (card) => index.stateOf(card) == NationalFocusCardState.lit,
+                  ))) {
+        throw StateError('不能把已点亮的国策组放到待确认父节点下。');
       }
       if (tipsOver &&
           _hasActiveDownstreamCards(index, groupId) &&
@@ -2292,11 +2416,27 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
       if (ancestors.chain.any((ref) => ref.isCard && ref.id == cardId)) {
         throw ArgumentError('不能把国策组的祖先卡片加入它自己的组。');
       }
-      final ancestorBlocked =
-          ancestors.broken || index.isBlockedByAncestor(ancestors.chain);
+      final blockReason = ancestors.broken
+          ? NationalFocusAncestorBlockReason.extinguished
+          : index.ancestorBlockReason(ancestors.chain);
+      final ancestorBlocked = blockReason != null;
       final state = NationalFocusCardState.fromStorage(card.state);
       if (lightImmediately && ancestorBlocked) {
-        throw StateError('上级节点熄灭期间不能点亮国策组成员。');
+        throw StateError(
+          blockReason ==
+                  NationalFocusAncestorBlockReason.pendingTodayConfirmation
+              ? '上级节点待今日确认期间不能点亮国策组成员。'
+              : '上级节点熄灭期间不能点亮国策组成员。',
+        );
+      }
+      if (blockReason == NationalFocusAncestorBlockReason.extinguished &&
+          state != NationalFocusCardState.extinguished) {
+        throw StateError('不能把仍在点亮或待确认的卡片放到熄灭父节点下。');
+      }
+      if (blockReason ==
+              NationalFocusAncestorBlockReason.pendingTodayConfirmation &&
+          state == NationalFocusCardState.lit) {
+        throw StateError('不能把已点亮的卡片放到待确认父节点下。');
       }
       final light =
           lightImmediately && state == NationalFocusCardState.extinguished;
@@ -2675,6 +2815,7 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
 
   Map<String, _PlannedNationalFocusFailure> _planIndependentFailures(
     List<LocalNationalFocusCard> cards,
+    _NationalFocusTreeIndex index,
   ) {
     final planned = <String, _PlannedNationalFocusFailure>{};
     for (final card in cards) {
@@ -2689,7 +2830,8 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
         final priorState = card.cascadePriorState == null
             ? null
             : NationalFocusCardState.fromStorage(card.cascadePriorState!);
-        if (card.cascadeSourceCardId == null) {
+        if (card.cascadeSourceCardId == null &&
+            card.cascadeSourceGroupId == null) {
           planned[card.id] = _PlannedNationalFocusFailure(
             NationalFocusFailureCause.activeExtinguish,
             card.failureReason,
@@ -2706,24 +2848,22 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
       }
     }
 
-    final cardsById = {for (final card in cards) card.id: card};
     final orphanedCascades =
         cards
             .where(
               (card) =>
-                  card.cascadeSourceCardId != null &&
+                  (card.cascadeSourceCardId != null ||
+                      card.cascadeSourceGroupId != null) &&
                   card.maintenanceCycleStarted &&
                   !planned.containsKey(card.id),
             )
             .toList(growable: false)
           ..sort(
-            (first, second) => _treeDepth(
-              first,
-              cardsById,
-            ).compareTo(_treeDepth(second, cardsById)),
+            (first, second) =>
+                _treeDepth(first, index).compareTo(_treeDepth(second, index)),
           );
     for (final card in orphanedCascades) {
-      if (_nearestFailingAncestorId(card, cardsById, planned) != null) {
+      if (_nearestFailingAncestorId(card, index, planned) != null) {
         continue;
       }
       // If the original parent was restored but this node stayed extinguished,
@@ -2738,9 +2878,9 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
 
   Map<String, String> _failureSourceCardIds(
     List<LocalNationalFocusCard> cards,
+    _NationalFocusTreeIndex index,
     Map<String, _PlannedNationalFocusFailure> plannedFailures,
   ) {
-    final cardsById = {for (final card in cards) card.id: card};
     final sources = <String, String>{};
     for (final card in cards) {
       if (plannedFailures.containsKey(card.id)) {
@@ -2749,7 +2889,7 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
       }
       final ancestorId = _nearestFailingAncestorId(
         card,
-        cardsById,
+        index,
         plannedFailures,
       );
       if (ancestorId != null) sources[card.id] = ancestorId;
@@ -2757,32 +2897,154 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
     return sources;
   }
 
+  /// 沿 `groupId` / `parentId` / `parentGroupId` / `group.parentCardId` /
+  /// `group.parentGroupId` 向上查找最近的失败祖先卡片，并识别在本次检查点
+  /// 超出容错的祖先国策组。
   String? _nearestFailingAncestorId(
     LocalNationalFocusCard card,
-    Map<String, LocalNationalFocusCard> cardsById,
+    _NationalFocusTreeIndex index,
     Map<String, _PlannedNationalFocusFailure> plannedFailures,
   ) {
-    var ancestorId = card.parentId;
     final visited = <String>{card.id};
-    while (ancestorId != null && visited.add(ancestorId)) {
-      if (plannedFailures.containsKey(ancestorId)) return ancestorId;
-      ancestorId = cardsById[ancestorId]?.parentId;
+    String? nextCardId;
+    String? nextGroupId;
+    if (card.groupId != null) {
+      final ownGroup = index.groupsById[card.groupId!];
+      if (ownGroup == null) return null;
+      visited.add(ownGroup.id);
+      nextCardId = ownGroup.parentCardId;
+      nextGroupId = ownGroup.parentGroupId;
+    } else {
+      nextCardId = card.parentId;
+      nextGroupId = card.parentGroupId;
+    }
+    while (nextCardId != null || nextGroupId != null) {
+      final cardId = nextCardId;
+      if (cardId != null) {
+        if (!visited.add(cardId)) break;
+        if (plannedFailures.containsKey(cardId)) return cardId;
+        final ancestor = index.cardsById[cardId];
+        if (ancestor == null) break;
+        if (ancestor.groupId != null) {
+          final group = index.groupsById[ancestor.groupId!];
+          if (group == null) break;
+          visited.add(group.id);
+          nextCardId = group.parentCardId;
+          nextGroupId = group.parentGroupId;
+        } else {
+          nextCardId = ancestor.parentId;
+          nextGroupId = ancestor.parentGroupId;
+        }
+      } else {
+        final groupId = nextGroupId!;
+        if (!visited.add(groupId)) break;
+        final group = index.groupsById[groupId];
+        if (group == null) break;
+        final members = index.membersByGroup[group.id] ?? const [];
+        final settledMetrics = index.metricsFor(
+          group.id,
+          extraMemberStates: {
+            for (final member in members)
+              if (plannedFailures.containsKey(member.id))
+                member.id: NationalFocusCardState.extinguished,
+          },
+        );
+        if (settledMetrics.isExtinguished) {
+          final failingMember = _firstFailingMember(members, plannedFailures);
+          if (failingMember != null) return failingMember.id;
+        }
+        nextCardId = group.parentCardId;
+        nextGroupId = group.parentGroupId;
+      }
     }
     return null;
   }
 
-  int _treeDepth(
-    LocalNationalFocusCard card,
-    Map<String, LocalNationalFocusCard> cardsById,
+  LocalNationalFocusCard? _firstFailingMember(
+    List<LocalNationalFocusCard> members,
+    Map<String, _PlannedNationalFocusFailure> plannedFailures,
   ) {
+    final failing =
+        [
+          for (final member in members)
+            if (plannedFailures.containsKey(member.id)) member,
+        ]..sort((left, right) {
+          final byCreated = left.createdAt.compareTo(right.createdAt);
+          return byCreated != 0 ? byCreated : left.id.compareTo(right.id);
+        });
+    return failing.firstOrNull;
+  }
+
+  int _treeDepth(LocalNationalFocusCard card, _NationalFocusTreeIndex index) {
     var depth = 0;
-    var ancestorId = card.parentId;
     final visited = <String>{card.id};
-    while (ancestorId != null && visited.add(ancestorId)) {
-      final ancestor = cardsById[ancestorId];
-      if (ancestor == null) break;
+    String? nextCardId;
+    String? nextGroupId;
+    if (card.groupId != null) {
+      final ownGroup = index.groupsById[card.groupId!];
+      if (ownGroup == null) return depth;
+      visited.add(ownGroup.id);
       depth++;
-      ancestorId = ancestor.parentId;
+      nextCardId = ownGroup.parentCardId;
+      nextGroupId = ownGroup.parentGroupId;
+    } else {
+      nextCardId = card.parentId;
+      nextGroupId = card.parentGroupId;
+    }
+    return depth +
+        _ancestorChainDepth(
+          index,
+          nextCardId: nextCardId,
+          nextGroupId: nextGroupId,
+          visited: visited,
+        );
+  }
+
+  int _groupDepth(
+    LocalNationalFocusGroup group,
+    _NationalFocusTreeIndex index,
+  ) => _ancestorChainDepth(
+    index,
+    nextCardId: group.parentCardId,
+    nextGroupId: group.parentGroupId,
+    visited: {group.id},
+  );
+
+  int _ancestorChainDepth(
+    _NationalFocusTreeIndex index, {
+    required String? nextCardId,
+    required String? nextGroupId,
+    required Set<String> visited,
+  }) {
+    var depth = 0;
+    var cardId = nextCardId;
+    var groupId = nextGroupId;
+    while (cardId != null || groupId != null) {
+      if (cardId != null) {
+        if (!visited.add(cardId)) break;
+        final ancestor = index.cardsById[cardId];
+        if (ancestor == null) break;
+        depth++;
+        if (ancestor.groupId != null) {
+          final group = index.groupsById[ancestor.groupId!];
+          if (group == null) break;
+          visited.add(group.id);
+          depth++;
+          cardId = group.parentCardId;
+          groupId = group.parentGroupId;
+        } else {
+          cardId = ancestor.parentId;
+          groupId = ancestor.parentGroupId;
+        }
+      } else {
+        final currentGroupId = groupId!;
+        if (!visited.add(currentGroupId)) break;
+        final group = index.groupsById[currentGroupId];
+        if (group == null) break;
+        depth++;
+        cardId = group.parentCardId;
+        groupId = group.parentGroupId;
+      }
     }
     return depth;
   }
@@ -2852,6 +3114,7 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
   Future<Map<String, Object?>> _snapshotJson(
     LocalNationalFocusCard row, {
     String? failureSourceCardId,
+    _PlannedNationalFocusCascade? cascadeAttribution,
   }) async {
     // 快照只冻结卡片当时的结构与规则：强化档位的当时值直接取卡上的
     // active_strengthening_level，不再依赖已删除的版本记录表。
@@ -2890,9 +3153,15 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
       'bestConsecutiveDays': row.bestConsecutiveDays,
       'maintenanceCycleStarted': row.maintenanceCycleStarted,
       'failureReason': row.failureReason,
-      'cascadeSourceCardId': row.cascadeSourceCardId,
-      'cascadeSourceGroupId': row.cascadeSourceGroupId,
-      'cascadePriorState': row.cascadePriorState,
+      'cascadeSourceCardId': cascadeAttribution != null
+          ? cascadeAttribution.cascadeSourceCardId
+          : row.cascadeSourceCardId,
+      'cascadeSourceGroupId': cascadeAttribution != null
+          ? cascadeAttribution.cascadeSourceGroupId
+          : row.cascadeSourceGroupId,
+      'cascadePriorState': cascadeAttribution != null
+          ? cascadeAttribution.cascadePriorState.storageValue
+          : row.cascadePriorState,
       'failureSourceCardId': failureSourceCardId,
       'createdAt': row.createdAt.toUtc().toIso8601String(),
       'updatedAt': row.updatedAt.toUtc().toIso8601String(),
@@ -3103,12 +3372,25 @@ class _NationalFocusTreeIndex {
     return _NationalFocusAncestorWalk(chain: chain, broken: false);
   }
 
-  /// 从 [ref] 的直接父开始向上一路取引用。
+  /// 从 [ref] 的直接父开始向上一路取引用；组成员跳过自身所属组，从组的父继续上行。
   _NationalFocusAncestorWalk ancestorsOf(_NationalFocusTreeRef ref) {
     final chain = <_NationalFocusTreeRef>[];
     final visited = <String>{ref.id};
-    String? parentCardId = ref.parentCardId;
-    String? parentGroupId = ref.parentGroupId;
+    String? parentCardId;
+    String? parentGroupId;
+    final refCard = ref.card;
+    if (refCard != null && refCard.groupId != null) {
+      final ownGroup = groupsById[refCard.groupId!];
+      if (ownGroup == null) {
+        return _NationalFocusAncestorWalk(chain: chain, broken: true);
+      }
+      visited.add(ownGroup.id);
+      parentCardId = ownGroup.parentCardId;
+      parentGroupId = ownGroup.parentGroupId;
+    } else {
+      parentCardId = ref.parentCardId;
+      parentGroupId = ref.parentGroupId;
+    }
     while (parentCardId != null || parentGroupId != null) {
       final cardId = parentCardId;
       if (cardId != null) {
@@ -3149,18 +3431,31 @@ class _NationalFocusTreeIndex {
       if (ref.card != null) ref.card!,
   ];
 
-  /// 祖先链上是否存在熄灭的卡片或熄灭的国策组（Q4 上游判定）。
-  bool isBlockedByAncestor(List<_NationalFocusTreeRef> chain) {
+  /// 祖先链是否阻挡手动点亮／确认及其具体原因；全为已点亮时返回 `null`。
+  NationalFocusAncestorBlockReason? ancestorBlockReason(
+    List<_NationalFocusTreeRef> chain,
+  ) {
+    var hasPending = false;
     for (final ref in chain) {
       final card = ref.card;
-      if (card != null) {
-        if (stateOf(card) == NationalFocusCardState.extinguished) return true;
-      } else if (metricsFor(ref.id).isExtinguished) {
-        return true;
+      final state = card != null
+          ? stateOf(card)
+          : metricsFor(ref.id).derivedState;
+      if (state == NationalFocusCardState.extinguished) {
+        return NationalFocusAncestorBlockReason.extinguished;
+      }
+      if (state == NationalFocusCardState.pendingTodayConfirmation) {
+        hasPending = true;
       }
     }
-    return false;
+    return hasPending
+        ? NationalFocusAncestorBlockReason.pendingTodayConfirmation
+        : null;
   }
+
+  /// 祖先链上是否存在熄灭或待今日确认的卡片或国策组。
+  bool isBlockedByAncestor(List<_NationalFocusTreeRef> chain) =>
+      ancestorBlockReason(chain) != null;
 
   /// [ref] 本身或它的祖先链上是否出现节点 [nodeId]（卡片或组）。
   ///
@@ -3255,7 +3550,7 @@ class _NationalFocusTreeIndex {
         }
       } else {
         final current = pendingGroups.removeLast();
-        if (includeGroupMembers) {
+        if (includeGroupMembers || current != start.id) {
           for (final member in membersByGroup[current] ?? const []) {
             visitCard(member);
           }
@@ -3295,10 +3590,10 @@ class _NationalFocusTreeIndex {
       if (current.isCard) {
         if (!seenCards.add(current.id)) continue;
         ordered.add(current.card!);
-        stack.addAll(_childrenOfCard(current.id));
+        stack.addAll(_childrenOfCard(current.id).reversed);
       } else {
         if (!seenGroups.add(current.id)) continue;
-        stack.addAll(_childrenOfGroup(current.id));
+        stack.addAll(_childrenOfGroup(current.id).reversed);
       }
     }
     return ordered;
@@ -3312,15 +3607,21 @@ class _NationalFocusTreeIndex {
           _NationalFocusTreeRef.group(group),
       ]..sort(_compareRefs);
 
-  List<_NationalFocusTreeRef> _childrenOfGroup(String groupId) =>
-      <_NationalFocusTreeRef>[
-        for (final member in membersByGroup[groupId] ?? const [])
-          _NationalFocusTreeRef.card(member),
-        for (final card in childCardsByGroup[groupId] ?? const [])
-          _NationalFocusTreeRef.card(card),
-        for (final group in childGroupsByGroup[groupId] ?? const [])
-          _NationalFocusTreeRef.group(group),
-      ]..sort(_compareRefs);
+  /// 组内成员必须排在所有组外下游（子卡／子组）之前，以便自顶向下批量确认时
+  /// 先完成成员确认再评估组的派生状态与下游解锁。
+  List<_NationalFocusTreeRef> _childrenOfGroup(String groupId) {
+    final members = <_NationalFocusTreeRef>[
+      for (final member in membersByGroup[groupId] ?? const [])
+        _NationalFocusTreeRef.card(member),
+    ]..sort(_compareRefs);
+    final downstream = <_NationalFocusTreeRef>[
+      for (final card in childCardsByGroup[groupId] ?? const [])
+        _NationalFocusTreeRef.card(card),
+      for (final group in childGroupsByGroup[groupId] ?? const [])
+        _NationalFocusTreeRef.group(group),
+    ]..sort(_compareRefs);
+    return [...members, ...downstream];
+  }
 
   int _compareRefs(_NationalFocusTreeRef left, _NationalFocusTreeRef right) {
     final leftCreated = left.card?.createdAt ?? left.group!.createdAt;
@@ -3392,6 +3693,18 @@ class _PlannedNationalFocusFailure {
 
   final NationalFocusFailureCause cause;
   final String? failureReason;
+}
+
+class _PlannedNationalFocusCascade {
+  const _PlannedNationalFocusCascade({
+    required this.cascadeSourceCardId,
+    required this.cascadeSourceGroupId,
+    required this.cascadePriorState,
+  });
+
+  final String? cascadeSourceCardId;
+  final String? cascadeSourceGroupId;
+  final NationalFocusCardState cascadePriorState;
 }
 
 class UnavailableNationalFocusRepository implements NationalFocusRepository {
