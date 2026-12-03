@@ -214,6 +214,119 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('拖动外层目标卡：只有卡片一层 20dp 高亮，任务行零高亮零阴影', (tester) async {
+    final goal = await seedGoal();
+    final other = await tasks.createGoal(
+      const GoalDraft(title: '副目标', classification: TaskClassification.regular),
+    );
+    final goals = await tasks.getGoals();
+    final primary = goals.singleWhere((item) => item.id == goal.id);
+    final secondary = goals.singleWhere((item) => item.id == other.id);
+
+    tester.view.physicalSize = const Size(460, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: pactaTheme(Brightness.light),
+          home: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(PactaSpacing.lg),
+              child: PactaHoldReorderList(
+                itemCount: 2,
+                itemSpacing: 12,
+                onReorder: (_, _) {},
+                onHoldMenu: (_) {},
+                itemBuilder: (context, index) => KeyedSubtree(
+                  key: ValueKey('goal-item-$index'),
+                  child: GoalCard(
+                    repository: tasks,
+                    goal: index == 0 ? primary : secondary,
+                    focusProgressSecondsByTask: null,
+                    onHoldTask: (_) {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final highlight = find.byKey(
+      const ValueKey('pacta-hold-reorder-proxy-highlight'),
+    );
+    expect(highlight, findsNothing);
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(ValueKey('goal-header-${primary.id}'))),
+      kind: PointerDeviceKind.touch,
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await gesture.moveBy(const Offset(0, 24));
+    await tester.pump(const Duration(milliseconds: 120));
+
+    // 整张目标卡只浮起一层高亮：20dp 圆角、贴合卡片本体。
+    expect(highlight, findsOneWidget, reason: '外层目标卡只能有一个代理高亮');
+    final outer = tester.widget<Material>(highlight);
+    final outerShape = outer.shape! as RoundedRectangleBorder;
+    expect(
+      outerShape.borderRadius,
+      BorderRadius.circular(PactaSpacing.cardRadius),
+    );
+    final draggedCard = find.descendant(
+      of: highlight,
+      matching: find.byType(GoalCard),
+    );
+    expect(draggedCard, findsOneWidget, reason: '代理里只有被拖动的这一张目标卡');
+    expect(
+      tester.getSize(highlight),
+      tester.getSize(draggedCard),
+      reason: '高亮贴合目标卡本体，不拆成任务行',
+    );
+
+    // 任务行零高亮：它们只是被外层那唯一一层高亮罩住，不各自浮起。
+    expect(
+      find.descendant(of: find.byType(TaskTile), matching: highlight),
+      findsNothing,
+      reason: '内部任务行不得再包一层自己的拖拽高亮',
+    );
+    final taskTiles = find.byType(TaskTile);
+    expect(taskTiles, findsNWidgets(3));
+    for (var index = 0; index < 3; index++) {
+      final shared = find.ancestor(
+        of: taskTiles.at(index),
+        matching: highlight,
+      );
+      expect(shared, findsOneWidget, reason: '任务行 $index 只共享外层这一层高亮');
+      expect(tester.widget<Material>(shared), same(outer));
+    }
+    final transparentFloats = [
+      for (final element
+          in find
+              .descendant(of: highlight, matching: find.byType(Material))
+              .evaluate())
+        if ((element.widget as Material).elevation > 0 &&
+            ((element.widget as Material).color?.a ?? 1) < 0.01)
+          element.widget,
+    ];
+    expect(transparentFloats, isEmpty, reason: '代理内部不得再叠透明 6dp 阴影');
+
+    // 长按转入拖拽后，卡片上不残留 InkWell 的按压高亮。
+    final pressedHighlights = _inkFeatures(tester.element(find.text('甲')))
+        .whereType<InkHighlight>();
+    expect(pressedHighlights, isEmpty, reason: '转入拖拽后不得残留按压高亮');
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(highlight, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('未配置代理底色时保持透明：外层实底 Card 的列表回退不变', (tester) async {
     final card = PactaHoldReorderList(
       itemCount: 1,
@@ -259,4 +372,15 @@ void main() {
     expect(highlight.color, Colors.transparent);
     expect(tester.takeException(), isNull);
   });
+}
+
+/// 读取 [context] 所在 Material 上当前挂着的 ink 特征。
+///
+/// 按压高亮是 [InkHighlight] 这家 ink 特征，不是控件；断言它为空即可证明
+/// 长按转入拖拽后 InkWell/ListTile 没有把 pressed 状态留在画面上。
+List<InkFeature> _inkFeatures(BuildContext context) {
+  final dynamic controller = Material.of(context);
+  final List<InkFeature>? features =
+      controller.debugInkFeatures as List<InkFeature>?;
+  return features ?? const <InkFeature>[];
 }

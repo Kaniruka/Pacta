@@ -61,7 +61,7 @@ class GoalCard extends StatefulWidget {
   /// 该目标是否隐藏已完成任务；按（用户, 目标）独立保存在设备偏好里。
   final bool hideCompletedTasks;
 
-  /// 双入口之一：卡片底部的隐藏/显示切换。目标长按菜单提供另一个入口。
+  /// 全部任务已完成并被隐藏时的内联恢复入口；常规切换在目标长按菜单里。
   final VoidCallback? onToggleHideCompleted;
 
   /// 任务行原地长按：由计划页弹出任务操作面板。
@@ -177,12 +177,13 @@ class GoalCardState extends State<GoalCard> {
     final allCompletedHidden =
         widget.hideCompletedTasks && goal.tasks.isNotEmpty && openTasks.isEmpty;
     // 是否有可展开的内容：决定头部下边距，收起态上下边距因此严格对称。
+    // 底部「显示/隐藏已完成」按钮移除后，展开区只由空态行、全隐藏提示、
+    // 未完成任务列表与已完成任务行构成，收起态的 16/16 对称因此恒成立。
     final hasExpandedContent =
         goal.tasks.isEmpty ||
         allCompletedHidden ||
         openTasks.isNotEmpty ||
-        (!widget.hideCompletedTasks && completedTasks.isNotEmpty) ||
-        (completedCount > 0 && widget.onToggleHideCompleted != null);
+        (!widget.hideCompletedTasks && completedTasks.isNotEmpty);
     final header = Semantics(
       key: ValueKey('goal-header-${goal.id}'),
       container: true,
@@ -330,34 +331,6 @@ class GoalCardState extends State<GoalCard> {
                     ),
                   if (!widget.hideCompletedTasks)
                     for (final task in completedTasks) _completedTaskRow(task),
-                  // 「添加任务」已移入目标长按菜单首项；底部只保留按目标独立的
-                  // 「隐藏/显示已完成」开关，0 任务时由可点的空态引导行承担起手。
-                  if (completedCount > 0 &&
-                      widget.onToggleHideCompleted != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Tooltip(
-                          message: widget.hideCompletedTasks
-                              ? '显示已完成的 $completedCount 项任务'
-                              : '隐藏已完成的 $completedCount 项任务',
-                          child: TextButton.icon(
-                            onPressed: widget.onToggleHideCompleted,
-                            icon: Icon(
-                              widget.hideCompletedTasks
-                                  ? Icons.visibility_outlined
-                                  : Icons.visibility_off_outlined,
-                            ),
-                            label: Text(
-                              widget.hideCompletedTasks
-                                  ? '显示已完成 ($completedCount)'
-                                  : '隐藏已完成 ($completedCount)',
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
                 ],
               ),
             ),

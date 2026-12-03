@@ -469,6 +469,10 @@ class _PactaHoldReorderListenerState extends State<PactaHoldReorderListener> {
     if (proxy == null) return content;
     // 只有拖拽代理子树能读到这个作用域：浮起阴影与高亮描边加在卡片本体，
     // 外层的 itemSpacing 仍由透明 Material 承载，绝不会被边框一起包住。
+    //
+    // 作用域到此为止：绘制高亮的这一层向自己的子树插入遮蔽层，嵌套列表
+    // （目标卡里的任务行、已完成任务行）读到的永远是"没有代理作用域"，
+    // 不会再各自浮起一层透明 6dp 阴影把卡片撕成多块。
     final colors = Theme.of(context).colorScheme;
     final backgroundColor = proxy.backgroundColor;
     return AnimatedBuilder(
@@ -502,7 +506,7 @@ class _PactaHoldReorderListenerState extends State<PactaHoldReorderListener> {
           child: child,
         );
       },
-      child: content,
+      child: _PactaReorderProxyScope.shadow(child: content),
     );
   }
 }
@@ -527,6 +531,11 @@ class _PactaHoldItemKey extends Key {
 /// [PactaHoldReorderList] 的 proxyDecorator 只把框架默认的白底和投影换成
 /// 透明表面，并把拖拽动画从这里向下传递；高亮由卡片本体的
 /// [PactaHoldReorderListener] 绘制，所以描边与卡片圆角严丝合缝。
+///
+/// 作用域只属于**最外面那层被拖动的卡片**：命中高亮的
+/// [PactaHoldReorderListener] 会向自己的子树插入 [shadow] 遮蔽层，嵌套
+/// 列表里的任务行因此读不到任何代理作用域，不会各自浮起一层透明 6dp
+/// 阴影穿透卡片。
 class _PactaReorderProxyScope extends InheritedWidget {
   const _PactaReorderProxyScope({
     required this.animation,
@@ -534,9 +543,19 @@ class _PactaReorderProxyScope extends InheritedWidget {
     required this.baseColor,
     required this.backgroundColor,
     required super.child,
-  });
+  }) : isShadow = false;
 
-  /// 框架的拖拽动画（0 → 1，250ms）。
+  /// 遮蔽层：向子树声明"此处没有拖拽代理作用域"。
+  ///
+  /// [maybeOf] 会把它当作 `null`，嵌套列表的每一条任务行都按普通行渲染。
+  const _PactaReorderProxyScope.shadow({required super.child})
+    : animation = kAlwaysDismissedAnimation,
+      borderRadius = 0,
+      baseColor = null,
+      backgroundColor = null,
+      isShadow = true;
+
+  /// 框架的拖拽动画（0 → 1，250ms）；遮蔽层为 [kAlwaysDismissedAnimation]。
   final Animation<double> animation;
 
   /// 高亮描边与阴影的圆角。
@@ -548,11 +567,18 @@ class _PactaReorderProxyScope extends InheritedWidget {
   /// 内层浮起后的底色；`null` 表示内层保持完全透明。
   final Color? backgroundColor;
 
-  static _PactaReorderProxyScope? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<_PactaReorderProxyScope>();
+  /// 是否只是遮蔽层。
+  final bool isShadow;
+
+  static _PactaReorderProxyScope? maybeOf(BuildContext context) {
+    final scope = context
+        .dependOnInheritedWidgetOfExactType<_PactaReorderProxyScope>();
+    return scope == null || scope.isShadow ? null : scope;
+  }
 
   @override
   bool updateShouldNotify(_PactaReorderProxyScope oldWidget) =>
+      isShadow != oldWidget.isShadow ||
       animation != oldWidget.animation ||
       borderRadius != oldWidget.borderRadius ||
       baseColor != oldWidget.baseColor ||

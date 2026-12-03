@@ -92,7 +92,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  testWidgets('底部开关隐藏已完成，全完成时给出明确提示且可一键恢复', (tester) async {
+  testWidgets('目标菜单隐藏已完成，全完成时给出明确提示且可一键恢复', (tester) async {
     final harness = _Harness.create();
     try {
       final first = await harness.tasks.createGoal(
@@ -129,19 +129,23 @@ void main() {
       await harness.pump(tester);
       await openPlan(tester);
 
-      // 每个目标各自显示自己的计数。
-      expect(_inCard('季度复盘', find.text('隐藏已完成 (1)')), findsOneWidget);
-      expect(_inCard('日常维护', find.text('隐藏已完成 (1)')), findsOneWidget);
+      // 底部开关已移除：卡片里不再出现带计数的隐藏/显示按钮。
+      expect(_inCard('季度复盘', find.textContaining('已完成 (')), findsNothing);
+      expect(_inCard('日常维护', find.textContaining('已完成 (')), findsNothing);
 
-      await tester.tap(_inCard('季度复盘', find.text('隐藏已完成 (1)')));
+      // 切换入口只剩目标长按菜单。
+      await tester.longPress(find.text('季度复盘'));
+      await tester.pumpAndSettle();
+      expect(find.text('隐藏已完成任务'), findsOneWidget);
+      await tester.tap(find.text('隐藏已完成任务'));
       await tester.pumpAndSettle();
       expect(find.text('归档旧材料'), findsNothing, reason: '已完成任务被隐藏');
       expect(_inCard('季度复盘', find.text('写提纲')), findsOneWidget);
       expect(_inCard('季度复盘', find.text('校对')), findsOneWidget);
-      expect(_inCard('季度复盘', find.text('显示已完成 (1)')), findsOneWidget);
+      expect(_inCard('季度复盘', find.textContaining('已完成 (')), findsNothing);
       // 另一个目标不受影响。
       expect(_inCard('日常维护', find.text('回复邮件')), findsOneWidget);
-      expect(_inCard('日常维护', find.text('隐藏已完成 (1)')), findsOneWidget);
+      expect(_inCard('日常维护', find.text('整理桌面')), findsOneWidget);
 
       // 全部完成 + 隐藏：不能显示成"暂无任务"。
       await tester.tap(
@@ -208,7 +212,9 @@ void main() {
       await openPlan(tester);
 
       expect(find.text('检查构建'), findsNothing);
-      expect(_inCard('发布', find.text('显示已完成 (1)')), findsOneWidget);
+      // 卡片底部不再有计数按钮：隐藏状态由清单本身体现。
+      expect(_inCard('发布', find.textContaining('已完成 (')), findsNothing);
+      expect(_inCard('发布', find.text('整理说明')), findsOneWidget);
 
       await tester.longPress(find.text('发布'));
       await tester.pumpAndSettle();
