@@ -164,7 +164,7 @@ void main() {
           await tester.ensureVisible(find.text('上传'));
           await tester.tap(find.text('上传'));
           await tester.pumpAndSettle();
-          await tester.tap(find.text('确认上传'));
+          await tester.tap(find.text('覆盖云端'));
           await tester.pumpAndSettle();
           expect(find.text('上传完成，已覆盖云端数据。'), findsOneWidget);
           await tester.pageBack();
@@ -459,13 +459,15 @@ void main() {
                 platform == TargetPlatform.windows &&
                 brightness == Brightness.dark;
             resultStore.failSave = failResultSave;
-            await tester.tap(find.text('确认下载'));
+            await tester.tap(find.text('覆盖本地'));
             await tester.pumpAndSettle();
             expect(cloudRemote.downloadCalls, 1);
             if (failResultSave) {
               expect(find.textContaining('数据已下载，但本机同步记录未保存'), findsWidgets);
               expect(find.textContaining('同步未完成'), findsNothing);
               expect(resultStore.successfulSaves, 1);
+              await tester.tap(find.text('关闭'));
+              await tester.pumpAndSettle();
               // 目标/任务的完整列表在计划页；看板只保留摘要。
               await tester.tap(find.text('计划'));
               await tester.pumpAndSettle();
@@ -541,9 +543,11 @@ void main() {
             )..where((row) => row.userId.equals(_userId))).write(
               const LocalGoalsCompanion(title: Value('Changed after preview')),
             );
-            await tester.tap(find.text('确认上传'));
+            await tester.tap(find.text('覆盖云端'));
             await tester.pumpAndSettle();
             expect(find.textContaining('请重新查看云端数据后再选择方向'), findsOneWidget);
+            await tester.tap(find.text('关闭'));
+            await tester.pumpAndSettle();
             expect(cloudRemote.uploadCalls, 1);
             expect(
               (await cloudRepository.loadSyncResult())!.succeededAt,
@@ -713,7 +717,7 @@ void main() {
       await tester.ensureVisible(find.text('下载'));
       await tester.tap(find.text('下载'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('确认下载'));
+      await tester.tap(find.text('覆盖本地'));
       await tester.pumpAndSettle();
       expect(find.text('下载完成，已覆盖本机数据。'), findsOneWidget);
 

@@ -13,6 +13,7 @@ import 'package:pacta/src/sync/cloud_sync_result.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
+import 'package:pacta/src/ui/pacta_grouped_list.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _userId = 'user-a';
@@ -136,9 +137,11 @@ void main() {
     await tester.tap(find.text('下载'));
     await tester.pumpAndSettle();
     expect(find.text('下载并覆盖本地？'), findsOneWidget);
-    expect(find.text('本地数据时间较新，请选择要保留的数据。'), findsOneWidget);
+    expect(find.textContaining('请选择要保留的数据'), findsNothing);
+    expect(find.textContaining('继续下载将用较旧的云端数据覆盖本机'), findsOneWidget);
+    expect(find.widgetWithText(PactaStatusBadge, '较新'), findsOneWidget);
     expect(find.text('来源：家里的电脑'), findsOneWidget);
-    await tester.tap(find.text('确认下载'));
+    await tester.tap(find.text('覆盖本地'));
     await tester.pumpAndSettle();
     expect((await phoneTasks.getGoals()).single.title, '电脑记录');
     expect(refreshed, isTrue);
@@ -577,7 +580,7 @@ void main() {
       await tester.tap(find.text('上传'));
       await tester.pumpAndSettle();
       expect(find.text('上传并覆盖云端？'), findsOneWidget);
-      await tester.tap(find.text('确认上传'));
+      await tester.tap(find.text('覆盖云端'));
       await tester.pumpAndSettle();
       expect(find.text('上传完成，已覆盖云端数据。'), findsOneWidget);
       expect(fixture.remote.uploadCalls, 2, reason: '准备条件一次，用户上传一次');
@@ -622,6 +625,315 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
       await fixture.dispose();
+    }
+  });
+
+  testWidgets('B1/B2/B3 确认弹层展示对比卡片、较新徽标、方向提醒、警告容器与破坏性按钮', (tester) async {
+    final fixture = await _CloudFixture.create();
+    try {
+      await fixture.pump(tester);
+      // 1) 下载且本机较新：本机卡片带「较新」，警告容器取 errorContainer，按钮为 error 色「覆盖本地」。
+      await tester.tap(find.byTooltip('查看云同步'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('下载'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('本机数据'), findsOneWidget);
+      expect(find.text('云端数据'), findsOneWidget);
+      expect(find.textContaining('请选择要保留的数据'), findsNothing);
+      final localCard = find.byKey(const ValueKey('cloud-sync-compare-local'));
+      final cloudCard = find.byKey(const ValueKey('cloud-sync-compare-cloud'));
+      expect(localCard, findsOneWidget);
+      expect(cloudCard, findsOneWidget);
+      expect(
+        find.descendant(
+          of: localCard,
+          matching: find.widgetWithText(PactaStatusBadge, '较新'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: cloudCard,
+          matching: find.widgetWithText(PactaStatusBadge, '较新'),
+        ),
+        findsNothing,
+      );
+
+      final theme = Theme.of(tester.element(find.text('下载并覆盖本地？')));
+      final colors = theme.colorScheme;
+      final callout = tester.widget<Container>(
+        find.byKey(const ValueKey('cloud-sync-risk-callout')),
+      );
+      expect(
+        (callout.decoration as BoxDecoration).color,
+        colors.errorContainer,
+      );
+
+      final overwriteLocalBtn = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, '覆盖本地'),
+      );
+      expect(
+        overwriteLocalBtn.style?.backgroundColor?.resolve({}),
+        colors.error,
+      );
+      expect(
+        overwriteLocalBtn.style?.foregroundColor?.resolve({}),
+        colors.onError,
+      );
+
+      final settingsNote = tester.widget<Text>(find.text('设备设置和登录状态不变。'));
+      expect(settingsNote.style?.color, colors.onSurfaceVariant);
+
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+
+      // 2) 上传且云端较旧：破坏性按钮仍为 error 色「覆盖云端」，无「较新」在云端。
+      await tester.tap(find.byTooltip('查看云同步'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('上传'));
+      await tester.pumpAndSettle();
+      final overwriteCloudBtn = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, '覆盖云端'),
+      );
+      expect(
+        overwriteCloudBtn.style?.backgroundColor?.resolve({}),
+        colors.error,
+      );
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await fixture.dispose();
+    }
+  });
+
+  testWidgets('C8 确认后原地切到阶段进度条，成功自动关闭，失败保留并可重试与转入后台', (tester) async {
+    final fixture = await _CloudFixture.create();
+    try {
+      await fixture.pump(tester);
+
+      // 1) 失败留窗重试：打开上传确认 -> 失败 -> 无后台 SnackBar，弹窗内显示错误与重试 -> 重试成功自动关闭。
+      fixture.remote.failNextUpload = true;
+      await tester.tap(find.byTooltip('查看云同步'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('上传'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('覆盖云端'));
+      await tester.pumpAndSettle();
+
+      // 失败后弹窗保持打开，且不与后台 SnackBar 叠层竞争。
+      expect(find.textContaining('同步未完成'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, '重试'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, '关闭'), findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
+
+      // 重试并挂起远端上传，检验实时进度条与「转入后台」+「取消」。
+      final gate = Completer<void>();
+      fixture.remote.uploadGate = gate;
+      await tester.tap(find.text('重试'));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(find.text('正在上传到云端…'), findsOneWidget);
+      expect(find.text('50%'), findsOneWidget);
+      expect(find.text('转入后台'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextButton>(find.widgetWithText(TextButton, '取消'))
+            .onPressed,
+        isNotNull,
+      );
+
+      // 点击「转入后台」关闭弹层，卡片展示「正在上传…」+ 指示器且仍可点回进度弹层。
+      await tester.tap(find.text('转入后台'));
+      await tester.pumpAndSettle();
+      expect(find.text('正在上传到云端…'), findsNothing);
+      expect(find.text('正在上传…'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+      await tester.tap(find.byType(Card));
+      await tester.pumpAndSettle();
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(find.text('正在上传到云端…'), findsOneWidget);
+
+      // 放行完成：弹层自动关闭并提示上传完成。
+      gate.complete();
+      fixture.remote.uploadGate = null;
+      await tester.pumpAndSettle();
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(find.text('上传完成，已覆盖云端数据。'), findsOneWidget);
+      expect((await fixture.remote.inspect(userId: _userId))!.revision, 2);
+    } finally {
+      fixture.remote.uploadGate = null;
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await fixture.dispose();
+    }
+  });
+
+  testWidgets('C8 传输取消在提交前中止且不修改本机或云端数据', (tester) async {
+    final fixture = await _CloudFixture.create();
+    try {
+      await fixture.pump(tester);
+      final gate = Completer<void>();
+      fixture.remote.downloadGate = gate;
+
+      await tester.tap(find.byTooltip('查看云同步'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('下载'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('覆盖本地'));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(find.text('正在下载云端快照…'), findsOneWidget);
+
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(await fixture.goalTitles(), ['手机独有']);
+      gate.complete();
+      fixture.remote.downloadGate = null;
+    } finally {
+      fixture.remote.downloadGate = null;
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await fixture.dispose();
+    }
+  });
+
+  testWidgets('C9 本机与云端最新已同步状态一致时点击上传直接短路，不递增 revision', (tester) async {
+    final fixture = await _CloudFixture.create();
+    try {
+      await fixture.pump(tester);
+      // 先完成一次上传使本机指纹与云端 revision 2 对齐。
+      await tester.tap(find.byTooltip('查看云同步'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('上传'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('覆盖云端'));
+      await tester.pumpAndSettle();
+      expect((await fixture.remote.inspect(userId: _userId))!.revision, 2);
+      final uploadsAfterFirst = fixture.remote.uploadCalls;
+
+      // 再次点击上传应直接短路提示，不弹窗也不增 revision。
+      await tester.tap(find.byTooltip('查看云同步'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('上传'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('上传并覆盖云端？'), findsNothing);
+      expect(find.text('本机与云端数据一致，无需重复上传'), findsOneWidget);
+      expect(fixture.remote.uploadCalls, uploadsAfterFirst);
+      expect((await fixture.remote.inspect(userId: _userId))!.revision, 2);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await fixture.dispose();
+    }
+  });
+
+  testWidgets('C8 原子写库提交阶段取消按钮禁用，提交完成后自动关闭', (tester) async {
+    final phone = PactaDatabase(NativeDatabase.memory());
+    final desktop = PactaDatabase(NativeDatabase.memory());
+    final remote = _CountingRemote();
+    final desktopTasks = LocalTaskRepository(
+      database: desktop,
+      userId: _userId,
+      remote: InMemoryTaskRemote(),
+      now: () => DateTime.utc(2026, 10, 3, 10),
+    );
+    await desktopTasks.createGoal(
+      const GoalDraft(title: '电脑记录', classification: TaskClassification.both),
+    );
+    final desktopSync = CloudSnapshotRepository(
+      database: desktop,
+      remote: remote,
+      userId: _userId,
+      deviceId: 'desktop-a',
+      deviceName: '家里的电脑',
+    );
+    final desktopState = await desktopSync.captureLocalState();
+    await desktopSync.uploadLocal(
+      expectedRevision: 0,
+      expectedFingerprint: desktopState.fingerprint,
+    );
+    await desktopTasks.dispose();
+
+    final phoneTasks = LocalTaskRepository(
+      database: phone,
+      userId: _userId,
+      remote: InMemoryTaskRemote(),
+      now: () => DateTime.utc(2026, 10, 4, 10),
+    );
+    await phoneTasks.createGoal(
+      const GoalDraft(title: '手机独有', classification: TaskClassification.both),
+    );
+    final commitStarted = Completer<void>();
+    final commitGate = Completer<void>();
+    final phoneSync = CloudSnapshotRepository(
+      database: phone,
+      remote: remote,
+      userId: _userId,
+      deviceId: 'phone-a',
+      deviceName: '我的手机',
+      onRestoreStage: (stage) async {
+        if (stage == CloudRestoreStage.beforeReplacement) {
+          if (!commitStarted.isCompleted) commitStarted.complete();
+          await commitGate.future;
+        }
+      },
+    );
+
+    try {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CloudSyncCard(
+              repository: phoneSync,
+              onDownloaded: () async {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('查看云同步'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('下载'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('覆盖本地'));
+
+      await tester.runAsync(() => commitStarted.future);
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('正在写入本机数据库…'), findsOneWidget);
+      expect(find.text('正在提交数据，请稍候…'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextButton>(find.widgetWithText(TextButton, '取消'))
+            .onPressed,
+        isNull,
+        reason: '原子写库提交阶段不得允许取消',
+      );
+
+      commitGate.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('下载完成，已覆盖本机数据。'), findsOneWidget);
+      expect((await phoneTasks.getGoals()).single.title, '电脑记录');
+    } finally {
+      if (!commitGate.isCompleted) commitGate.complete();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await phoneTasks.dispose();
+      await phone.close();
+      await desktop.close();
     }
   });
 }
@@ -765,7 +1077,10 @@ class _CountingRemote extends InMemoryCloudSnapshotRemote {
 
   /// 非空时把云端检查挂起：用来断言弹层在读取完成前就已出现。
   Completer<void>? inspectGate;
+  Completer<void>? uploadGate;
+  Completer<void>? downloadGate;
   bool failInspect = false;
+  bool failNextUpload = false;
 
   @override
   Future<CloudSnapshotMetadata?> inspect({required String userId}) async {
@@ -773,6 +1088,13 @@ class _CountingRemote extends InMemoryCloudSnapshotRemote {
     await inspectGate?.future;
     if (failInspect) throw StateError('测试网络不可用');
     return super.inspect(userId: userId);
+  }
+
+  @override
+  Future<CloudSnapshotMetadata> download({required String userId}) async {
+    downloadCalls++;
+    await downloadGate?.future;
+    return super.download(userId: userId);
   }
 
   @override
@@ -787,8 +1109,13 @@ class _CountingRemote extends InMemoryCloudSnapshotRemote {
     String? deviceManufacturer,
     String? deviceModel,
     String? requestId,
-  }) {
+  }) async {
     uploadCalls++;
+    await uploadGate?.future;
+    if (failNextUpload) {
+      failNextUpload = false;
+      throw StateError('测试网络不可用');
+    }
     return super.upload(
       userId: userId,
       expectedRevision: expectedRevision,
@@ -801,11 +1128,5 @@ class _CountingRemote extends InMemoryCloudSnapshotRemote {
       deviceModel: deviceModel,
       requestId: requestId,
     );
-  }
-
-  @override
-  Future<CloudSnapshotMetadata> download({required String userId}) {
-    downloadCalls++;
-    return super.download(userId: userId);
   }
 }

@@ -23,6 +23,8 @@ const String cloudAutoUploadUnhandledCloudReason =
 /// 并发约定：每次异步等待之后都比较取消代次 [_generation]；所有队列写入都带
 /// 代次校验，取消之后到达的应答（含冲突/淘汰错误）不能再改写状态。
 class CloudAutoUploadCoordinator extends ChangeNotifier {
+  static const Duration defaultDebounceDuration = Duration(seconds: 10);
+
   CloudAutoUploadCoordinator({
     required this.userId,
     required this.repository,
@@ -32,6 +34,7 @@ class CloudAutoUploadCoordinator extends ChangeNotifier {
     required this.isAccessible,
     this.versionCheck,
     this.now = DateTime.now,
+    this.debounceDuration = defaultDebounceDuration,
     String Function()? requestIdFactory,
   }) : _requestIdFactory = requestIdFactory ?? (() => const Uuid().v4());
 
@@ -47,6 +50,9 @@ class CloudAutoUploadCoordinator extends ChangeNotifier {
   final Future<bool> Function() isAccessible;
   final CloudVersionCheck? versionCheck;
   final DateTime Function() now;
+
+  /// 单次今日确认后的合并去抖窗口；连续确认只触发一次上传。
+  final Duration debounceDuration;
   final String Function() _requestIdFactory;
 
   bool _enabled = false;
@@ -55,6 +61,7 @@ class CloudAutoUploadCoordinator extends ChangeNotifier {
   bool _disposed = false;
   bool _rerun = false;
   int _generation = 0;
+  Timer? _debounceTimer;
   CloudAutoUploadQueue _queue = CloudAutoUploadQueue.empty;
   String? _blockedReason;
 
@@ -89,7 +96,8 @@ class CloudAutoUploadCoordinator extends ChangeNotifier {
     final previous = _enabled;
     _enabled = value;
     if (!value) {
-      // 不等偏好落盘：在途请求的晚到应答必须立刻作废。
+      // 不等偏好落盘：在途请求的晚到应答与去抖定时器必须立刻作废。
+      _cancelDebounce();
       _generation++;
       _rerun = false;
       _blockedReason = null;
@@ -108,18 +116,33 @@ class CloudAutoUploadCoordinator extends ChangeNotifier {
     await trigger();
   }
 
-  /// 今日确认成功后调用；多次调用只合并成一条待传意图。
+  /// 今日确认成功后调用；多次调用只合并成一条待传意图，并在去抖窗口结束后触发。
   Future<void> enqueue() async {
     await _ensureLoaded();
     if (_disposed || !_enabled) return;
-    await _mutateQueue(
+    final generation = _generation;
+    final queued = await _mutateQueue(
       (queue) => _enabled ? queue.recordIntent(now().toUtc()) : queue,
+      generation,
     );
-    await trigger();
+    if (!queued || _disposed || !_enabled || generation != _generation) {
+      return;
+    }
+    if (debounceDuration <= Duration.zero) {
+      await trigger();
+      return;
+    }
+    _cancelDebounce();
+    _debounceTimer = Timer(debounceDuration, () {
+      _debounceTimer = null;
+      if (_disposed || !_enabled || generation != _generation) return;
+      unawaited(trigger());
+    });
   }
 
   /// 取消旧请求：关闭开关、恢复备份、手动同步或账号切换时调用。
   Future<void> cancelPending() async {
+    _cancelDebounce();
     _generation++;
     _rerun = false;
     _blockedReason = null;
@@ -129,6 +152,7 @@ class CloudAutoUploadCoordinator extends ChangeNotifier {
 
   /// 网络恢复、回到前台、登录或生命周期恢复后安全重试。
   Future<void> trigger() async {
+    _cancelDebounce();
     if (_disposed) return;
     await _ensureLoaded();
     if (_disposed || !_enabled) return;
@@ -390,6 +414,11 @@ class CloudAutoUploadCoordinator extends ChangeNotifier {
     return run;
   }
 
+  void _cancelDebounce() {
+    _debounceTimer?.cancel();
+    _debounceTimer = null;
+  }
+
   void _notify() {
     if (!_disposed) notifyListeners();
   }
@@ -397,6 +426,7 @@ class CloudAutoUploadCoordinator extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _cancelDebounce();
     _generation++;
     super.dispose();
   }

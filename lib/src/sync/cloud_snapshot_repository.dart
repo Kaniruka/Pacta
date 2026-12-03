@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -58,12 +59,57 @@ class CloudSnapshotSchemaOutdated extends StateError {
     : super('该上传请求使用旧版云端载荷格式，本次没有写入；请更新 Pacta 后重新同步。');
 }
 
-/// 上传在真正发出前被取消（关闭开关、切换账号、恢复备份）。
+/// 上传在真正发出前被取消（关闭开关、切换账号、恢复备份或用户手动取消）。
 ///
 /// 与“请求已发出但应答丢失”不同：这次请求没有到达服务端，因此不产生新的
 /// 请求身份，也不写成功基线。
 class CloudUploadCancelled implements Exception {
   const CloudUploadCancelled();
+
+  @override
+  String toString() => '上传已取消。';
+}
+
+/// 云同步传输的阶段性进度快照。
+class CloudSyncTransferProgress {
+  const CloudSyncTransferProgress({
+    required this.fraction,
+    required this.stageLabel,
+    this.cancellable = true,
+  });
+
+  final double fraction;
+  final String stageLabel;
+  final bool cancellable;
+}
+
+/// 协作式传输取消令牌：进入原子提交阶段前可取消并唤醒网络等待。
+class CloudSyncCancellationToken {
+  bool _cancelled = false;
+  final List<void Function()> _listeners = [];
+
+  bool get isCancelled => _cancelled;
+
+  void cancel() {
+    if (_cancelled) return;
+    _cancelled = true;
+    for (final listener in List<void Function()>.of(_listeners)) {
+      listener();
+    }
+    _listeners.clear();
+  }
+
+  void addListener(void Function() listener) {
+    if (_cancelled) {
+      listener();
+      return;
+    }
+    _listeners.add(listener);
+  }
+
+  void removeListener(void Function() listener) {
+    _listeners.remove(listener);
+  }
 }
 
 /// A whole-account business-data snapshot. Device identity, local preferences,
@@ -639,7 +685,22 @@ class CloudSnapshotRepository {
       {};
   final Map<String, String> _primaryKeyCache = {};
 
+  static const Duration defaultNetworkTimeout = Duration(seconds: 30);
+
   Future<CloudSyncResult?> loadSyncResult() => syncResultStore.load(userId);
+
+  /// 本地数据指纹与指定云端版本上一次成功同步的基线完全一致时返回 true。
+  Future<bool> isSyncedWithCloud({
+    required CloudSnapshotLocalState local,
+    required CloudSnapshotMetadata? cloud,
+  }) async {
+    if (cloud == null) return false;
+    final result = await loadSyncResult();
+    if (result == null) return false;
+    return result.cloudRevision == cloud.revision &&
+        result.localFingerprint != null &&
+        result.localFingerprint == local.fingerprint;
+  }
 
   /// 基线写入串行化：恢复、手动同步与自动上传的应答彼此有序；取消后的
   /// 晚到应答即使在恢复之后到达，也不会覆盖恢复写入的基线。
@@ -758,8 +819,28 @@ class CloudSnapshotRepository {
     String? requestId,
     CloudSnapshotLocalState? captured,
     bool Function()? isCancelled,
+    CloudSyncCancellationToken? cancellationToken,
+    void Function(CloudSyncTransferProgress progress)? onProgress,
+    Duration networkTimeout = defaultNetworkTimeout,
   }) async {
+    bool cancelled() =>
+        (isCancelled?.call() ?? false) ||
+        (cancellationToken?.isCancelled ?? false);
+
+    void report(double fraction, String stageLabel, {bool cancellable = true}) {
+      onProgress?.call(
+        CloudSyncTransferProgress(
+          fraction: fraction,
+          stageLabel: stageLabel,
+          cancellable: cancellable,
+        ),
+      );
+    }
+
+    _throwIfUploadCancelled(cancelled);
+    report(0.15, '正在准备本机快照…');
     final state = captured ?? await captureLocalState();
+    _throwIfUploadCancelled(cancelled);
     if (state.fingerprint != expectedFingerprint) {
       throw StateError('本机数据在确认期间发生变化，请重新检查后再同步。');
     }
@@ -767,22 +848,32 @@ class CloudSnapshotRepository {
     // 可能正好发生在这段等待里。发送前必须再查一次，否则会带着取消前的
     // 旧快照继续覆盖云端。
     final deviceId = await _resolveDeviceId();
-    _throwIfUploadCancelled(isCancelled);
-    final cloud = await remote.upload(
-      userId: userId,
-      expectedRevision: expectedRevision,
-      payload: state.payload,
-      deviceId: deviceId,
-      deviceName: deviceName,
-      dataUpdatedAt: state.dataUpdatedAt,
-      rowCount: state.rowCount,
-      deviceManufacturer: deviceManufacturer,
-      deviceModel: deviceModel,
-      requestId: requestId,
+    _throwIfUploadCancelled(cancelled);
+    report(0.50, '正在上传到云端…');
+    final cloud = await _runWithTimeoutAndCancel(
+      () => remote.upload(
+        userId: userId,
+        expectedRevision: expectedRevision,
+        payload: state.payload,
+        deviceId: deviceId,
+        deviceName: deviceName,
+        dataUpdatedAt: state.dataUpdatedAt,
+        rowCount: state.rowCount,
+        deviceManufacturer: deviceManufacturer,
+        deviceModel: deviceModel,
+        requestId: requestId,
+      ),
+      timeout: networkTimeout,
+      timeoutMessage: '上传超时，请检查网络后重试。',
+      token: cancellationToken,
+      isCancelled: cancelled,
+      onCancelError: () => const CloudUploadCancelled(),
     );
     // 取消（恢复、关闭开关、切换账号）之后到达的应答不得写基线：
     // 否则恢复后的“已处理版本”会被改回这次上传的 revision。
-    await _commitSyncResultGuarded(cloud, state.fingerprint, isCancelled);
+    report(0.85, '正在保存同步记录…', cancellable: false);
+    await _commitSyncResultGuarded(cloud, state.fingerprint, cancelled);
+    report(1.0, '上传完成', cancellable: false);
     return cloud;
   }
 
@@ -803,31 +894,130 @@ class CloudSnapshotRepository {
   Future<void> downloadCloud({
     required int expectedRevision,
     required String expectedFingerprint,
+    bool Function()? isCancelled,
+    CloudSyncCancellationToken? cancellationToken,
+    void Function(CloudSyncTransferProgress progress)? onProgress,
+    Duration networkTimeout = defaultNetworkTimeout,
   }) async {
+    bool cancelled() =>
+        (isCancelled?.call() ?? false) ||
+        (cancellationToken?.isCancelled ?? false);
+
+    void report(double fraction, String stageLabel, {bool cancellable = true}) {
+      onProgress?.call(
+        CloudSyncTransferProgress(
+          fraction: fraction,
+          stageLabel: stageLabel,
+          cancellable: cancellable,
+        ),
+      );
+    }
+
+    _throwIfCancelled(cancelled);
+    report(0.15, '正在校验本机状态…');
     final localBefore = await captureLocalState();
+    _throwIfCancelled(cancelled);
     if (localBefore.hasUnfinishedFlow) {
       throw StateError('预约或专注尚未结束，暂不能覆盖本机数据。');
     }
     if (localBefore.fingerprint != expectedFingerprint) {
       throw StateError('本机数据在确认期间发生变化，请重新检查后再同步。');
     }
-    final cloud = await remote.download(userId: userId);
+    report(0.45, '正在下载云端快照…');
+    final cloud = await _runWithTimeoutAndCancel(
+      () => remote.download(userId: userId),
+      timeout: networkTimeout,
+      timeoutMessage: '下载超时，请检查网络后重试。',
+      token: cancellationToken,
+      isCancelled: cancelled,
+      onCancelError: () => const CloudRestoreCancelled(),
+    );
+    _throwIfCancelled(cancelled);
     if (cloud.revision != expectedRevision) {
       throw StateError('云端快照已变化，请重新检查后再同步。');
     }
     final payload = cloud.payload;
     if (payload == null) throw StateError('Cloud snapshot has no payload.');
+    report(0.65, '正在校验快照数据…');
     final validatedRows = await _validatePayload(payload);
-    final latestCloud = await remote.inspect(userId: userId);
+    _throwIfCancelled(cancelled);
+    final latestCloud = await _runWithTimeoutAndCancel(
+      () => remote.inspect(userId: userId),
+      timeout: networkTimeout,
+      timeoutMessage: '下载校验超时，请检查网络后重试。',
+      token: cancellationToken,
+      isCancelled: cancelled,
+      onCancelError: () => const CloudRestoreCancelled(),
+    );
+    _throwIfCancelled(cancelled);
     if (latestCloud?.revision != expectedRevision) {
       throw StateError('云端快照已变化，请重新检查后再同步。');
     }
 
+    report(0.85, '正在写入本机数据库…', cancellable: false);
     final restoredFingerprint = await _replaceLocalTables(
       validatedRows: validatedRows,
       expectedFingerprint: expectedFingerprint,
     );
     await _saveSyncResult(cloud, restoredFingerprint);
+    report(1.0, '下载完成', cancellable: false);
+  }
+
+  Future<T> _runWithTimeoutAndCancel<T>(
+    Future<T> Function() action, {
+    required Duration timeout,
+    required String timeoutMessage,
+    required CloudSyncCancellationToken? token,
+    required bool Function() isCancelled,
+    required Object Function() onCancelError,
+  }) {
+    if (isCancelled()) return Future<T>.error(onCancelError());
+    final completer = Completer<T>();
+    Timer? timer;
+    void Function()? cancelListener;
+
+    void cleanup() {
+      timer?.cancel();
+      timer = null;
+      if (cancelListener != null) {
+        token?.removeListener(cancelListener);
+      }
+    }
+
+    void failOnce(Object error, [StackTrace? stackTrace]) {
+      if (completer.isCompleted) return;
+      cleanup();
+      completer.completeError(error, stackTrace);
+    }
+
+    if (token != null) {
+      cancelListener = () => failOnce(onCancelError());
+      token.addListener(cancelListener);
+      if (completer.isCompleted) return completer.future;
+    }
+
+    if (timeout > Duration.zero) {
+      timer = Timer(timeout, () {
+        failOnce(TimeoutException(timeoutMessage, timeout));
+      });
+    }
+
+    final future = Future<T>.sync(action);
+    future.then(
+      (value) {
+        if (completer.isCompleted) return;
+        cleanup();
+        if (isCancelled()) {
+          completer.completeError(onCancelError());
+          return;
+        }
+        completer.complete(value);
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        failOnce(error, stackTrace);
+      },
+    );
+    return completer.future;
   }
 
   /// 已成功写入的云端备份，最新在前。
