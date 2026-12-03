@@ -66,6 +66,7 @@ class ScheduleReminderPlan {
     required this.deliverAt,
     required this.title,
     required this.body,
+    this.exactAllowed = true,
   });
 
   /// The account that asked for this reminder.
@@ -88,6 +89,14 @@ class ScheduleReminderPlan {
   final String title;
   final String body;
 
+  /// Whether the OS allowed exact alarms when this registration was planned.
+  ///
+  /// A refused exact-alarm capability is part of the registration identity: the
+  /// same instant registered as inexact is a different delivery promise, so the
+  /// cached plan must be re-registered (upgraded) the moment the user allows
+  /// exact alarms. Without this the queue keeps the inexact alarm forever.
+  final bool exactAllowed;
+
   String get payload => ScheduleReminderRequest(
     ownerId: ownerId,
     scheduleId: scheduleId,
@@ -103,7 +112,8 @@ class ScheduleReminderPlan {
       other.deliverAt.isAtSameMomentAs(deliverAt) &&
       other.title == title &&
       other.body == body &&
-      other.payload == payload;
+      other.payload == payload &&
+      other.exactAllowed == exactAllowed;
 }
 
 /// Resolves owned schedules into platform delivery plans.
@@ -112,8 +122,10 @@ class ScheduleReminderPlan {
 /// record; this planner only turns the persisted business times into delivery
 /// instants. Business offsets stay authoritative: a timed schedule delivers at
 /// its stored start instant minus the stored minute offset, and an all-day
-/// schedule resolves the account civil day boundary at its midnight, never an
-/// invented wall-clock hour and never the device zone.
+/// schedule resolves the account civil day at [allDayBaselineHour] on the
+/// display-time-zone wall clock: an all-day entry has no start hour of its own,
+/// so a midnight delivery would wake the user in the middle of the night. The
+/// device zone is never consulted.
 class ScheduleReminderPlanner {
   ScheduleReminderPlanner._();
 
@@ -129,12 +141,18 @@ class ScheduleReminderPlanner {
   /// Largest stored reminder offset a schedule may carry.
   static const Duration maxReminderOffset = Duration(days: 7);
 
+  /// 全天日程没有自己的钟点：提醒基准取显示时区当天的这个整点。
+  ///
+  /// 09:00 是早间惯例时刻，用户能在一天开始时看到它；午夜投递只会把人叫醒。
+  static const int allDayBaselineHour = 9;
+
   static List<ScheduleReminderPlan> plan({
     required Iterable<Schedule> schedules,
     required DateTime now,
     required String timeZoneId,
     required String ownerId,
     Duration horizon = horizon,
+    bool exactAllowed = true,
   }) {
     final location = _locationFor(timeZoneId);
     final nowUtc = now.toUtc();
@@ -171,6 +189,7 @@ class ScheduleReminderPlanner {
               deliverAt: targets[identity]!.deliverAt,
               title: '日程提醒',
               body: targets[identity]!.body,
+              exactAllowed: exactAllowed,
             ),
         ]..sort((left, right) {
           final byTime = left.deliverAt.compareTo(right.deliverAt);
@@ -207,6 +226,7 @@ class ScheduleReminderPlanner {
         parsed.year,
         parsed.month,
         parsed.day,
+        allDayBaselineHour,
       ).toUtc();
       dateKey = date;
       bodySuffix = '全天';

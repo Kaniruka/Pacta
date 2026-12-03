@@ -16,6 +16,7 @@ class FocusDevicePreferences {
     this.dailyOpenReminderMinutesAfterMidnight = 9 * 60,
     this.dailyOpenReminderTimeChosen = false,
     this.notificationPermissionRequested = false,
+    this.scheduleRemindersEnabled = true,
   });
 
   final bool notificationsEnabled;
@@ -35,6 +36,12 @@ class FocusDevicePreferences {
   /// settings entry instead of another request.
   final bool notificationPermissionRequested;
 
+  /// 日程提醒的独立开关，默认开启。
+  ///
+  /// 与「专注流程通知」解耦：关掉预约/专注的流程事件，不该连带把用户在日程上
+  /// 设的提醒一起静音。只要用户在安排上设了提醒且系统通知权限可用，就排程。
+  final bool scheduleRemindersEnabled;
+
   FocusDevicePreferences copyWith({
     bool? notificationsEnabled,
     bool? backgroundRunningEnabled,
@@ -44,6 +51,7 @@ class FocusDevicePreferences {
     int? dailyOpenReminderMinutesAfterMidnight,
     bool? dailyOpenReminderTimeChosen,
     bool? notificationPermissionRequested,
+    bool? scheduleRemindersEnabled,
   }) => FocusDevicePreferences(
     notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
     backgroundRunningEnabled:
@@ -62,6 +70,8 @@ class FocusDevicePreferences {
         dailyOpenReminderTimeChosen ?? this.dailyOpenReminderTimeChosen,
     notificationPermissionRequested:
         notificationPermissionRequested ?? this.notificationPermissionRequested,
+    scheduleRemindersEnabled:
+        scheduleRemindersEnabled ?? this.scheduleRemindersEnabled,
   );
 }
 
@@ -80,6 +90,7 @@ class FocusDevicePreferencesStore {
       'daily_open_reminder_time_chosen';
   static const _notificationPermissionRequestedKey =
       'notification_permission_requested';
+  static const _scheduleRemindersEnabledKey = 'schedule_reminders_enabled';
   static const defaultNationalFocusReminderMinute = 22 * 60;
   static const defaultDailyOpenReminderMinute = 9 * 60;
 
@@ -122,6 +133,8 @@ class FocusDevicePreferencesStore {
       notificationPermissionRequested:
           _preferences.getBool(_key(_notificationPermissionRequestedKey)) ??
           false,
+      scheduleRemindersEnabled:
+          _preferences.getBool(_key(_scheduleRemindersEnabledKey)) ?? true,
     );
   }
 
@@ -164,6 +177,10 @@ class FocusDevicePreferencesStore {
     await _preferences.setBool(
       _key(_notificationPermissionRequestedKey),
       preferences.notificationPermissionRequested,
+    );
+    await _preferences.setBool(
+      _key(_scheduleRemindersEnabledKey),
+      preferences.scheduleRemindersEnabled,
     );
   }
 

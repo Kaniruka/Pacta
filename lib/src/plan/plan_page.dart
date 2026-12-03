@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -809,8 +810,48 @@ class _PlanPageState extends ConsumerState<PlanPage> {
         // 与专注倒计时共用同一个注入时钟：日期、今天标记和月视图都能
         // 在同一份 fixture 里被固定，页面不各自读取系统时间。
         now: ref.watch(displayClockProvider),
+        // 带提醒的安排在保存前确认系统权限；日程提醒与专注流程通知解耦，
+        // 所以这里问的是日程提醒自己那条路径。
+        onReminderPermissionNeeded: _ensureScheduleReminderPermission,
+        onOpenNotificationSettings: _openNotificationSettings,
       ),
     );
+  }
+
+  /// 带提醒的安排需要通知权限，精确闹钟权限决定它是否准时。
+  ///
+  /// 两个能力都不可用时返回 false，日历给一条非阻塞提示。申请本身对已经
+  /// 允许过的设备是空操作，所以每次保存带提醒的安排都可以安全调用。
+  Future<bool> _ensureScheduleReminderPermission() async {
+    final service = ref.read(focusNotificationServiceProvider);
+    try {
+      final notificationsAllowed = await service.notificationsAllowed();
+      if (!notificationsAllowed) {
+        final granted = await service.ensureNotificationPermissionForUse(
+          forScheduleReminder: true,
+        );
+        if (!granted) return false;
+      }
+      if (Platform.isAndroid && !await service.exactAlarmsAllowed()) {
+        // 精确闹钟只是精度：用户拒绝时仍然排程，只提示可能延迟。
+        await service.requestExactAlarmPermission();
+      }
+      await service.reconcileSchedulesNow();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 提示里的「前往设置」：打开系统通知与精确闹钟所在的应用设置页。
+  Future<void> _openNotificationSettings() async {
+    try {
+      await ref
+          .read(focusNotificationServiceProvider)
+          .openNotificationSettings();
+    } catch (_) {
+      // 系统屏幕不可用时提示仍然说明情况，不额外弹一个错误。
+    }
   }
 
   Future<void> _createGoal(

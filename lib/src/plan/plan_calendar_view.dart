@@ -46,6 +46,8 @@ class PlanCalendarView extends StatefulWidget {
     this.initialDay,
     this.highlightScheduleId,
     this.almanac,
+    this.onReminderPermissionNeeded,
+    this.onOpenNotificationSettings,
   });
 
   final ScheduleRepository repository;
@@ -65,6 +67,16 @@ class PlanCalendarView extends StatefulWidget {
 
   /// 旧历/节气/休班知识；为 null 时由页面自己从 assets 加载。
   final CalendarAlmanac? almanac;
+
+  /// 带提醒的安排被创建或编辑后，请调用方确认通知与精确闹钟权限。
+  ///
+  /// 日历视图不持有通知服务（它只负责自有日程），权限申请由注入方提供；
+  /// 返回 false 表示权限仍不可用，页面给一条非阻塞提示，提示里的入口调用
+  /// [onOpenNotificationSettings]。
+  final Future<bool> Function()? onReminderPermissionNeeded;
+
+  /// 提示里「前往设置」的动作；为空时提示只说明情况，不提供入口。
+  final VoidCallback? onOpenNotificationSettings;
 
   @override
   State<PlanCalendarView> createState() => _PlanCalendarViewState();
@@ -822,6 +834,9 @@ class _PlanCalendarViewState extends State<PlanCalendarView> {
       now: widget.now,
     );
     if (result == null) return;
+    // 带提醒的安排在保存前先确认权限：否则用户以为设了提醒，系统却排不下。
+    await _ensureReminderPermissions(result.reminderMinutesBefore);
+    if (!mounted) return;
     try {
       final spec = result.repeat.spec;
       if (spec != null) {
@@ -843,6 +858,42 @@ class _PlanCalendarViewState extends State<PlanCalendarView> {
       if (!mounted) return;
       _showError(context, '安排没有保存，请稍后重试。');
     }
+  }
+
+  /// 创建或编辑带提醒的安排时主动申请通知权限。
+  ///
+  /// 权限不可用不写任何失败：安排照样保存，用户收到一条非阻塞提示，提示里
+  /// 有直达系统设置的入口。没有注入回调时这里什么都不做。
+  Future<void> _ensureReminderPermissions(int? reminderMinutesBefore) async {
+    if (reminderMinutesBefore == null) return;
+    final request = widget.onReminderPermissionNeeded;
+    if (request == null) return;
+    bool granted;
+    try {
+      granted = await request();
+    } catch (_) {
+      granted = false;
+    }
+    if (granted || !mounted) return;
+    _showReminderPermissionNotice();
+  }
+
+  /// 非阻塞提示：提醒已保存，但系统还没允许它按时送达。
+  void _showReminderPermissionNotice() {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    messenger.showSnackBar(
+      SnackBar(
+        content: const Text('安排已保存。系统还未允许通知或精确提醒，这条提醒可能不会按时送达。'),
+        action: SnackBarAction(
+          label: '前往设置',
+          onPressed: () {
+            // 直达系统设置：通知与精确闹钟都在同一个应用设置页里。
+            widget.onOpenNotificationSettings?.call();
+          },
+        ),
+      ),
+    );
   }
 
   /// 既有重复实例所属规则：重复设置与规则级提醒；规则缺失时返回 null。
@@ -887,6 +938,8 @@ class _PlanCalendarViewState extends State<PlanCalendarView> {
       existingRuleReminder: ruleState?.reminder,
     );
     if (result == null) return;
+    await _ensureReminderPermissions(result.reminderMinutesBefore);
+    if (!mounted) return;
     if (schedule.isRecurring) {
       try {
         // 界面总是显式提交可见的提醒选择：整数或清除，从不依赖省略。

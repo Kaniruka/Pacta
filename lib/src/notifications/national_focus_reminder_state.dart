@@ -7,11 +7,19 @@ class NationalFocusReminderSchedule {
     required this.dayKey,
     required this.scheduledAt,
     required this.repeatsDaily,
+    this.exactAllowed = false,
   });
 
   final String dayKey;
   final DateTime scheduledAt;
   final bool repeatsDaily;
+
+  /// Whether the OS allowed exact alarms when this reminder was registered.
+  ///
+  /// Like the ordinary schedule reminders, the capability is part of the
+  /// registration: granting exact alarms must re-register the pending alarm
+  /// exactly once instead of leaving the inexact trigger in the queue.
+  final bool exactAllowed;
 }
 
 /// Durable device-local delivery markers for National Focus reminders.
@@ -22,6 +30,7 @@ class NationalFocusReminderStateStore {
   static const _scheduledDayKey = 'national_focus_reminder_scheduled_day';
   static const _scheduledAtKey = 'national_focus_reminder_scheduled_at_utc_ms';
   static const _repeatsDailyKey = 'national_focus_reminder_repeats_daily';
+  static const _scheduledExactKey = 'national_focus_reminder_scheduled_exact';
 
   final SharedPreferences _preferences;
 
@@ -43,6 +52,7 @@ class NationalFocusReminderStateStore {
         isUtc: true,
       ),
       repeatsDaily: _preferences.getBool(_key(_repeatsDailyKey)) ?? false,
+      exactAllowed: _preferences.getBool(_key(_scheduledExactKey)) ?? false,
     );
   }
 
@@ -53,6 +63,7 @@ class NationalFocusReminderStateStore {
       schedule.scheduledAt.toUtc().millisecondsSinceEpoch,
     );
     await _preferences.setBool(_key(_repeatsDailyKey), schedule.repeatsDaily);
+    await _preferences.setBool(_key(_scheduledExactKey), schedule.exactAllowed);
   }
 
   Future<void> markSent(String dayKey) async {
@@ -64,5 +75,6 @@ class NationalFocusReminderStateStore {
     await _preferences.remove(_key(_scheduledDayKey));
     await _preferences.remove(_key(_scheduledAtKey));
     await _preferences.remove(_key(_repeatsDailyKey));
+    await _preferences.remove(_key(_scheduledExactKey));
   }
 }
