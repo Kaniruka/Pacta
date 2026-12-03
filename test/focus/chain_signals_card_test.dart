@@ -5,6 +5,7 @@ import 'package:pacta/src/focus/chain_signals_card.dart'
     show
         ChainSignalInstructions,
         FocusChainOverview,
+        FocusStreakBadge,
         appointmentEntryRule,
         appointmentNoteKey,
         focusChainNoteKey,
@@ -53,7 +54,9 @@ void main() {
     );
     expect(find.byKey(appointmentEditKey), findsOneWidget);
     expect(find.byType(IconButton), findsNWidgets(2));
-    expect(find.text('12'), findsOneWidget);
+    // 当前连续是 `#N` 状态胶囊，历史最高退成一行副文本。
+    expect(find.text('#7'), findsOneWidget);
+    expect(find.text('最高 12'), findsOneWidget);
     expect(find.text('1小时30分'), findsOneWidget);
     // 三条链都带「累计/平均」：预约链不再只有连续次数、没有时长。
     expect(find.text('累计'), findsNWidgets(3));
@@ -61,8 +64,9 @@ void main() {
     // 表头行已删除：数字直接跟在自己的链名下读，不再靠表格列对齐。
     expect(find.text('当前连续'), findsNothing);
     expect(find.text('历史最高'), findsNothing);
-    expect(find.text('连续'), findsNWidgets(3));
-    expect(find.text('最高'), findsNWidgets(3));
+    expect(find.byType(FocusStreakBadge), findsNWidgets(3));
+    expect(find.text('#0'), findsNWidgets(2));
+    expect(find.textContaining('最高 '), findsNWidgets(3));
     await _disposeWidget(tester);
   });
 
@@ -143,7 +147,7 @@ void main() {
           );
           expect(find.text(action), findsOneWidget);
           expect(find.text('100000小时'), findsOneWidget);
-          expect(find.text('12'), findsOneWidget);
+          expect(find.text('最高 12'), findsOneWidget);
           await _openEditor(tester, markerEditKey);
           expect(find.widgetWithText(TextField, action), findsOneWidget);
           await tester.enterText(find.byType(TextField), '取消的修改');
@@ -194,7 +198,8 @@ void main() {
       for (final title in ['精锐链', '普通链', '预约链']) {
         expect(find.text(title), findsOneWidget);
       }
-      expect(find.text('0'), findsNWidgets(6));
+      expect(find.text('#0'), findsNWidgets(3));
+      expect(find.text('最高 0'), findsNWidgets(3));
       expect(find.text('累计'), findsNWidgets(3));
       expect(find.text('平均'), findsNWidgets(3));
       expect(find.text('0分钟'), findsNWidgets(6));

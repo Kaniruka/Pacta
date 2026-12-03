@@ -47,12 +47,14 @@ void main() {
     testWidgets('只保留目标名、已专注进度与预计时长', (tester) async {
       await _pumpPicker(tester, goals: _goals());
 
-      expect(_subtitleOf(tester, '精读一章'), '每日精进，已专注 0分 / 48小时');
-      expect(_subtitleOf(tester, '整理笔记'), '每日精进，已专注 25分 / 1小时30分');
-      expect(_subtitleOf(tester, '写摘要'), '每日精进，已专注 0分 / 25分钟');
-      expect(_subtitleOf(tester, '复盘'), '每日精进，尚未专注');
-      expect(_subtitleOf(tester, '晨间冥想'), '每日精进，已专注 45秒');
-      expect(_subtitleOf(tester, '双模式任务'), '每日精进，已专注 1小时 / 1小时');
+      // 「全部」页已按目标分组：目标名只在折叠头上出现一次，
+      // 组内副标题只留预计时长与已专注进度。
+      expect(_subtitleOf(tester, '精读一章'), '已专注 0分 / 48小时');
+      expect(_subtitleOf(tester, '整理笔记'), '已专注 25分 / 1小时30分');
+      expect(_subtitleOf(tester, '写摘要'), '已专注 0分 / 25分钟');
+      expect(_subtitleOf(tester, '复盘'), '尚未专注');
+      expect(_subtitleOf(tester, '晨间冥想'), '已专注 45秒');
+      expect(_subtitleOf(tester, '双模式任务'), '已专注 1小时 / 1小时');
 
       // 不再回显左侧图标已经表达的分类，也不再写无意义的未设置占位。
       expect(find.textContaining('目标：'), findsNothing);

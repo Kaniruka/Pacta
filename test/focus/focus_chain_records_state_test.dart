@@ -38,12 +38,14 @@ void main() {
     expect(repository.chainReads, 2);
     expect(repository.appointmentReads, 2);
     expect(find.text('链记录读取失败，请重试。'), findsNothing);
-    // 精锐链 7/9、普通链 0/0、预约链 4/6 以对齐表格的数字单元格呈现。
-    expect(find.text('7'), findsOneWidget);
-    expect(find.text('9'), findsOneWidget);
-    expect(find.text('4'), findsOneWidget);
-    expect(find.text('6'), findsOneWidget);
-    expect(find.text('0'), findsNWidgets(2));
+    // 精锐链 7/9、普通链 0/0、预约链 4/6：当前连续是 `#N` 胶囊，
+    // 历史最高退成「最高 N」副文本。
+    expect(find.text('#7'), findsOneWidget);
+    expect(find.text('最高 9'), findsOneWidget);
+    expect(find.text('#4'), findsOneWidget);
+    expect(find.text('最高 6'), findsOneWidget);
+    expect(find.text('#0'), findsOneWidget);
+    expect(find.text('最高 0'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();

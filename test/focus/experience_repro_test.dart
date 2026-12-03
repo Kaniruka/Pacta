@@ -122,7 +122,7 @@ void main() {
 
       expect(find.text('已专注 25分钟'), findsOneWidget);
       await h.openTab(tester, '专注链');
-      expect(find.text('1'), findsWidgets, reason: '专注链次数应加 1');
+      expect(find.text('#1'), findsOneWidget, reason: '专注链次数应加 1');
       expect(
         find.descendant(of: _metric('精锐链', '累计'), matching: find.text('25分钟')),
         findsOneWidget,
@@ -141,10 +141,7 @@ void main() {
 
       await tester.tap(find.byTooltip('开始专注'));
       await _boundedSettle(tester);
-      await tester.tap(find.byType(DropdownButtonFormField<FocusChainMode>));
-      await _boundedSettle(tester);
-      await tester.tap(find.text('精锐链').last);
-      await _boundedSettle(tester);
+      await _selectMode(tester, '精锐链');
       await tester.tap(find.text('开始准备（15分钟）'));
       await _boundedSettle(tester);
 
@@ -209,7 +206,7 @@ void main() {
         findsOneWidget,
         reason: '后台恢复结算后累计应为 25 分钟',
       );
-      expect(find.text('1'), findsWidgets);
+      expect(find.text('#1'), findsOneWidget);
     } finally {
       await h.teardown(tester);
     }
@@ -269,7 +266,7 @@ void main() {
         find.descendant(of: _metric('精锐链', '累计'), matching: find.text('20分钟')),
         findsOneWidget,
       );
-      expect(find.text('1'), findsWidgets);
+      expect(find.text('#1'), findsOneWidget);
     } finally {
       await h.teardown(tester);
     }
@@ -313,7 +310,7 @@ void main() {
         findsOneWidget,
         reason: '专注链卡片累计应为 35 分钟',
       );
-      expect(find.text('2'), findsWidgets, reason: '第二次完成后连续次数为 2');
+      expect(find.text('#2'), findsOneWidget, reason: '第二次完成后连续次数为 2');
     } finally {
       await h.teardown(tester);
     }
@@ -356,10 +353,7 @@ void main() {
         findsOneWidget,
         reason: '首次且无上次模式时双分类任务默认普通链',
       );
-      await tester.tap(find.byType(DropdownButtonFormField<FocusChainMode>));
-      await _boundedSettle(tester);
-      await tester.tap(find.text('精锐链').last);
-      await _boundedSettle(tester);
+      await _selectMode(tester, '精锐链');
       await tester.tap(find.text('开始倒计时'));
       await _boundedSettle(tester);
       final session = (await h.focus.getActiveSession())!;
@@ -391,6 +385,18 @@ void main() {
 /// 链表中指定链的指标（如"精锐链"的"累计"）所在格。
 Finder _metric(String chainTitle, String label) =>
     find.byKey(ValueKey('focus-chain-stat-$chainTitle-$label'));
+
+/// 在专注设置弹窗里点选模式分段：分段标签由链名 + `#N` 胶囊组成，
+/// 按链名文本命中的是分段内的那一段，命中后立即切换选中态。
+Future<void> _selectMode(WidgetTester tester, String label) async {
+  final segment = find.descendant(
+    of: find.byType(SegmentedButton<FocusChainMode>),
+    matching: find.text(label),
+  );
+  expect(segment, findsOneWidget, reason: '模式分段里应有「$label」');
+  await tester.tap(segment);
+  await _boundedSettle(tester);
+}
 
 /// 有界等待：完成路由/对话框动画，但不等周期性定时器。
 Future<void> _boundedSettle(WidgetTester tester) async {
@@ -474,10 +480,7 @@ class _Harness {
   Future<void> startEliteFromBoard(WidgetTester tester) async {
     await tester.tap(find.byTooltip('开始专注'));
     await _boundedSettle(tester);
-    await tester.tap(find.byType(DropdownButtonFormField<FocusChainMode>));
-    await _boundedSettle(tester);
-    await tester.tap(find.text('精锐链').last);
-    await _boundedSettle(tester);
+    await _selectMode(tester, '精锐链');
     await tester.tap(find.text('开始倒计时'));
     await _boundedSettle(tester);
   }

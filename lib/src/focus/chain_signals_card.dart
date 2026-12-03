@@ -2,7 +2,6 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
-import '../theme/pacta_fonts.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../ui/pacta_grouped_list.dart';
@@ -31,6 +30,77 @@ const focusChainNoteKey = ValueKey('focus-chain-note');
 
 /// 预约链入口提示的键：卡片与测试共用。
 const appointmentNoteKey = ValueKey('focus-chain-appointment-note');
+
+/// 当前连续端正的语义：0 连击用中性语气，有连击用主色语气。
+PactaStatusBadgeTone focusStreakTone(int current) =>
+    current > 0 ? PactaStatusBadgeTone.primary : PactaStatusBadgeTone.neutral;
+
+/// 三链当前连续的只读投影：同一条链出现多次时后者覆盖。
+///
+/// 选择任务页、开始专注弹窗、执行页与预约准备页都用这一份口径读取，
+/// 读不到记录时按 0 计——图形层不自行推断连胜。
+Map<FocusChainMode, int> focusStreakByMode(List<FocusChainRecord> records) {
+  final streaks = <FocusChainMode, int>{
+    for (final mode in FocusChainMode.values) mode: 0,
+  };
+  for (final record in records) {
+    streaks[record.mode] = record.currentConsecutive;
+  }
+  return streaks;
+}
+
+/// 当前连续 `#N` 胶囊：链表、模式选择与会话页共用同一份外观。
+///
+/// 0 连击也保留胶囊（中性语气），用户因此始终读得到「当前这一档是多少」，
+/// 不必等断链后才发现数字消失。
+class FocusStreakBadge extends StatelessWidget {
+  const FocusStreakBadge({
+    super.key,
+    required this.current,
+    this.semanticsLabel,
+  });
+
+  final int current;
+
+  /// 读屏用的完整句子；为空时只读胶囊文本。
+  final String? semanticsLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final badge = PactaStatusBadge(
+      label: '#$current',
+      tone: focusStreakTone(current),
+    );
+    final label = semanticsLabel;
+    if (label == null) return badge;
+    return Semantics(label: label, excludeSemantics: true, child: badge);
+  }
+}
+
+/// 模式分段标签：链名 + `#N` 连续胶囊。
+///
+/// 链名保持纯文本（读屏与既有按链名定位的交互仍能命中），连续次数由
+/// 胶囊单独承担；缩放交给调用方的 FittedBox，360dp 窄屏也不折行。
+class FocusModeSegmentLabel extends StatelessWidget {
+  const FocusModeSegmentLabel({
+    super.key,
+    required this.mode,
+    required this.current,
+  });
+
+  final FocusChainMode mode;
+  final int current;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(mode.label, maxLines: 1, softWrap: false),
+      const SizedBox(width: PactaSpacing.xs),
+      FocusStreakBadge(current: current),
+    ],
+  );
+}
 
 /// 柔色圆底图标井：链名与承诺动作共用同一档视觉节奏。
 ///
@@ -291,42 +361,26 @@ class FocusChainOverview extends StatelessWidget {
                   ),
           ),
           const SizedBox(width: PactaSpacing.md),
+          // 右侧数值列：当前连续升级成 `#N` 状态胶囊（断链后降到中性语气），
+          // 历史最高退成一行副文本；三张卡仍共用同一套两行结构，等高不变。
           Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Semantics(
-                label: '$label当前连续 $current 次',
-                excludeSemantics: true,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    Text('$current', style: _primaryValueStyle(theme)),
-                    const SizedBox(width: PactaSpacing.xxs),
-                    Text('连续', style: captionStyle),
-                  ],
-                ),
+              FocusStreakBadge(
+                key: ValueKey('focus-chain-streak-$label'),
+                current: current,
+                semanticsLabel: '当前连续 $current 次',
               ),
               const SizedBox(height: PactaSpacing.xxs),
               Semantics(
                 label: '$label历史最高 $best 次',
                 excludeSemantics: true,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    Text('最高', style: captionStyle),
-                    const SizedBox(width: PactaSpacing.xxs),
-                    Text(
-                      '$best',
-                      style: captionStyle?.copyWith(
-                        fontFeatures: const [ui.FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  '最高 $best',
+                  style: captionStyle?.copyWith(
+                    fontFeatures: const [ui.FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
             ],
@@ -340,17 +394,6 @@ class FocusChainOverview extends StatelessWidget {
     }
     return content;
   }
-
-  /// 当前连续：主强调数字，字重 600 + 等宽数字。
-  ///
-  /// 字阶取 titleMedium 而不是 titleLarge：卡片只有两行，主数字再高出一档
-  /// 会把整张卡拉高 4dp，三张卡就吃掉首屏一档间距；强调由字重与等宽数字
-  /// 承担，不再靠压过链名的字阶。
-  TextStyle? _primaryValueStyle(ThemeData theme) =>
-      theme.textTheme.titleMedium?.copyWith(
-        fontFeatures: const [ui.FontFeature.tabularFigures()],
-        fontWeight: PactaFonts.semibold,
-      );
 
   /// 「累计 / 平均」一行：三条链共用同一结构，只有时长文本不同。
   ///

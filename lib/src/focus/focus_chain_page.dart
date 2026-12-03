@@ -382,6 +382,9 @@ class _FocusChainPageState extends ConsumerState<FocusChainPage> {
       final mode = recovered
           ? FocusChainMode.regular
           : await repository.getLastMode();
+      // 首屏已经读过链记录：选择任务页与设置弹窗直接拿到当前连续，
+      // 两页都不必再各查一次；读失败只退回 0，不阻塞开始流程。
+      final streaks = recovered ? null : await _readStreaks(repository);
       if (!mounted) return;
       // 弹窗刚创建的对象自带任务标题（用户点的就是那张卡），标题随结果一起
       // 回来；只有从已有流程恢复时才按原逻辑回查一次任务树。
@@ -389,7 +392,8 @@ class _FocusChainPageState extends ConsumerState<FocusChainPage> {
           ? _FocusStartSelection.fromObject(activeSession ?? activeAppointment!)
           : await Navigator.of(context).push<_FocusStartSelection>(
               MaterialPageRoute<_FocusStartSelection>(
-                builder: (_) => FocusTaskPickerPage(initialMode: mode),
+                builder: (_) =>
+                    FocusTaskPickerPage(initialMode: mode, streaks: streaks),
               ),
             );
       if (!mounted || selection == null) return;
@@ -415,6 +419,17 @@ class _FocusChainPageState extends ConsumerState<FocusChainPage> {
       if (mounted) showFocusError(context, error);
     } finally {
       if (mounted) setState(() => _openingTaskPicker = false);
+    }
+  }
+
+  /// 三链当前连续：读失败按 0 计，选择任务页不会因为一次读库失败卡住。
+  Future<Map<FocusChainMode, int>?> _readStreaks(
+    FocusRepository repository,
+  ) async {
+    try {
+      return focusStreakByMode(await repository.getChainRecords());
+    } catch (_) {
+      return null;
     }
   }
 
@@ -797,9 +812,13 @@ class FocusTaskPickerPage extends ConsumerStatefulWidget {
   const FocusTaskPickerPage({
     super.key,
     this.initialMode = FocusChainMode.regular,
+    this.streaks,
   });
 
   final FocusChainMode initialMode;
+
+  /// 父级已读到的当前连续；为空时本页自行读取，读不到按 0 显示。
+  final Map<FocusChainMode, int>? streaks;
 
   @override
   ConsumerState<FocusTaskPickerPage> createState() =>
@@ -820,6 +839,12 @@ class _FocusTaskPickerPageState extends ConsumerState<FocusTaskPickerPage> {
   bool _openingSetup = false;
   late final PageController _pageController;
 
+  /// 「全部」页里被收起的目标：新到一帧流数据不会重置用户的选择。
+  final Set<String> _collapsedGoalIds = <String>{};
+
+  /// 顶部分段上的当前连续；读不到记录时按 0 显示，不伪造连胜。
+  Map<FocusChainMode, int> _streaks = const {};
+
   /// 程序化切页的目标与进行标记：跨两页时 `onPageChanged` 会先报中间页，
   /// 不能让它把胶囊高亮改回中间那一档。
   TaskClassification? _animatingToFilter;
@@ -833,6 +858,26 @@ class _FocusTaskPickerPageState extends ConsumerState<FocusTaskPickerPage> {
   void initState() {
     super.initState();
     _pageController = PageController();
+    final provided = widget.streaks;
+    if (provided != null) {
+      _streaks = provided;
+    } else {
+      unawaited(_loadStreaks());
+    }
+  }
+
+  /// 读取三链当前连续；失败只退回 0，不阻塞任务列表。
+  Future<void> _loadStreaks() async {
+    Map<FocusChainMode, int> streaks;
+    try {
+      streaks = focusStreakByMode(
+        await ref.read(focusRepositoryProvider).getChainRecords(),
+      );
+    } catch (_) {
+      streaks = focusStreakByMode(const []);
+    }
+    if (!mounted) return;
+    setState(() => _streaks = streaks);
   }
 
   @override
@@ -877,24 +922,46 @@ class _FocusTaskPickerPageState extends ConsumerState<FocusTaskPickerPage> {
                     gutter,
                     PactaSpacing.sm,
                   ),
-                  child: SegmentedButton<TaskClassification?>(
-                    segments: const [
-                      ButtonSegment<TaskClassification?>(
-                        value: null,
-                        label: Text('全部'),
+                  // 分段标签在 360dp 与两倍字号下都要留出 `#N`：整体等比收缩，
+                  // 不换行、不溢出，也不牺牲分段各自的 48dp 命中高度。
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: SegmentedButton<TaskClassification?>(
+                      key: const ValueKey('focus-task-picker-filter'),
+                      showSelectedIcon: false,
+                      style: SegmentedButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                        visualDensity: VisualDensity.standard,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: PactaSpacing.md,
+                          vertical: PactaSpacing.xs,
+                        ),
                       ),
-                      ButtonSegment<TaskClassification?>(
-                        value: TaskClassification.elite,
-                        label: Text('精锐'),
-                      ),
-                      ButtonSegment<TaskClassification?>(
-                        value: TaskClassification.regular,
-                        label: Text('普通'),
-                      ),
-                    ],
-                    selected: {_filter},
-                    onSelectionChanged: (values) =>
-                        _selectFilter(values.single),
+                      segments: [
+                        const ButtonSegment<TaskClassification?>(
+                          value: null,
+                          label: Text('全部'),
+                        ),
+                        ButtonSegment<TaskClassification?>(
+                          value: TaskClassification.elite,
+                          label: _streakSegmentLabel(
+                            '精锐',
+                            FocusChainMode.elite,
+                          ),
+                        ),
+                        ButtonSegment<TaskClassification?>(
+                          value: TaskClassification.regular,
+                          label: _streakSegmentLabel(
+                            '普通',
+                            FocusChainMode.regular,
+                          ),
+                        ),
+                      ],
+                      selected: {_filter},
+                      onSelectionChanged: (values) =>
+                          _selectFilter(values.single),
+                    ),
                   ),
                 ),
               ),
@@ -974,50 +1041,166 @@ class _FocusTaskPickerPageState extends ConsumerState<FocusTaskPickerPage> {
     if (entries.isEmpty) {
       return const Center(child: Text('当前筛选下没有可开始的任务。'));
     }
+    // 「全部」按目标分组：仓库顺序就是用户的置顶与手动排序，分组不重排；
+    // 「精锐」「普通」两页维持扁平列表，分类筛选下再分组只会多一层噪音。
+    final grouped = filter == null;
+    final rows = grouped
+        ? _groupedRows(entries)
+        : <Widget>[
+            for (final entry in entries) _taskCard(entry.goal, entry.task),
+          ];
     return ListView.separated(
       // 每页独立保存滚动位置：从精锐滑回全部不会跳回顶部。
       key: PageStorageKey<String>('focus-task-picker-list-$index'),
       padding: EdgeInsets.fromLTRB(gutter, 0, gutter, PactaSpacing.xl),
-      itemCount: entries.length,
+      itemCount: rows.length,
       // 主题把 Card 的外边距设为 0，连续卡片会紧贴；
       // 任务卡之间补一档 8dp，滚动时仍能区分相邻任务。
       separatorBuilder: (context, index) =>
-          const SizedBox(height: PactaSpacing.sm),
-      itemBuilder: (context, index) {
-        final entry = entries[index];
-        final task = entry.task;
-        return Card(
-          child: ListTile(
-            leading: _TaskTypeWell(classification: task.classification),
-            title: Text(task.title),
-            subtitle: Text(_taskSubtitle(entry.goal, task)),
-            onTap: () => _showSetup(task),
-            trailing: Tooltip(
-              message: '开始任务：${task.title}',
-              child: FilledButton.tonal(
-                onPressed: () => _showSetup(task),
-                child: const Text('开始'),
+          SizedBox(height: grouped ? PactaSpacing.md : PactaSpacing.sm),
+      itemBuilder: (context, index) => rows[index],
+    );
+  }
+
+  /// 分组页的行：每个目标一段——折叠头 + （展开时的）组内任务卡。
+  ///
+  /// 跳过没有未完成任务的目标：空组只会把可开始的任务推离首屏。
+  List<Widget> _groupedRows(List<({Goal goal, Task task})> entries) {
+    final byGoal = <String, List<Task>>{};
+    final goals = <Goal>[];
+    for (final entry in entries) {
+      final tasks = byGoal.putIfAbsent(entry.goal.id, () {
+        goals.add(entry.goal);
+        return <Task>[];
+      });
+      tasks.add(entry.task);
+    }
+    return [
+      for (final goal in goals)
+        _goalGroup(
+          goal: goal,
+          tasks: byGoal[goal.id]!,
+          collapsed: _collapsedGoalIds.contains(goal.id),
+        ),
+    ];
+  }
+
+  /// 一组目标：可点的折叠头（目标名 + 置顶标 + 未完成数量 + 展开箭头）。
+  Widget _goalGroup({
+    required Goal goal,
+    required List<Task> tasks,
+    required bool collapsed,
+  }) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Column(
+      key: ValueKey('focus-task-group-${goal.id}'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          button: true,
+          expanded: !collapsed,
+          child: InkWell(
+            key: ValueKey('focus-task-group-toggle-${goal.id}'),
+            borderRadius: BorderRadius.circular(PactaSpacing.sm),
+            onTap: () => _toggleGoalGroup(goal.id),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: PactaSpacing.xs,
+                vertical: PactaSpacing.sm,
+              ),
+              child: Row(
+                children: [
+                  if (goal.isPinned) ...[
+                    Icon(
+                      Icons.push_pin,
+                      size: PactaIconSizes.micro,
+                      color: colors.primary,
+                    ),
+                    const SizedBox(width: PactaSpacing.xxs),
+                  ],
+                  Expanded(
+                    child: Text(
+                      goal.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                  ),
+                  const SizedBox(width: PactaSpacing.xs),
+                  PactaStatusBadge(
+                    label: '${tasks.length} 项',
+                    tone: PactaStatusBadgeTone.neutral,
+                  ),
+                  const SizedBox(width: PactaSpacing.xxs),
+                  Icon(
+                    collapsed ? Icons.expand_more : Icons.expand_less,
+                    size: PactaIconSizes.compact,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ],
               ),
             ),
           ),
-        );
-      },
+        ),
+        if (!collapsed)
+          for (final (index, task) in tasks.indexed) ...[
+            if (index > 0) const SizedBox(height: PactaSpacing.sm),
+            _taskCard(goal, task, withGoalName: false),
+          ],
+      ],
     );
   }
+
+  void _toggleGoalGroup(String goalId) => setState(() {
+    if (!_collapsedGoalIds.remove(goalId)) _collapsedGoalIds.add(goalId);
+  });
+
+  Widget _taskCard(Goal goal, Task task, {bool withGoalName = true}) => Card(
+    key: ValueKey('focus-task-card-${task.id}'),
+    child: ListTile(
+      leading: _TaskTypeWell(classification: task.classification),
+      title: Text(task.title),
+      subtitle: Text(_taskSubtitle(goal, task, withGoalName: withGoalName)),
+      onTap: () => _showSetup(task),
+      trailing: Tooltip(
+        message: '开始任务：${task.title}',
+        child: FilledButton.tonal(
+          onPressed: () => _showSetup(task),
+          child: const Text('开始'),
+        ),
+      ),
+    ),
+  );
+
+  /// 分段标签：链名 + `#N` 连续胶囊，数字取当前连续（0 也照写）。
+  ///
+  /// 链名保持纯文本：既有按「精锐 / 普通」定位的交互与读屏仍能命中；
+  /// 数字放进胶囊，缩放交给外层 FittedBox。
+  Widget _streakSegmentLabel(String name, FocusChainMode mode) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(name, maxLines: 1, softWrap: false),
+      const SizedBox(width: PactaSpacing.xs),
+      FocusStreakBadge(current: _streaks[mode] ?? 0),
+    ],
+  );
 
   /// 卡片副标题：只留图标没有表达的事实——目标名、预计时长与已专注进度。
   ///
   /// 分类由左侧 [_TaskTypeWell] 的图标承担，不再重复写「精锐 / 普通」；
-  /// 没有预计时长时也不写「预计时长：未设置」这种零信息占位。
-  String _taskSubtitle(Goal goal, Task task) {
+  /// 没有预计时长时也不写「预计时长：未设置」这种零信息占位。分组页里
+  /// 目标名已经写在折叠头上，副标题不再重复一遍前缀。
+  String _taskSubtitle(Goal goal, Task task, {bool withGoalName = true}) {
     final estimate = task.estimatedMinutes;
     final progress = formatCompactFocusDuration(task.focusProgressSeconds);
+    final prefix = withGoalName ? '${goal.title}，' : '';
     if (estimate == null) {
       return task.focusProgressSeconds > 0
-          ? '${goal.title}，已专注 $progress'
-          : '${goal.title}，尚未专注';
+          ? '$prefix已专注 $progress'
+          : '$prefix尚未专注';
     }
-    return '${goal.title}，已专注 $progress / '
+    return '$prefix已专注 $progress / '
         '${formatCompactEstimateMinutes(estimate)}';
   }
 
@@ -1095,6 +1278,9 @@ class _FocusTaskPickerPageState extends ConsumerState<FocusTaskPickerPage> {
                 task.classification,
                 widget.initialMode,
               ),
+              // 本页已读到的当前连续直接交给弹窗：选择器首帧就是真数字，
+              // 不必等弹窗自己再查一次。
+              streaks: _streaks,
             ),
           );
       if (!mounted || result == null) return;
