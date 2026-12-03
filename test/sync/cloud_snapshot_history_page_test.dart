@@ -117,6 +117,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('恢复到该云端备份？'), findsOneWidget);
     expect(find.textContaining('本次恢复不会上传或覆盖云端。'), findsOneWidget);
+    final confirmButton = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, '确认恢复'),
+    );
+    final colors = Theme.of(tester.element(find.byType(AlertDialog)))
+        .colorScheme;
+    expect(confirmButton.style?.backgroundColor?.resolve({}), colors.error);
+    expect(confirmButton.style?.foregroundColor?.resolve({}), colors.onError);
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
 

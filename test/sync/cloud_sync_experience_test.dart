@@ -208,12 +208,11 @@ class _SyncHarness {
     );
     if (!seedSyncResult) return harness;
 
-    final localState = await harness.phoneSync.captureLocalState();
     await const CloudSyncResultStore().save(
       userId,
       CloudSyncResult(
         succeededAt: _localDataUpdatedAt,
-        localFingerprint: localState.fingerprint,
+        localFingerprint: 'v2:previous-sync-baseline',
         cloudRevision: 1,
       ),
     );
@@ -348,7 +347,10 @@ void main() {
       await tester.tap(find.byType(Card));
       await tester.pumpAndSettle();
       await _tapLabel(tester, _downloadAction());
-      await _tapLabel(tester, _firstLabelled(const ['确认下载', '确认从云端更新']));
+      await _tapLabel(
+        tester,
+        _firstLabelled(const ['覆盖本地', '确认下载', '确认从云端更新']),
+      );
 
       expect(await harness.goalTitles(), ['电脑记录']);
       final saved = (await harness.phoneSync.loadSyncResult())!;
@@ -373,7 +375,7 @@ void main() {
       await tester.tap(find.byType(Card));
       await tester.pumpAndSettle();
       await _tapLabel(tester, _uploadAction());
-      await _tapLabel(tester, _firstLabelled(const ['确认上传', '确认覆盖云端']));
+      await _tapLabel(tester, _firstLabelled(const ['覆盖云端', '确认上传', '确认覆盖云端']));
 
       final saved = (await harness.phoneSync.loadSyncResult())!;
       expect(saved.succeededAt.toUtc(), uploadTime);
@@ -440,7 +442,10 @@ void main() {
       await tester.tap(find.byType(Card));
       await tester.pumpAndSettle();
       await _tapLabel(tester, _downloadAction());
-      await _tapLabel(tester, _firstLabelled(const ['确认下载', '确认从云端更新']));
+      await _tapLabel(
+        tester,
+        _firstLabelled(const ['覆盖本地', '确认下载', '确认从云端更新']),
+      );
 
       expect(find.textContaining('云端快照已不存在'), findsWidgets);
       expect(
@@ -462,7 +467,10 @@ void main() {
       await tester.tap(find.byType(Card));
       await tester.pumpAndSettle();
       await _tapLabel(tester, _downloadAction());
-      await _tapLabel(tester, _firstLabelled(const ['确认下载', '确认从云端更新']));
+      await _tapLabel(
+        tester,
+        _firstLabelled(const ['覆盖本地', '确认下载', '确认从云端更新']),
+      );
 
       expect(find.textContaining('云端快照与当前版本不兼容，请重新上传。'), findsWidgets);
       expect(tester.takeException(), isNull);
