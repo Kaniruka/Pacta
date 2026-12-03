@@ -667,10 +667,10 @@ void main() {
 
     expect(find.text('国策失败记录'), findsOneWidget);
     expect(find.text('查看失败记录'), findsNothing);
-    // 折叠式检查点说明整块移除：页内只剩分组标题与批次卡片。
+    // 折叠式检查点说明与重复的「失败记录」蓝字标题均已下线，页内只留中性汇总与批次卡片。
     expect(find.text('检查点说明'), findsNothing);
     expect(find.textContaining('下次检查点'), findsNothing);
-    expect(find.text('失败记录'), findsOneWidget);
+    expect(find.text('失败记录'), findsNothing);
     expect(find.text('还没有记录'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
@@ -786,7 +786,7 @@ void main() {
     );
     await pumpNationalFocusUi(tester);
     await openRecords(tester);
-    expect(find.text('失败记录'), findsOneWidget);
+    expect(find.text('失败记录'), findsNothing);
     expect(find.textContaining('未回顾'), findsWidgets);
     expect(find.text('检查点说明'), findsNothing);
     await tester.tap(find.textContaining('1 个节点'));
@@ -799,9 +799,14 @@ void main() {
     await tester.pageBack();
     await pumpNationalFocusUi(tester);
     expect(find.text('国策失败记录'), findsOneWidget);
-    expect(find.text('失败记录'), findsOneWidget);
+    expect(find.text('失败记录'), findsNothing);
     expect(find.text('查看当时树'), findsOneWidget);
+    expect(find.text('补充说明'), findsNothing);
+    await tester.tap(find.byTooltip('更多'));
+    await pumpNationalFocusUi(tester);
     expect(find.text('补充说明'), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await pumpNationalFocusUi(tester);
     expect(find.text('检查点说明'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
@@ -1064,10 +1069,14 @@ void main() {
     await tester.tap(find.textContaining('（1 个节点）'));
     await pumpNationalFocusUi(tester);
     expect(find.text(card.name), findsWidgets);
+    await tester.tap(find.byTooltip('更多'));
+    await pumpNationalFocusUi(tester);
     await tester.tap(find.text('补充说明'));
     await pumpNationalFocusUi(tester);
     await tester.enterText(find.byType(TextFormField), '临时照顾家人');
     await tester.tap(find.text('保存'));
+    await pumpNationalFocusUi(tester);
+    await tester.tap(find.byTooltip('更多'));
     await pumpNationalFocusUi(tester);
     expect(find.text('编辑共同说明'), findsOneWidget);
     await tester.tap(find.text('编辑共同说明'));
