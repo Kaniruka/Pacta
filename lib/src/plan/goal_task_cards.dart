@@ -17,6 +17,7 @@ import '../theme/pacta_surfaces.dart';
 import '../ui/pacta_check_circle.dart';
 import '../ui/pacta_date_format.dart';
 import '../ui/pacta_hold_action_reorder.dart';
+import '../ui/pacta_time_picker.dart';
 
 /// 未完成任务行的圆角：拖拽代理、按住水波纹与空态起手行共用同一个 12dp。
 const double _taskRowRadius = 12;
@@ -759,9 +760,10 @@ class _TaskDialogState extends State<_TaskDialog> {
       initialDate: initialDate,
     );
     if (!mounted || date == null) return;
-    final time = await showTimePicker(
+    final time = await showPactaTimePicker(
       context: context,
       initialTime: TimeOfDay.fromDateTime(_deadline ?? DateTime.now()),
+      title: '截止时间',
     );
     if (!mounted || time == null) return;
     setState(

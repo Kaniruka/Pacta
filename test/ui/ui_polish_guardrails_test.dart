@@ -272,6 +272,61 @@ void main() {
       );
     });
 
+    testWidgets('嵌套 PactaHoldReorderList 拖动外层只高亮外层、不穿透内层任务', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: pactaTheme(Brightness.light),
+          home: Scaffold(
+            body: PactaHoldReorderList(
+              itemCount: 2,
+              itemSpacing: PactaSpacing.md,
+              onReorder: (_, _) {},
+              itemBuilder: (context, outerIndex) => Card(
+                key: ValueKey('guard-outer-$outerIndex'),
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.all(PactaSpacing.sm),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('外层卡 $outerIndex'),
+                      PactaHoldReorderList(
+                        itemCount: 2,
+                        itemSpacing: PactaSpacing.xs,
+                        proxyBorderRadius: 12,
+                        onReorder: (_, _) {},
+                        itemBuilder: (_, innerIndex) => ListTile(
+                          key: ValueKey('guard-inner-$outerIndex-$innerIndex'),
+                          title: Text('内层行 $innerIndex'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('外层卡 0')),
+      );
+      await tester.pump(const Duration(milliseconds: 420));
+      await gesture.moveBy(const Offset(0, 36));
+      await tester.pump();
+
+      expect(
+        find.byKey(const ValueKey('pacta-hold-reorder-proxy-highlight')),
+        findsOneWidget,
+        reason: '拖动外层卡片时，内层嵌套监听器必须被遮蔽，整树只画外层那一个代理高亮',
+      );
+
+      await gesture.up();
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('计划与看板的置顶目标卡片自身零外边距，行距由列表承担', (tester) async {
       tester.view.physicalSize = const Size(1200, 1600);
       tester.view.devicePixelRatio = 1;
@@ -3152,6 +3207,47 @@ Widget demo(BuildContext context) => PopupMenuItem<String>(
       );
     });
 
+    test('Android Kotlin 原生通知源码禁止使用中圆点「·」拼接文案', () {
+      final dir = Directory('android/app/src/main/kotlin/com/rukani/pacta');
+      final offenders = <String>[];
+      for (final file
+          in dir
+              .listSync(recursive: true)
+              .whereType<File>()
+              .where((file) => _relativePath(file).endsWith('.kt'))) {
+        final lines = file.readAsLinesSync();
+        for (var i = 0; i < lines.length; i++) {
+          final line = lines[i];
+          if (line.trimLeft().startsWith('//') ||
+              line.trimLeft().startsWith('*')) {
+            continue;
+          }
+          if (line.contains('·')) {
+            offenders.add('${_relativePath(file)}:${i + 1}');
+          }
+        }
+      }
+      expect(
+        offenders,
+        isEmpty,
+        reason: 'Android 原生通知与前景服务同样禁用「·」拼接：$offenders',
+      );
+    });
+
+    test('lib/src 禁止直接调用 Material showTimePicker（统一走 showPactaTimePicker）', () {
+      final offenders = <String>[];
+      for (final file in _libSources()) {
+        for (final line in _bareShowTimePickerLines(file.readAsStringSync())) {
+          offenders.add('${_relativePath(file)}:$line');
+        }
+      }
+      expect(
+        offenders,
+        isEmpty,
+        reason: '全站时间选择必须复用 showPactaTimePicker，避免双环表盘 9/21 压穿：$offenders',
+      );
+    });
+
     test(
       'showModalBottomSheet(isScrollControlled: true) 必须显式传 useSafeArea: true',
       () {
@@ -3502,6 +3598,22 @@ List<int> _popupMenuTextThemeLines(String source) {
   final visitor = _PopupMenuTextStyleVisitor();
   parseString(content: source, throwIfDiagnostics: false).unit.accept(visitor);
   return [for (final offset in visitor.offsets) _lineOf(source, offset)];
+}
+
+List<int> _bareShowTimePickerLines(String source) {
+  final visitor = _BareShowTimePickerVisitor();
+  parseString(content: source, throwIfDiagnostics: false).unit.accept(visitor);
+  return [for (final offset in visitor.offsets) _lineOf(source, offset)];
+}
+
+class _BareShowTimePickerVisitor extends RecursiveAstVisitor<void> {
+  final offsets = <int>[];
+
+  @override
+  void visitMethodInvocation(MethodInvocation node) {
+    if (node.methodName.name == 'showTimePicker') offsets.add(node.offset);
+    super.visitMethodInvocation(node);
+  }
 }
 
 /// 源码里所有「showModalBottomSheet(isScrollControlled: true) 未显式传
