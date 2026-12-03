@@ -4,10 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/main.dart';
 import 'package:pacta/src/plan/plan_calendar_view.dart';
 
-/// T4 回归：键盘出现再收起后，编辑框首个字段的浮动标签不得被视口上沿裁切。
+/// T4 / A5 回归：键盘出现再收起后，编辑抽屉首个字段的浮动标签不得被视口上沿裁切。
 ///
 /// 断言的是渲染几何（行为），不依赖滚动控制器或内边距数值：
-/// 只要求「名称」标签完整落在对话框内容视口内。真实 MiSans 字体参与排版，
+/// 只要求「名称」标签完整落在抽屉内容视口内。真实 MiSans 字体参与排版，
 /// 与 Windows/Android 的标签高度可比。
 Future<void> _pumpEditor(WidgetTester tester, Size size) async {
   final fontLoader = FontLoader('MiSans')
@@ -44,16 +44,15 @@ Future<void> _pumpEditor(WidgetTester tester, Size size) async {
   await tester.pumpAndSettle();
 }
 
-Finder _scrollView() => find.descendant(
-  of: find.byType(AlertDialog),
-  matching: find.byType(SingleChildScrollView),
-);
+Finder _sheet() => find.byKey(const ValueKey('schedule-editor-sheet'));
+
+Finder _scrollView() =>
+    find.descendant(of: _sheet(), matching: find.byType(SingleChildScrollView));
 
 Rect _contentViewport(WidgetTester tester) => tester.getRect(_scrollView());
 
-Rect _nameLabel(WidgetTester tester) => tester.getRect(
-  find.descendant(of: find.byType(AlertDialog), matching: find.text('名称')),
-);
+Rect _nameLabel(WidgetTester tester) =>
+    tester.getRect(find.descendant(of: _sheet(), matching: find.text('名称')));
 
 void _expectLabelInsideViewport(WidgetTester tester) {
   final viewport = _contentViewport(tester);
