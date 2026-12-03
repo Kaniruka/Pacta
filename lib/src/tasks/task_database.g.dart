@@ -4943,6 +4943,761 @@ class LocalNationalFocusFailuresCompanion
   }
 }
 
+class $LocalNationalFocusCardEditsTable extends LocalNationalFocusCardEdits
+    with
+        TableInfo<
+          $LocalNationalFocusCardEditsTable,
+          LocalNationalFocusCardEdit
+        > {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LocalNationalFocusCardEditsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+    'user_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _cardIdMeta = const VerificationMeta('cardId');
+  @override
+  late final GeneratedColumn<String> cardId = GeneratedColumn<String>(
+    'card_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _editedAtMeta = const VerificationMeta(
+    'editedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> editedAt = GeneratedColumn<DateTime>(
+    'edited_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  @override
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+    'source',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _operationMeta = const VerificationMeta(
+    'operation',
+  );
+  @override
+  late final GeneratedColumn<String> operation = GeneratedColumn<String>(
+    'operation',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _actionMeta = const VerificationMeta('action');
+  @override
+  late final GeneratedColumn<String> action = GeneratedColumn<String>(
+    'action',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _exceptionNotesMeta = const VerificationMeta(
+    'exceptionNotes',
+  );
+  @override
+  late final GeneratedColumn<String> exceptionNotes = GeneratedColumn<String>(
+    'exception_notes',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _activeStrengtheningLevelMeta =
+      const VerificationMeta('activeStrengtheningLevel');
+  @override
+  late final GeneratedColumn<int> activeStrengtheningLevel =
+      GeneratedColumn<int>(
+        'active_strengthening_level',
+        aliasedName,
+        true,
+        type: DriftSqlType.int,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _strengtheningLevelsJsonMeta =
+      const VerificationMeta('strengtheningLevelsJson');
+  @override
+  late final GeneratedColumn<String> strengtheningLevelsJson =
+      GeneratedColumn<String>(
+        'strengthening_levels_json',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('[]'),
+      );
+  static const VerificationMeta _changedFieldsJsonMeta = const VerificationMeta(
+    'changedFieldsJson',
+  );
+  @override
+  late final GeneratedColumn<String> changedFieldsJson =
+      GeneratedColumn<String>(
+        'changed_fields_json',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('[]'),
+      );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    userId,
+    cardId,
+    editedAt,
+    source,
+    operation,
+    name,
+    action,
+    exceptionNotes,
+    activeStrengtheningLevel,
+    strengtheningLevelsJson,
+    changedFieldsJson,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'local_national_focus_card_edits';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LocalNationalFocusCardEdit> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('user_id')) {
+      context.handle(
+        _userIdMeta,
+        userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_userIdMeta);
+    }
+    if (data.containsKey('card_id')) {
+      context.handle(
+        _cardIdMeta,
+        cardId.isAcceptableOrUnknown(data['card_id']!, _cardIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_cardIdMeta);
+    }
+    if (data.containsKey('edited_at')) {
+      context.handle(
+        _editedAtMeta,
+        editedAt.isAcceptableOrUnknown(data['edited_at']!, _editedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_editedAtMeta);
+    }
+    if (data.containsKey('source')) {
+      context.handle(
+        _sourceMeta,
+        source.isAcceptableOrUnknown(data['source']!, _sourceMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceMeta);
+    }
+    if (data.containsKey('operation')) {
+      context.handle(
+        _operationMeta,
+        operation.isAcceptableOrUnknown(data['operation']!, _operationMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_operationMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('action')) {
+      context.handle(
+        _actionMeta,
+        action.isAcceptableOrUnknown(data['action']!, _actionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_actionMeta);
+    }
+    if (data.containsKey('exception_notes')) {
+      context.handle(
+        _exceptionNotesMeta,
+        exceptionNotes.isAcceptableOrUnknown(
+          data['exception_notes']!,
+          _exceptionNotesMeta,
+        ),
+      );
+    }
+    if (data.containsKey('active_strengthening_level')) {
+      context.handle(
+        _activeStrengtheningLevelMeta,
+        activeStrengtheningLevel.isAcceptableOrUnknown(
+          data['active_strengthening_level']!,
+          _activeStrengtheningLevelMeta,
+        ),
+      );
+    }
+    if (data.containsKey('strengthening_levels_json')) {
+      context.handle(
+        _strengtheningLevelsJsonMeta,
+        strengtheningLevelsJson.isAcceptableOrUnknown(
+          data['strengthening_levels_json']!,
+          _strengtheningLevelsJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('changed_fields_json')) {
+      context.handle(
+        _changedFieldsJsonMeta,
+        changedFieldsJson.isAcceptableOrUnknown(
+          data['changed_fields_json']!,
+          _changedFieldsJsonMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  LocalNationalFocusCardEdit map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LocalNationalFocusCardEdit(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      userId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}user_id'],
+      )!,
+      cardId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}card_id'],
+      )!,
+      editedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}edited_at'],
+      )!,
+      source: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source'],
+      )!,
+      operation: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}operation'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      action: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}action'],
+      )!,
+      exceptionNotes: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}exception_notes'],
+      ),
+      activeStrengtheningLevel: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}active_strengthening_level'],
+      ),
+      strengtheningLevelsJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}strengthening_levels_json'],
+      )!,
+      changedFieldsJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}changed_fields_json'],
+      )!,
+    );
+  }
+
+  @override
+  $LocalNationalFocusCardEditsTable createAlias(String alias) {
+    return $LocalNationalFocusCardEditsTable(attachedDatabase, alias);
+  }
+}
+
+class LocalNationalFocusCardEdit extends DataClass
+    implements Insertable<LocalNationalFocusCardEdit> {
+  final String id;
+  final String userId;
+  final String cardId;
+  final DateTime editedAt;
+
+  /// 写入来源：`app`（本机界面）或 `mcp`（MCP 工具调用）。
+  final String source;
+
+  /// 触发这次写入的操作名，如 `create_card` / `mcp_update_card`。
+  final String operation;
+  final String name;
+  final String action;
+  final String? exceptionNotes;
+  final int? activeStrengtheningLevel;
+
+  /// 写入当时的强化等级内容与本次改动的字段集合，均为 JSON 数组文本。
+  final String strengtheningLevelsJson;
+  final String changedFieldsJson;
+  const LocalNationalFocusCardEdit({
+    required this.id,
+    required this.userId,
+    required this.cardId,
+    required this.editedAt,
+    required this.source,
+    required this.operation,
+    required this.name,
+    required this.action,
+    this.exceptionNotes,
+    this.activeStrengtheningLevel,
+    required this.strengtheningLevelsJson,
+    required this.changedFieldsJson,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['user_id'] = Variable<String>(userId);
+    map['card_id'] = Variable<String>(cardId);
+    map['edited_at'] = Variable<DateTime>(editedAt);
+    map['source'] = Variable<String>(source);
+    map['operation'] = Variable<String>(operation);
+    map['name'] = Variable<String>(name);
+    map['action'] = Variable<String>(action);
+    if (!nullToAbsent || exceptionNotes != null) {
+      map['exception_notes'] = Variable<String>(exceptionNotes);
+    }
+    if (!nullToAbsent || activeStrengtheningLevel != null) {
+      map['active_strengthening_level'] = Variable<int>(
+        activeStrengtheningLevel,
+      );
+    }
+    map['strengthening_levels_json'] = Variable<String>(
+      strengtheningLevelsJson,
+    );
+    map['changed_fields_json'] = Variable<String>(changedFieldsJson);
+    return map;
+  }
+
+  LocalNationalFocusCardEditsCompanion toCompanion(bool nullToAbsent) {
+    return LocalNationalFocusCardEditsCompanion(
+      id: Value(id),
+      userId: Value(userId),
+      cardId: Value(cardId),
+      editedAt: Value(editedAt),
+      source: Value(source),
+      operation: Value(operation),
+      name: Value(name),
+      action: Value(action),
+      exceptionNotes: exceptionNotes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(exceptionNotes),
+      activeStrengtheningLevel: activeStrengtheningLevel == null && nullToAbsent
+          ? const Value.absent()
+          : Value(activeStrengtheningLevel),
+      strengtheningLevelsJson: Value(strengtheningLevelsJson),
+      changedFieldsJson: Value(changedFieldsJson),
+    );
+  }
+
+  factory LocalNationalFocusCardEdit.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LocalNationalFocusCardEdit(
+      id: serializer.fromJson<String>(json['id']),
+      userId: serializer.fromJson<String>(json['userId']),
+      cardId: serializer.fromJson<String>(json['cardId']),
+      editedAt: serializer.fromJson<DateTime>(json['editedAt']),
+      source: serializer.fromJson<String>(json['source']),
+      operation: serializer.fromJson<String>(json['operation']),
+      name: serializer.fromJson<String>(json['name']),
+      action: serializer.fromJson<String>(json['action']),
+      exceptionNotes: serializer.fromJson<String?>(json['exceptionNotes']),
+      activeStrengtheningLevel: serializer.fromJson<int?>(
+        json['activeStrengtheningLevel'],
+      ),
+      strengtheningLevelsJson: serializer.fromJson<String>(
+        json['strengtheningLevelsJson'],
+      ),
+      changedFieldsJson: serializer.fromJson<String>(json['changedFieldsJson']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'userId': serializer.toJson<String>(userId),
+      'cardId': serializer.toJson<String>(cardId),
+      'editedAt': serializer.toJson<DateTime>(editedAt),
+      'source': serializer.toJson<String>(source),
+      'operation': serializer.toJson<String>(operation),
+      'name': serializer.toJson<String>(name),
+      'action': serializer.toJson<String>(action),
+      'exceptionNotes': serializer.toJson<String?>(exceptionNotes),
+      'activeStrengtheningLevel': serializer.toJson<int?>(
+        activeStrengtheningLevel,
+      ),
+      'strengtheningLevelsJson': serializer.toJson<String>(
+        strengtheningLevelsJson,
+      ),
+      'changedFieldsJson': serializer.toJson<String>(changedFieldsJson),
+    };
+  }
+
+  LocalNationalFocusCardEdit copyWith({
+    String? id,
+    String? userId,
+    String? cardId,
+    DateTime? editedAt,
+    String? source,
+    String? operation,
+    String? name,
+    String? action,
+    Value<String?> exceptionNotes = const Value.absent(),
+    Value<int?> activeStrengtheningLevel = const Value.absent(),
+    String? strengtheningLevelsJson,
+    String? changedFieldsJson,
+  }) => LocalNationalFocusCardEdit(
+    id: id ?? this.id,
+    userId: userId ?? this.userId,
+    cardId: cardId ?? this.cardId,
+    editedAt: editedAt ?? this.editedAt,
+    source: source ?? this.source,
+    operation: operation ?? this.operation,
+    name: name ?? this.name,
+    action: action ?? this.action,
+    exceptionNotes: exceptionNotes.present
+        ? exceptionNotes.value
+        : this.exceptionNotes,
+    activeStrengtheningLevel: activeStrengtheningLevel.present
+        ? activeStrengtheningLevel.value
+        : this.activeStrengtheningLevel,
+    strengtheningLevelsJson:
+        strengtheningLevelsJson ?? this.strengtheningLevelsJson,
+    changedFieldsJson: changedFieldsJson ?? this.changedFieldsJson,
+  );
+  LocalNationalFocusCardEdit copyWithCompanion(
+    LocalNationalFocusCardEditsCompanion data,
+  ) {
+    return LocalNationalFocusCardEdit(
+      id: data.id.present ? data.id.value : this.id,
+      userId: data.userId.present ? data.userId.value : this.userId,
+      cardId: data.cardId.present ? data.cardId.value : this.cardId,
+      editedAt: data.editedAt.present ? data.editedAt.value : this.editedAt,
+      source: data.source.present ? data.source.value : this.source,
+      operation: data.operation.present ? data.operation.value : this.operation,
+      name: data.name.present ? data.name.value : this.name,
+      action: data.action.present ? data.action.value : this.action,
+      exceptionNotes: data.exceptionNotes.present
+          ? data.exceptionNotes.value
+          : this.exceptionNotes,
+      activeStrengtheningLevel: data.activeStrengtheningLevel.present
+          ? data.activeStrengtheningLevel.value
+          : this.activeStrengtheningLevel,
+      strengtheningLevelsJson: data.strengtheningLevelsJson.present
+          ? data.strengtheningLevelsJson.value
+          : this.strengtheningLevelsJson,
+      changedFieldsJson: data.changedFieldsJson.present
+          ? data.changedFieldsJson.value
+          : this.changedFieldsJson,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalNationalFocusCardEdit(')
+          ..write('id: $id, ')
+          ..write('userId: $userId, ')
+          ..write('cardId: $cardId, ')
+          ..write('editedAt: $editedAt, ')
+          ..write('source: $source, ')
+          ..write('operation: $operation, ')
+          ..write('name: $name, ')
+          ..write('action: $action, ')
+          ..write('exceptionNotes: $exceptionNotes, ')
+          ..write('activeStrengtheningLevel: $activeStrengtheningLevel, ')
+          ..write('strengtheningLevelsJson: $strengtheningLevelsJson, ')
+          ..write('changedFieldsJson: $changedFieldsJson')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    userId,
+    cardId,
+    editedAt,
+    source,
+    operation,
+    name,
+    action,
+    exceptionNotes,
+    activeStrengtheningLevel,
+    strengtheningLevelsJson,
+    changedFieldsJson,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LocalNationalFocusCardEdit &&
+          other.id == this.id &&
+          other.userId == this.userId &&
+          other.cardId == this.cardId &&
+          other.editedAt == this.editedAt &&
+          other.source == this.source &&
+          other.operation == this.operation &&
+          other.name == this.name &&
+          other.action == this.action &&
+          other.exceptionNotes == this.exceptionNotes &&
+          other.activeStrengtheningLevel == this.activeStrengtheningLevel &&
+          other.strengtheningLevelsJson == this.strengtheningLevelsJson &&
+          other.changedFieldsJson == this.changedFieldsJson);
+}
+
+class LocalNationalFocusCardEditsCompanion
+    extends UpdateCompanion<LocalNationalFocusCardEdit> {
+  final Value<String> id;
+  final Value<String> userId;
+  final Value<String> cardId;
+  final Value<DateTime> editedAt;
+  final Value<String> source;
+  final Value<String> operation;
+  final Value<String> name;
+  final Value<String> action;
+  final Value<String?> exceptionNotes;
+  final Value<int?> activeStrengtheningLevel;
+  final Value<String> strengtheningLevelsJson;
+  final Value<String> changedFieldsJson;
+  final Value<int> rowid;
+  const LocalNationalFocusCardEditsCompanion({
+    this.id = const Value.absent(),
+    this.userId = const Value.absent(),
+    this.cardId = const Value.absent(),
+    this.editedAt = const Value.absent(),
+    this.source = const Value.absent(),
+    this.operation = const Value.absent(),
+    this.name = const Value.absent(),
+    this.action = const Value.absent(),
+    this.exceptionNotes = const Value.absent(),
+    this.activeStrengtheningLevel = const Value.absent(),
+    this.strengtheningLevelsJson = const Value.absent(),
+    this.changedFieldsJson = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LocalNationalFocusCardEditsCompanion.insert({
+    required String id,
+    required String userId,
+    required String cardId,
+    required DateTime editedAt,
+    required String source,
+    required String operation,
+    required String name,
+    required String action,
+    this.exceptionNotes = const Value.absent(),
+    this.activeStrengtheningLevel = const Value.absent(),
+    this.strengtheningLevelsJson = const Value.absent(),
+    this.changedFieldsJson = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       userId = Value(userId),
+       cardId = Value(cardId),
+       editedAt = Value(editedAt),
+       source = Value(source),
+       operation = Value(operation),
+       name = Value(name),
+       action = Value(action);
+  static Insertable<LocalNationalFocusCardEdit> custom({
+    Expression<String>? id,
+    Expression<String>? userId,
+    Expression<String>? cardId,
+    Expression<DateTime>? editedAt,
+    Expression<String>? source,
+    Expression<String>? operation,
+    Expression<String>? name,
+    Expression<String>? action,
+    Expression<String>? exceptionNotes,
+    Expression<int>? activeStrengtheningLevel,
+    Expression<String>? strengtheningLevelsJson,
+    Expression<String>? changedFieldsJson,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (userId != null) 'user_id': userId,
+      if (cardId != null) 'card_id': cardId,
+      if (editedAt != null) 'edited_at': editedAt,
+      if (source != null) 'source': source,
+      if (operation != null) 'operation': operation,
+      if (name != null) 'name': name,
+      if (action != null) 'action': action,
+      if (exceptionNotes != null) 'exception_notes': exceptionNotes,
+      if (activeStrengtheningLevel != null)
+        'active_strengthening_level': activeStrengtheningLevel,
+      if (strengtheningLevelsJson != null)
+        'strengthening_levels_json': strengtheningLevelsJson,
+      if (changedFieldsJson != null) 'changed_fields_json': changedFieldsJson,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LocalNationalFocusCardEditsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? userId,
+    Value<String>? cardId,
+    Value<DateTime>? editedAt,
+    Value<String>? source,
+    Value<String>? operation,
+    Value<String>? name,
+    Value<String>? action,
+    Value<String?>? exceptionNotes,
+    Value<int?>? activeStrengtheningLevel,
+    Value<String>? strengtheningLevelsJson,
+    Value<String>? changedFieldsJson,
+    Value<int>? rowid,
+  }) {
+    return LocalNationalFocusCardEditsCompanion(
+      id: id ?? this.id,
+      userId: userId ?? this.userId,
+      cardId: cardId ?? this.cardId,
+      editedAt: editedAt ?? this.editedAt,
+      source: source ?? this.source,
+      operation: operation ?? this.operation,
+      name: name ?? this.name,
+      action: action ?? this.action,
+      exceptionNotes: exceptionNotes ?? this.exceptionNotes,
+      activeStrengtheningLevel:
+          activeStrengtheningLevel ?? this.activeStrengtheningLevel,
+      strengtheningLevelsJson:
+          strengtheningLevelsJson ?? this.strengtheningLevelsJson,
+      changedFieldsJson: changedFieldsJson ?? this.changedFieldsJson,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (userId.present) {
+      map['user_id'] = Variable<String>(userId.value);
+    }
+    if (cardId.present) {
+      map['card_id'] = Variable<String>(cardId.value);
+    }
+    if (editedAt.present) {
+      map['edited_at'] = Variable<DateTime>(editedAt.value);
+    }
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    if (operation.present) {
+      map['operation'] = Variable<String>(operation.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (action.present) {
+      map['action'] = Variable<String>(action.value);
+    }
+    if (exceptionNotes.present) {
+      map['exception_notes'] = Variable<String>(exceptionNotes.value);
+    }
+    if (activeStrengtheningLevel.present) {
+      map['active_strengthening_level'] = Variable<int>(
+        activeStrengtheningLevel.value,
+      );
+    }
+    if (strengtheningLevelsJson.present) {
+      map['strengthening_levels_json'] = Variable<String>(
+        strengtheningLevelsJson.value,
+      );
+    }
+    if (changedFieldsJson.present) {
+      map['changed_fields_json'] = Variable<String>(changedFieldsJson.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalNationalFocusCardEditsCompanion(')
+          ..write('id: $id, ')
+          ..write('userId: $userId, ')
+          ..write('cardId: $cardId, ')
+          ..write('editedAt: $editedAt, ')
+          ..write('source: $source, ')
+          ..write('operation: $operation, ')
+          ..write('name: $name, ')
+          ..write('action: $action, ')
+          ..write('exceptionNotes: $exceptionNotes, ')
+          ..write('activeStrengtheningLevel: $activeStrengtheningLevel, ')
+          ..write('strengtheningLevelsJson: $strengtheningLevelsJson, ')
+          ..write('changedFieldsJson: $changedFieldsJson, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $TaskSyncEntriesTable extends TaskSyncEntries
     with TableInfo<$TaskSyncEntriesTable, TaskSyncEntry> {
   @override
@@ -12322,6 +13077,17 @@ class $LocalSchedulesTable extends LocalSchedules
         ),
         defaultValue: const Constant(false),
       );
+  static const VerificationMeta _nationalFocusCardIdMeta =
+      const VerificationMeta('nationalFocusCardId');
+  @override
+  late final GeneratedColumn<String> nationalFocusCardId =
+      GeneratedColumn<String>(
+        'national_focus_card_id',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -12372,6 +13138,7 @@ class $LocalSchedulesTable extends LocalSchedules
     recurrenceStartMinutes,
     isRecurrenceException,
     isRecurrenceCancelled,
+    nationalFocusCardId,
     createdAt,
     updatedAt,
   ];
@@ -12598,6 +13365,15 @@ class $LocalSchedulesTable extends LocalSchedules
         ),
       );
     }
+    if (data.containsKey('national_focus_card_id')) {
+      context.handle(
+        _nationalFocusCardIdMeta,
+        nationalFocusCardId.isAcceptableOrUnknown(
+          data['national_focus_card_id']!,
+          _nationalFocusCardIdMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -12727,6 +13503,10 @@ class $LocalSchedulesTable extends LocalSchedules
         DriftSqlType.bool,
         data['${effectivePrefix}is_recurrence_cancelled'],
       )!,
+      nationalFocusCardId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}national_focus_card_id'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -12787,6 +13567,9 @@ class LocalSchedule extends DataClass implements Insertable<LocalSchedule> {
 
   /// 单实例删除的墓碑：行保留以免再次展开时复活，读取时过滤。
   final bool isRecurrenceCancelled;
+
+  /// 42：该日程指向的国策卡；与 `taskId` 互斥（一条日程只能挂一种业务对象）。
+  final String? nationalFocusCardId;
   final DateTime createdAt;
   final DateTime updatedAt;
   const LocalSchedule({
@@ -12816,6 +13599,7 @@ class LocalSchedule extends DataClass implements Insertable<LocalSchedule> {
     this.recurrenceStartMinutes,
     required this.isRecurrenceException,
     required this.isRecurrenceCancelled,
+    this.nationalFocusCardId,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -12876,6 +13660,9 @@ class LocalSchedule extends DataClass implements Insertable<LocalSchedule> {
     }
     map['is_recurrence_exception'] = Variable<bool>(isRecurrenceException);
     map['is_recurrence_cancelled'] = Variable<bool>(isRecurrenceCancelled);
+    if (!nullToAbsent || nationalFocusCardId != null) {
+      map['national_focus_card_id'] = Variable<String>(nationalFocusCardId);
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
@@ -12935,6 +13722,9 @@ class LocalSchedule extends DataClass implements Insertable<LocalSchedule> {
           : Value(recurrenceStartMinutes),
       isRecurrenceException: Value(isRecurrenceException),
       isRecurrenceCancelled: Value(isRecurrenceCancelled),
+      nationalFocusCardId: nationalFocusCardId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(nationalFocusCardId),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
     );
@@ -12986,6 +13776,9 @@ class LocalSchedule extends DataClass implements Insertable<LocalSchedule> {
       isRecurrenceCancelled: serializer.fromJson<bool>(
         json['isRecurrenceCancelled'],
       ),
+      nationalFocusCardId: serializer.fromJson<String?>(
+        json['nationalFocusCardId'],
+      ),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -13022,6 +13815,7 @@ class LocalSchedule extends DataClass implements Insertable<LocalSchedule> {
       'recurrenceStartMinutes': serializer.toJson<int?>(recurrenceStartMinutes),
       'isRecurrenceException': serializer.toJson<bool>(isRecurrenceException),
       'isRecurrenceCancelled': serializer.toJson<bool>(isRecurrenceCancelled),
+      'nationalFocusCardId': serializer.toJson<String?>(nationalFocusCardId),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
@@ -13054,6 +13848,7 @@ class LocalSchedule extends DataClass implements Insertable<LocalSchedule> {
     Value<int?> recurrenceStartMinutes = const Value.absent(),
     bool? isRecurrenceException,
     bool? isRecurrenceCancelled,
+    Value<String?> nationalFocusCardId = const Value.absent(),
     DateTime? createdAt,
     DateTime? updatedAt,
   }) => LocalSchedule(
@@ -13101,6 +13896,9 @@ class LocalSchedule extends DataClass implements Insertable<LocalSchedule> {
         : this.recurrenceStartMinutes,
     isRecurrenceException: isRecurrenceException ?? this.isRecurrenceException,
     isRecurrenceCancelled: isRecurrenceCancelled ?? this.isRecurrenceCancelled,
+    nationalFocusCardId: nationalFocusCardId.present
+        ? nationalFocusCardId.value
+        : this.nationalFocusCardId,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -13164,6 +13962,9 @@ class LocalSchedule extends DataClass implements Insertable<LocalSchedule> {
       isRecurrenceCancelled: data.isRecurrenceCancelled.present
           ? data.isRecurrenceCancelled.value
           : this.isRecurrenceCancelled,
+      nationalFocusCardId: data.nationalFocusCardId.present
+          ? data.nationalFocusCardId.value
+          : this.nationalFocusCardId,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -13198,6 +13999,7 @@ class LocalSchedule extends DataClass implements Insertable<LocalSchedule> {
           ..write('recurrenceStartMinutes: $recurrenceStartMinutes, ')
           ..write('isRecurrenceException: $isRecurrenceException, ')
           ..write('isRecurrenceCancelled: $isRecurrenceCancelled, ')
+          ..write('nationalFocusCardId: $nationalFocusCardId, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -13232,6 +14034,7 @@ class LocalSchedule extends DataClass implements Insertable<LocalSchedule> {
     recurrenceStartMinutes,
     isRecurrenceException,
     isRecurrenceCancelled,
+    nationalFocusCardId,
     createdAt,
     updatedAt,
   ]);
@@ -13265,6 +14068,7 @@ class LocalSchedule extends DataClass implements Insertable<LocalSchedule> {
           other.recurrenceStartMinutes == this.recurrenceStartMinutes &&
           other.isRecurrenceException == this.isRecurrenceException &&
           other.isRecurrenceCancelled == this.isRecurrenceCancelled &&
+          other.nationalFocusCardId == this.nationalFocusCardId &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -13296,6 +14100,7 @@ class LocalSchedulesCompanion extends UpdateCompanion<LocalSchedule> {
   final Value<int?> recurrenceStartMinutes;
   final Value<bool> isRecurrenceException;
   final Value<bool> isRecurrenceCancelled;
+  final Value<String?> nationalFocusCardId;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
@@ -13326,6 +14131,7 @@ class LocalSchedulesCompanion extends UpdateCompanion<LocalSchedule> {
     this.recurrenceStartMinutes = const Value.absent(),
     this.isRecurrenceException = const Value.absent(),
     this.isRecurrenceCancelled = const Value.absent(),
+    this.nationalFocusCardId = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -13357,6 +14163,7 @@ class LocalSchedulesCompanion extends UpdateCompanion<LocalSchedule> {
     this.recurrenceStartMinutes = const Value.absent(),
     this.isRecurrenceException = const Value.absent(),
     this.isRecurrenceCancelled = const Value.absent(),
+    this.nationalFocusCardId = const Value.absent(),
     required DateTime createdAt,
     required DateTime updatedAt,
     this.rowid = const Value.absent(),
@@ -13394,6 +14201,7 @@ class LocalSchedulesCompanion extends UpdateCompanion<LocalSchedule> {
     Expression<int>? recurrenceStartMinutes,
     Expression<bool>? isRecurrenceException,
     Expression<bool>? isRecurrenceCancelled,
+    Expression<String>? nationalFocusCardId,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
@@ -13432,6 +14240,8 @@ class LocalSchedulesCompanion extends UpdateCompanion<LocalSchedule> {
         'is_recurrence_exception': isRecurrenceException,
       if (isRecurrenceCancelled != null)
         'is_recurrence_cancelled': isRecurrenceCancelled,
+      if (nationalFocusCardId != null)
+        'national_focus_card_id': nationalFocusCardId,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
@@ -13465,6 +14275,7 @@ class LocalSchedulesCompanion extends UpdateCompanion<LocalSchedule> {
     Value<int?>? recurrenceStartMinutes,
     Value<bool>? isRecurrenceException,
     Value<bool>? isRecurrenceCancelled,
+    Value<String?>? nationalFocusCardId,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
@@ -13501,6 +14312,7 @@ class LocalSchedulesCompanion extends UpdateCompanion<LocalSchedule> {
           isRecurrenceException ?? this.isRecurrenceException,
       isRecurrenceCancelled:
           isRecurrenceCancelled ?? this.isRecurrenceCancelled,
+      nationalFocusCardId: nationalFocusCardId ?? this.nationalFocusCardId,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -13600,6 +14412,11 @@ class LocalSchedulesCompanion extends UpdateCompanion<LocalSchedule> {
         isRecurrenceCancelled.value,
       );
     }
+    if (nationalFocusCardId.present) {
+      map['national_focus_card_id'] = Variable<String>(
+        nationalFocusCardId.value,
+      );
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -13641,6 +14458,7 @@ class LocalSchedulesCompanion extends UpdateCompanion<LocalSchedule> {
           ..write('recurrenceStartMinutes: $recurrenceStartMinutes, ')
           ..write('isRecurrenceException: $isRecurrenceException, ')
           ..write('isRecurrenceCancelled: $isRecurrenceCancelled, ')
+          ..write('nationalFocusCardId: $nationalFocusCardId, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
@@ -13829,6 +14647,17 @@ class $LocalScheduleRecurrencesTable extends LocalScheduleRecurrences
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _nationalFocusCardIdMeta =
+      const VerificationMeta('nationalFocusCardId');
+  @override
+  late final GeneratedColumn<String> nationalFocusCardId =
+      GeneratedColumn<String>(
+        'national_focus_card_id',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -13869,6 +14698,7 @@ class $LocalScheduleRecurrencesTable extends LocalScheduleRecurrences
     notes,
     taskId,
     reminderMinutesBefore,
+    nationalFocusCardId,
     createdAt,
     updatedAt,
   ];
@@ -13999,6 +14829,15 @@ class $LocalScheduleRecurrencesTable extends LocalScheduleRecurrences
         ),
       );
     }
+    if (data.containsKey('national_focus_card_id')) {
+      context.handle(
+        _nationalFocusCardIdMeta,
+        nationalFocusCardId.isAcceptableOrUnknown(
+          data['national_focus_card_id']!,
+          _nationalFocusCardIdMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -14091,6 +14930,10 @@ class $LocalScheduleRecurrencesTable extends LocalScheduleRecurrences
         DriftSqlType.int,
         data['${effectivePrefix}reminder_minutes_before'],
       ),
+      nationalFocusCardId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}national_focus_card_id'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -14137,6 +14980,9 @@ class LocalScheduleRecurrence extends DataClass
   /// 规则模板自带的提醒偏移（分钟）。旧规则为 null，表示"不提醒"；
   /// 懒展开的新实例继承它，历史实例上的显式配置不被迁移改写。
   final int? reminderMinutesBefore;
+
+  /// 42：规则模板指向的国策卡；与 `taskId` 互斥。
+  final String? nationalFocusCardId;
   final DateTime createdAt;
   final DateTime updatedAt;
   const LocalScheduleRecurrence({
@@ -14156,6 +15002,7 @@ class LocalScheduleRecurrence extends DataClass
     required this.notes,
     this.taskId,
     this.reminderMinutesBefore,
+    this.nationalFocusCardId,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -14183,6 +15030,9 @@ class LocalScheduleRecurrence extends DataClass
     }
     if (!nullToAbsent || reminderMinutesBefore != null) {
       map['reminder_minutes_before'] = Variable<int>(reminderMinutesBefore);
+    }
+    if (!nullToAbsent || nationalFocusCardId != null) {
+      map['national_focus_card_id'] = Variable<String>(nationalFocusCardId);
     }
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
@@ -14213,6 +15063,9 @@ class LocalScheduleRecurrence extends DataClass
       reminderMinutesBefore: reminderMinutesBefore == null && nullToAbsent
           ? const Value.absent()
           : Value(reminderMinutesBefore),
+      nationalFocusCardId: nationalFocusCardId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(nationalFocusCardId),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
     );
@@ -14242,6 +15095,9 @@ class LocalScheduleRecurrence extends DataClass
       reminderMinutesBefore: serializer.fromJson<int?>(
         json['reminderMinutesBefore'],
       ),
+      nationalFocusCardId: serializer.fromJson<String?>(
+        json['nationalFocusCardId'],
+      ),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -14266,6 +15122,7 @@ class LocalScheduleRecurrence extends DataClass
       'notes': serializer.toJson<String>(notes),
       'taskId': serializer.toJson<String?>(taskId),
       'reminderMinutesBefore': serializer.toJson<int?>(reminderMinutesBefore),
+      'nationalFocusCardId': serializer.toJson<String?>(nationalFocusCardId),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
@@ -14288,6 +15145,7 @@ class LocalScheduleRecurrence extends DataClass
     String? notes,
     Value<String?> taskId = const Value.absent(),
     Value<int?> reminderMinutesBefore = const Value.absent(),
+    Value<String?> nationalFocusCardId = const Value.absent(),
     DateTime? createdAt,
     DateTime? updatedAt,
   }) => LocalScheduleRecurrence(
@@ -14309,6 +15167,9 @@ class LocalScheduleRecurrence extends DataClass
     reminderMinutesBefore: reminderMinutesBefore.present
         ? reminderMinutesBefore.value
         : this.reminderMinutesBefore,
+    nationalFocusCardId: nationalFocusCardId.present
+        ? nationalFocusCardId.value
+        : this.nationalFocusCardId,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -14340,6 +15201,9 @@ class LocalScheduleRecurrence extends DataClass
       reminderMinutesBefore: data.reminderMinutesBefore.present
           ? data.reminderMinutesBefore.value
           : this.reminderMinutesBefore,
+      nationalFocusCardId: data.nationalFocusCardId.present
+          ? data.nationalFocusCardId.value
+          : this.nationalFocusCardId,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -14364,6 +15228,7 @@ class LocalScheduleRecurrence extends DataClass
           ..write('notes: $notes, ')
           ..write('taskId: $taskId, ')
           ..write('reminderMinutesBefore: $reminderMinutesBefore, ')
+          ..write('nationalFocusCardId: $nationalFocusCardId, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -14388,6 +15253,7 @@ class LocalScheduleRecurrence extends DataClass
     notes,
     taskId,
     reminderMinutesBefore,
+    nationalFocusCardId,
     createdAt,
     updatedAt,
   );
@@ -14411,6 +15277,7 @@ class LocalScheduleRecurrence extends DataClass
           other.notes == this.notes &&
           other.taskId == this.taskId &&
           other.reminderMinutesBefore == this.reminderMinutesBefore &&
+          other.nationalFocusCardId == this.nationalFocusCardId &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -14433,6 +15300,7 @@ class LocalScheduleRecurrencesCompanion
   final Value<String> notes;
   final Value<String?> taskId;
   final Value<int?> reminderMinutesBefore;
+  final Value<String?> nationalFocusCardId;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
@@ -14453,6 +15321,7 @@ class LocalScheduleRecurrencesCompanion
     this.notes = const Value.absent(),
     this.taskId = const Value.absent(),
     this.reminderMinutesBefore = const Value.absent(),
+    this.nationalFocusCardId = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -14474,6 +15343,7 @@ class LocalScheduleRecurrencesCompanion
     this.notes = const Value.absent(),
     this.taskId = const Value.absent(),
     this.reminderMinutesBefore = const Value.absent(),
+    this.nationalFocusCardId = const Value.absent(),
     required DateTime createdAt,
     required DateTime updatedAt,
     this.rowid = const Value.absent(),
@@ -14501,6 +15371,7 @@ class LocalScheduleRecurrencesCompanion
     Expression<String>? notes,
     Expression<String>? taskId,
     Expression<int>? reminderMinutesBefore,
+    Expression<String>? nationalFocusCardId,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
@@ -14523,6 +15394,8 @@ class LocalScheduleRecurrencesCompanion
       if (taskId != null) 'task_id': taskId,
       if (reminderMinutesBefore != null)
         'reminder_minutes_before': reminderMinutesBefore,
+      if (nationalFocusCardId != null)
+        'national_focus_card_id': nationalFocusCardId,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
@@ -14546,6 +15419,7 @@ class LocalScheduleRecurrencesCompanion
     Value<String>? notes,
     Value<String?>? taskId,
     Value<int?>? reminderMinutesBefore,
+    Value<String?>? nationalFocusCardId,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
@@ -14568,6 +15442,7 @@ class LocalScheduleRecurrencesCompanion
       taskId: taskId ?? this.taskId,
       reminderMinutesBefore:
           reminderMinutesBefore ?? this.reminderMinutesBefore,
+      nationalFocusCardId: nationalFocusCardId ?? this.nationalFocusCardId,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -14627,6 +15502,11 @@ class LocalScheduleRecurrencesCompanion
         reminderMinutesBefore.value,
       );
     }
+    if (nationalFocusCardId.present) {
+      map['national_focus_card_id'] = Variable<String>(
+        nationalFocusCardId.value,
+      );
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -14658,6 +15538,7 @@ class LocalScheduleRecurrencesCompanion
           ..write('notes: $notes, ')
           ..write('taskId: $taskId, ')
           ..write('reminderMinutesBefore: $reminderMinutesBefore, ')
+          ..write('nationalFocusCardId: $nationalFocusCardId, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
@@ -15908,6 +16789,19 @@ class $LocalProfileAccountsTable extends LocalProfileAccounts
         ),
         defaultValue: const Constant(false),
       );
+  static const VerificationMeta _personalSignatureMeta = const VerificationMeta(
+    'personalSignature',
+  );
+  @override
+  late final GeneratedColumn<String> personalSignature =
+      GeneratedColumn<String>(
+        'personal_signature',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant(''),
+      );
   @override
   List<GeneratedColumn> get $columns => [
     userId,
@@ -15921,6 +16815,7 @@ class $LocalProfileAccountsTable extends LocalProfileAccounts
     timeZoneId,
     timeZoneRevision,
     pendingTimeZoneUpload,
+    personalSignature,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -16028,6 +16923,15 @@ class $LocalProfileAccountsTable extends LocalProfileAccounts
         ),
       );
     }
+    if (data.containsKey('personal_signature')) {
+      context.handle(
+        _personalSignatureMeta,
+        personalSignature.isAcceptableOrUnknown(
+          data['personal_signature']!,
+          _personalSignatureMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -16081,6 +16985,10 @@ class $LocalProfileAccountsTable extends LocalProfileAccounts
         DriftSqlType.bool,
         data['${effectivePrefix}pending_time_zone_upload'],
       )!,
+      personalSignature: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}personal_signature'],
+      )!,
     );
   }
 
@@ -16126,6 +17034,12 @@ class LocalProfileAccount extends DataClass
   /// account value always wins over a stale device copy. The flag survives a
   /// restart so an offline time-zone edit is still delivered exactly once.
   final bool pendingTimeZoneUpload;
+
+  /// 42：账号个人签名（自由文本，默认空串）。
+  ///
+  /// 与昵称、头像同属账号资料：不进入业务快照（恢复业务数据不滚动账号
+  /// 身份），随账号彻底清除一并删除。
+  final String personalSignature;
   const LocalProfileAccount({
     required this.userId,
     required this.displayName,
@@ -16138,6 +17052,7 @@ class LocalProfileAccount extends DataClass
     this.timeZoneId,
     required this.timeZoneRevision,
     required this.pendingTimeZoneUpload,
+    required this.personalSignature,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -16161,6 +17076,7 @@ class LocalProfileAccount extends DataClass
     }
     map['time_zone_revision'] = Variable<int>(timeZoneRevision);
     map['pending_time_zone_upload'] = Variable<bool>(pendingTimeZoneUpload);
+    map['personal_signature'] = Variable<String>(personalSignature);
     return map;
   }
 
@@ -16185,6 +17101,7 @@ class LocalProfileAccount extends DataClass
           : Value(timeZoneId),
       timeZoneRevision: Value(timeZoneRevision),
       pendingTimeZoneUpload: Value(pendingTimeZoneUpload),
+      personalSignature: Value(personalSignature),
     );
   }
 
@@ -16207,6 +17124,7 @@ class LocalProfileAccount extends DataClass
       pendingTimeZoneUpload: serializer.fromJson<bool>(
         json['pendingTimeZoneUpload'],
       ),
+      personalSignature: serializer.fromJson<String>(json['personalSignature']),
     );
   }
   @override
@@ -16224,6 +17142,7 @@ class LocalProfileAccount extends DataClass
       'timeZoneId': serializer.toJson<String?>(timeZoneId),
       'timeZoneRevision': serializer.toJson<int>(timeZoneRevision),
       'pendingTimeZoneUpload': serializer.toJson<bool>(pendingTimeZoneUpload),
+      'personalSignature': serializer.toJson<String>(personalSignature),
     };
   }
 
@@ -16239,6 +17158,7 @@ class LocalProfileAccount extends DataClass
     Value<String?> timeZoneId = const Value.absent(),
     int? timeZoneRevision,
     bool? pendingTimeZoneUpload,
+    String? personalSignature,
   }) => LocalProfileAccount(
     userId: userId ?? this.userId,
     displayName: displayName ?? this.displayName,
@@ -16253,6 +17173,7 @@ class LocalProfileAccount extends DataClass
     timeZoneId: timeZoneId.present ? timeZoneId.value : this.timeZoneId,
     timeZoneRevision: timeZoneRevision ?? this.timeZoneRevision,
     pendingTimeZoneUpload: pendingTimeZoneUpload ?? this.pendingTimeZoneUpload,
+    personalSignature: personalSignature ?? this.personalSignature,
   );
   LocalProfileAccount copyWithCompanion(LocalProfileAccountsCompanion data) {
     return LocalProfileAccount(
@@ -16283,6 +17204,9 @@ class LocalProfileAccount extends DataClass
       pendingTimeZoneUpload: data.pendingTimeZoneUpload.present
           ? data.pendingTimeZoneUpload.value
           : this.pendingTimeZoneUpload,
+      personalSignature: data.personalSignature.present
+          ? data.personalSignature.value
+          : this.personalSignature,
     );
   }
 
@@ -16299,7 +17223,8 @@ class LocalProfileAccount extends DataClass
           ..write('editSequence: $editSequence, ')
           ..write('timeZoneId: $timeZoneId, ')
           ..write('timeZoneRevision: $timeZoneRevision, ')
-          ..write('pendingTimeZoneUpload: $pendingTimeZoneUpload')
+          ..write('pendingTimeZoneUpload: $pendingTimeZoneUpload, ')
+          ..write('personalSignature: $personalSignature')
           ..write(')'))
         .toString();
   }
@@ -16317,6 +17242,7 @@ class LocalProfileAccount extends DataClass
     timeZoneId,
     timeZoneRevision,
     pendingTimeZoneUpload,
+    personalSignature,
   );
   @override
   bool operator ==(Object other) =>
@@ -16332,7 +17258,8 @@ class LocalProfileAccount extends DataClass
           other.editSequence == this.editSequence &&
           other.timeZoneId == this.timeZoneId &&
           other.timeZoneRevision == this.timeZoneRevision &&
-          other.pendingTimeZoneUpload == this.pendingTimeZoneUpload);
+          other.pendingTimeZoneUpload == this.pendingTimeZoneUpload &&
+          other.personalSignature == this.personalSignature);
 }
 
 class LocalProfileAccountsCompanion
@@ -16348,6 +17275,7 @@ class LocalProfileAccountsCompanion
   final Value<String?> timeZoneId;
   final Value<int> timeZoneRevision;
   final Value<bool> pendingTimeZoneUpload;
+  final Value<String> personalSignature;
   final Value<int> rowid;
   const LocalProfileAccountsCompanion({
     this.userId = const Value.absent(),
@@ -16361,6 +17289,7 @@ class LocalProfileAccountsCompanion
     this.timeZoneId = const Value.absent(),
     this.timeZoneRevision = const Value.absent(),
     this.pendingTimeZoneUpload = const Value.absent(),
+    this.personalSignature = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   LocalProfileAccountsCompanion.insert({
@@ -16375,6 +17304,7 @@ class LocalProfileAccountsCompanion
     this.timeZoneId = const Value.absent(),
     this.timeZoneRevision = const Value.absent(),
     this.pendingTimeZoneUpload = const Value.absent(),
+    this.personalSignature = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : userId = Value(userId),
        updatedAt = Value(updatedAt);
@@ -16390,6 +17320,7 @@ class LocalProfileAccountsCompanion
     Expression<String>? timeZoneId,
     Expression<int>? timeZoneRevision,
     Expression<bool>? pendingTimeZoneUpload,
+    Expression<String>? personalSignature,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -16405,6 +17336,7 @@ class LocalProfileAccountsCompanion
       if (timeZoneRevision != null) 'time_zone_revision': timeZoneRevision,
       if (pendingTimeZoneUpload != null)
         'pending_time_zone_upload': pendingTimeZoneUpload,
+      if (personalSignature != null) 'personal_signature': personalSignature,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -16421,6 +17353,7 @@ class LocalProfileAccountsCompanion
     Value<String?>? timeZoneId,
     Value<int>? timeZoneRevision,
     Value<bool>? pendingTimeZoneUpload,
+    Value<String>? personalSignature,
     Value<int>? rowid,
   }) {
     return LocalProfileAccountsCompanion(
@@ -16436,6 +17369,7 @@ class LocalProfileAccountsCompanion
       timeZoneRevision: timeZoneRevision ?? this.timeZoneRevision,
       pendingTimeZoneUpload:
           pendingTimeZoneUpload ?? this.pendingTimeZoneUpload,
+      personalSignature: personalSignature ?? this.personalSignature,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -16478,6 +17412,9 @@ class LocalProfileAccountsCompanion
         pendingTimeZoneUpload.value,
       );
     }
+    if (personalSignature.present) {
+      map['personal_signature'] = Variable<String>(personalSignature.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -16498,6 +17435,7 @@ class LocalProfileAccountsCompanion
           ..write('timeZoneId: $timeZoneId, ')
           ..write('timeZoneRevision: $timeZoneRevision, ')
           ..write('pendingTimeZoneUpload: $pendingTimeZoneUpload, ')
+          ..write('personalSignature: $personalSignature, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -17320,6 +18258,8 @@ abstract class _$PactaDatabase extends GeneratedDatabase {
       $LocalNationalFocusMaintenanceTable(this);
   late final $LocalNationalFocusFailuresTable localNationalFocusFailures =
       $LocalNationalFocusFailuresTable(this);
+  late final $LocalNationalFocusCardEditsTable localNationalFocusCardEdits =
+      $LocalNationalFocusCardEditsTable(this);
   late final $TaskSyncEntriesTable taskSyncEntries = $TaskSyncEntriesTable(
     this,
   );
@@ -17359,6 +18299,10 @@ abstract class _$PactaDatabase extends GeneratedDatabase {
       $LocalProfileClearMarksTable(this);
   late final $LocalCloudRecoveryPointsTable localCloudRecoveryPoints =
       $LocalCloudRecoveryPointsTable(this);
+  late final Index localNationalFocusCardEditsUserCardTime = Index(
+    'local_national_focus_card_edits_user_card_time',
+    'CREATE INDEX local_national_focus_card_edits_user_card_time ON local_national_focus_card_edits (user_id, card_id, edited_at)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -17371,6 +18315,7 @@ abstract class _$PactaDatabase extends GeneratedDatabase {
     localNationalFocusStrengtheningLevels,
     localNationalFocusMaintenance,
     localNationalFocusFailures,
+    localNationalFocusCardEdits,
     taskSyncEntries,
     focusSessions,
     focusNodes,
@@ -17391,6 +18336,7 @@ abstract class _$PactaDatabase extends GeneratedDatabase {
     localProfileAccounts,
     localProfileClearMarks,
     localCloudRecoveryPoints,
+    localNationalFocusCardEditsUserCardTime,
   ];
 }
 
@@ -17667,7 +18613,16 @@ class $$LocalGoalsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$LocalGoalsTable, LocalGoal>(table),
+                  BaseReferences<_$PactaDatabase, $LocalGoalsTable, LocalGoal>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -18024,7 +18979,16 @@ class $$LocalTasksTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$LocalTasksTable, LocalTask>(table),
+                  BaseReferences<_$PactaDatabase, $LocalTasksTable, LocalTask>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -18661,7 +19625,19 @@ class $$LocalNationalFocusCardsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<
+                    $LocalNationalFocusCardsTable,
+                    LocalNationalFocusCard
+                  >(table),
+                  BaseReferences<
+                    _$PactaDatabase,
+                    $LocalNationalFocusCardsTable,
+                    LocalNationalFocusCard
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -18962,7 +19938,19 @@ class $$LocalNationalFocusGroupsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<
+                    $LocalNationalFocusGroupsTable,
+                    LocalNationalFocusGroup
+                  >(table),
+                  BaseReferences<
+                    _$PactaDatabase,
+                    $LocalNationalFocusGroupsTable,
+                    LocalNationalFocusGroup
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -19228,7 +20216,19 @@ class $$LocalNationalFocusStrengtheningLevelsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<
+                    $LocalNationalFocusStrengtheningLevelsTable,
+                    LocalNationalFocusStrengtheningLevel
+                  >(table),
+                  BaseReferences<
+                    _$PactaDatabase,
+                    $LocalNationalFocusStrengtheningLevelsTable,
+                    LocalNationalFocusStrengtheningLevel
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -19392,7 +20392,19 @@ class $$LocalNationalFocusMaintenanceTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<
+                    $LocalNationalFocusMaintenanceTable,
+                    LocalNationalFocusMaintenanceData
+                  >(table),
+                  BaseReferences<
+                    _$PactaDatabase,
+                    $LocalNationalFocusMaintenanceTable,
+                    LocalNationalFocusMaintenanceData
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -19737,7 +20749,19 @@ class $$LocalNationalFocusFailuresTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<
+                    $LocalNationalFocusFailuresTable,
+                    LocalNationalFocusFailure
+                  >(table),
+                  BaseReferences<
+                    _$PactaDatabase,
+                    $LocalNationalFocusFailuresTable,
+                    LocalNationalFocusFailure
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -19763,6 +20787,378 @@ typedef $$LocalNationalFocusFailuresTableProcessedTableManager =
         >,
       ),
       LocalNationalFocusFailure,
+      PrefetchHooks Function()
+    >;
+typedef $$LocalNationalFocusCardEditsTableCreateCompanionBuilder =
+    LocalNationalFocusCardEditsCompanion Function({
+      required String id,
+      required String userId,
+      required String cardId,
+      required DateTime editedAt,
+      required String source,
+      required String operation,
+      required String name,
+      required String action,
+      Value<String?> exceptionNotes,
+      Value<int?> activeStrengtheningLevel,
+      Value<String> strengtheningLevelsJson,
+      Value<String> changedFieldsJson,
+      Value<int> rowid,
+    });
+typedef $$LocalNationalFocusCardEditsTableUpdateCompanionBuilder =
+    LocalNationalFocusCardEditsCompanion Function({
+      Value<String> id,
+      Value<String> userId,
+      Value<String> cardId,
+      Value<DateTime> editedAt,
+      Value<String> source,
+      Value<String> operation,
+      Value<String> name,
+      Value<String> action,
+      Value<String?> exceptionNotes,
+      Value<int?> activeStrengtheningLevel,
+      Value<String> strengtheningLevelsJson,
+      Value<String> changedFieldsJson,
+      Value<int> rowid,
+    });
+
+class $$LocalNationalFocusCardEditsTableFilterComposer
+    extends Composer<_$PactaDatabase, $LocalNationalFocusCardEditsTable> {
+  $$LocalNationalFocusCardEditsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cardId => $composableBuilder(
+    column: $table.cardId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get editedAt => $composableBuilder(
+    column: $table.editedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get operation => $composableBuilder(
+    column: $table.operation,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get action => $composableBuilder(
+    column: $table.action,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get exceptionNotes => $composableBuilder(
+    column: $table.exceptionNotes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get activeStrengtheningLevel => $composableBuilder(
+    column: $table.activeStrengtheningLevel,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get strengtheningLevelsJson => $composableBuilder(
+    column: $table.strengtheningLevelsJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get changedFieldsJson => $composableBuilder(
+    column: $table.changedFieldsJson,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$LocalNationalFocusCardEditsTableOrderingComposer
+    extends Composer<_$PactaDatabase, $LocalNationalFocusCardEditsTable> {
+  $$LocalNationalFocusCardEditsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get cardId => $composableBuilder(
+    column: $table.cardId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get editedAt => $composableBuilder(
+    column: $table.editedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get operation => $composableBuilder(
+    column: $table.operation,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get action => $composableBuilder(
+    column: $table.action,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get exceptionNotes => $composableBuilder(
+    column: $table.exceptionNotes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get activeStrengtheningLevel => $composableBuilder(
+    column: $table.activeStrengtheningLevel,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get strengtheningLevelsJson => $composableBuilder(
+    column: $table.strengtheningLevelsJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get changedFieldsJson => $composableBuilder(
+    column: $table.changedFieldsJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$LocalNationalFocusCardEditsTableAnnotationComposer
+    extends Composer<_$PactaDatabase, $LocalNationalFocusCardEditsTable> {
+  $$LocalNationalFocusCardEditsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
+
+  GeneratedColumn<String> get cardId =>
+      $composableBuilder(column: $table.cardId, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get editedAt =>
+      $composableBuilder(column: $table.editedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => column);
+
+  GeneratedColumn<String> get operation =>
+      $composableBuilder(column: $table.operation, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get action =>
+      $composableBuilder(column: $table.action, builder: (column) => column);
+
+  GeneratedColumn<String> get exceptionNotes => $composableBuilder(
+    column: $table.exceptionNotes,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get activeStrengtheningLevel => $composableBuilder(
+    column: $table.activeStrengtheningLevel,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get strengtheningLevelsJson => $composableBuilder(
+    column: $table.strengtheningLevelsJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get changedFieldsJson => $composableBuilder(
+    column: $table.changedFieldsJson,
+    builder: (column) => column,
+  );
+}
+
+class $$LocalNationalFocusCardEditsTableTableManager
+    extends
+        RootTableManager<
+          _$PactaDatabase,
+          $LocalNationalFocusCardEditsTable,
+          LocalNationalFocusCardEdit,
+          $$LocalNationalFocusCardEditsTableFilterComposer,
+          $$LocalNationalFocusCardEditsTableOrderingComposer,
+          $$LocalNationalFocusCardEditsTableAnnotationComposer,
+          $$LocalNationalFocusCardEditsTableCreateCompanionBuilder,
+          $$LocalNationalFocusCardEditsTableUpdateCompanionBuilder,
+          (
+            LocalNationalFocusCardEdit,
+            BaseReferences<
+              _$PactaDatabase,
+              $LocalNationalFocusCardEditsTable,
+              LocalNationalFocusCardEdit
+            >,
+          ),
+          LocalNationalFocusCardEdit,
+          PrefetchHooks Function()
+        > {
+  $$LocalNationalFocusCardEditsTableTableManager(
+    _$PactaDatabase db,
+    $LocalNationalFocusCardEditsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LocalNationalFocusCardEditsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$LocalNationalFocusCardEditsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$LocalNationalFocusCardEditsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> userId = const Value.absent(),
+                Value<String> cardId = const Value.absent(),
+                Value<DateTime> editedAt = const Value.absent(),
+                Value<String> source = const Value.absent(),
+                Value<String> operation = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> action = const Value.absent(),
+                Value<String?> exceptionNotes = const Value.absent(),
+                Value<int?> activeStrengtheningLevel = const Value.absent(),
+                Value<String> strengtheningLevelsJson = const Value.absent(),
+                Value<String> changedFieldsJson = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LocalNationalFocusCardEditsCompanion(
+                id: id,
+                userId: userId,
+                cardId: cardId,
+                editedAt: editedAt,
+                source: source,
+                operation: operation,
+                name: name,
+                action: action,
+                exceptionNotes: exceptionNotes,
+                activeStrengtheningLevel: activeStrengtheningLevel,
+                strengtheningLevelsJson: strengtheningLevelsJson,
+                changedFieldsJson: changedFieldsJson,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String userId,
+                required String cardId,
+                required DateTime editedAt,
+                required String source,
+                required String operation,
+                required String name,
+                required String action,
+                Value<String?> exceptionNotes = const Value.absent(),
+                Value<int?> activeStrengtheningLevel = const Value.absent(),
+                Value<String> strengtheningLevelsJson = const Value.absent(),
+                Value<String> changedFieldsJson = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LocalNationalFocusCardEditsCompanion.insert(
+                id: id,
+                userId: userId,
+                cardId: cardId,
+                editedAt: editedAt,
+                source: source,
+                operation: operation,
+                name: name,
+                action: action,
+                exceptionNotes: exceptionNotes,
+                activeStrengtheningLevel: activeStrengtheningLevel,
+                strengtheningLevelsJson: strengtheningLevelsJson,
+                changedFieldsJson: changedFieldsJson,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $LocalNationalFocusCardEditsTable,
+                    LocalNationalFocusCardEdit
+                  >(table),
+                  BaseReferences<
+                    _$PactaDatabase,
+                    $LocalNationalFocusCardEditsTable,
+                    LocalNationalFocusCardEdit
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$LocalNationalFocusCardEditsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$PactaDatabase,
+      $LocalNationalFocusCardEditsTable,
+      LocalNationalFocusCardEdit,
+      $$LocalNationalFocusCardEditsTableFilterComposer,
+      $$LocalNationalFocusCardEditsTableOrderingComposer,
+      $$LocalNationalFocusCardEditsTableAnnotationComposer,
+      $$LocalNationalFocusCardEditsTableCreateCompanionBuilder,
+      $$LocalNationalFocusCardEditsTableUpdateCompanionBuilder,
+      (
+        LocalNationalFocusCardEdit,
+        BaseReferences<
+          _$PactaDatabase,
+          $LocalNationalFocusCardEditsTable,
+          LocalNationalFocusCardEdit
+        >,
+      ),
+      LocalNationalFocusCardEdit,
       PrefetchHooks Function()
     >;
 typedef $$TaskSyncEntriesTableCreateCompanionBuilder =
@@ -19930,7 +21326,16 @@ class $$TaskSyncEntriesTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$TaskSyncEntriesTable, TaskSyncEntry>(table),
+                  BaseReferences<
+                    _$PactaDatabase,
+                    $TaskSyncEntriesTable,
+                    TaskSyncEntry
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -20489,7 +21894,16 @@ class $$FocusSessionsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$FocusSessionsTable, FocusSession>(table),
+                  BaseReferences<
+                    _$PactaDatabase,
+                    $FocusSessionsTable,
+                    FocusSession
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -20746,7 +22160,16 @@ class $$FocusNodesTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$FocusNodesTable, FocusNode>(table),
+                  BaseReferences<_$PactaDatabase, $FocusNodesTable, FocusNode>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -20956,7 +22379,16 @@ class $$FocusChainRecordsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$FocusChainRecordsTable, FocusChainRecord>(table),
+                  BaseReferences<
+                    _$PactaDatabase,
+                    $FocusChainRecordsTable,
+                    FocusChainRecord
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -21130,7 +22562,16 @@ class $$FocusPreferencesTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$FocusPreferencesTable, FocusPreference>(table),
+                  BaseReferences<
+                    _$PactaDatabase,
+                    $FocusPreferencesTable,
+                    FocusPreference
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -21340,7 +22781,16 @@ class $$ChainSignalsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$ChainSignalsTable, ChainSignal>(table),
+                  BaseReferences<
+                    _$PactaDatabase,
+                    $ChainSignalsTable,
+                    ChainSignal
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -21571,7 +23021,18 @@ class $$FocusPrecedentRulesTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$FocusPrecedentRulesTable, FocusPrecedentRule>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$PactaDatabase,
+                    $FocusPrecedentRulesTable,
+                    FocusPrecedentRule
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -22011,7 +23472,16 @@ class $$FocusAppointmentsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$FocusAppointmentsTable, FocusAppointment>(table),
+                  BaseReferences<
+                    _$PactaDatabase,
+                    $FocusAppointmentsTable,
+                    FocusAppointment
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -22215,7 +23685,19 @@ class $$AppointmentChainRecordsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<
+                    $AppointmentChainRecordsTable,
+                    AppointmentChainRecord
+                  >(table),
+                  BaseReferences<
+                    _$PactaDatabase,
+                    $AppointmentChainRecordsTable,
+                    AppointmentChainRecord
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -22371,7 +23853,18 @@ class $$FocusSourceDevicesTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$FocusSourceDevicesTable, FocusSourceDevice>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$PactaDatabase,
+                    $FocusSourceDevicesTable,
+                    FocusSourceDevice
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -22665,7 +24158,16 @@ class $$FocusSyncSourcesTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$FocusSyncSourcesTable, FocusSyncSource>(table),
+                  BaseReferences<
+                    _$PactaDatabase,
+                    $FocusSyncSourcesTable,
+                    FocusSyncSource
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -22965,7 +24467,18 @@ class $$LocalCalendarSourcesTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$LocalCalendarSourcesTable, LocalCalendarSource>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$PactaDatabase,
+                    $LocalCalendarSourcesTable,
+                    LocalCalendarSource
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -23366,7 +24879,18 @@ class $$LocalCalendarBlocksTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$LocalCalendarBlocksTable, LocalCalendarBlock>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$PactaDatabase,
+                    $LocalCalendarBlocksTable,
+                    LocalCalendarBlock
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -23422,6 +24946,7 @@ typedef $$LocalSchedulesTableCreateCompanionBuilder =
       Value<int?> recurrenceStartMinutes,
       Value<bool> isRecurrenceException,
       Value<bool> isRecurrenceCancelled,
+      Value<String?> nationalFocusCardId,
       required DateTime createdAt,
       required DateTime updatedAt,
       Value<int> rowid,
@@ -23454,6 +24979,7 @@ typedef $$LocalSchedulesTableUpdateCompanionBuilder =
       Value<int?> recurrenceStartMinutes,
       Value<bool> isRecurrenceException,
       Value<bool> isRecurrenceCancelled,
+      Value<String?> nationalFocusCardId,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
       Value<int> rowid,
@@ -23595,6 +25121,11 @@ class $$LocalSchedulesTableFilterComposer
 
   ColumnFilters<bool> get isRecurrenceCancelled => $composableBuilder(
     column: $table.isRecurrenceCancelled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get nationalFocusCardId => $composableBuilder(
+    column: $table.nationalFocusCardId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -23748,6 +25279,11 @@ class $$LocalSchedulesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get nationalFocusCardId => $composableBuilder(
+    column: $table.nationalFocusCardId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -23878,6 +25414,11 @@ class $$LocalSchedulesTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get nationalFocusCardId => $composableBuilder(
+    column: $table.nationalFocusCardId,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
@@ -23948,6 +25489,7 @@ class $$LocalSchedulesTableTableManager
                 Value<int?> recurrenceStartMinutes = const Value.absent(),
                 Value<bool> isRecurrenceException = const Value.absent(),
                 Value<bool> isRecurrenceCancelled = const Value.absent(),
+                Value<String?> nationalFocusCardId = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -23978,6 +25520,7 @@ class $$LocalSchedulesTableTableManager
                 recurrenceStartMinutes: recurrenceStartMinutes,
                 isRecurrenceException: isRecurrenceException,
                 isRecurrenceCancelled: isRecurrenceCancelled,
+                nationalFocusCardId: nationalFocusCardId,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -24010,6 +25553,7 @@ class $$LocalSchedulesTableTableManager
                 Value<int?> recurrenceStartMinutes = const Value.absent(),
                 Value<bool> isRecurrenceException = const Value.absent(),
                 Value<bool> isRecurrenceCancelled = const Value.absent(),
+                Value<String?> nationalFocusCardId = const Value.absent(),
                 required DateTime createdAt,
                 required DateTime updatedAt,
                 Value<int> rowid = const Value.absent(),
@@ -24040,12 +25584,22 @@ class $$LocalSchedulesTableTableManager
                 recurrenceStartMinutes: recurrenceStartMinutes,
                 isRecurrenceException: isRecurrenceException,
                 isRecurrenceCancelled: isRecurrenceCancelled,
+                nationalFocusCardId: nationalFocusCardId,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$LocalSchedulesTable, LocalSchedule>(table),
+                  BaseReferences<
+                    _$PactaDatabase,
+                    $LocalSchedulesTable,
+                    LocalSchedule
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -24087,6 +25641,7 @@ typedef $$LocalScheduleRecurrencesTableCreateCompanionBuilder =
       Value<String> notes,
       Value<String?> taskId,
       Value<int?> reminderMinutesBefore,
+      Value<String?> nationalFocusCardId,
       required DateTime createdAt,
       required DateTime updatedAt,
       Value<int> rowid,
@@ -24109,6 +25664,7 @@ typedef $$LocalScheduleRecurrencesTableUpdateCompanionBuilder =
       Value<String> notes,
       Value<String?> taskId,
       Value<int?> reminderMinutesBefore,
+      Value<String?> nationalFocusCardId,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
       Value<int> rowid,
@@ -24200,6 +25756,11 @@ class $$LocalScheduleRecurrencesTableFilterComposer
 
   ColumnFilters<int> get reminderMinutesBefore => $composableBuilder(
     column: $table.reminderMinutesBefore,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get nationalFocusCardId => $composableBuilder(
+    column: $table.nationalFocusCardId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -24303,6 +25864,11 @@ class $$LocalScheduleRecurrencesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get nationalFocusCardId => $composableBuilder(
+    column: $table.nationalFocusCardId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -24379,6 +25945,11 @@ class $$LocalScheduleRecurrencesTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get nationalFocusCardId => $composableBuilder(
+    column: $table.nationalFocusCardId,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
@@ -24448,6 +26019,7 @@ class $$LocalScheduleRecurrencesTableTableManager
                 Value<String> notes = const Value.absent(),
                 Value<String?> taskId = const Value.absent(),
                 Value<int?> reminderMinutesBefore = const Value.absent(),
+                Value<String?> nationalFocusCardId = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -24468,6 +26040,7 @@ class $$LocalScheduleRecurrencesTableTableManager
                 notes: notes,
                 taskId: taskId,
                 reminderMinutesBefore: reminderMinutesBefore,
+                nationalFocusCardId: nationalFocusCardId,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -24490,6 +26063,7 @@ class $$LocalScheduleRecurrencesTableTableManager
                 Value<String> notes = const Value.absent(),
                 Value<String?> taskId = const Value.absent(),
                 Value<int?> reminderMinutesBefore = const Value.absent(),
+                Value<String?> nationalFocusCardId = const Value.absent(),
                 required DateTime createdAt,
                 required DateTime updatedAt,
                 Value<int> rowid = const Value.absent(),
@@ -24510,12 +26084,25 @@ class $$LocalScheduleRecurrencesTableTableManager
                 notes: notes,
                 taskId: taskId,
                 reminderMinutesBefore: reminderMinutesBefore,
+                nationalFocusCardId: nationalFocusCardId,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<
+                    $LocalScheduleRecurrencesTable,
+                    LocalScheduleRecurrence
+                  >(table),
+                  BaseReferences<
+                    _$PactaDatabase,
+                    $LocalScheduleRecurrencesTable,
+                    LocalScheduleRecurrence
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -24843,7 +26430,19 @@ class $$LocalScheduleMigrationsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<
+                    $LocalScheduleMigrationsTable,
+                    LocalScheduleMigration
+                  >(table),
+                  BaseReferences<
+                    _$PactaDatabase,
+                    $LocalScheduleMigrationsTable,
+                    LocalScheduleMigration
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -25089,7 +26688,19 @@ class $$LocalUserLifecycleStatesTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<
+                    $LocalUserLifecycleStatesTable,
+                    LocalUserLifecycleState
+                  >(table),
+                  BaseReferences<
+                    _$PactaDatabase,
+                    $LocalUserLifecycleStatesTable,
+                    LocalUserLifecycleState
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -25130,6 +26741,7 @@ typedef $$LocalProfileAccountsTableCreateCompanionBuilder =
       Value<String?> timeZoneId,
       Value<int> timeZoneRevision,
       Value<bool> pendingTimeZoneUpload,
+      Value<String> personalSignature,
       Value<int> rowid,
     });
 typedef $$LocalProfileAccountsTableUpdateCompanionBuilder =
@@ -25145,6 +26757,7 @@ typedef $$LocalProfileAccountsTableUpdateCompanionBuilder =
       Value<String?> timeZoneId,
       Value<int> timeZoneRevision,
       Value<bool> pendingTimeZoneUpload,
+      Value<String> personalSignature,
       Value<int> rowid,
     });
 
@@ -25209,6 +26822,11 @@ class $$LocalProfileAccountsTableFilterComposer
 
   ColumnFilters<bool> get pendingTimeZoneUpload => $composableBuilder(
     column: $table.pendingTimeZoneUpload,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get personalSignature => $composableBuilder(
+    column: $table.personalSignature,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -25276,6 +26894,11 @@ class $$LocalProfileAccountsTableOrderingComposer
     column: $table.pendingTimeZoneUpload,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get personalSignature => $composableBuilder(
+    column: $table.personalSignature,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$LocalProfileAccountsTableAnnotationComposer
@@ -25335,6 +26958,11 @@ class $$LocalProfileAccountsTableAnnotationComposer
     column: $table.pendingTimeZoneUpload,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get personalSignature => $composableBuilder(
+    column: $table.personalSignature,
+    builder: (column) => column,
+  );
 }
 
 class $$LocalProfileAccountsTableTableManager
@@ -25391,6 +27019,7 @@ class $$LocalProfileAccountsTableTableManager
                 Value<String?> timeZoneId = const Value.absent(),
                 Value<int> timeZoneRevision = const Value.absent(),
                 Value<bool> pendingTimeZoneUpload = const Value.absent(),
+                Value<String> personalSignature = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => LocalProfileAccountsCompanion(
                 userId: userId,
@@ -25404,6 +27033,7 @@ class $$LocalProfileAccountsTableTableManager
                 timeZoneId: timeZoneId,
                 timeZoneRevision: timeZoneRevision,
                 pendingTimeZoneUpload: pendingTimeZoneUpload,
+                personalSignature: personalSignature,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -25419,6 +27049,7 @@ class $$LocalProfileAccountsTableTableManager
                 Value<String?> timeZoneId = const Value.absent(),
                 Value<int> timeZoneRevision = const Value.absent(),
                 Value<bool> pendingTimeZoneUpload = const Value.absent(),
+                Value<String> personalSignature = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => LocalProfileAccountsCompanion.insert(
                 userId: userId,
@@ -25432,10 +27063,22 @@ class $$LocalProfileAccountsTableTableManager
                 timeZoneId: timeZoneId,
                 timeZoneRevision: timeZoneRevision,
                 pendingTimeZoneUpload: pendingTimeZoneUpload,
+                personalSignature: personalSignature,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$LocalProfileAccountsTable, LocalProfileAccount>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$PactaDatabase,
+                    $LocalProfileAccountsTable,
+                    LocalProfileAccount
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -25618,7 +27261,19 @@ class $$LocalProfileClearMarksTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<
+                    $LocalProfileClearMarksTable,
+                    LocalProfileClearMark
+                  >(table),
+                  BaseReferences<
+                    _$PactaDatabase,
+                    $LocalProfileClearMarksTable,
+                    LocalProfileClearMark
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -25898,7 +27553,19 @@ class $$LocalCloudRecoveryPointsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<
+                    $LocalCloudRecoveryPointsTable,
+                    LocalCloudRecoveryPoint
+                  >(table),
+                  BaseReferences<
+                    _$PactaDatabase,
+                    $LocalCloudRecoveryPointsTable,
+                    LocalCloudRecoveryPoint
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -25961,6 +27628,12 @@ class $PactaDatabaseManager {
       $$LocalNationalFocusFailuresTableTableManager(
         _db,
         _db.localNationalFocusFailures,
+      );
+  $$LocalNationalFocusCardEditsTableTableManager
+  get localNationalFocusCardEdits =>
+      $$LocalNationalFocusCardEditsTableTableManager(
+        _db,
+        _db.localNationalFocusCardEdits,
       );
   $$TaskSyncEntriesTableTableManager get taskSyncEntries =>
       $$TaskSyncEntriesTableTableManager(_db, _db.taskSyncEntries);
