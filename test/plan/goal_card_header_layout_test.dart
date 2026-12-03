@@ -7,6 +7,7 @@ import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
+import 'package:pacta/src/ui/pacta_check_circle.dart';
 import 'package:pacta/src/ui/pacta_grouped_list.dart';
 
 import '../support/fake_auth_repository.dart';
@@ -490,6 +491,89 @@ void main() {
       );
       expect(created.tasks.single.title, '点出来的任务');
       expect(find.text('暂无任务，点击添加'), findsNothing);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await harness.dispose(tester);
+    }
+  });
+
+  testWidgets('任务列表底部不再有显示/隐藏已完成按钮，恢复入口只在全部隐藏时出现', (tester) async {
+    final harness = _Harness.create();
+    try {
+      final goal = await harness.tasks.createGoal(
+        const GoalDraft(
+          title: '发布',
+          classification: TaskClassification.regular,
+        ),
+      );
+      await harness.tasks.createTask(
+        goal.id,
+        const TaskDraft(
+          title: '写提纲',
+          classification: TaskClassification.regular,
+        ),
+      );
+      final archived = await harness.tasks.createTask(
+        goal.id,
+        const TaskDraft(
+          title: '归档旧材料',
+          classification: TaskClassification.regular,
+        ),
+      );
+      await harness.tasks.setTaskCompletion(archived.id, isComplete: true);
+      await harness.pump(tester);
+
+      final card = find.ancestor(
+        of: find.text('发布'),
+        matching: find.byType(Card),
+      );
+      Finder inCard(Finder matching) =>
+          find.descendant(of: card, matching: matching);
+
+      // 卡片底部整排开关移除：切换只剩目标长按菜单一个入口。
+      expect(inCard(find.textContaining('隐藏已完成 (')), findsNothing);
+      expect(inCard(find.textContaining('显示已完成 (')), findsNothing);
+      expect(inCard(find.textContaining('已完成 (')), findsNothing);
+
+      await tester.longPress(find.text('发布'));
+      await tester.pumpAndSettle();
+      expect(find.text('隐藏已完成任务'), findsOneWidget, reason: '菜单入口保持不变');
+      await tester.tap(find.text('隐藏已完成任务'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('归档旧材料'), findsNothing);
+      expect(find.text('写提纲'), findsOneWidget);
+      expect(
+        inCard(find.textContaining('已完成 (')),
+        findsNothing,
+        reason: '隐藏后也不出现底部按钮',
+      );
+
+      // 全部完成 + 隐藏：唯一恢复按钮是 show-completed-inline。
+      await tester.tap(
+        find.descendant(
+          of: find.ancestor(
+            of: find.text('写提纲'),
+            matching: find.byType(ListTile),
+          ),
+          matching: find.byType(PactaCheckCircle),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('全部 2 项任务已完成并隐藏'), findsOneWidget);
+      expect(
+        inCard(find.byKey(const ValueKey('show-completed-inline'))),
+        findsOneWidget,
+      );
+      expect(inCard(find.text('显示已完成')), findsOneWidget);
+
+      await tester.tap(
+        inCard(find.byKey(const ValueKey('show-completed-inline'))),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('全部 2 项任务已完成并隐藏'), findsNothing);
+      expect(find.text('归档旧材料'), findsOneWidget);
+      expect(find.text('写提纲'), findsOneWidget);
       expect(tester.takeException(), isNull);
     } finally {
       await harness.dispose(tester);

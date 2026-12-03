@@ -295,6 +295,8 @@ void main() {
       expect(find.text('写提纲（修订）'), findsNothing);
       expect(find.text('季度复盘'), findsOneWidget);
       expect(find.text('暂无任务，未完成'), findsOneWidget);
+      // C10：卡片底部不再挂「显示/隐藏已完成」按钮，切换只在目标长按菜单。
+      expect(find.textContaining('已完成 ('), findsNothing);
 
       await _openGoalActions(tester, '季度复盘');
       await tester.tap(find.text('删除目标'));
