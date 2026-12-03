@@ -64,14 +64,16 @@ void main() {
     expect(find.text(focusDurationRule), findsOneWidget);
     Tooltip.dismissAllToolTips();
     await tester.pumpAndSettle();
-    // 表头行已删除：三条链各自成段，连续/最高直接跟在自己的链名下读。
+    // 表头行已删除：三条链各自成段，连续次数以 `#N` 胶囊呈现，
+    // 历史最高跟在自己那条链下读。
     expect(find.text('当前连续'), findsNothing);
     expect(find.text('历史最高'), findsNothing);
     for (final chain in ['精锐链', '普通链', '预约链']) {
       expect(find.text(chain), findsOneWidget);
     }
-    expect(find.text('连续'), findsNWidgets(3));
-    expect(find.text('最高'), findsNWidgets(3));
+    expect(find.text('#3'), findsNWidgets(2));
+    expect(find.text('#0'), findsOneWidget);
+    expect(find.textContaining('最高 '), findsNWidgets(3));
     expect(find.text('累计'), findsNWidgets(3));
     expect(find.text('平均'), findsNWidgets(3));
     expect(find.text('选择任务'), findsOneWidget);
@@ -187,7 +189,7 @@ void main() {
     await _openFocusChain(tester);
 
     expect(find.byKey(chainTable), findsOneWidget);
-    expect(find.text('连续'), findsNWidgets(3));
+    expect(find.text('#3'), findsNWidgets(2));
     expect(_maxScrollExtent(tester), 0, reason: '390×844 常见手机高度应一屏容纳');
     expect(tester.takeException(), isNull);
     _printBounds(tester, '390x844');

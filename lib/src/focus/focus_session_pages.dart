@@ -12,6 +12,7 @@ import '../theme/pacta_spacing.dart';
 import '../ui/pacta_date_format.dart';
 import '../ui/pacta_error_text.dart';
 import '../ui/pacta_grouped_list.dart';
+import 'chain_signals_card.dart';
 import 'focus_flow_helpers.dart';
 import 'focus_models.dart';
 import 'focus_time_zones.dart';
@@ -42,6 +43,9 @@ class _AppointmentPreparationPageState
   bool _busy = false;
   String? _error;
 
+  /// 两条链的当前连续；读不到按 0，不伪造连胜。
+  Map<FocusChainMode, int> _streaks = const {};
+
   /// 账号显示时区只影响「预计 HH:mm 进入专注」这一行；读不到就回退本地时间。
   late final Future<String?> _displayTimeZoneId;
 
@@ -56,6 +60,7 @@ class _AppointmentPreparationPageState
     );
     _displayTimeZoneId = readAccountDisplayTimeZone(ref);
     unawaited(_syncAppointmentNotification(widget.appointment));
+    unawaited(_loadStreaks());
     unawaited(_loadTasks());
     unawaited(_refresh());
     _timer = Timer.periodic(
@@ -86,6 +91,20 @@ class _AppointmentPreparationPageState
     } catch (error) {
       if (mounted) setState(() => _error = _friendlyFocusError(error));
     }
+  }
+
+  /// 读取两条链的当前连续：状态胶囊行与模式切换共用同一份数字。
+  Future<void> _loadStreaks() async {
+    Map<FocusChainMode, int> streaks;
+    try {
+      streaks = focusStreakByMode(
+        await ref.read(focusRepositoryProvider).getChainRecords(),
+      );
+    } catch (_) {
+      streaks = focusStreakByMode(const []);
+    }
+    if (!mounted) return;
+    setState(() => _streaks = streaks);
   }
 
   Future<void> _refresh() async {
@@ -331,6 +350,13 @@ class _AppointmentPreparationPageState
                                 ? PactaStatusBadgeTone.error
                                 : PactaStatusBadgeTone.success,
                           ),
+                          // 状态胶囊行带出当前连续：本次准备结束会接上的那一档。
+                          FocusStreakBadge(
+                            key: const ValueKey('appointment-streak-badge'),
+                            current: _streaks[_mode] ?? 0,
+                            semanticsLabel:
+                                '${_mode.label}当前连续 ${_streaks[_mode] ?? 0} 次',
+                          ),
                           if (appointment.isActive)
                             PactaStatusBadge(
                               label:
@@ -422,23 +448,41 @@ class _AppointmentPreparationPageState
                                   },
                           ),
                         const SizedBox(height: 12),
-                        DropdownButtonFormField<FocusChainMode>(
-                          initialValue: _mode,
-                          decoration: const InputDecoration(labelText: '专注模式'),
-                          items: [
-                            for (final mode in FocusChainMode.values)
-                              DropdownMenuItem(
-                                value: mode,
-                                child: Text(mode.label),
+                        // 模式切换：分段态 + `#N`，与专注设置弹窗同一套语法。
+                        Semantics(
+                          label: '专注模式',
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: SegmentedButton<FocusChainMode>(
+                              key: const ValueKey('appointment-mode-switch'),
+                              showSelectedIcon: false,
+                              style: SegmentedButton.styleFrom(
+                                minimumSize: const Size(0, 48),
+                                visualDensity: VisualDensity.standard,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: PactaSpacing.xs,
+                                  vertical: PactaSpacing.xs,
+                                ),
                               ),
-                          ],
-                          onChanged: !canEdit
-                              ? null
-                              : (value) {
-                                  if (value != null) {
-                                    setState(() => _mode = value);
-                                  }
-                                },
+                              segments: [
+                                for (final mode in FocusChainMode.values)
+                                  ButtonSegment<FocusChainMode>(
+                                    value: mode,
+                                    label: FocusModeSegmentLabel(
+                                      mode: mode,
+                                      current: _streaks[mode] ?? 0,
+                                    ),
+                                    enabled: canEdit,
+                                  ),
+                              ],
+                              selected: {_mode},
+                              onSelectionChanged: !canEdit
+                                  ? null
+                                  : (values) =>
+                                        setState(() => _mode = values.single),
+                            ),
+                          ),
                         ),
                         const SizedBox(height: 12),
                         TextField(
@@ -515,12 +559,16 @@ class _FocusSessionPageState extends ConsumerState<FocusSessionPage> {
   /// 账号显示时区只影响「预计 HH:mm 结束」这一行；读不到就回退本地时间。
   late final Future<String?> _displayTimeZoneId;
 
+  /// 本场所在的链当前连续；读不到按 0，不伪造连胜。
+  int _streak = 0;
+
   @override
   void initState() {
     super.initState();
     _current = widget.session;
     _displayTimeZoneId = readAccountDisplayTimeZone(ref);
     unawaited(_syncSessionNotification(widget.session));
+    unawaited(_loadStreak(widget.session.mode));
     _refresh();
     _timer = Timer.periodic(
       const Duration(milliseconds: 250),
@@ -561,6 +609,22 @@ class _FocusSessionPageState extends ConsumerState<FocusSessionPage> {
       }
       unawaited(_syncSessionNotification(session));
     }
+  }
+
+  /// 读取本场所在链的当前连续；页面每 250ms 轮询，但不为一条数字重复读库。
+  Future<void> _loadStreak(FocusChainMode mode) async {
+    int streak;
+    try {
+      streak =
+          focusStreakByMode(
+            await ref.read(focusRepositoryProvider).getChainRecords(),
+          )[mode] ??
+          0;
+    } catch (_) {
+      streak = 0;
+    }
+    if (!mounted) return;
+    setState(() => _streak = streak);
   }
 
   Future<void> _syncSessionNotification(FocusSession? session) async {
@@ -775,6 +839,13 @@ class _FocusSessionPageState extends ConsumerState<FocusSessionPage> {
                             label: session.mode.label,
                             icon: Icons.timelapse,
                             tone: PactaStatusBadgeTone.primary,
+                          ),
+                          // 状态胶囊行带出本场这条链的当前连续：完成即为下一档。
+                          FocusStreakBadge(
+                            key: const ValueKey('focus-session-streak-badge'),
+                            current: _streak,
+                            semanticsLabel:
+                                '${session.mode.label}当前连续 $_streak 次',
                           ),
                           if (session.isPaused)
                             const PactaStatusBadge(
