@@ -195,10 +195,9 @@ class _NationalFocusFailureHistoryPageState
                 final unreviewed = batches
                     .where((batch) => batch.any((item) => !item.isReviewed))
                     .length;
-                final header = PactaSectionHeader(
-                  title: '失败记录',
+                final summaryRow = Padding(
                   padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-                  trailing: Text(
+                  child: Text(
                     batches.isEmpty
                         ? '还没有记录'
                         : '未回顾 $unreviewed / 共 ${batches.length} 批',
@@ -216,7 +215,7 @@ class _NationalFocusFailureHistoryPageState
                       bottom: PactaSpacing.lg,
                     ),
                     children: [
-                      header,
+                      summaryRow,
                       const SizedBox(height: PactaSpacing.xl),
                       const NationalFocusTreeMessage(
                         icon: Icons.event_available,
@@ -236,9 +235,12 @@ class _NationalFocusFailureHistoryPageState
                   separatorBuilder: (_, index) =>
                       SizedBox(height: index == 0 ? 0 : PactaSpacing.md),
                   itemBuilder: (context, index) {
-                    if (index == 0) return header;
+                    if (index == 0) return summaryRow;
                     final batch = batches[index - 1];
                     return _FailureBatchCard(
+                      key: ValueKey(
+                        'national-focus-batch-state-${batch.first.batchId}',
+                      ),
                       failures: batch,
                       checkpointLabel: _formatCheckpoint(
                         batch.first.checkpointAt,
@@ -258,13 +260,16 @@ class _NationalFocusFailureHistoryPageState
   }
 }
 
-/// 高对比失败批次卡：时间戳标题 + 回顾徽标 + 原因标签 + 细线分割的节点行。
+const _maxCollapsedFailureNodes = 3;
+
+/// 高对比失败批次卡：时间戳标题 + 右上角更多菜单 + 状态徽标 + 细线分割的节点行。
 ///
-/// 节点行不用裸 ListTile：左侧是当时的卡片图标井，右侧两行分别是节点名与
-/// 失败原因，行间只留一条柔化发丝线。共同说明仅在确实填写过时出现；底部
-/// 动作条在宽窗左右平衡、窄窗自动堆叠。
-class _FailureBatchCard extends StatelessWidget {
+/// 节点行不用裸 ListTile：左侧是当时的卡片图标井，右侧按需展示节点名与独立原因，
+/// 行间只留一条柔化发丝线。超过 3 个节点时默认收起其余节点并提供内联展开切换；
+/// 共同说明仅在确实填写过时出现；底部动作条始终单行左右平衡。
+class _FailureBatchCard extends StatefulWidget {
   const _FailureBatchCard({
+    super.key,
     required this.failures,
     required this.checkpointLabel,
     required this.onOpenTree,
@@ -279,9 +284,17 @@ class _FailureBatchCard extends StatelessWidget {
   final VoidCallback onMarkReviewed;
 
   @override
+  State<_FailureBatchCard> createState() => _FailureBatchCardState();
+}
+
+class _FailureBatchCardState extends State<_FailureBatchCard> {
+  bool _expanded = false;
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final failures = widget.failures;
     final representative = failures.first;
     final isReviewed = failures.every((failure) => failure.isReviewed);
     final reasons = <String>{representative.cause.label};
@@ -290,42 +303,50 @@ class _FailureBatchCard extends StatelessWidget {
       if (reason != null && reason.isNotEmpty) reasons.add(reason);
     }
     final explanation = representative.sharedExplanation?.trim();
-    final actions = <Widget>[
-      TextButton.icon(
-        onPressed: onOpenTree,
-        icon: const Icon(Icons.account_tree_outlined, size: PactaIconSizes.sm),
-        label: const Text('查看当时树'),
-      ),
-      TextButton.icon(
-        onPressed: onEditExplanation,
-        icon: const Icon(Icons.edit_note, size: PactaIconSizes.sm),
-        label: Text(
-          explanation == null || explanation.isEmpty ? '补充说明' : '编辑共同说明',
-        ),
-      ),
-      if (!isReviewed)
-        TextButton.icon(
-          key: const ValueKey('national-focus-mark-reviewed'),
-          onPressed: onMarkReviewed,
-          icon: const Icon(Icons.check_circle_outline, size: PactaIconSizes.sm),
-          label: const Text('标记已回顾'),
-        ),
-    ];
+    final hasExplanation = explanation != null && explanation.isNotEmpty;
+    final hasOverflow = failures.length > _maxCollapsedFailureNodes;
+    final visibleFailures = (_expanded || !hasOverflow)
+        ? failures
+        : failures.take(_maxCollapsedFailureNodes).toList(growable: false);
+    final remainingCount = failures.length - _maxCollapsedFailureNodes;
     return Card(
       key: ValueKey('national-focus-failure-batch-${representative.batchId}'),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              '$checkpointLabel（${failures.length} 个节点）',
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: PactaFonts.semibold,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Text(
+                    '${widget.checkpointLabel}（${failures.length} 个节点）',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: PactaFonts.semibold,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                PopupMenuButton<String>(
+                  key: ValueKey(
+                    'national-focus-failure-batch-menu-${representative.batchId}',
+                  ),
+                  tooltip: '更多',
+                  icon: const Icon(Icons.more_vert, size: PactaIconSizes.md),
+                  onSelected: (value) {
+                    if (value == 'explanation') widget.onEditExplanation();
+                  },
+                  itemBuilder: (_) => [
+                    PopupMenuItem<String>(
+                      value: 'explanation',
+                      child: Text(hasExplanation ? '编辑共同说明' : '补充说明'),
+                    ),
+                  ],
+                ),
+              ],
             ),
-            const SizedBox(height: PactaSpacing.sm),
+            const SizedBox(height: PactaSpacing.xs),
             Wrap(
               spacing: 6,
               runSpacing: 4,
@@ -350,36 +371,72 @@ class _FailureBatchCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: PactaSpacing.xs),
-            for (var index = 0; index < failures.length; index++) ...[
+            for (var index = 0; index < visibleFailures.length; index++) ...[
               if (index > 0) _FailureHairline(color: colors.outlineVariant),
-              _FailureNodeRow(failure: failures[index]),
+              _FailureNodeRow(
+                failure: visibleFailures[index],
+                batchCauseLabel: representative.cause.label,
+                hasSharedExplanation: hasExplanation,
+              ),
             ],
-            if (explanation != null && explanation.isNotEmpty) ...[
+            if (hasOverflow) ...[
+              _FailureHairline(color: colors.outlineVariant),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  key: ValueKey(
+                    'national-focus-failure-batch-toggle-${representative.batchId}',
+                  ),
+                  onPressed: () => setState(() => _expanded = !_expanded),
+                  icon: Icon(
+                    _expanded ? Icons.expand_less : Icons.expand_more,
+                    size: PactaIconSizes.sm,
+                  ),
+                  label: Text(_expanded ? '收起' : '展开其余 $remainingCount 个节点'),
+                ),
+              ),
+            ],
+            if (hasExplanation) ...[
               const SizedBox(height: PactaSpacing.sm),
               NationalFocusInfoCallout(message: explanation),
             ],
             const SizedBox(height: PactaSpacing.sm),
             _FailureHairline(color: colors.outlineVariant),
             const SizedBox(height: PactaSpacing.xs),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                if (constraints.maxWidth >= 420) {
-                  return Row(
-                    children: [
-                      actions.first,
-                      const Spacer(),
-                      for (var index = 1; index < actions.length; index++)
-                        actions[index],
-                    ],
-                  );
-                }
-                return Wrap(
-                  alignment: WrapAlignment.end,
-                  spacing: PactaSpacing.xs,
-                  runSpacing: PactaSpacing.xxs,
-                  children: actions,
-                );
-              },
+            Row(
+              children: [
+                Flexible(
+                  child: TextButton.icon(
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    onPressed: widget.onOpenTree,
+                    icon: const Icon(
+                      Icons.account_tree_outlined,
+                      size: PactaIconSizes.sm,
+                    ),
+                    label: const Text('查看当时树'),
+                  ),
+                ),
+                const Spacer(),
+                if (!isReviewed)
+                  Flexible(
+                    child: FilledButton.tonalIcon(
+                      key: const ValueKey('national-focus-mark-reviewed'),
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      onPressed: widget.onMarkReviewed,
+                      icon: const Icon(
+                        Icons.check_circle_outline,
+                        size: PactaIconSizes.sm,
+                      ),
+                      label: const Text('标记已回顾'),
+                    ),
+                  ),
+              ],
             ),
           ],
         ),
@@ -417,11 +474,41 @@ String? _failureGroupName(
   return '上游国策组';
 }
 
-/// 单个失败节点：当时图标井 + 节点名 + 原因，两行紧凑排布。
+String? _nodeFailureSubtitle({
+  required NationalFocusFailure failure,
+  required String batchCauseLabel,
+  required bool hasSharedExplanation,
+}) {
+  final rawReason = failure.failureReason?.trim();
+  if (rawReason != null && rawReason.isNotEmpty) {
+    if (rawReason == batchCauseLabel || rawReason == failure.cause.label) {
+      return null;
+    }
+    return failure.cause.label == batchCauseLabel
+        ? rawReason
+        : '${failure.cause.label}：$rawReason';
+  }
+  if (failure.cause == NationalFocusFailureCause.activeExtinguish &&
+      !hasSharedExplanation) {
+    return '原因未填写';
+  }
+  if (failure.cause.label != batchCauseLabel) {
+    return failure.cause.label;
+  }
+  return null;
+}
+
+/// 单个失败节点：当时图标井 + 节点名 + 按需原因，两行紧凑排布。
 class _FailureNodeRow extends StatelessWidget {
-  const _FailureNodeRow({required this.failure});
+  const _FailureNodeRow({
+    required this.failure,
+    required this.batchCauseLabel,
+    required this.hasSharedExplanation,
+  });
 
   final NationalFocusFailure failure;
+  final String batchCauseLabel;
+  final bool hasSharedExplanation;
 
   @override
   Widget build(BuildContext context) {
@@ -431,11 +518,11 @@ class _FailureNodeRow extends StatelessWidget {
         .where((card) => card.id == failure.cardId)
         .firstOrNull;
     final groupName = _failureGroupName(failure, snapshot);
-    final reason =
-        failure.cause.label +
-        (failure.failureReason == failure.cause.label
-            ? ''
-            : '：${failure.failureReason ?? '原因未填写'}');
+    final subtitle = _nodeFailureSubtitle(
+      failure: failure,
+      batchCauseLabel: batchCauseLabel,
+      hasSharedExplanation: hasSharedExplanation,
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: PactaSpacing.xs),
       child: Row(
@@ -455,15 +542,17 @@ class _FailureNodeRow extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(height: PactaSpacing.xxs),
-                Text(
-                  reason,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
+                if (subtitle != null) ...[
+                  const SizedBox(height: PactaSpacing.xxs),
+                  Text(
+                    subtitle,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                ],
                 if (groupName != null)
                   Padding(
                     padding: const EdgeInsets.only(top: PactaSpacing.xxs),
@@ -508,6 +597,7 @@ class NationalFocusFailureTreePage extends StatelessWidget {
       failure.treeSnapshot,
       groups: failure.treeGroups,
     );
+    final textScaler = MediaQuery.textScalerOf(context);
     final nodeHeight = _historyNodeHeight(context);
     return Scaffold(
       appBar: AppBar(
@@ -542,34 +632,35 @@ class NationalFocusFailureTreePage extends StatelessWidget {
                   )
                 else
                   NationalFocusTreeCanvas(
-                    treeWidth: _historyForestWidth(index, _historyNodeWidth),
+                    treeWidth: _historyForestWidth(
+                      index,
+                      _historyNodeWidth,
+                      textScaler,
+                    ),
                     treeHeight: _historyForestHeight(
                       index,
                       nodeHeight,
-                      MediaQuery.textScalerOf(context),
+                      textScaler,
                     ),
-                    minimumFitScale: _historyMinimumFitScale,
                     fitViewportToContent: true,
-                    // 独立根纵向排列：小森林在窄窗里按原始尺寸显示，
-                    // 不会为了并排放置两个根把字号压到看不清。
-                    child: Column(
+                    // 与实时树一致：多根森林横向并排，初始按整树适应视口展示，
+                    // 再由用户按需捏合放大或拖动画布查看细节。
+                    child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         for (
                           var position = 0;
                           position < index.roots.length;
                           position++
-                        ) ...[
-                          if (position > 0)
-                            const SizedBox(height: _historyRootGap),
+                        )
                           _buildBranch(
                             context: context,
                             node: index.roots[position],
                             path: '${position + 1}',
                             index: index,
                             nodeHeight: nodeHeight,
+                            textScaler: textScaler,
                           ),
-                        ],
                       ],
                     ),
                   ),
@@ -594,9 +685,10 @@ class NationalFocusFailureTreePage extends StatelessWidget {
     required String path,
     required _HistoryTreeIndex index,
     required double nodeHeight,
+    required TextScaler textScaler,
   }) {
     final children = index.childrenOfNode(node);
-    final width = index.branchWidth(node, _historyNodeWidth);
+    final width = index.branchWidth(node, _historyNodeWidth, textScaler);
     final Widget nodeWidget;
     if (node.isCard) {
       final card = node.card!;
@@ -610,36 +702,42 @@ class NationalFocusFailureTreePage extends StatelessWidget {
       );
     } else {
       final group = node.group!;
+      final members = index.membersOf(group.id);
       nodeWidget = NationalFocusGroupContainer(
         key: ValueKey('national-focus-history-group-${group.id}'),
         group: group,
         metrics: index.metricsOf(group.id),
-        child: Wrap(
-          spacing: nationalFocusGroupMemberGap,
-          runSpacing: nationalFocusGroupMemberGap,
-          children: [
-            for (final member in index.membersOf(group.id))
-              SizedBox(
-                width: _historyNodeWidth,
-                height: nodeHeight,
-                child: KeyedSubtree(
-                  key: ValueKey('national-focus-history-node-${member.id}'),
-                  child: _HistoricalFocusNode(
-                    card: member,
-                    path: path,
-                    onOpen: () => _openNode(context, member, index),
-                  ),
-                ),
+        child: members.isEmpty
+            ? Text('这个国策组还没有成员。', style: Theme.of(context).textTheme.bodySmall)
+            : Wrap(
+                spacing: nationalFocusGroupMemberGap,
+                runSpacing: nationalFocusGroupMemberGap,
+                children: [
+                  for (final member in members)
+                    SizedBox(
+                      width: _historyNodeWidth,
+                      height: nodeHeight,
+                      child: KeyedSubtree(
+                        key: ValueKey(
+                          'national-focus-history-node-${member.id}',
+                        ),
+                        child: _HistoricalFocusNode(
+                          card: member,
+                          path: path,
+                          onOpen: () => _openNode(context, member, index),
+                        ),
+                      ),
+                    ),
+                ],
               ),
-          ],
-        ),
       );
     }
     final ownHeight = node.isCard
         ? nodeHeight
-        : _historyGroupHeight(index, node.group!.id, context, nodeHeight);
+        : _historyGroupHeight(index, node.group!.id, textScaler, nodeHeight);
     final childWidths = [
-      for (final child in children) index.branchWidth(child, _historyNodeWidth),
+      for (final child in children)
+        index.branchWidth(child, _historyNodeWidth, textScaler),
     ];
     final childrenWidth = childWidths.fold<double>(0, (sum, w) => sum + w);
     return SizedBox(
@@ -648,7 +746,7 @@ class NationalFocusFailureTreePage extends StatelessWidget {
         children: [
           Center(
             child: SizedBox(
-              width: index.ownWidthOf(node, _historyNodeWidth),
+              width: index.ownWidthOf(node, _historyNodeWidth, textScaler),
               height: node.isCard ? ownHeight : null,
               child: nodeWidget,
             ),
@@ -679,6 +777,7 @@ class NationalFocusFailureTreePage extends StatelessWidget {
                     path: '$path.${position + 1}',
                     index: index,
                     nodeHeight: nodeHeight,
+                    textScaler: textScaler,
                   ),
               ],
             ),
@@ -837,17 +936,14 @@ class _FailureTreeInfoButtonState extends State<_FailureTreeInfoButton> {
   );
 }
 
-const _historyNodeWidth = 210.0;
+const _historyNodeWidth = 228.0;
 const _historyBranchGap = 36.0;
-const _historyRootGap = 28.0;
-
-/// 历史视角的初始可读下限：即便森林较大，初始取景也不把字号压到
-/// 原始尺寸的 85% 以下；显式「适应屏幕」仍按全览拟合，保证整片森林
-/// 完整可见；捏合可继续缩放、平移。
-const _historyMinimumFitScale = 0.85;
 
 double _historyNodeHeight(BuildContext context) =>
-    140 * MediaQuery.textScalerOf(context).scale(1);
+    _historyNodeHeightFor(MediaQuery.textScalerOf(context));
+
+double _historyNodeHeightFor(TextScaler textScaler) =>
+    64 + 104 * math.max(1.0, textScaler.scale(1));
 
 /// 历史视角对冻结状态的措辞：描述检查点时已经发生的状态，
 /// 而不是沿用实时树里进行时的动作标签（点亮/确认/熄灭）。
@@ -857,27 +953,49 @@ String _historyStateLabel(NationalFocusCardState state) => switch (state) {
   NationalFocusCardState.extinguished => '已熄灭',
 };
 
-/// 垂直堆叠时整片森林的宽度：舍入到最宽的一支。
-double _historyForestWidth(_HistoryTreeIndex index, double nodeWidth) {
+int _historyGroupColumns(int memberCount) => memberCount >= 2 ? 2 : 1;
+
+double _historyGroupWidth(
+  _HistoryTreeIndex index,
+  String groupId,
+  TextScaler textScaler,
+) {
+  final members = index.membersOf(groupId);
+  final cols = _historyGroupColumns(members.length);
+  final scale = math.max(1.0, textScaler.scale(1));
+  final raw =
+      cols * _historyNodeWidth +
+      math.max(0, cols - 1) * nationalFocusGroupMemberGap +
+      nationalFocusGroupPadding * 2 +
+      4;
+  return math.max(raw, 256.0 * scale);
+}
+
+/// 横向并排时整片森林的宽度：各根分支宽度之和。
+double _historyForestWidth(
+  _HistoryTreeIndex index,
+  double nodeWidth,
+  TextScaler textScaler,
+) {
   var width = 0.0;
   for (final root in index.roots) {
-    width = math.max(width, index.branchWidth(root, nodeWidth));
+    width += index.branchWidth(root, nodeWidth, textScaler);
   }
   return width;
 }
 
-/// 冻结组框的高度：与实时树同一套常量，只把组头高度按当前字号重算。
+/// 冻结组框的高度：与实时树同一套 1–2 列网格常量，组头高度按当前字号重算。
 double _historyGroupHeight(
   _HistoryTreeIndex index,
   String groupId,
-  BuildContext context,
+  TextScaler textScaler,
   double nodeHeight,
 ) {
-  return nationalFocusGroupFrameHeight(context) +
-      _historyMembersHeight(index, groupId, nodeHeight);
+  return nationalFocusGroupFrameHeightFor(textScaler) +
+      _historyMembersHeight(index, groupId, nodeHeight, textScaler);
 }
 
-/// 垂直堆叠时整片森林的高度：各根分支高度之和加上根间距。
+/// 横向并排时整片森林的高度：各根分支高度的最大值。
 double _historyForestHeight(
   _HistoryTreeIndex index,
   double nodeHeight,
@@ -885,10 +1003,10 @@ double _historyForestHeight(
 ) {
   var height = 0.0;
   for (final root in index.roots) {
-    height += _historyBranchHeight(index, root, nodeHeight, textScaler);
-  }
-  if (index.roots.length > 1) {
-    height += _historyRootGap * (index.roots.length - 1);
+    height = math.max(
+      height,
+      _historyBranchHeight(index, root, nodeHeight, textScaler),
+    );
   }
   return height;
 }
@@ -901,8 +1019,7 @@ double _historyBranchHeight(
 ) {
   final own = node.isCard
       ? nodeHeight
-      : nationalFocusGroupFrameHeightFor(textScaler) +
-            _historyMembersHeight(index, node.group!.id, nodeHeight);
+      : _historyGroupHeight(index, node.group!.id, textScaler, nodeHeight);
   final children = index.childrenOfNode(node);
   if (children.isEmpty) return own;
   final childHeight = children
@@ -917,11 +1034,13 @@ double _historyMembersHeight(
   _HistoryTreeIndex index,
   String groupId,
   double nodeHeight,
+  TextScaler textScaler,
 ) {
   final members = index.membersOf(groupId);
-  if (members.isEmpty) return 0;
-  return members.length * nodeHeight +
-      (members.length - 1) * nationalFocusGroupMemberGap;
+  if (members.isEmpty) return 20 * math.max(1.0, textScaler.scale(1));
+  final cols = _historyGroupColumns(members.length);
+  final rows = (members.length + cols - 1) ~/ cols;
+  return rows * nodeHeight + (rows - 1) * nationalFocusGroupMemberGap;
 }
 
 /// 冻结快照里的一个树节点：卡片或国策组。
@@ -975,7 +1094,9 @@ class _HistoryTreeIndex {
         continue;
       }
       final parentGroupId = card.parentGroupId;
-      if (parentGroupId != null && groupsById.containsKey(parentGroupId)) {
+      if (parentGroupId != null &&
+          groupsById.containsKey(parentGroupId) &&
+          !_hasAncestorId(targetId: card.id, startGroupId: parentGroupId)) {
         childCardsByGroup.putIfAbsent(parentGroupId, () => []).add(card);
         continue;
       }
@@ -991,14 +1112,14 @@ class _HistoryTreeIndex {
       final parentCardId = group.parentCardId;
       if (parentCardId != null &&
           byId[parentCardId]?.isInTree == true &&
-          !_wouldCycleGroup(group, parentCardId)) {
+          !_wouldCycleGroup(group, parentCardId: parentCardId)) {
         childGroupsByCard.putIfAbsent(parentCardId, () => []).add(group);
         continue;
       }
       final parentGroupId = group.parentGroupId;
       if (parentGroupId != null &&
           groupsById.containsKey(parentGroupId) &&
-          parentGroupId != group.id) {
+          !_wouldCycleGroup(group, parentGroupId: parentGroupId)) {
         childGroupsByGroup.putIfAbsent(parentGroupId, () => []).add(group);
         continue;
       }
@@ -1025,22 +1146,42 @@ class _HistoryTreeIndex {
   bool _wouldCycle(
     NationalFocusCardSnapshot card,
     NationalFocusCardSnapshot parent,
-  ) {
-    String? currentId = parent.id;
-    final visited = <String>{};
-    while (currentId != null && visited.add(currentId)) {
-      if (currentId == card.id) return true;
-      currentId = byId[currentId]?.parentId;
-    }
-    return false;
-  }
+  ) => _hasAncestorId(targetId: card.id, startCardId: parent.id);
 
-  bool _wouldCycleGroup(NationalFocusGroup group, String cardId) {
-    String? currentId = cardId;
-    final visited = <String>{group.id};
-    while (currentId != null && visited.add(currentId)) {
-      if (currentId == group.id) return true;
-      currentId = byId[currentId]?.parentId;
+  bool _wouldCycleGroup(
+    NationalFocusGroup group, {
+    String? parentCardId,
+    String? parentGroupId,
+  }) => _hasAncestorId(
+    targetId: group.id,
+    startCardId: parentCardId,
+    startGroupId: parentGroupId,
+  );
+
+  bool _hasAncestorId({
+    required String targetId,
+    String? startCardId,
+    String? startGroupId,
+  }) {
+    String? cardId = startCardId;
+    String? groupId = startGroupId;
+    final visited = <String>{};
+    while (cardId != null || groupId != null) {
+      if (cardId != null) {
+        if (cardId == targetId) return true;
+        if (!visited.add('card:$cardId')) return false;
+        final card = byId[cardId];
+        if (card == null || !card.isInTree) return false;
+        cardId = card.parentId;
+        groupId = cardId == null ? (card.parentGroupId ?? card.groupId) : null;
+      } else if (groupId != null) {
+        if (groupId == targetId) return true;
+        if (!visited.add('group:$groupId')) return false;
+        final parentGroup = groupsById[groupId];
+        if (parentGroup == null) return false;
+        cardId = parentGroup.parentCardId;
+        groupId = cardId == null ? parentGroup.parentGroupId : null;
+      }
     }
     return false;
   }
@@ -1126,27 +1267,37 @@ class _HistoryTreeIndex {
     return best;
   }
 
-  double branchWidth(_HistoryNode node, double nodeWidth) =>
-      _branchWidth(node, nodeWidth, <String>{});
+  double branchWidth(
+    _HistoryNode node,
+    double nodeWidth,
+    TextScaler textScaler,
+  ) => _branchWidth(node, nodeWidth, textScaler, <String>{});
 
-  /// 冻结组框的宽度：成员行与实时树同宽，组框左右各多一份内缘。
-  double ownWidthOf(_HistoryNode node, double nodeWidth) =>
-      node.isCard ? nodeWidth : nodeWidth + nationalFocusGroupPadding * 2;
+  /// 冻结组框的宽度：与实时树详细视图同款 1–2 列网格，保留容错胶囊不折行的余量。
+  double ownWidthOf(
+    _HistoryNode node,
+    double nodeWidth,
+    TextScaler textScaler,
+  ) => node.isCard
+      ? nodeWidth
+      : _historyGroupWidth(this, node.group!.id, textScaler);
 
   double _branchWidth(
     _HistoryNode node,
     double nodeWidth,
+    TextScaler textScaler,
     Set<String> visited,
   ) {
     final children = childrenOfNode(node);
-    final ownWidth = ownWidthOf(node, nodeWidth);
+    final ownWidth = ownWidthOf(node, nodeWidth, textScaler);
     if (visited.contains(node.id) || children.isEmpty) return ownWidth + 16;
     final next = {...visited, node.id};
     final childrenWidth = children.fold<double>(
       0,
-      (width, child) => width + _branchWidth(child, nodeWidth, next),
+      (width, child) =>
+          width + _branchWidth(child, nodeWidth, textScaler, next),
     );
-    return math.max(ownWidth, childrenWidth);
+    return math.max(ownWidth + 16, childrenWidth);
   }
 
   int _compareNodes(_HistoryNode left, _HistoryNode right) {
@@ -1193,12 +1344,19 @@ class _HistoricalFocusNode extends StatelessWidget {
         colors.onTertiaryContainer,
       NationalFocusCardState.extinguished => colors.onSurfaceVariant,
     };
+    final isIndependentFailure = card.failureSourceCardId == card.id;
+    final isCascaded =
+        !isIndependentFailure &&
+        (card.cascadeSourceCardId != null ||
+            card.cascadeSourceGroupId != null ||
+            card.failureSourceCardId != null);
     return Semantics(
       button: true,
       label:
           '历史节点 $path，${card.name}，${_historyStateLabel(card.state)}，'
           '连续 ${card.currentConsecutiveDays} 天，打开冻结要求',
       child: Card(
+        margin: EdgeInsets.zero,
         clipBehavior: Clip.antiAlias,
         color: cardSurface,
         shape: RoundedRectangleBorder(
@@ -1251,6 +1409,15 @@ class _HistoricalFocusNode extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
+                if (isIndependentFailure || isCascaded) ...[
+                  const SizedBox(height: 4),
+                  PactaStatusBadge(
+                    label: isIndependentFailure ? '独立失败' : '连带熄灭',
+                    tone: isIndependentFailure
+                        ? PactaStatusBadgeTone.error
+                        : PactaStatusBadgeTone.warning,
+                  ),
+                ],
               ],
             ),
           ),
@@ -1280,7 +1447,9 @@ class _HistoricalLibrarySection extends StatelessWidget {
               diameter: PactaIconSizes.lg,
             ),
             title: Text('卡片库内：${card.name}'),
-            subtitle: Text('${card.state.label}：${card.effectiveAction}'),
+            subtitle: Text(
+              '${_historyStateLabel(card.state)}：${card.effectiveAction}',
+            ),
             onTap: () => onOpen(card),
           ),
       ],
