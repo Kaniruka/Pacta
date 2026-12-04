@@ -365,6 +365,17 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
           timestamp: timestamp,
         );
       }
+      await _recordCardEdit(
+        cardId: card.id,
+        editedAt: timestamp,
+        operation: 'create_card',
+        name: card.name,
+        action: card.action,
+        exceptionNotes: card.exceptionNotes,
+        activeStrengtheningLevel: card.activeStrengtheningLevel,
+        strengtheningLevels: levels,
+        changedFields: const ['created'],
+      );
       await _recordSyncSnapshot(operation: 'create_card');
     });
     return card;
@@ -460,6 +471,28 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
           updatedAt: Value(timestamp),
         ),
       );
+      final changedFields = <String>[
+        if (card.name != normalized.name) 'name',
+        if (card.action != normalized.action) 'action',
+        if (card.exceptionNotes != normalized.exceptionNotes) 'exception_notes',
+        if (levelsChanged) 'strengthening_levels',
+        if (activeChanged) 'active_strengthening_level',
+      ];
+      if (changedFields.isNotEmpty) {
+        await _recordCardEdit(
+          cardId: cardId,
+          editedAt: timestamp,
+          operation: 'edit_card',
+          name: normalized.name,
+          action: normalized.action,
+          exceptionNotes: normalized.exceptionNotes,
+          activeStrengtheningLevel: updatesStrengthening
+              ? activeLevel
+              : card.activeStrengtheningLevel,
+          strengtheningLevels: updatesStrengthening ? levels : null,
+          changedFields: changedFields,
+        );
+      }
       await _recordSyncSnapshot(operation: 'edit_card');
     });
   }
@@ -478,12 +511,23 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
         throw StateError('已删除的国策卡需要先恢复到卡片库。');
       }
       if (card.name == normalizedName) return;
+      final timestamp = _nextTimestamp(card.updatedAt);
       await _updateCard(
         card,
         LocalNationalFocusCardsCompanion(
           name: Value(normalizedName),
-          updatedAt: Value(_nextTimestamp(card.updatedAt)),
+          updatedAt: Value(timestamp),
         ),
+      );
+      await _recordCardEdit(
+        cardId: cardId,
+        editedAt: timestamp,
+        operation: 'rename_card',
+        name: normalizedName,
+        action: card.action,
+        exceptionNotes: card.exceptionNotes,
+        activeStrengtheningLevel: card.activeStrengtheningLevel,
+        changedFields: const ['name'],
       );
       await _recordSyncSnapshot(operation: 'rename_card');
     });
@@ -593,6 +637,16 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
         card,
         LocalNationalFocusCardsCompanion(updatedAt: Value(timestamp)),
       );
+      await _recordCardEdit(
+        cardId: cardId,
+        editedAt: timestamp,
+        operation: 'edit_strengthening_level',
+        name: card.name,
+        action: card.action,
+        exceptionNotes: card.exceptionNotes,
+        activeStrengtheningLevel: card.activeStrengtheningLevel,
+        changedFields: const ['strengthening_levels'],
+      );
       await _recordSyncSnapshot(operation: 'edit_strengthening_level');
       return NationalFocusStrengtheningLevel(
         levelNumber: targetLevelNumber,
@@ -647,8 +701,100 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
           updatedAt: Value(timestamp),
         ),
       );
+      await _recordCardEdit(
+        cardId: cardId,
+        editedAt: timestamp,
+        operation: 'select_strengthening_level',
+        name: card.name,
+        action: card.action,
+        exceptionNotes: card.exceptionNotes,
+        activeStrengtheningLevel: levelNumber,
+        changedFields: const ['active_strengthening_level'],
+      );
       await _recordSyncSnapshot(operation: 'select_strengthening_level');
     });
+  }
+
+  static const _maxCardEditsPerCard = 50;
+
+  /// 追加一条只读的国策卡编辑历史记录，并将单卡历史裁剪到最近 50 条。
+  Future<void> _recordCardEdit({
+    required String cardId,
+    required DateTime editedAt,
+    required String operation,
+    required String name,
+    required String action,
+    required String? exceptionNotes,
+    required int? activeStrengtheningLevel,
+    required List<String> changedFields,
+    List<NationalFocusStrengtheningLevel>? strengtheningLevels,
+  }) async {
+    final resolvedLevels =
+        strengtheningLevels ??
+        [
+          for (final row
+              in await (database.select(
+                      database.localNationalFocusStrengtheningLevels,
+                    )
+                    ..where(
+                      (level) =>
+                          level.userId.equals(userId) &
+                          level.cardId.equals(cardId),
+                    )
+                    ..orderBy([(level) => OrderingTerm.asc(level.levelNumber)]))
+                  .get())
+            NationalFocusStrengtheningLevel(
+              levelNumber: row.levelNumber,
+              triggerCondition: row.triggerConditionOverride,
+              action: row.actionOverride,
+            ),
+        ];
+    final sortedLevels = [...resolvedLevels]
+      ..sort((left, right) => left.levelNumber.compareTo(right.levelNumber));
+    final levelsJson = jsonEncode([
+      for (final level in sortedLevels)
+        {
+          'level_number': level.levelNumber,
+          'action_override': level.action,
+          'trigger_condition_override': level.triggerCondition,
+        },
+    ]);
+    await database
+        .into(database.localNationalFocusCardEdits)
+        .insert(
+          LocalNationalFocusCardEditsCompanion.insert(
+            id: _uuid.v4(),
+            userId: userId,
+            cardId: cardId,
+            editedAt: editedAt,
+            source: 'app',
+            operation: operation,
+            name: name,
+            action: action,
+            exceptionNotes: Value(exceptionNotes),
+            activeStrengtheningLevel: Value(activeStrengtheningLevel),
+            strengtheningLevelsJson: Value(levelsJson),
+            changedFieldsJson: Value(jsonEncode(changedFields)),
+          ),
+        );
+    final rows =
+        await (database.select(database.localNationalFocusCardEdits)
+              ..where(
+                (row) => row.userId.equals(userId) & row.cardId.equals(cardId),
+              )
+              ..orderBy([
+                (row) => OrderingTerm.desc(row.editedAt),
+                (row) => OrderingTerm.desc(row.id),
+              ]))
+            .get();
+    if (rows.length > _maxCardEditsPerCard) {
+      final staleIds = [
+        for (final row in rows.skip(_maxCardEditsPerCard)) row.id,
+      ];
+      await (database.delete(database.localNationalFocusCardEdits)
+            ..where((row) => row.userId.equals(userId) & row.id.isIn(staleIds)))
+          .go();
+    }
   }
 
   /// 用草稿整体替换一张卡的强化档位。
@@ -964,6 +1110,10 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
                 (level) =>
                     level.userId.equals(userId) & level.cardId.equals(cardId),
               ))
+            .go();
+        await (database.delete(database.localNationalFocusCardEdits)..where(
+              (edit) => edit.userId.equals(userId) & edit.cardId.equals(cardId),
+            ))
             .go();
         await (database.delete(database.localNationalFocusCards)
               ..where((candidate) => candidate.userId.equals(userId))

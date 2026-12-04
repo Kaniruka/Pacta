@@ -76,6 +76,17 @@ Pacta 树视图详卡的正文区域只有 **3 行**（约 45–55 个汉字）�
   - 整理/健康：`lucide:sparkles`、`lucide:home`、`lucide:droplet`、`lucide:footprints`、`lucide:heart-pulse`
   - 治理/激励：`lucide:flag`、`lucide:refresh-ccw`、`lucide:clipboard-check`、`lucide:gift`
 
+## 5bis. 用编辑历史猜阻力（`list_national_focus_card_edits`）
+
+改卡前先读这张卡的编辑历史，比直接问「你觉得哪里难」更容易拿到真话：
+
+- `action` 一次比一次短 → 用户在收缩承诺，通常说明当前规则超出了真实低谷水平。这时该降档或改窄触发情境，而不是再加一条「坚持住」。
+- 同一张卡 `name` 反复改 → 切点还没找准。名字反复漂移的卡往往不是难度问题，而是规则描述本身没说清「什么时候算触发」。
+- `changed_fields` 里长期只有 `exception_notes` → 例外在替基础规则兜底。按第 5 节的口径，例外越写越长就该改窄基础规则。
+- `operation` 是 `select_strengthening_level` 且反复在 1/2 档之间来回 → 用户在低档保养，别急着推高阶强化。
+
+历史是**推断线索**，不是完整审计：单卡只保留最近 50 条，纯图标改动不记录，且只有上传过 v6 快照的设备才有数据。把它当假设来源，最终结论仍要跟用户确认。
+
 ## 6. 正反卡例对照
 
 | 常见反例（易崩溃或过长） | 问题所在 | Pacta 三行规范改写（规则 + 判例） |
