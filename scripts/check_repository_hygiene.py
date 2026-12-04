@@ -49,6 +49,10 @@ ROOT_DIRECTORIES = ('docs',)
 ANY_DEPTH_FILES = ('agents.md', 'agents.override.md', 'claude.md', 'claude.local.md')
 # Root-level AI design, glossary and standards documents.
 ROOT_FILES = ('glossary.md', 'mission.md', 'coding_standards.md')
+# Flat temporary artifacts that belong beside `.scratch/` but are written as a
+# sibling file instead of a directory entry (e.g. `.scratch_probe_v6.sql`).
+# A directory-only rule misses them, which is exactly how they reached a commit.
+LOCAL_ONLY_PREFIXES = ('.scratch_',)
 
 MARKDOWN_SUFFIX = '.md'
 # `https://`, `http://`, `mailto:` and every other URI scheme are external.
@@ -192,6 +196,8 @@ def classify(index_path):
         return folded[-1] + ' is local-only'
     if len(folded) == 1 and folded[-1] in ROOT_FILES:
         return folded[-1] + ' at the repository root is local-only'
+    if folded[-1].startswith(LOCAL_ONLY_PREFIXES):
+        return folded[-1][: folded[-1].index('_') + 1] + '* is local-only'
     return None
 
 

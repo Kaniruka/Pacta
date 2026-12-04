@@ -146,6 +146,36 @@ class RepositoryHygieneTest(unittest.TestCase):
         self.assertEqual(returncode, 1, stderr)
         self.assert_reports(stderr, *names)
 
+    def test_flat_scratch_files_fail(self):
+        """.scratch_* is a sibling file, not a `.scratch/` entry.
+
+        只在目录名上加斜杠的规则会漏掉它们；这正是 `.scratch_probe_v6.sql`
+        曾经被 `git add -A` 收进提交的原因。
+        """
+        paths = (
+            '.scratch_probe_v6.sql',
+            '.scratch_diag.sql',
+            'lib/.scratch_notes.md',
+        )
+        for relative_path in paths:
+            self.write(relative_path)
+            self.stage(relative_path)
+
+        returncode, stdout, stderr = self.run_checker()
+
+        self.assertEqual(returncode, 1, stderr)
+        self.assert_reports(stderr, *paths)
+
+    def test_scratch_directory_inside_a_subtree_fails(self):
+        path = 'lib/feature/.scratch/probe.sql'
+        self.write(path)
+        self.stage(path)
+
+        returncode, stdout, stderr = self.run_checker()
+
+        self.assertEqual(returncode, 1, stderr)
+        self.assert_reports(stderr, path)
+
     def test_nested_agent_instructions_fail(self):
         paths = (
             'lib/feature/AGENTS.md',
