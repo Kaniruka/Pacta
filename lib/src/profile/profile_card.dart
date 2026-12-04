@@ -155,6 +155,17 @@ class _MyProfileCardState extends State<MyProfileCard> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _header(context, profile),
+              if (profile.hasPersonalSignature) ...[
+                const SizedBox(height: 4),
+                Text(
+                  profile.personalSignature,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
               if (errorText != null) ...[
                 const SizedBox(height: 8),
                 _syncErrorRow(context, errorText),

@@ -296,6 +296,7 @@ class _InMemoryProfileRemote implements ProfileRemote {
     required DateTime updatedAt,
     String? displayTimeZoneId,
     int? timeZoneRevision,
+    String? personalSignature,
   }) async {
     final saved = RemoteProfile(
       displayName: displayName,

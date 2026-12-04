@@ -75,6 +75,7 @@ class _FlakyProfileRemote implements ProfileRemote {
     required DateTime updatedAt,
     String? displayTimeZoneId,
     int? timeZoneRevision,
+    String? personalSignature,
   }) {
     if (failNextSave) {
       failNextSave = false;

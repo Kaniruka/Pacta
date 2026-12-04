@@ -9,6 +9,7 @@ class ProfileAccount {
   const ProfileAccount({
     required this.userId,
     this.displayName = '',
+    this.personalSignature = '',
     this.avatar,
     this.displayTimeZoneId,
     this.updatedAt,
@@ -21,6 +22,7 @@ class ProfileAccount {
 
   final String userId;
   final String displayName;
+  final String personalSignature;
   final ProfileAvatar? avatar;
 
   /// The account display time zone (IANA identifier), shared by every device.
@@ -55,12 +57,15 @@ class ProfileAccount {
 
   bool get hasDisplayName => displayName.isNotEmpty;
 
+  bool get hasPersonalSignature => personalSignature.isNotEmpty;
+
   String get effectiveDisplayName => hasDisplayName ? displayName : '当前用户';
 
   bool get hasDisplayTimeZoneId => displayTimeZoneId != null;
 
   ProfileAccount copyWith({
     String? displayName,
+    String? personalSignature,
     ProfileAvatar? avatar,
     bool clearAvatar = false,
     String? displayTimeZoneId,
@@ -74,6 +79,7 @@ class ProfileAccount {
   }) => ProfileAccount(
     userId: userId,
     displayName: displayName ?? this.displayName,
+    personalSignature: personalSignature ?? this.personalSignature,
     avatar: clearAvatar ? null : (avatar ?? this.avatar),
     displayTimeZoneId: displayTimeZoneId ?? this.displayTimeZoneId,
     updatedAt: updatedAt ?? this.updatedAt,

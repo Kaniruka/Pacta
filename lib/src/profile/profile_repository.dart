@@ -26,11 +26,14 @@ abstract interface class ProfileRepository {
   /// store then applies it only while that revision is still current. The local
   /// cache is written first, so a failed account write leaves the edit visible
   /// and retryable through [hasPendingSave].
+  /// [personalSignature] null keeps the current signature; passing `''` clears
+  /// it.
   Future<ProfileAccount> saveProfile({
     required String displayName,
     ProfileAvatar? avatar,
     bool clearAvatar = false,
     String? timeZoneId,
+    String? personalSignature,
   });
 
   /// Makes sure the account has a display time zone, migrating the superseded
@@ -67,6 +70,7 @@ class UnavailableProfileRepository implements ProfileRepository {
     ProfileAvatar? avatar,
     bool clearAvatar = false,
     String? timeZoneId,
+    String? personalSignature,
   }) async => throw StateError('当前未登录，资料暂时不能保存。');
 
   @override
@@ -150,11 +154,15 @@ class LocalProfileRepository implements ProfileRepository {
     ProfileAvatar? avatar,
     bool clearAvatar = false,
     String? timeZoneId,
+    String? personalSignature,
   }) => _serialized(() async {
     if (timeZoneId != null && !AccountTimeZones.isKnown(timeZoneId)) {
       throw ArgumentError.value(timeZoneId, 'timeZoneId', '未知的时区标识。');
     }
     final name = validateDisplayName(displayName);
+    final signature = personalSignature == null
+        ? null
+        : validatePersonalSignature(personalSignature);
     final current = await getProfile();
     // 未设置的昵称可以保持为空（例如只改时区），但已有昵称不能被一次空输入
     // 静默清除。
@@ -163,10 +171,12 @@ class LocalProfileRepository implements ProfileRepository {
     }
     final nextAvatar = clearAvatar ? null : (avatar ?? current.avatar);
     final nextTimeZoneId = timeZoneId ?? current.displayTimeZoneId;
+    final nextSignature = signature ?? current.personalSignature;
     final written = await _guardedWrite(
       write: () async {
         await _writeLocal(
           displayName: name,
+          personalSignature: nextSignature,
           avatar: nextAvatar,
           displayTimeZoneId: nextTimeZoneId,
           timeZoneRevision: current.timeZoneRevision,
@@ -275,6 +285,7 @@ class LocalProfileRepository implements ProfileRepository {
       await _writeLocalIfSequenceUnchanged(
         expectedSequence: local.editSequence,
         displayName: remoteProfile.displayName,
+        personalSignature: remoteProfile.personalSignature,
         avatar: remoteProfile.avatar,
         // 云端没有值时保留本机已迁移的账号值，不被空值抹掉。
         displayTimeZoneId:
@@ -312,10 +323,12 @@ class LocalProfileRepository implements ProfileRepository {
         updatedAt: local.updatedAt ?? _now().toUtc(),
         displayTimeZoneId: timeZoneIdToUpload,
         timeZoneRevision: timeZoneRevisionToUpload,
+        personalSignature: local.personalSignature,
       );
       await _writeLocalIfSequenceUnchanged(
         expectedSequence: sequence,
         displayName: saved.displayName,
+        personalSignature: saved.personalSignature,
         avatar: saved.avatar,
         // A conflict returns the newer accepted zone: adopt it rather than
         // retrying a request the account store already superseded.
@@ -356,6 +369,7 @@ class LocalProfileRepository implements ProfileRepository {
       await _writeLocalIfSequenceUnchanged(
         expectedSequence: local.editSequence,
         displayName: stored.displayName,
+        personalSignature: stored.personalSignature,
         avatar: stored.avatar,
         displayTimeZoneId: timeZoneId,
         timeZoneRevision: stored.timeZoneRevision,
@@ -399,6 +413,7 @@ class LocalProfileRepository implements ProfileRepository {
         if (local.updatedAt == null) {
           await _writeLocal(
             displayName: local.displayName,
+            personalSignature: local.personalSignature,
             avatar: local.avatar,
             displayTimeZoneId: timeZoneId,
             timeZoneRevision: 0,
@@ -485,6 +500,7 @@ class LocalProfileRepository implements ProfileRepository {
   Future<bool> _writeLocalIfSequenceUnchanged({
     required int expectedSequence,
     required String displayName,
+    required String personalSignature,
     required ProfileAvatar? avatar,
     required String? displayTimeZoneId,
     required int timeZoneRevision,
@@ -503,6 +519,7 @@ class LocalProfileRepository implements ProfileRepository {
         if (expectedSequence != 0) return false;
         await _writeLocal(
           displayName: displayName,
+          personalSignature: personalSignature,
           avatar: avatar,
           displayTimeZoneId: displayTimeZoneId,
           timeZoneRevision: timeZoneRevision,
@@ -523,6 +540,7 @@ class LocalProfileRepository implements ProfileRepository {
               .write(
                 LocalProfileAccountsCompanion(
                   displayName: drift.Value(displayName),
+                  personalSignature: drift.Value(personalSignature),
                   avatarMimeType: drift.Value(avatar?.mimeType),
                   avatarBytes: drift.Value(avatar?.bytes),
                   timeZoneId: drift.Value(displayTimeZoneId),
@@ -554,6 +572,7 @@ class LocalProfileRepository implements ProfileRepository {
 
   Future<void> _writeLocal({
     required String displayName,
+    required String personalSignature,
     required ProfileAvatar? avatar,
     required String? displayTimeZoneId,
     required int timeZoneRevision,
@@ -569,6 +588,7 @@ class LocalProfileRepository implements ProfileRepository {
           userId: userId,
           updatedAt: updatedAt,
           displayName: drift.Value(displayName),
+          personalSignature: drift.Value(personalSignature),
           avatarMimeType: drift.Value(avatar?.mimeType),
           avatarBytes: drift.Value(avatar?.bytes),
           timeZoneId: drift.Value(displayTimeZoneId),
@@ -586,6 +606,7 @@ class LocalProfileRepository implements ProfileRepository {
     return ProfileAccount(
       userId: row.userId,
       displayName: row.displayName,
+      personalSignature: row.personalSignature,
       avatar: bytes == null || bytes.isEmpty
           ? null
           : ProfileAvatar(
