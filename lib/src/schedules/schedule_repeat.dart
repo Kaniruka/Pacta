@@ -92,6 +92,7 @@ class ScheduleRepeatRule {
     this.title = '',
     this.notes = '',
     this.taskId,
+    this.nationalFocusCardId,
     this.reminderMinutesBefore,
   }) : weekdays = Set.unmodifiable(weekdays) {
     if (!FocusTimeZones.contains(timeZoneId)) {
@@ -161,6 +162,10 @@ class ScheduleRepeatRule {
   final String notes;
   final String? taskId;
 
+  /// National focus card this rule's instances are linked to as a lighting plan.
+  /// Mutually exclusive with [taskId].
+  final String? nationalFocusCardId;
+
   /// 规则模板自带的提醒偏移（分钟）；null 表示不提醒。
   ///
   /// 懒展开的新实例继承该值；历史实例上的显式配置不被迁移改写。
@@ -185,6 +190,8 @@ class ScheduleRepeatRule {
     String? notes,
     String? taskId,
     bool clearTaskId = false,
+    String? nationalFocusCardId,
+    bool clearNationalFocusCardId = false,
     int? reminderMinutesBefore,
     bool clearReminder = false,
   }) => ScheduleRepeatRule(
@@ -202,6 +209,9 @@ class ScheduleRepeatRule {
     title: title ?? this.title,
     notes: notes ?? this.notes,
     taskId: clearTaskId ? null : (taskId ?? this.taskId),
+    nationalFocusCardId: clearNationalFocusCardId
+        ? null
+        : (nationalFocusCardId ?? this.nationalFocusCardId),
     reminderMinutesBefore: clearReminder
         ? null
         : (reminderMinutesBefore ?? this.reminderMinutesBefore),
@@ -225,6 +235,7 @@ class ScheduleRepeatRule {
       other.title == title &&
       other.notes == notes &&
       other.taskId == taskId &&
+      other.nationalFocusCardId == nationalFocusCardId &&
       other.reminderMinutesBefore == reminderMinutesBefore;
 
   @override
@@ -243,6 +254,7 @@ class ScheduleRepeatRule {
     title,
     notes,
     taskId,
+    nationalFocusCardId,
     reminderMinutesBefore,
   );
 

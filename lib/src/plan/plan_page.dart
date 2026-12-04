@@ -8,6 +8,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app/app_providers.dart';
 import '../focus/focus_models.dart';
 import '../focus/focus_repository.dart';
+import '../national_focus/national_focus_models.dart';
+import '../national_focus/national_focus_repository.dart';
 import '../profile/account_time_zone.dart';
 import '../profile/profile_models.dart';
 import '../schedules/schedule_repository.dart';
@@ -780,6 +782,13 @@ class _PlanPageState extends ConsumerState<PlanPage> {
   List<Goal>? _calendarGoalsSource;
   Future<List<Goal>>? _calendarGoalsFuture;
 
+  /// 日历要用的国策卡全集（含软删除的卡，用于保留既有链接的可读身份）。
+  ///
+  /// 与目标一样按仓储身份缓存：切账号、切仓储都会重读，同一次会话里来回
+  /// 切视图不重复查库。
+  NationalFocusRepository? _calendarCardsSource;
+  Future<List<NationalFocusCard>>? _calendarCardsFuture;
+
   Future<List<Goal>> _calendarGoals(
     TaskRepository repository,
     List<Goal> goals,
@@ -791,6 +800,37 @@ class _PlanPageState extends ConsumerState<PlanPage> {
     return _calendarGoalsFuture!;
   }
 
+  Future<List<NationalFocusCard>> _calendarCards(
+    NationalFocusRepository repository,
+  ) {
+    if (!identical(_calendarCardsSource, repository)) {
+      _calendarCardsSource = repository;
+      _calendarCardsFuture = _loadAllCards(repository);
+    }
+    return _calendarCardsFuture!;
+  }
+
+  /// 树内 + 卡片库 + 已删除三份合并去重。
+  ///
+  /// 关联只存 id，重命名与归档都不影响它；把已删除的卡一并带上，卡片块才
+  /// 能显示"已删除的国策卡：X"而不是静默退回"独立事项"。
+  static Future<List<NationalFocusCard>> _loadAllCards(
+    NationalFocusRepository repository,
+  ) async {
+    final results = await Future.wait([
+      repository.getTreeCards(),
+      repository.getLibraryCards(),
+      repository.getDeletedCards(),
+    ]);
+    final byId = <String, NationalFocusCard>{};
+    for (final cards in results) {
+      for (final card in cards) {
+        byId[card.id] = card;
+      }
+    }
+    return byId.values.toList(growable: false);
+  }
+
   Widget _buildCalendar(
     BuildContext context,
     TaskRepository taskRepository,
@@ -798,22 +838,29 @@ class _PlanPageState extends ConsumerState<PlanPage> {
     List<Goal> goals,
     String displayTimeZoneId,
   ) {
-    return FutureBuilder<List<Goal>>(
-      future: _calendarGoals(taskRepository, goals),
-      builder: (context, goalSnapshot) => PlanCalendarView(
-        repository: scheduleRepository,
-        goals: goalSnapshot.data ?? goals,
-        displayTimeZoneId: displayTimeZoneId,
-        calendarRepository: ref.watch(calendarRepositoryProvider),
-        initialDay: widget.navigationTarget?.day,
-        highlightScheduleId: widget.navigationTarget?.scheduleId,
-        // 与专注倒计时共用同一个注入时钟：日期、今天标记和月视图都能
-        // 在同一份 fixture 里被固定，页面不各自读取系统时间。
-        now: ref.watch(displayClockProvider),
-        // 带提醒的安排在保存前确认系统权限；日程提醒与专注流程通知解耦，
-        // 所以这里问的是日程提醒自己那条路径。
-        onReminderPermissionNeeded: _ensureScheduleReminderPermission,
-        onOpenNotificationSettings: _openNotificationSettings,
+    final cardsFuture = _calendarCards(
+      ref.watch(nationalFocusRepositoryProvider),
+    );
+    return FutureBuilder<List<NationalFocusCard>>(
+      future: cardsFuture,
+      builder: (context, cardSnapshot) => FutureBuilder<List<Goal>>(
+        future: _calendarGoals(taskRepository, goals),
+        builder: (context, goalSnapshot) => PlanCalendarView(
+          repository: scheduleRepository,
+          goals: goalSnapshot.data ?? goals,
+          nationalFocusCards: cardSnapshot.data ?? const [],
+          displayTimeZoneId: displayTimeZoneId,
+          calendarRepository: ref.watch(calendarRepositoryProvider),
+          initialDay: widget.navigationTarget?.day,
+          highlightScheduleId: widget.navigationTarget?.scheduleId,
+          // 与专注倒计时共用同一个注入时钟：日期、今天标记和月视图都能
+          // 在同一份 fixture 里被固定，页面不各自读取系统时间。
+          now: ref.watch(displayClockProvider),
+          // 带提醒的安排在保存前确认系统权限；日程提醒与专注流程通知解耦，
+          // 所以这里问的是日程提醒自己那条路径。
+          onReminderPermissionNeeded: _ensureScheduleReminderPermission,
+          onOpenNotificationSettings: _openNotificationSettings,
+        ),
       ),
     );
   }

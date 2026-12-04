@@ -159,8 +159,14 @@ Future<void> _createSchedule(
   await tester.tap(find.text('新建安排'));
   await tester.pumpAndSettle();
   await tester.enterText(_field('名称'), title);
+  // C7：关联目标改成三档分段控件。要关联任务先切到「关联任务」档，
+  // 任务下拉才会出现；默认档是「独立事项」，那一档没有下拉。
+  await tester.ensureVisible(find.text('关联任务'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('关联任务'));
+  await tester.pumpAndSettle();
   if (task != null) {
-    await tester.tap(find.byType(DropdownButtonFormField<String?>));
+    await tester.tap(find.byKey(const ValueKey('schedule-editor-task-link')));
     await tester.pumpAndSettle();
     await tester.tap(find.text(task).last);
     await tester.pumpAndSettle();

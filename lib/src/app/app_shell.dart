@@ -460,6 +460,9 @@ class _AppShellState extends ConsumerState<AppShell>
               .getProfile();
           return AccountTimeZones.effectiveId(profile.displayTimeZoneId);
         },
+        scheduleRepository: ref.watch(scheduleRepositoryProvider),
+        scheduleGoalsLoader: () =>
+            ref.read(taskRepositoryProvider).getGoals(includeDeleted: true),
       ),
       const FocusChainPage(),
       const MyPage(),

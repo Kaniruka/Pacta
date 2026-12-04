@@ -6,6 +6,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../focus/focus_time_zones.dart';
 import '../profile/account_time_zone.dart';
+import '../schedules/schedule_repository.dart';
+import '../tasks/task_models.dart';
 import '../theme/pacta_fonts.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
@@ -42,6 +44,8 @@ class NationalFocusTreePage extends StatefulWidget {
     this.onNotificationCapabilityUse,
     this.displayTimeZoneLoader,
     this.now,
+    this.scheduleRepository,
+    this.scheduleGoalsLoader,
   });
 
   final NationalFocusRepository repository;
@@ -58,6 +62,12 @@ class NationalFocusTreePage extends StatefulWidget {
   final Future<String?> Function()? displayTimeZoneLoader;
   final DateTime Function()? now;
 
+  /// 日程仓储；为空时卡片详情页不显示「点亮计划」区。
+  final ScheduleRepository? scheduleRepository;
+
+  /// 新建点亮计划时的任务来源；为空时编辑器只提供独立事项与国策卡两档。
+  final Future<List<Goal>> Function()? scheduleGoalsLoader;
+
   @override
   State<NationalFocusTreePage> createState() => _NationalFocusTreePageState();
 }
@@ -71,6 +81,27 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
   NationalFocusCard? _placementCard;
   String? _error;
   String _displayTimeZoneId = 'Etc/UTC';
+
+  /// 点亮计划编辑器的任务来源；只在用户第一次新建点亮计划时读一次。
+  ///
+  /// 树页本身不订阅目标流：目标只在编辑器里用来选择关联任务，读到一次
+  /// 就足够；读失败按空列表处理，编辑器仍提供独立事项与国策卡两档。
+  List<Goal> _scheduleGoals = const [];
+  bool _scheduleGoalsLoaded = false;
+
+  Future<void> _loadScheduleGoals() async {
+    if (_scheduleGoalsLoaded) return;
+    _scheduleGoalsLoaded = true;
+    final loader = widget.scheduleGoalsLoader;
+    if (loader == null) return;
+    try {
+      final goals = await loader();
+      if (!mounted) return;
+      setState(() => _scheduleGoals = goals);
+    } catch (_) {
+      // 读不到目标不影响点亮计划本身：编辑器的任务档会退回为空列表。
+    }
+  }
 
   /// 结算用的账号时区。与仓储读同一份账号值，界面的确认窗口才不会和后台
   /// 实际结算的窗口错开。
@@ -641,6 +672,9 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
                       : null,
                 );
               case _NodeAction.details:
+                // 详情页会用到任务来源（点亮计划编辑器）；第一次打开时读一次。
+                await _loadScheduleGoals();
+                if (!mounted) return;
                 await Navigator.of(context).push<void>(
                   MaterialPageRoute<void>(
                     builder: (_) => NationalFocusCardDetailPage(
@@ -654,6 +688,8 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
                                 .groupsById[card.cascadeSourceGroupId!]
                                 ?.name,
                       displayTimeZoneId: _displayTimeZoneId,
+                      scheduleRepository: widget.scheduleRepository,
+                      scheduleGoals: _scheduleGoals,
                     ),
                   ),
                 );
@@ -1030,6 +1066,8 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
           repository: widget.repository,
           selectCreatedCard: parentId != null,
           displayTimeZoneId: _displayTimeZoneId,
+          scheduleRepository: widget.scheduleRepository,
+          scheduleGoals: _scheduleGoals,
         ),
       ),
     );
