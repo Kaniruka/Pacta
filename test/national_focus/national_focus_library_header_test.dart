@@ -65,10 +65,25 @@ NationalFocusCard _card({
   );
 }
 
-Widget _host(Widget child) => MaterialApp(
-  theme: pactaTheme(Brightness.light),
-  home: Scaffold(body: child),
-);
+Widget _host(Widget child, {Brightness brightness = Brightness.light}) =>
+    MaterialApp(
+      theme: pactaTheme(brightness),
+      home: Scaffold(body: child),
+    );
+
+/// 20:9 手机视口（393×873dp）+ 深色主题的头部几何环境。
+Future<void> _pumpAt209Dark(WidgetTester tester, NationalFocusCard card) async {
+  tester.view.physicalSize = const Size(393, 873);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    _host(
+      NationalFocusCardLibraryPage(repository: _CardsRepository([card])),
+      brightness: Brightness.dark,
+    ),
+  );
+  await tester.pumpAndSettle();
+}
 
 void main() {
   group('卡片头部：标题与胶囊紧邻', () {
@@ -139,6 +154,55 @@ void main() {
         closeTo(titleCenter, 1.0),
         reason: '右上 48dp 操作应与标题共享水平中线',
       );
+    });
+  });
+
+  group('卡片头部：20:9 深色主题边界', () {
+    testWidgets('393×873 有胶囊：标题-胶囊 ≤ xs、胶囊-规则 ≥ sm', (tester) async {
+      await _pumpAt209Dark(
+        tester,
+        _card(id: 'c1', name: '隔夜下单', exceptionNotes: '加班日不算'),
+      );
+
+      final badge = find.widgetWithText(PactaStatusBadge, '含判例');
+      expect(badge, findsOneWidget);
+      final titleRect = tester.getRect(find.text('隔夜下单'));
+      final badgeRect = tester.getRect(badge);
+      final ruleRect = tester.getRect(find.text('开机后先垫步十分钟'));
+
+      expect(
+        badgeRect.top - titleRect.bottom,
+        lessThanOrEqualTo(PactaSpacing.xs),
+        reason: '20:9 深色主题下标题与胶囊仍同属一个视觉块',
+      );
+      expect(
+        ruleRect.top - badgeRect.bottom,
+        greaterThanOrEqualTo(PactaSpacing.sm),
+        reason: '20:9 深色主题下胶囊组与规则正文仍保持 ${PactaSpacing.sm}dp 呼吸',
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('393×873 无胶囊：标题、图标井与右上操作中线偏差 ≤ 1dp', (tester) async {
+      await _pumpAt209Dark(tester, _card(id: 'c1', name: '隔夜下单'));
+
+      final titleCenter = tester.getCenter(find.text('隔夜下单')).dy;
+      final iconWellCenter = tester
+          .getCenter(find.byType(NationalFocusCardIconWell))
+          .dy;
+      final trailingCenter = tester.getCenter(find.byTooltip('卡片操作')).dy;
+
+      expect(
+        iconWellCenter,
+        closeTo(titleCenter, 1.0),
+        reason: '20:9 深色主题下 32dp 图标井仍与标题共享水平中线',
+      );
+      expect(
+        trailingCenter,
+        closeTo(titleCenter, 1.0),
+        reason: '20:9 深色主题下右上操作仍与标题共享水平中线',
+      );
+      expect(tester.takeException(), isNull);
     });
   });
 }

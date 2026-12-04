@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/src/national_focus/national_focus_library_page.dart';
 import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
+import 'package:pacta/src/theme/pacta_spacing.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
 import 'package:pacta/src/ui/pacta_card_header.dart';
 
@@ -161,7 +162,7 @@ void main() {
       expect(
         taggedCardHeight - plainCardHeight,
         lessThan(32),
-        reason: '单枚短标签只增加胶囊自身高度与 6dp 间距',
+        reason: '单枚短标签只增加胶囊自身高度与 ${PactaSpacing.xs}dp 间距',
       );
     });
 
