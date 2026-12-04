@@ -82,11 +82,13 @@ description: Pacta 国策卡与国策树设计指南：生活困扰新建国策�
 1. **先读规范与图标键**：按分支读完所需 `references/`；需要设 `icon_key` 时调用 `list_national_focus_icons` 选取真实存在的前缀键（不要把所有新卡留空）。
 2. **先对齐草案**：向用户展示完整的卡片草案与建议挂载位置（含上树/留库取舍），等待明确确认。
 3. **核对云端快照新鲜度**：展示 `get_snapshot_metadata` 返回的 `source_device` 与 `uploaded_at`，向用户确认手机端最新改动已手动上传至云端，避免写后被设备端上传覆盖。
-4. **原子批量提交**：确认后优先使用 `batch_mutate_national_focus` 合并多卡改名、改规则、调挂载、软删与国策组结构（注意：因数据库硬约束，同一批内新建的卡须先在第一批落入卡片库，再用第二批 `move` 或 `create_group` 处理）。
+4. **读取编辑历史再动手**：在提出实质性改动前，先调用 `list_national_focus_card_edits`（可按 `card_id` 收窄）看用户最近改过什么。同一张卡的 `action` 越写越短、或反复改名，通常意味着用户在收缩承诺——这比直接问「你觉得哪里难」更容易问出真实阻力。历史是推断线索，不是完整审计日志：单卡只保留最近 50 条，纯图标改动不记录。
+5. **原子批量提交**：确认后优先使用 `batch_mutate_national_focus` 合并多卡改名、改规则、调挂载、软删与国策组结构。`create` 与 `create_group` 支持 `temp_id`，同一批里后续操作可以直接引用它——所以「建卡 + 上树」或「建卡 + 进组」可以在一批内完成，不需要分两批。
+   - `temp_id` 在一批内只能出现一次，且只允许用在 `create` / `create_group` 上；返回的 `created_temp_ids` 给出临时引用到真实 id 的映射。
    - 组相关写入检查：`create_national_focus_group` / `update_national_focus_group` / `set_national_focus_group_members` / `disband_national_focus_group` 都需要 `readwrite` 作用域与 `expected_revision`；成员必须是已上树的单层原子卡。
    - 只做结构、不代点灯：MCP 不能把任何卡片改成点亮。需要「加入并立即点亮」时，写入后请用户在 App 内点亮。
    - Q10 预检：如果本次调整会让某个组熄灭、而它下游还有点亮的卡，写入会被拒绝；先把下游移出、或先让用户点亮成员再收紧 `allowed_failures`。
-5. **收尾提醒**：写入成功后提醒用户在 Pacta App「我的 → 数据同步」手动点击「从云端更新本机」。
+6. **收尾提醒**：写入成功后提醒用户在 Pacta App「我的 → 数据同步」手动点击「从云端更新本机」。
 
 ## 交付自检
 

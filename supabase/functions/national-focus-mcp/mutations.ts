@@ -36,6 +36,13 @@ export interface BatchMutationOutcome {
   createdGroupIds: string[];
   operationsApplied: number;
   summary: string;
+
+  /// 本批次用 temp_id 创建的卡与组，映射到它们落库后的真实 id。
+  ///
+  /// 单批语义：调用方可以在同一批里先用 temp_id 建卡，再用 temp_id 把它挂进
+  /// 树或组。返回这张表是为了让客户端把本地临时引用换成真实 id，避免它拿着
+  /// 一个从未存在的 id 去请求后续操作。
+  createdTempIds: Record<string, string>;
 }
 
 interface Tables {
@@ -1444,17 +1451,68 @@ export function applyBatchMutations(
   const mutatedGroupIds: string[] = [];
   const stepSummaries: string[] = [];
 
+  /// 本批次里 temp_id → 真实 id 的映射。
+  ///
+  /// 只接受本批次自己创建的 temp_id：跨批次复用同一个 temp_id 会让"这个引用
+  /// 到底指向哪张卡"取决于批次的边界，比让调用方换一个真实 id 更难排查。
+  const tempIds = new Map<string, string>();
+
+  /// 把参数里的引用从 temp_id 换成真实 id。
+  ///
+  /// 只替换本批次已经创建的 temp_id；其余字符串原样返回，让后续的正常查找
+  /// 报出"卡片不存在"，而不是在这里凭空造一个 id。
+  const resolveRef = (value: unknown): unknown =>
+    typeof value === 'string' && tempIds.has(value) ? tempIds.get(value) : value;
+
+  /// 递归替换一个参数对象里的所有字符串引用。
+  const resolveArgs = (args: JsonObject): JsonObject => {
+    const resolved: JsonObject = {};
+    for (const [key, value] of Object.entries(args)) {
+      if (typeof value === 'string') {
+        resolved[key] = resolveRef(value) as string;
+      } else if (Array.isArray(value)) {
+        resolved[key] = value.map((item) =>
+          typeof item === 'string' ? resolveRef(item) : item,
+        );
+      } else {
+        resolved[key] = value;
+      }
+    }
+    return resolved;
+  };
+
   for (const rawOp of operations) {
     if (!isObject(rawOp) || typeof rawOp.op !== 'string') {
       throw new MutationError('invalid_argument', 'Each batch operation must be an object with an op field.');
     }
-    const { op, ...opArgs } = rawOp;
+    const { op, temp_id: rawTempId, ...rawOpArgs } = rawOp;
+    if (rawTempId !== undefined) {
+      if (typeof rawTempId !== 'string' || rawTempId.trim() === '') {
+        throw new MutationError('invalid_argument', 'temp_id must be a non-empty string.');
+      }
+      if (op !== 'create' && op !== 'create_group') {
+        throw new MutationError(
+          'invalid_argument',
+          'temp_id is only valid on create and create_group operations.',
+        );
+      }
+      if (tempIds.has(String(rawTempId))) {
+        throw new MutationError(
+          'invalid_argument',
+          'temp_id "' + String(rawTempId) + '" is used twice in the same batch.',
+        );
+      }
+    }
+    const opArgs = resolveArgs(rawOpArgs as JsonObject);
     let outcome: MutationOutcome;
     if (op === 'create') {
       outcome = applyCreateCard(currentTables, ownerId, opArgs, nowEpoch, newId);
       if (!createdSet.has(outcome.mutatedCardId)) {
         createdSet.add(outcome.mutatedCardId);
         createdCardIds.push(outcome.mutatedCardId);
+      }
+      if (rawTempId !== undefined) {
+        tempIds.set(String(rawTempId), outcome.mutatedCardId);
       }
     } else if (op === 'update') {
       outcome = applyUpdateCard(currentTables, ownerId, opArgs, nowEpoch);
@@ -1467,6 +1525,9 @@ export function applyBatchMutations(
       if (!createdGroupSet.has(String(outcome.mutatedGroupId))) {
         createdGroupSet.add(String(outcome.mutatedGroupId));
         createdGroupIds.push(String(outcome.mutatedGroupId));
+      }
+      if (rawTempId !== undefined) {
+        tempIds.set(String(rawTempId), String(outcome.mutatedGroupId));
       }
     } else if (op === 'update_group') {
       outcome = applyUpdateGroup(currentTables, ctx, opArgs);
@@ -1504,15 +1565,14 @@ export function applyBatchMutations(
   for (const card of finalCards) {
     const id = String(card.id);
     if (createdSet.has(id)) {
-      if (isTruthyBool(card.is_in_tree)
-        || card.parent_id !== null
-        || card.group_id !== null
-        || card.parent_group_id !== null
+      // C9：新建卡片允许在同一批里直接挂进树或组（temp_id 单批语义）。
+      // 仍保留的安全不变量：不能一建就软删、不能带熄灭归因或运行期技变。
+      if (card.deleted_at !== null
         || card.cascade_source_group_id !== null
-        || card.deleted_at !== null) {
+        || card.cascade_source_card_id !== null) {
         throw new MutationError(
           'invalid_batch_operation',
-          'Newly created cards must be committed to the library first (DB invariant). Commit creates in batch 1, then move or group them in batch 2.',
+          'Newly created cards cannot be soft-deleted in the same batch, and cannot carry cascade attribution.',
         );
       }
       continue;
@@ -1569,5 +1629,6 @@ export function applyBatchMutations(
     createdGroupIds,
     operationsApplied: operations.length,
     summary: finalSummary,
+    createdTempIds: Object.fromEntries(tempIds),
   };
 }

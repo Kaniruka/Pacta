@@ -922,26 +922,7 @@ test('batch_mutate_national_focus applies multiple operations atomically and enf
   ).json();
   assert.equal(tooMany.error.code, -32602);
 
-  // Rejects creating and moving the same new card into the tree in one batch
-  const createAndMove = await (
-    await f.post(
-      readwriteUrl,
-      rpc('tools/call', {
-        name: 'batch_mutate_national_focus',
-        arguments: {
-          expected_revision: 2,
-          operations: [
-            { op: 'create', name: '新卡', action: '起床 30 分钟内不用限制组 App' },
-            { op: 'move', card_id: 'new-card-1', is_in_tree: true, parent_id: null },
-          ],
-        },
-      }),
-      rwToken,
-    )
-  ).json();
-  assert.equal(createAndMove.result.isError, true);
-  assert.equal(createAndMove.result.structuredContent.error.code, 'invalid_batch_operation');
-  assert.equal(f.getSnapshot().revision, 2);
+  // Rejects moving a lit card to library and back into tree in the same batch
 
   // Rejects moving a lit card to library and back into tree in the same batch
   const bounceLit = await (
@@ -987,7 +968,7 @@ test('batch_mutate_national_focus applies multiple operations atomically and enf
   assert.equal(batchOk.result.isError, false);
   assert.equal(batchOk.result.structuredContent.metadata.revision, 3);
   assert.equal(batchOk.result.structuredContent.operations_applied, 4);
-  assert.deepEqual(batchOk.result.structuredContent.created_card_ids, ['new-card-2']);
+  assert.deepEqual(batchOk.result.structuredContent.created_card_ids, ['new-card-1']);
   assert.equal(batchOk.result.structuredContent.summary, '批量调整规则并新增卡片');
   const writeLogsAfter = f.auditLogs.filter((entry) => entry.p_action_kind === 'write');
   assert.equal(writeLogsAfter.length, writeLogsBefore + 1);
@@ -1563,7 +1544,7 @@ test('batch_mutate_national_focus combines card creation with group creation in 
   assert.equal(created.is_in_tree, 0);
   assert.equal(created.group_id, null);
 
-  // A created card still cannot enter the tree in the same batch as its creation.
+  // C9：同一批里先建卡再用 temp_id 挂进树是允许的（单批语义）。
   const createAndMove = await (
     await f.post(
       readwriteUrl,
@@ -1572,16 +1553,65 @@ test('batch_mutate_national_focus combines card creation with group creation in 
         arguments: {
           expected_revision: 3,
           operations: [
-            { op: 'create', name: '新卡', action: '起床 30 分钟内不用限制组 App' },
-            { op: 'move', card_id: 'new-card-2', is_in_tree: true, parent_id: null },
+            { op: 'create', temp_id: 'draft-a', name: '新卡', action: '起床 30 分钟内不用限制组 App' },
+            { op: 'move', card_id: 'draft-a', is_in_tree: true, parent_id: null },
           ],
         },
       }),
       rwToken,
     )
   ).json();
-  assert.equal(createAndMove.result.isError, true);
-  assert.equal(createAndMove.result.structuredContent.error.code, 'invalid_batch_operation');
+  assert.equal(
+    createAndMove.result.isError,
+    false,
+    JSON.stringify(createAndMove.result.structuredContent?.error),
+  );
+  const movedBody = createAndMove.result.structuredContent;
+  assert.equal(movedBody.metadata.revision, 4);
+  // temp_id 解析成真实 id 后回传，客户端不必再猜。
+  const resolvedId = movedBody.created_temp_ids['draft-a'];
+  assert.equal(typeof resolvedId, 'string');
+  assert.equal(movedBody.created_card_ids.length, 1);
+  assert.equal(movedBody.created_card_ids[0], resolvedId);
+  const mounted = f.getSnapshot().tables.local_national_focus_cards.find((c) => c.id === resolvedId);
+  assert.equal(mounted.is_in_tree, 1);
+
+  // 反复复用同一个 temp_id 被拒绝：一个 temp_id 在一批里只能指向一张卡。
+  const duplicateTempId = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'batch_mutate_national_focus',
+        arguments: {
+          expected_revision: 4,
+          operations: [
+            { op: 'create', temp_id: 'same', name: '卡一', action: '动作一' },
+            { op: 'create', temp_id: 'same', name: '卡二', action: '动作二' },
+          ],
+        },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(duplicateTempId.result.isError, true);
+  assert.equal(duplicateTempId.result.structuredContent.error.code, 'invalid_argument');
+
+  // temp_id 只允许用在 create / create_group 上；放在 move 上会被参数白名单
+  // 提前拒绝（JSON-RPC 层，不是工具层），因此断言顶层 error。
+  const tempIdOnMove = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: 'batch_mutate_national_focus',
+        arguments: {
+          expected_revision: 4,
+          operations: [{ op: 'move', temp_id: 'x', card_id: 'free-1', is_in_tree: false }],
+        },
+      }),
+      rwToken,
+    )
+  ).json();
+  assert.equal(tempIdOnMove.error.code, -32602);
 
   // Group ops accept only allowlisted fields.
   const forbiddenOp = await (
@@ -1590,7 +1620,7 @@ test('batch_mutate_national_focus combines card creation with group creation in 
       rpc('tools/call', {
         name: 'batch_mutate_national_focus',
         arguments: {
-          expected_revision: 3,
+          expected_revision: 4,
           operations: [{ op: 'update_group', group_id: 'group-pending', state: 'lit' }],
         },
       }),
@@ -1598,7 +1628,7 @@ test('batch_mutate_national_focus combines card creation with group creation in 
     )
   ).json();
   assert.equal(forbiddenOp.error.code, -32602);
-  assert.equal(f.getSnapshot().revision, 3);
+  assert.equal(f.getSnapshot().revision, 4);
 });
 
 test('group write tools require the readwrite scope and hide from the readonly surface', async () => {

@@ -64,7 +64,7 @@ RSIP 堆栈树依赖双重机制运转（而非把卡片拆成一排孤立开关
 
 ### 通过 MCP 操作国策组
 
-`/mcp/readwrite` 提供四个工具，均可在 `batch_mutate_national_focus` 中作为 `create_group` / `update_group` / `set_group_members` / `disband_group` 与建卡、改卡合并进同一次原子写入（同一 `expected_revision`、一次云端备份）：
+`/mcp/readwrite` 提供四个工具，均可在 `batch_mutate_national_focus` 中作为 `create_group` / `update_group` / `set_group_members` / `disband_group` 与建卡、改卡合并进同一次原子写入（同一 `expected_revision`、一次云端备份）。`create` 与 `create_group` 接受 `temp_id`，同一批里后续 `move` / `set_group_members` 可直接引用它——所以「建卡 + 上树」或「建卡 + 进组」可以在一批内完成；返回的 `created_temp_ids` 是临时引用到真实 id 的映射。
 
 - `create_national_focus_group`：`member_card_ids` 必填（≥1、去重、非软删、无子节点、未入其它组），`allowed_failures` 默认 1 且负值直接拒绝，`icon_key` 只能取 `list_national_focus_icons` 返回的 `lucide:` 键。
 - `update_national_focus_group`：改名 / 换图标 / 调容错 / 换父（`clear_parent` 提回顶层）；整棵树的 Q10 与无环不变量会重跑一遍。
