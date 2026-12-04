@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/src/national_focus/national_focus_library_page.dart';
 import 'package:pacta/src/national_focus/national_focus_models.dart';
@@ -59,6 +60,7 @@ NationalFocusCard _card(String id, String name) => NationalFocusCard(
 Future<_FakeNationalFocusRepository> _pumpLibrary(
   WidgetTester tester, {
   Size size = const Size(800, 600),
+  Brightness brightness = Brightness.light,
   List<NationalFocusCard> libraryCards = const [],
   List<NationalFocusCard> deletedCards = const [],
 }) async {
@@ -71,7 +73,7 @@ Future<_FakeNationalFocusRepository> _pumpLibrary(
   );
   await tester.pumpWidget(
     MaterialApp(
-      theme: pactaTheme(Brightness.light),
+      theme: pactaTheme(brightness),
       home: NationalFocusCardLibraryPage(repository: repository),
     ),
   );
@@ -243,5 +245,120 @@ void main() {
       noteRectBefore,
       reason: '说明固定在列表上方，不随滚动位移',
     );
+  });
+
+  testWidgets('393×873 深色主题：FAB 只在卡片库页签，已删除页只有一份固定说明', (tester) async {
+    await _pumpLibrary(
+      tester,
+      size: const Size(393, 873),
+      brightness: Brightness.dark,
+      libraryCards: [_card('lib', '库卡')],
+      deletedCards: [_card('d1', '旧卡一')],
+    );
+
+    expect(find.widgetWithText(FloatingActionButton, '新建国策卡'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await _openDeletedTab(tester);
+    expect(
+      find.byType(FloatingActionButton),
+      findsNothing,
+      reason: '20:9 深色主题下已删除页仍没有新建入口',
+    );
+    expect(find.byKey(_deletedNoteKey), findsOneWidget);
+    expect(
+      find.text(_deletedNote),
+      findsOneWidget,
+      reason: '20:9 深色主题下固定说明仍只出现一次',
+    );
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('卡片库'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FloatingActionButton), findsOneWidget);
+  });
+
+  testWidgets('360dp 窄屏浅色主题：页面无异常，FAB 与固定说明状态正确', (tester) async {
+    await _pumpLibrary(
+      tester,
+      size: const Size(360, 800),
+      libraryCards: [_card('lib', '库卡')],
+      deletedCards: [_card('d1', '旧卡一')],
+    );
+
+    expect(find.byType(FloatingActionButton), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await _openDeletedTab(tester);
+    expect(
+      find.byType(FloatingActionButton),
+      findsNothing,
+      reason: '窄屏已删除页同样没有新建入口',
+    );
+    expect(find.byKey(_deletedNoteKey), findsOneWidget);
+    expect(find.text(_deletedNote), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('已删除列表底距 = 普通页底距 + 手势条安全区', (tester) async {
+    tester.view.padding = const FakeViewPadding(bottom: 34);
+    await _pumpLibrary(
+      tester,
+      size: const Size(393, 873),
+      deletedCards: [_card('d1', '旧卡一')],
+    );
+    await _openDeletedTab(tester);
+
+    final listFinder = find.byKey(_deletedListKey);
+    final list = tester.widget<ListView>(listFinder);
+    final listContext = tester.element(listFinder);
+    final pageInsets = PactaSpacing.pageInsets(listContext);
+    final safeBottom = MediaQuery.paddingOf(listContext).bottom;
+    expect(safeBottom, 34, reason: '测试视图确实注入了 34dp 手势条安全区');
+    expect(
+      (list.padding! as EdgeInsets).bottom,
+      pageInsets.bottom + 34,
+      reason: '已删除页底距 = 普通页底距 + 手势条安全区',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('方向键与 Ctrl+Tab 切页时 FAB 随页签出现与消失', (tester) async {
+    await _pumpLibrary(
+      tester,
+      libraryCards: [_card('lib', '库卡')],
+      deletedCards: [_card('d1', '旧卡一')],
+    );
+    expect(find.byType(FloatingActionButton), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    expect(find.text('旧卡一'), findsOneWidget);
+    expect(
+      find.byType(FloatingActionButton),
+      findsNothing,
+      reason: '方向键切到已删除页后 FAB 必须消失',
+    );
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pumpAndSettle();
+    expect(find.byType(FloatingActionButton), findsOneWidget);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    expect(
+      find.byType(FloatingActionButton),
+      findsNothing,
+      reason: 'Ctrl+Tab 切到已删除页后 FAB 必须消失',
+    );
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    expect(find.byType(FloatingActionButton), findsOneWidget);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    expect(tester.takeException(), isNull);
   });
 }

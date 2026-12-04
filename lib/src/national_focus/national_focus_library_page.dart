@@ -1100,7 +1100,8 @@ bool _hasLibraryCardMeta(NationalFocusCard card) {
 
 /// 卡片库外壳的元数据胶囊行：强化档位 / 已内化 / 判例。
 ///
-/// 三项都不成立时整行不占位，短卡片不会因为「胶囊槽」被撑出一条空带。
+/// 只在外壳确认存在任一胶囊时挂载（见 `_hasLibraryCardMeta`）：三项都不
+/// 成立时整个副标题槽不占位，短卡片不会因为「胶囊槽」被撑出一条空带。
 class _LibraryCardMeta extends StatelessWidget {
   const _LibraryCardMeta({required this.card});
 
@@ -1110,9 +1111,6 @@ class _LibraryCardMeta extends StatelessWidget {
   Widget build(BuildContext context) {
     final strengtheningLevel = card.activeStrengtheningLevel;
     final hasExceptionNotes = (card.exceptionNotes ?? '').trim().isNotEmpty;
-    if (!_hasLibraryCardMeta(card)) {
-      return const SizedBox.shrink();
-    }
     // 这行胶囊挂在 PactaCardHeader 的标题列里，纵向间距由那一层统一给
     // （标题与胶囊之间 xs），这里不再自己补 bottom，否则会与下方正文之间
     // 空两截。
