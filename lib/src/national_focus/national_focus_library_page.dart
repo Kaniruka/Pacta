@@ -995,11 +995,19 @@ class _LibraryCardShell extends StatelessWidget {
           titleStyle: theme.textTheme.titleMedium?.copyWith(
             fontWeight: PactaFonts.semibold,
           ),
-          padding: EdgeInsets.fromLTRB(16, 8, trailing == null ? 16 : 8, 4),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            8,
+            trailing == null ? 16 : 8,
+            PactaSpacing.sm,
+          ),
           trailing: trailing,
           // 元数据胶囊跟标题同属一个视觉块：只有「含判例」时也不会独占
-          // 一整行把卡片拉高，同时右侧的 `⋮` 仍与该块垂直居中。
-          subtitle: _LibraryCardMeta(card: card),
+          // 一整行把卡片拉高；没有元数据时整个副标题槽不占位，标题保持
+          // 单行并与图标井、右侧 `⋮` 共享同一条水平中线。
+          subtitle: _hasLibraryCardMeta(card)
+              ? _LibraryCardMeta(card: card)
+              : null,
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
@@ -1057,6 +1065,16 @@ class _LibraryCardShell extends StatelessWidget {
   }
 }
 
+/// 卡片是否带有任何元数据胶囊（强化档位 / 已内化 / 判例）。
+///
+/// 三项都不成立时外壳不挂副标题槽：标题保持单行，不与空胶囊槽共享高度。
+bool _hasLibraryCardMeta(NationalFocusCard card) {
+  final exceptionNotes = card.exceptionNotes?.trim() ?? '';
+  return card.activeStrengtheningLevel != null ||
+      card.isInternalized ||
+      exceptionNotes.isNotEmpty;
+}
+
 /// 卡片库外壳的元数据胶囊行：强化档位 / 已内化 / 判例。
 ///
 /// 三项都不成立时整行不占位，短卡片不会因为「胶囊槽」被撑出一条空带。
@@ -1069,13 +1087,12 @@ class _LibraryCardMeta extends StatelessWidget {
   Widget build(BuildContext context) {
     final strengtheningLevel = card.activeStrengtheningLevel;
     final hasExceptionNotes = (card.exceptionNotes ?? '').trim().isNotEmpty;
-    if (strengtheningLevel == null &&
-        !card.isInternalized &&
-        !hasExceptionNotes) {
+    if (!_hasLibraryCardMeta(card)) {
       return const SizedBox.shrink();
     }
-    // 这行胶囊挂在 PactaCardHeader 的标题列里，纵向间距由那一层给（标题与
-    // 胶囊之间 6dp），这里不再自己补 bottom，否则会与下方正文之间空两截。
+    // 这行胶囊挂在 PactaCardHeader 的标题列里，纵向间距由那一层统一给
+    // （标题与胶囊之间 xs），这里不再自己补 bottom，否则会与下方正文之间
+    // 空两截。
     return Wrap(
       spacing: 6,
       runSpacing: 4,
