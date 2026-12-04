@@ -1086,6 +1086,11 @@ class _FocusTaskPickerPageState extends ConsumerState<FocusTaskPickerPage> {
   }
 
   /// 一组目标：可点的折叠头（目标名 + 置顶标 + 未完成数量 + 展开箭头）。
+  ///
+  /// 整组落在一张 M3 [Card] 上，而不是直接摊在 Scaffold 画布上：折叠头是
+  /// 一个 [InkWell]，画布上的裸 InkWell 没有容器色，按下高亮会洇到页面底
+  /// 布上，和旁边真正的卡片形成两种不同的点击反馈；包进 Card 后圆角裁剪与
+  /// 容器色由主题统一给出，按下高亮只在这张卡的范围内出现。
   Widget _goalGroup({
     required Goal goal,
     required List<Task> tasks,
@@ -1093,67 +1098,90 @@ class _FocusTaskPickerPageState extends ConsumerState<FocusTaskPickerPage> {
   }) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return Column(
+    return Card(
       key: ValueKey('focus-task-group-${goal.id}'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Semantics(
-          button: true,
-          expanded: !collapsed,
-          child: InkWell(
-            key: ValueKey('focus-task-group-toggle-${goal.id}'),
-            borderRadius: BorderRadius.circular(PactaSpacing.sm),
-            onTap: () => _toggleGoalGroup(goal.id),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: PactaSpacing.xs,
-                  vertical: PactaSpacing.sm,
-                ),
-                child: Row(
-                  children: [
-                    if (goal.isPinned) ...[
-                      Icon(
-                        Icons.push_pin,
-                        size: PactaIconSizes.micro,
-                        color: colors.primary,
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            button: true,
+            expanded: !collapsed,
+            child: InkWell(
+              key: ValueKey('focus-task-group-toggle-${goal.id}'),
+              onTap: () => _toggleGoalGroup(goal.id),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: PactaSpacing.sm,
+                    vertical: PactaSpacing.sm,
+                  ),
+                  child: Row(
+                    children: [
+                      if (goal.isPinned) ...[
+                        Icon(
+                          Icons.push_pin,
+                          size: PactaIconSizes.micro,
+                          color: colors.primary,
+                        ),
+                        const SizedBox(width: PactaSpacing.xxs),
+                      ],
+                      Expanded(
+                        child: Text(
+                          goal.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall,
+                        ),
+                      ),
+                      const SizedBox(width: PactaSpacing.xs),
+                      PactaStatusBadge(
+                        label: '${tasks.length} 项',
+                        tone: PactaStatusBadgeTone.neutral,
                       ),
                       const SizedBox(width: PactaSpacing.xxs),
-                    ],
-                    Expanded(
-                      child: Text(
-                        goal.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall,
+                      Icon(
+                        collapsed ? Icons.expand_more : Icons.expand_less,
+                        size: PactaIconSizes.compact,
+                        color: colors.onSurfaceVariant,
                       ),
-                    ),
-                    const SizedBox(width: PactaSpacing.xs),
-                    PactaStatusBadge(
-                      label: '${tasks.length} 项',
-                      tone: PactaStatusBadgeTone.neutral,
-                    ),
-                    const SizedBox(width: PactaSpacing.xxs),
-                    Icon(
-                      collapsed ? Icons.expand_more : Icons.expand_less,
-                      size: PactaIconSizes.compact,
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-        if (!collapsed)
-          for (final (index, task) in tasks.indexed) ...[
-            if (index > 0) const SizedBox(height: PactaSpacing.sm),
-            _taskCard(goal, task, withGoalName: false),
-          ],
-      ],
+          if (!collapsed)
+            for (final (index, task) in tasks.indexed)
+              _groupedTaskTile(goal, task, firstItem: index == 0),
+        ],
+      ),
     );
   }
+
+  /// 组内的一行任务：同一张卡里的 [ListTile]，自带圆角点击区。
+  ///
+  /// 不套第二层 Card：组已经是一张卡，成员再各套一张会在视觉上把「同一组」
+  /// 拆成一堆并列的独立卡片。
+  Widget _groupedTaskTile(Goal goal, Task task, {required bool firstItem}) =>
+      ListTile(
+        key: ValueKey('focus-task-card-${task.id}'),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(12)),
+        ),
+        leading: _TaskTypeWell(classification: task.classification),
+        title: Text(task.title),
+        subtitle: Text(_taskSubtitle(goal, task, withGoalName: false)),
+        onTap: () => _showSetup(task),
+        trailing: Tooltip(
+          message: '开始任务：${task.title}',
+          child: FilledButton.tonal(
+            onPressed: () => _showSetup(task),
+            child: const Text('开始'),
+          ),
+        ),
+      );
 
   void _toggleGoalGroup(String goalId) => setState(() {
     if (!_collapsedGoalIds.remove(goalId)) _collapsedGoalIds.add(goalId);
@@ -1185,7 +1213,13 @@ class _FocusTaskPickerPageState extends ConsumerState<FocusTaskPickerPage> {
     children: [
       Text(name, maxLines: 1, softWrap: false),
       const SizedBox(width: PactaSpacing.xs),
-      FocusStreakBadge(current: _streaks[mode] ?? 0),
+      FocusStreakBadge(
+        current: _streaks[mode] ?? 0,
+        // 与分段按钮正文同字阶：胶囊默认的 labelSmall 比「精锐 / 普通」小
+        // 一档，混排时 `#7` 看起来像降级附注而不是同一组信息。
+        textStyle: Theme.of(context).textTheme.labelLarge
+            ?.copyWith(fontWeight: PactaFonts.semibold),
+      ),
     ],
   );
 

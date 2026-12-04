@@ -252,6 +252,69 @@ void main() {
     expect(find.text('3 项'), findsOneWidget);
     await _dispose(tester);
   });
+
+  testWidgets('目标分组整体落在一张 Card 上：按下高亮不洇到画布', (tester) async {
+    final repository = _GoalStreamRepository([
+      _goal(id: 'goal-a', title: '目标甲', tasks: [_task('task-a1', '甲组任务')]),
+    ]);
+    addTearDown(repository.dispose);
+    await _pumpPicker(tester, repository);
+
+    final group = find.byKey(const ValueKey('focus-task-group-goal-a'));
+    expect(group, findsOneWidget);
+
+    // 组根本身就是 Card：`focus-task-group-<id>` 这个 key 挂在 Card 上，
+    // 而不是画布上的裸 Column + InkWell。裸 InkWell 没有容器色，按下高亮
+    // 会洇到页面底布，与旁边真正的卡片形成两种点击反馈。
+    final groupCard = tester.widget<Card>(group);
+    expect(
+      groupCard.clipBehavior,
+      Clip.antiAlias,
+      reason: '组卡必须裁剪，折叠头的高亮才不会溢出圆角',
+    );
+
+    final toggle = find.byKey(const ValueKey('focus-task-group-toggle-goal-a'));
+    expect(
+      find.descendant(of: group, matching: toggle),
+      findsOneWidget,
+      reason: '折叠头必须在同一张卡内',
+    );
+
+    // 按住折叠头：不抛异常，且高亮由 Card 的 Material 承担。
+    final gesture = await tester.startGesture(tester.getCenter(toggle));
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(tester.takeException(), isNull);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    await _dispose(tester);
+  });
+
+  testWidgets('组内任务不再各套一层 Card，组仍是一张卡', (tester) async {
+    final repository = _GoalStreamRepository([
+      _goal(
+        id: 'goal-a',
+        title: '目标甲',
+        tasks: [_task('task-a1', '甲组任务一'), _task('task-a2', '甲组任务二')],
+      ),
+    ]);
+    addTearDown(repository.dispose);
+    await _pumpPicker(tester, repository);
+
+    final group = find.byKey(const ValueKey('focus-task-group-goal-a'));
+    // 两张任务行都在组 Card 内部，而不是各自成卡。
+    for (final id in ['task-a1', 'task-a2']) {
+      final tile = find.byKey(ValueKey('focus-task-card-$id'));
+      expect(tile, findsOneWidget);
+      expect(
+        find.descendant(of: group, matching: tile),
+        findsOneWidget,
+        reason: '任务 $id 必须渲染在组 Card 内',
+      );
+    }
+    expect(find.text('甲组任务一'), findsOneWidget);
+    expect(find.text('甲组任务二'), findsOneWidget);
+    await _dispose(tester);
+  });
 }
 
 Goal _goal({

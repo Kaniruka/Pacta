@@ -157,11 +157,19 @@ class PactaStatusBadge extends StatelessWidget {
     required this.label,
     this.icon,
     this.tone = PactaStatusBadgeTone.neutral,
+    this.textStyle,
   });
 
   final String label;
   final IconData? icon;
   final PactaStatusBadgeTone tone;
+
+  /// 胶囊文字的字阶；为空时取 [TextTheme.labelSmall]。
+  ///
+  /// 与同一行里的分段按钮文字对齐时要显式传入同一字阶：胶囊默认的
+  /// `labelSmall` 比 `labelLarge` 小一档，混排在「精锐／普通」这类分段里会
+  /// 显得像降级的附加标签，而不是同一组信息。
+  final TextStyle? textStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -205,7 +213,7 @@ class PactaStatusBadge extends StatelessWidget {
           ],
           Text(
             label,
-            style: theme.textTheme.labelSmall?.copyWith(
+            style: (textStyle ?? theme.textTheme.labelSmall)?.copyWith(
               color: foreground,
               fontWeight: PactaFonts.medium,
               height: 1.2,

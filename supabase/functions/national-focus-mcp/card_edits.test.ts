@@ -115,12 +115,13 @@ test('cardEditOperation maps a pure action change to edit_card', () => {
   assert.equal(cardEditOperation(['action']), 'edit_card');
 });
 
-test('cardEditOperation returns null for a strengthening_levels-only change', () => {
-  // 与预期相反，这里是真实行为：`strengthening_levels` 不在 SUBSTANTIVE_FIELDS 里，
-  // 于是 substantive 为空 → 返回 null。观察值就是 null，而不是 'edit_strengthening_level'。
-  // 后果：只调整档位明细（不动当前档位）的写入不会留下任何历史行；
-  // 只有同时改了 active_strengthening_level 才会被记录。
-  assert.equal(cardEditOperation(['strengthening_levels']), null);
+test('cardEditOperation maps a strengthening_levels-only change to edit_strengthening_level', () => {
+  // 只调整档位明细、不动当前档位，仍然是实质改动：用户改了「第 2 级要做什么」，
+  // 这条历史必须留下，否则 MCP 侧看不出一张卡的加码方向变过。
+  assert.equal(
+    cardEditOperation(['strengthening_levels']),
+    'edit_strengthening_level',
+  );
 });
 
 test('cardEditOperation maps a pure active level change to select_strengthening_level', () => {
@@ -278,7 +279,7 @@ test('projectNationalFocusCardEdits projects available metadata and both valid r
   assert.equal(typeof first.edited_at, 'string');
   assert.match(first.edited_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
 
-  assert.equal(second.edited_at, new Date(editedAt + 60).toISOString());
+  assert.equal(second.edited_at, new Date((editedAt + 60) * 1000).toISOString());
   assert.equal(second.operation, 'select_strengthening_level');
   assert.deepEqual(second.changed_fields, [
     'strengthening_levels',
