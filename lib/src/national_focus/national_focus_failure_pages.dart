@@ -346,6 +346,9 @@ class _FailureBatchCardState extends State<_FailureBatchCard> {
                 ),
               ],
             ),
+            // 胶囊从属于这张批次卡的标题，节点列表是独立内容块。间距做成
+            // 上小下大（8 → 16），胶囊就不会因为贴近图标井而被误读成第一条
+            // 节点的标签。
             const SizedBox(height: PactaSpacing.xs),
             Wrap(
               spacing: 6,
@@ -370,15 +373,15 @@ class _FailureBatchCardState extends State<_FailureBatchCard> {
                 ),
               ],
             ),
-            const SizedBox(height: PactaSpacing.xs),
-            for (var index = 0; index < visibleFailures.length; index++) ...[
-              if (index > 0) _FailureHairline(color: colors.outlineVariant),
+            const SizedBox(height: PactaSpacing.md),
+            for (final failure in visibleFailures)
+              // 同级节点之间只留白、不画线：一条发丝线在这里既抢注意力，
+              // 又和「内容区 / 操作区」那条真正的边界线撞权重。
               _FailureNodeRow(
-                failure: visibleFailures[index],
+                failure: failure,
                 batchCauseLabel: representative.cause.label,
                 hasSharedExplanation: hasExplanation,
               ),
-            ],
             if (hasOverflow) ...[
               _FailureHairline(color: colors.outlineVariant),
               Align(
@@ -404,37 +407,38 @@ class _FailureBatchCardState extends State<_FailureBatchCard> {
             _FailureHairline(color: colors.outlineVariant),
             const SizedBox(height: PactaSpacing.xs),
             Row(
+              // 左右分组的两个动作：次要的「查看当时树」在左、主要的「标记
+              // 已回顾」在右，中间空白由 spaceBetween 产生。两个按钮都不包
+              // Flexible——包上之后它们只拿到剩余空间的均分值（中间还夹着
+              // 一个 Spacer 时更窄），4–5 个汉字的常规按钮会被压成两行。
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Flexible(
-                  child: TextButton.icon(
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                TextButton.icon(
+                  key: const ValueKey('national-focus-failure-open-tree'),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  onPressed: widget.onOpenTree,
+                  icon: const Icon(
+                    Icons.account_tree_outlined,
+                    size: PactaIconSizes.sm,
+                  ),
+                  label: const Text('查看当时树'),
+                ),
+                if (!isReviewed)
+                  FilledButton.tonalIcon(
+                    key: const ValueKey('national-focus-mark-reviewed'),
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
                       visualDensity: VisualDensity.compact,
                     ),
-                    onPressed: widget.onOpenTree,
+                    onPressed: widget.onMarkReviewed,
                     icon: const Icon(
-                      Icons.account_tree_outlined,
+                      Icons.check_circle_outline,
                       size: PactaIconSizes.sm,
                     ),
-                    label: const Text('查看当时树'),
-                  ),
-                ),
-                const Spacer(),
-                if (!isReviewed)
-                  Flexible(
-                    child: FilledButton.tonalIcon(
-                      key: const ValueKey('national-focus-mark-reviewed'),
-                      style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                      onPressed: widget.onMarkReviewed,
-                      icon: const Icon(
-                        Icons.check_circle_outline,
-                        size: PactaIconSizes.sm,
-                      ),
-                      label: const Text('标记已回顾'),
-                    ),
+                    label: const Text('标记已回顾'),
                   ),
               ],
             ),
@@ -445,7 +449,10 @@ class _FailureBatchCardState extends State<_FailureBatchCard> {
   }
 }
 
-/// 批次卡内的柔化发丝线：只分层，不与状态色抢注意力。
+/// 批次卡内的分界线：只在「内容区」与「操作区」之间出现一次。
+///
+/// 同级节点之间不再画线，因此这条线是这张卡里唯一的水平分隔，可以用足
+/// 不透明度——它承担的是区域边界，而不是列表装饰。
 class _FailureHairline extends StatelessWidget {
   const _FailureHairline({required this.color});
 
@@ -455,7 +462,7 @@ class _FailureHairline extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: PactaSpacing.xs),
     child: DecoratedBox(
-      decoration: BoxDecoration(color: color.withValues(alpha: 0.35)),
+      decoration: BoxDecoration(color: color),
       child: const SizedBox(height: 1, width: double.infinity),
     ),
   );
@@ -524,21 +531,24 @@ class _FailureNodeRow extends StatelessWidget {
       hasSharedExplanation: hasSharedExplanation,
     );
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: PactaSpacing.xs),
+      // 三五个字的节点名不需要 48dp 行高；12dp 上下留白把它收到紧凑的
+      // 两行节奏里，列表因此不再散成一大片。
+      padding: const EdgeInsets.symmetric(vertical: PactaSpacing.xs / 2),
       child: Row(
         children: [
           NationalFocusCardIconWell(
             iconKey: snapshot?.iconKey,
-            diameter: PactaIconSizes.lg,
+            // 20dp 而不是 32dp：一个图标井只是名称前的定位点，不是内容主体。
+            diameter: PactaIconSizes.compact,
           ),
-          const SizedBox(width: PactaSpacing.md),
+          const SizedBox(width: PactaSpacing.sm),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   snapshot?.name ?? '已移除的国策卡',
-                  style: theme.textTheme.bodyLarge,
+                  style: theme.textTheme.bodyMedium,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),

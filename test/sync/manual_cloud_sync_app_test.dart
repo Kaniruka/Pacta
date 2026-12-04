@@ -408,7 +408,10 @@ void main() {
             // 操作面板只报来源；两端数据与首份快照的含义放在上传确认里。
             expect(find.text('云端暂无数据，可首次上传。'), findsOneWidget);
             expect(
-              find.text('本机记录：${localBeforeUpload.rowCount} 条'),
+              find.descendant(
+                of: find.byKey(const ValueKey('cloud-sync-compare-local')),
+                matching: find.text('${localBeforeUpload.rowCount} 条记录'),
+              ),
               findsNothing,
             );
 
@@ -417,7 +420,10 @@ void main() {
             await tester.pumpAndSettle();
             expect(find.text('上传并覆盖云端？'), findsOneWidget);
             expect(
-              find.text('本机记录：${localBeforeUpload.rowCount} 条'),
+              find.descendant(
+                of: find.byKey(const ValueKey('cloud-sync-compare-local')),
+                matching: find.text('${localBeforeUpload.rowCount} 条记录'),
+              ),
               findsOneWidget,
             );
             expect(find.text('本机数据将作为首份云端快照。'), findsOneWidget);

@@ -193,7 +193,6 @@ class _BoardPageState extends ConsumerState<BoardPage> {
         goals: projection.goals,
         accountFailed: projection.accountFailed,
         goalsFailed: projection.goalsFailed,
-        personalSignature: projection.personalSignature,
         onRetryProjection: _retryProjection,
       ),
     );
@@ -212,7 +211,6 @@ class _BoardProjection {
     required this.goals,
     required this.accountFailed,
     required this.goalsFailed,
-    required this.personalSignature,
   });
 
   final String displayTimeZoneId;
@@ -230,9 +228,6 @@ class _BoardProjection {
 
   /// 目标列表读取失败：不能渲染成"还没有置顶目标"。
   final bool goalsFailed;
-
-  /// 账号个性签名；空字符串时不渲染任何间隙，保持页头与首个内容块紧贴。
-  final String personalSignature;
 }
 
 /// 看板的只读订阅宿主。
@@ -268,7 +263,6 @@ class _BoardProjectionScopeState extends State<_BoardProjectionScope> {
   bool _accountFailed = false;
   bool _goalsFailed = false;
   bool _hasBuilt = false;
-  String _personalSignature = '';
 
   /// Whether the account profile produced its first value or error.
   ///
@@ -318,7 +312,6 @@ class _BoardProjectionScopeState extends State<_BoardProjectionScope> {
           // 身份，自己丢弃上一个时区的投影，屏上不会出现旧数字。
           _displayTimeZoneId = nextZone;
           _checkpointTimeZoneId = nextCheckpointZone;
-          _personalSignature = profile.personalSignature;
         });
       },
       onError: (Object error, StackTrace stackTrace) {
@@ -357,7 +350,6 @@ class _BoardProjectionScopeState extends State<_BoardProjectionScope> {
         goals: _goals,
         accountFailed: _accountFailed,
         goalsFailed: _goalsFailed,
-        personalSignature: _personalSignature,
       ),
     );
   }
@@ -378,7 +370,6 @@ class _BoardContent extends StatelessWidget {
     required this.goals,
     required this.accountFailed,
     required this.goalsFailed,
-    required this.personalSignature,
     required this.onRetryProjection,
   });
 
@@ -405,9 +396,6 @@ class _BoardContent extends StatelessWidget {
   /// 目标列表读取失败；同样不能静默显示成"没有置顶目标"。
   final bool goalsFailed;
 
-  /// 账号个性签名。非空时在页头下方渲染一行紧凑文本；空字符串时高度
-  /// 严格为 0，不占任何间隙（页头与首个内容块的间距守卫依赖这一点）。
-  final String personalSignature;
   final VoidCallback onRetryProjection;
 
   @override
@@ -486,20 +474,9 @@ class _BoardContent extends StatelessWidget {
             // 页头横跨整个目的地宽度：宽屏两栏时尾部操作仍在页面右缘，
             // 与计划/专注链/国策/我的保持同一条标题行。
             header,
-            // 个性签名：非空时在页头下方渲染一行紧凑文本（上下各 4dp）；
-            // 空时渲染零高度 SizedBox，不改变页头到首个内容块的距离。
-            if (personalSignature.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 4, bottom: 4),
-                child: Text(
-                  personalSignature,
-                  style: Theme.of(context).textTheme.bodySmall,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              )
-            else
-              const SizedBox.shrink(),
+            // 看板不显示个性签名：它属于身份信息，「我的」页面顶部的资料卡
+            // 已经完整呈现；在看板首屏再放一行会挤掉热力图最后一周，而它与
+            // 这里的任务/热力图信息没有关联。
             if (twoColumn)
               showPinnedSection
                   ? Row(

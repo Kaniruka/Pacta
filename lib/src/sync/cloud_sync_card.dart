@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../focus/focus_repository.dart';
+import '../theme/pacta_fonts.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../ui/pacta_date_format.dart';
@@ -15,6 +16,12 @@ import 'cloud_snapshot_history_page.dart';
 import 'cloud_snapshot_repository.dart';
 import 'cloud_sync_result.dart';
 import 'cloud_version_check.dart';
+
+/// 三张对比卡之间的统一纵向间距。
+///
+/// 「本机数据」「云端数据」「覆盖风险」是同一条信息链上的三段，间距必须
+/// 一致；散落成三个不同值的 `SizedBox` 会让整块看起松散不齐。
+const double _comparisonCardGap = PactaSpacing.md;
 
 class CloudSyncCard extends StatefulWidget {
   const CloudSyncCard({
@@ -986,15 +993,20 @@ class _CloudSyncTransferModalState extends State<_CloudSyncTransferModal> {
               title: '本机数据',
               isNewer: localIsNewer,
               children: [
-                Text('本机记录：${local.rowCount} 条', style: tabularStyle),
+                // 标题已经写明「本机」，正文不再重复前缀。两张卡用同一套
+                // 行序（条数 / 更新时间），差异由数字本身表达。
+                Text('${local.rowCount} 条记录', style: tabularStyle),
                 const SizedBox(height: PactaSpacing.xs),
                 Text(
-                  '本机数据更新：${formatPactaDateTimeSeconds(local.dataUpdatedAt, timeZoneId: widget.displayTimeZoneId)}',
+                  formatPactaDateTimeSeconds(
+                    local.dataUpdatedAt,
+                    timeZoneId: widget.displayTimeZoneId,
+                  ),
                   style: secondaryTabularStyle,
                 ),
               ],
             ),
-            const SizedBox(height: PactaSpacing.sm),
+            const SizedBox(height: _comparisonCardGap),
             _SnapshotComparisonCard(
               key: const ValueKey('cloud-sync-compare-cloud'),
               icon: Icons.cloud_outlined,
@@ -1003,27 +1015,25 @@ class _CloudSyncTransferModalState extends State<_CloudSyncTransferModal> {
               children: cloud == null
                   ? [Text('云端暂无备份。', style: secondaryTabularStyle)]
                   : [
-                      Text('云端记录：${cloud.rowCount} 条', style: tabularStyle),
+                      Text('${cloud.rowCount} 条记录', style: tabularStyle),
                       const SizedBox(height: PactaSpacing.xs),
                       Text(
-                        '云端数据更新：${formatPactaDateTimeSeconds(cloud.dataUpdatedAt, timeZoneId: widget.displayTimeZoneId)}',
+                        formatPactaDateTimeSeconds(
+                          cloud.uploadedAt,
+                          timeZoneId: widget.displayTimeZoneId,
+                        ),
                         style: secondaryTabularStyle,
                       ),
                       const SizedBox(height: PactaSpacing.xs),
                       Text(
-                        '来源：${cloud.deviceName}',
+                        '来自 ${cloud.deviceName}',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colors.onSurfaceVariant,
                         ),
                       ),
-                      const SizedBox(height: PactaSpacing.xs),
-                      Text(
-                        '上传时间：${formatPactaDateTimeSeconds(cloud.uploadedAt, timeZoneId: widget.displayTimeZoneId)}',
-                        style: secondaryTabularStyle,
-                      ),
                     ],
             ),
-            const SizedBox(height: PactaSpacing.md),
+            const SizedBox(height: _comparisonCardGap),
             Container(
               key: const ValueKey('cloud-sync-risk-callout'),
               padding: const EdgeInsets.all(PactaSpacing.md),
@@ -1047,30 +1057,34 @@ class _CloudSyncTransferModalState extends State<_CloudSyncTransferModal> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (cloud != null) ...[
-                          Text(
-                            _age(
-                              cloud.dataUpdatedAt,
-                              local.dataUpdatedAt,
-                              upload: upload,
-                            ),
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: calloutFg,
-                            ),
-                          ),
-                          const SizedBox(height: PactaSpacing.xs),
-                        ],
+                        // 三层重复的风险说明合并成一条：先一句「会发生什么」，
+                        // 再用一条要点列清楚具体丢失什么。带数字的表述比三段
+                        // 复述同一件事更容易扫读，也更容易让人真的停下来读。
                         Text(
                           upload
                               ? (cloud == null
                                     ? '本机数据将作为首份云端快照。'
-                                    : '将用本机整份业务数据替换云端数据。云端独有的记录将被丢弃，其他设备需手动下载才能更新。')
-                              : '将用来自“${cloud!.deviceName}”的整份云端业务数据替换本机数据。本机独有的记录将被丢弃。',
-                          style: theme.textTheme.bodySmall?.copyWith(
+                                    : '将用本机数据替换云端')
+                              : '将用来自「${cloud!.deviceName}」的云端数据替换本机',
+                          style: theme.textTheme.bodyMedium?.copyWith(
                             color: calloutFg,
+                            fontWeight: PactaFonts.medium,
                           ),
                         ),
-                        if (!upload) ...[
+                        if (cloud != null) ...[
+                          const SizedBox(height: PactaSpacing.xs),
+                          Text(
+                            _lossSummary(
+                              upload: upload,
+                              local: local,
+                              cloud: cloud,
+                            ),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: calloutFg,
+                            ),
+                          ),
+                        ],
+                        if (!upload && widget.baselineNote.isNotEmpty) ...[
                           const SizedBox(height: PactaSpacing.xs),
                           Text(
                             widget.baselineNote,
@@ -1218,20 +1232,22 @@ class _CloudSyncTransferModalState extends State<_CloudSyncTransferModal> {
     );
   }
 
-  static String _age(DateTime cloud, DateTime local, {required bool upload}) {
-    if (cloud.isAfter(local)) {
-      return upload
-          ? '云端数据更新时间较新，继续上传将用较旧的本机数据覆盖云端。'
-          : '云端数据更新时间较新，将用云端数据更新本机。';
+  static String _lossSummary({
+    required bool upload,
+    required CloudSnapshotLocalState local,
+    required CloudSnapshotMetadata cloud,
+  }) {
+    final lost = upload ? cloud.rowCount : local.rowCount;
+    final kept = upload ? local.rowCount : cloud.rowCount;
+    final sideLoss = upload ? '云端' : '本机';
+    if (lost == 0) {
+      return '对端没有独有记录，覆盖后不会丢失数据。';
     }
-    if (cloud.isBefore(local)) {
-      return upload
-          ? '本机数据更新时间较新，将用本机数据更新云端。'
-          : '本机数据更新时间较新，继续下载将用较旧的云端数据覆盖本机。';
-    }
-    return upload
-        ? '两端数据更新时间相同，内容仍可能不同；继续上传将用本机数据覆盖云端。'
-        : '两端数据更新时间相同，内容仍可能不同；继续下载将用云端数据覆盖本机。';
+    final delta = kept - lost;
+    final relation = delta > 0
+        ? '少 $delta 条'
+        : (delta < 0 ? '多 ${-delta} 条' : '条数相同');
+    return '$sideLoss独有的 $lost 条记录会丢弃；来源共 $kept 条，$relation。';
   }
 }
 

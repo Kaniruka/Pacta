@@ -127,7 +127,7 @@ void main() {
     );
     await tester.tap(find.byTooltip('查看云同步'));
     await tester.pumpAndSettle();
-    expect(find.text('云端来源：家里的电脑'), findsOneWidget);
+    expect(find.textContaining('家里的电脑'), findsWidgets);
     // 来源只显示名称与平台，不再单列设备标识或厂商型号。
     expect(find.textContaining('设备标识'), findsNothing);
     expect(find.textContaining('型号未知'), findsNothing);
@@ -138,9 +138,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('下载并覆盖本地？'), findsOneWidget);
     expect(find.textContaining('请选择要保留的数据'), findsNothing);
-    expect(find.textContaining('继续下载将用较旧的云端数据覆盖本机'), findsOneWidget);
+    expect(find.textContaining('将用来自'), findsOneWidget);
     expect(find.widgetWithText(PactaStatusBadge, '较新'), findsOneWidget);
-    expect(find.text('来源：家里的电脑'), findsOneWidget);
+    expect(find.textContaining('家里的电脑'), findsWidgets);
     await tester.tap(find.text('覆盖本地'));
     await tester.pumpAndSettle();
     expect((await phoneTasks.getGoals()).single.title, '电脑记录');
@@ -196,7 +196,7 @@ void main() {
       await tester.tap(find.byTooltip('查看云同步'));
       await tester.pumpAndSettle();
 
-      expect(find.text('云端来源：家里的电脑'), findsOneWidget);
+      expect(find.textContaining('家里的电脑'), findsWidgets);
       expect(find.widgetWithText(FilledButton, '下载'), findsOneWidget);
       expect(find.widgetWithText(OutlinedButton, '上传'), findsOneWidget);
       expect(find.text('今日确认后自动上传'), findsOneWidget);
@@ -211,7 +211,7 @@ void main() {
       // 两端时间、记录数、基线判断与覆盖后果都不占用操作面板。
       for (final detail in [
         '本机数据更新：',
-        '本机记录：',
+        '条记录',
         '云端数据更新：',
         '云端记录：',
         '上传时间：',
@@ -242,19 +242,26 @@ void main() {
 
       expect(find.text('上传并覆盖云端？'), findsOneWidget);
       final local = await fixture.phoneSync.captureLocalState();
+      // 两张卡都用「N 条记录」的同一句式，条数相同时会命中两个——这里按
+      // 卡片作用域分别核对，断言的信息量反而更准。
       expect(
-        find.text('本机记录：${local.rowCount} 条'),
+        find.descendant(
+          of: find.byKey(const ValueKey('cloud-sync-compare-local')),
+          matching: find.text('${local.rowCount} 条记录'),
+        ),
         findsOneWidget,
         reason: '确认必须给出本机记录数。',
       );
-      expect(find.textContaining('本机数据更新：'), findsOneWidget);
-      expect(find.textContaining('云端数据更新：'), findsOneWidget);
-      expect(find.text('云端记录：${fixture.cloudRowCount} 条'), findsOneWidget);
-      expect(find.text('来源：家里的电脑'), findsOneWidget);
       expect(
-        find.text('将用本机整份业务数据替换云端数据。云端独有的记录将被丢弃，其他设备需手动下载才能更新。'),
+        find.descendant(
+          of: find.byKey(const ValueKey('cloud-sync-compare-cloud')),
+          matching: find.text('${fixture.cloudRowCount} 条记录'),
+        ),
         findsOneWidget,
+        reason: '确认必须给出云端记录数。',
       );
+      expect(find.textContaining('家里的电脑'), findsWidgets);
+      expect(find.text('将用本机数据替换云端'), findsOneWidget);
 
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
@@ -295,12 +302,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('下载并覆盖本地？'), findsOneWidget);
-      expect(
-        find.text('将用来自“家里的电脑”的整份云端业务数据替换本机数据。本机独有的记录将被丢弃。'),
-        findsOneWidget,
-      );
+      expect(find.text('将用来自「家里的电脑」的云端数据替换本机'), findsOneWidget);
       expect(find.text('本机有尚未同步的修改；下载将丢弃这些修改。'), findsOneWidget);
-      expect(find.text('来源：家里的电脑'), findsOneWidget);
+      expect(find.textContaining('家里的电脑'), findsWidgets);
 
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
@@ -568,14 +572,14 @@ void main() {
       // 读取完成前不给方向动作：任何旧结果都不该被当成当前状态。
       expect(find.text('上传'), findsNothing);
       expect(find.text('下载'), findsNothing);
-      expect(find.textContaining('云端来源：'), findsNothing);
+      expect(find.textContaining('来自 '), findsNothing);
       expect(fixture.remote.inspectCalls, 1, reason: '读取发生在弹层内部');
 
       gate.complete();
       await tester.pumpAndSettle();
 
       expect(find.byType(LinearProgressIndicator), findsNothing);
-      expect(find.text('云端来源：家里的电脑'), findsOneWidget);
+      expect(find.textContaining('家里的电脑'), findsWidgets);
       expect(find.widgetWithText(FilledButton, '下载'), findsOneWidget);
       await tester.tap(find.text('上传'));
       await tester.pumpAndSettle();
@@ -616,7 +620,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.textContaining('同步未完成'), findsNothing);
-      expect(find.text('云端来源：家里的电脑'), findsOneWidget);
+      expect(find.textContaining('家里的电脑'), findsWidgets);
       expect(find.widgetWithText(FilledButton, '下载'), findsOneWidget);
       await tester.tap(find.text('关闭'));
       await tester.pumpAndSettle();

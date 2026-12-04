@@ -564,7 +564,7 @@ void main() {
       await tester.ensureVisible(find.text('下载'));
       await tester.tap(find.text('下载'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('本机独有的记录将被丢弃'), findsOneWidget);
+      expect(find.textContaining('独有的'), findsOneWidget);
       await tester.tap(find.text('覆盖本地'));
       await tester.pumpAndSettle();
       expect((await repository.loadSyncResult())!.cloudRevision, 3);
