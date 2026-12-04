@@ -253,15 +253,20 @@ class _NationalFocusCardLibraryPageState
         ),
       ),
     ),
-    floatingActionButton: FloatingActionButton.extended(
-      onPressed: () => _createCard(context),
-      icon: const Icon(Icons.add),
-      label: const Text('新建国策卡'),
-      // 页面级主操作统一用实底主色：卡片内的「放入国策树」是 tonal 浅色，
-      // 两者都用浅色时靠近就混成一块，分不清哪是页面入口、哪是卡片动作。
-      backgroundColor: Theme.of(context).colorScheme.primary,
-      foregroundColor: Theme.of(context).colorScheme.onPrimary,
-    ),
+    // 页面级新建入口只属于「卡片库」页签：已删除页没有新建动作，FAB 也不
+    // 应悬浮在可恢复列表上方。跟随吸附落点页，不另设第二套页签状态。
+    floatingActionButton: _settledIndex == 0
+        ? FloatingActionButton.extended(
+            onPressed: () => _createCard(context),
+            icon: const Icon(Icons.add),
+            label: const Text('新建国策卡'),
+            // 页面级主操作统一用实底主色：卡片内的「放入国策树」是 tonal
+            // 浅色，两者都用浅色时靠近就混成一块，分不清哪是页面入口、
+            // 哪是卡片动作。
+            backgroundColor: Theme.of(context).colorScheme.primary,
+            foregroundColor: Theme.of(context).colorScheme.onPrimary,
+          )
+        : null,
   );
 }
 
@@ -386,26 +391,52 @@ class _DeletedNationalFocusCardList extends StatelessWidget {
           ),
         );
       }
+      final theme = Theme.of(context);
+      final insets = PactaSpacing.pageInsets(context);
       return Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 900),
-          child: ListView.separated(
-            // 底部留白必须让最后一张卡的「放入国策树」整体滚到 FAB 上方。
-            // 硬编码一个 100 在 FAB 高度、外边距或手势条变化时就会失准：
-            // 这里按 M3 的固定几何 + 实际安全区推导，手势条越高留白越大。
-            padding: PactaSpacing.pageInsets(context).copyWith(
-              bottom:
-                  kFloatingActionButtonMargin +
-                  56 /* extended FAB 高度 */ +
-                  PactaSpacing.md +
-                  MediaQuery.paddingOf(context).bottom,
-            ),
-            itemCount: cards.length,
-            separatorBuilder: (_, _) => const SizedBox(height: PactaSpacing.md),
-            itemBuilder: (context, index) => _DeletedLibraryCard(
-              card: cards[index],
-              onRestore: () => onRestore(cards[index]),
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // 恢复说明只在列表上方固定出现一次：它是这一页的共同前提，
+              // 不应在每张卡片里重复，也不随列表滚走。
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  insets.left,
+                  insets.top,
+                  insets.right,
+                  PactaSpacing.sm,
+                ),
+                child: Text(
+                  '恢复后会回到卡片库；树位置和点亮状态需要重新选择。',
+                  key: const ValueKey('national-focus-deleted-note'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: ListView.separated(
+                  key: const ValueKey('national-focus-deleted-list'),
+                  // 已删除页没有 FAB，列表底距回到普通页底距；手势条安全区
+                  // 仍计入，最后一张卡可以完整滚进视口。顶部页内距由上方
+                  // 固定说明承担，列表从说明下方直接开始。
+                  padding: insets.copyWith(
+                    top: 0,
+                    bottom:
+                        insets.bottom + MediaQuery.paddingOf(context).bottom,
+                  ),
+                  itemCount: cards.length,
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(height: PactaSpacing.md),
+                  itemBuilder: (context, index) => _DeletedLibraryCard(
+                    card: cards[index],
+                    onRestore: () => onRestore(cards[index]),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       );
@@ -957,16 +988,14 @@ class _LibraryCard extends StatelessWidget {
 /// 卡片库外壳：卡片库与已删除列表共用同一套三段式布局。
 ///
 /// [onTap] 为空时（已删除卡片）不包 InkWell；[trailing] 为空时头部右侧改留
-/// 16dp 内缘，标题不会因为少一颗按钮而贴边。[middle] 是规则与底栏之间的
-/// 提示位（已删除卡片的恢复说明）；卡片内容宽度不足 300dp 时底栏自动上下
-/// 堆叠，按钮右对齐，进度摘要不被挤成一条。
+/// 16dp 内缘，标题不会因为少一颗按钮而贴边。卡片内容宽度不足 300dp 时底栏
+/// 自动上下堆叠，按钮右对齐，进度摘要不被挤成一条。
 class _LibraryCardShell extends StatelessWidget {
   const _LibraryCardShell({
     required this.card,
     required this.action,
     this.onTap,
     this.trailing,
-    this.middle,
   });
 
   final NationalFocusCard card;
@@ -976,12 +1005,10 @@ class _LibraryCardShell extends StatelessWidget {
 
   final VoidCallback? onTap;
   final Widget? trailing;
-  final Widget? middle;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final middleWidget = middle;
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -995,11 +1022,19 @@ class _LibraryCardShell extends StatelessWidget {
           titleStyle: theme.textTheme.titleMedium?.copyWith(
             fontWeight: PactaFonts.semibold,
           ),
-          padding: EdgeInsets.fromLTRB(16, 8, trailing == null ? 16 : 8, 4),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            8,
+            trailing == null ? 16 : 8,
+            PactaSpacing.sm,
+          ),
           trailing: trailing,
           // 元数据胶囊跟标题同属一个视觉块：只有「含判例」时也不会独占
-          // 一整行把卡片拉高，同时右侧的 `⋮` 仍与该块垂直居中。
-          subtitle: _LibraryCardMeta(card: card),
+          // 一整行把卡片拉高；没有元数据时整个副标题槽不占位，标题保持
+          // 单行并与图标井、右侧 `⋮` 共享同一条水平中线。
+          subtitle: _hasLibraryCardMeta(card)
+              ? _LibraryCardMeta(card: card)
+              : null,
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
@@ -1017,10 +1052,6 @@ class _LibraryCardShell extends StatelessWidget {
                   height: 1.45,
                 ),
               ),
-              if (middleWidget != null) ...[
-                const SizedBox(height: PactaSpacing.sm),
-                middleWidget,
-              ],
               const SizedBox(height: PactaSpacing.md),
               // 左右平衡底栏：左侧进度摘要吃满余宽，右侧只留一颗主操作。
               LayoutBuilder(
@@ -1057,9 +1088,20 @@ class _LibraryCardShell extends StatelessWidget {
   }
 }
 
+/// 卡片是否带有任何元数据胶囊（强化档位 / 已内化 / 判例）。
+///
+/// 三项都不成立时外壳不挂副标题槽：标题保持单行，不与空胶囊槽共享高度。
+bool _hasLibraryCardMeta(NationalFocusCard card) {
+  final exceptionNotes = card.exceptionNotes?.trim() ?? '';
+  return card.activeStrengtheningLevel != null ||
+      card.isInternalized ||
+      exceptionNotes.isNotEmpty;
+}
+
 /// 卡片库外壳的元数据胶囊行：强化档位 / 已内化 / 判例。
 ///
-/// 三项都不成立时整行不占位，短卡片不会因为「胶囊槽」被撑出一条空带。
+/// 只在外壳确认存在任一胶囊时挂载（见 `_hasLibraryCardMeta`）：三项都不
+/// 成立时整个副标题槽不占位，短卡片不会因为「胶囊槽」被撑出一条空带。
 class _LibraryCardMeta extends StatelessWidget {
   const _LibraryCardMeta({required this.card});
 
@@ -1069,13 +1111,9 @@ class _LibraryCardMeta extends StatelessWidget {
   Widget build(BuildContext context) {
     final strengtheningLevel = card.activeStrengtheningLevel;
     final hasExceptionNotes = (card.exceptionNotes ?? '').trim().isNotEmpty;
-    if (strengtheningLevel == null &&
-        !card.isInternalized &&
-        !hasExceptionNotes) {
-      return const SizedBox.shrink();
-    }
-    // 这行胶囊挂在 PactaCardHeader 的标题列里，纵向间距由那一层给（标题与
-    // 胶囊之间 6dp），这里不再自己补 bottom，否则会与下方正文之间空两截。
+    // 这行胶囊挂在 PactaCardHeader 的标题列里，纵向间距由那一层统一给
+    // （标题与胶囊之间 xs），这里不再自己补 bottom，否则会与下方正文之间
+    // 空两截。
     return Wrap(
       spacing: 6,
       runSpacing: 4,
@@ -1136,16 +1174,10 @@ class _DeletedLibraryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    // 已删除列表与卡片库共用同一套三段布局，只把主操作换成恢复；恢复说明
+    // 是整页共同前提，统一放在列表上方的固定提示区，不在每张卡片重复。
     return _LibraryCardShell(
       card: card,
-      // 已删除列表与卡片库共用同一套三段布局，只把主操作换成恢复。
-      middle: Text(
-        '恢复后会回到卡片库；树位置和点亮状态需要重新选择。',
-        style: theme.textTheme.bodySmall?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
-      ),
       action: FilledButton.tonalIcon(
         onPressed: onRestore,
         icon: const Icon(Icons.restore, size: PactaIconSizes.sm),
