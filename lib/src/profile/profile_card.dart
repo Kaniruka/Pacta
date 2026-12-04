@@ -155,17 +155,6 @@ class _MyProfileCardState extends State<MyProfileCard> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _header(context, profile),
-              if (profile.hasPersonalSignature) ...[
-                const SizedBox(height: 4),
-                Text(
-                  profile.personalSignature,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
               if (errorText != null) ...[
                 const SizedBox(height: 8),
                 _syncErrorRow(context, errorText),
@@ -311,6 +300,26 @@ class _MyProfileCardState extends State<MyProfileCard> {
                           style: texts.bodySmall,
                           overflow: TextOverflow.ellipsis,
                         ),
+                        // 个性签名属于这张身份卡：它写在昵称与账号同一列里，
+                        // 左缘自然与两者对齐，右缘也不越过 chevron。放在
+                        // header 之外时它会从卡片左缘起排、与昵称错开一个
+                        // 头像宽度，读起来像另起一段既不属于上方也不属于下方
+                        // 数据的孤立文字。
+                        if (profile.hasPersonalSignature) ...[
+                          const SizedBox(height: PactaSpacing.xxs),
+                          Text(
+                            profile.personalSignature,
+                            style: texts.bodySmall?.copyWith(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
+                            ),
+                            // 单行省略：身份卡的首要信息仍是昵称，签名是附属
+                            // 说明；允许两行会把 header 撑高到破坏 48dp 节奏。
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
                       ],
                     ),
                   ),

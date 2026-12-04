@@ -69,7 +69,7 @@ void main() {
 
     expect(find.text('危险操作'), findsOneWidget);
     expect(find.text('重置所有记录'), findsOneWidget);
-    expect(find.text('清空全部记录与进度，保留卡片、规则与任务'), findsOneWidget);
+    expect(find.text('清空记录与进度，保留卡片、规则与任务'), findsOneWidget);
     expect(find.byIcon(Icons.restart_alt_outlined), findsOneWidget);
     // 重置行挂在《编辑资料》底部的危险操作区，与「账号安全」各自成段：
     // 未注入登录仓储时账号安全不出现，重置入口也不依赖它。

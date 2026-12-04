@@ -6,7 +6,6 @@ import '../auth/auth_repository.dart';
 import '../auth/user_lifecycle.dart';
 import '../notifications/focus_notification_service.dart';
 import '../sync/cloud_snapshot_repository.dart';
-import '../theme/pacta_fonts.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
@@ -19,13 +18,17 @@ import 'avatar_image.dart';
 import 'avatar_picker.dart';
 import 'change_password_page.dart';
 import 'profile_repository.dart';
+import 'profile_time_zone_page.dart';
+
+/// 有未保存改动时，退出编辑页的三个出口。
+enum _LeaveAction { discard, save, cancel }
 
 /// Edits the account display name, avatar and account-level display time zone.
 ///
 /// 头像只有一个入口：可点的大圆头像 + 一颗「更换头像 / 选择头像」按钮，
-/// 更换/重新裁剪/移除收进同一张操作面板；时区是一段与表单同语言的
-/// [PactaSectionHeader] + 芯片组，规则说明折进行内 ⓘ，不再插一张风格不同
-/// 的小卡片。保存失败只在页内呈现并可就地重试。
+/// 更换/重新裁剪/移除收进同一张操作面板；时区收成一行摘要，点进去是
+/// [ProfileTimeZonePage] 二级页，规则说明折进行内 ⓘ。保存失败只在页内呈现
+/// 并可就地重试。有未保存改动时返回会先问「放弃 / 保存 / 取消」。
 class ProfileEditPage extends StatefulWidget {
   const ProfileEditPage({
     super.key,
@@ -79,6 +82,13 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   bool _nameEdited = false;
   String? _timeZoneId;
   String? _loadedTimeZoneId;
+
+  /// 载入时的昵称与签名原文，用于判断「有没有未保存的改动」。
+  ///
+  /// 只比文本：头像改动由 [_pickedAvatar] / [_clearAvatar] 单独跟踪，时区由
+  /// [_timeZoneId] 与 [_loadedTimeZoneId] 比对。三处合成 [_hasUnsavedChanges]。
+  String _loadedName = '';
+  String _loadedSignature = '';
   String? _error;
   bool _signingOut = false;
   bool _resetting = false;
@@ -102,8 +112,10 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
     // 个性签名随账号同步：本页不区分「未改过」与「改回原值」，始终用账号
     // 当前值做编辑起点；保存时一并提交归一化后的文本。
     _signatureController.text = profile.personalSignature;
+    _loadedSignature = normalizePersonalSignature(profile.personalSignature);
     setState(() {
       if (!_nameEdited) _nameController.text = profile.displayName;
+      _loadedName = profile.displayName;
       _storedAvatar = profile.avatar?.bytes;
       _timeZoneId = profile.displayTimeZoneId;
       _loadedTimeZoneId = profile.displayTimeZoneId;
@@ -112,6 +124,18 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
 
   Uint8List? get _visibleAvatar =>
       _clearAvatar ? null : (_pickedAvatar ?? _storedAvatar);
+
+  /// 本页是否有尚未提交的改动。
+  ///
+  /// 昵称与签名按归一化后的文本比对：多打一个空格又删掉不算改动，用户不会
+  /// 因此被拦一次。时区比对当前选择与载入值。头像只要选过或标记清除就算改动。
+  bool get _hasUnsavedChanges {
+    if (_pickedAvatar != null || _clearAvatar) return true;
+    if (_timeZoneId != _loadedTimeZoneId) return true;
+    if (_nameController.text.trim() != _loadedName.trim()) return true;
+    return normalizePersonalSignature(_signatureController.text) !=
+        _loadedSignature;
+  }
 
   /// 头像与「更换头像」共用这一个入口：没有头像时直接选图，已有头像时先
   /// 让用户在更换、重新裁剪和移除之间做一次明确选择。
@@ -482,143 +506,214 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
 
   @override
   Widget build(BuildContext context) {
-    return PactaSurfaces.wrapIfMissing(
-      context,
-      Scaffold(
-        appBar: AppBar(title: const Text('编辑资料')),
-        // 顶对齐：长屏下 `Center` 会把头像与首个输入框压到页面中部。
-        body: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _avatarSection(context),
-                  const SizedBox(height: 20),
-                  TextField(
-                    key: const ValueKey('profile-nickname-field'),
-                    controller: _nameController,
-                    onChanged: (_) => _nameEdited = true,
-                    enabled: !_busy,
-                    maxLength: maxDisplayNameLength,
-                    decoration: const InputDecoration(
-                      labelText: '昵称',
-                      border: OutlineInputBorder(),
+    return PopScope<Object?>(
+      // 有未保存改动时不直接退出：让用户在「放弃 / 保存 / 取消」之间显式
+      // 选一次，避免辛苦填的签名被一次误触返回吃掉。
+      canPop: !_hasUnsavedChanges,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        await _confirmDiscardChanges();
+      },
+      child: PactaSurfaces.wrapIfMissing(
+        context,
+        Scaffold(
+          appBar: AppBar(
+            title: const Text('编辑资料'),
+            // 左上角返回与系统返回键走同一条判定，否则两条退出路径行为不一致。
+            leading: BackButton(
+              onPressed: () async {
+                if (!_hasUnsavedChanges) {
+                  Navigator.of(context).pop();
+                  return;
+                }
+                await _confirmDiscardChanges();
+              },
+            ),
+          ),
+          // 顶对齐：长屏下 `Center` 会把头像与首个输入框压到页面中部。
+          body: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _avatarSection(context),
+                    const SizedBox(height: 20),
+                    TextField(
+                      key: const ValueKey('profile-nickname-field'),
+                      controller: _nameController,
+                      onChanged: (_) => setState(() => _nameEdited = true),
+                      enabled: !_busy,
+                      maxLength: maxDisplayNameLength,
+                      decoration: const InputDecoration(labelText: '昵称'),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    key: const ValueKey('profile-signature-field'),
-                    controller: _signatureController,
-                    enabled: !_busy,
-                    decoration: const InputDecoration(
-                      labelText: '个性签名',
-                      hintText: '写一句提醒或激励自己的话（选填）',
-                      counterText: '',
-                    ),
-                    maxLength: maxPersonalSignatureLength,
-                    maxLines: 2,
-                    textInputAction: TextInputAction.done,
-                  ),
-                  const SizedBox(height: 8),
-                  _timeZoneSection(context),
-                  if (_error != null) ...[
                     const SizedBox(height: 8),
-                    Text(
-                      _error!,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: Theme.of(context).colorScheme.error,
+                    TextField(
+                      key: const ValueKey('profile-signature-field'),
+                      controller: _signatureController,
+                      // 让未保存判定在打字时就能生效（PopScope.canPop 依赖它）。
+                      onChanged: (_) => setState(() {}),
+                      enabled: !_busy,
+                      decoration: const InputDecoration(
+                        labelText: '个性签名',
+                        hintText: '写一句提醒或激励自己的话（选填）',
+                        counterText: '',
+                      ),
+                      maxLength: maxPersonalSignatureLength,
+                      maxLines: 2,
+                      textInputAction: TextInputAction.done,
+                    ),
+                    const SizedBox(height: 8),
+                    _timeZoneSection(context),
+                    if (_error != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        _error!,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                      if (_syncFailed)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            onPressed: _busy ? null : _retry,
+                            icon: const Icon(Icons.refresh),
+                            label: const Text('重试同步'),
+                          ),
+                        ),
+                    ],
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      height: 48,
+                      child: FilledButton(
+                        onPressed: _busy || _picking ? null : _save,
+                        child: Text(_busy ? '正在保存…' : '保存'),
                       ),
                     ),
-                    if (_syncFailed)
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton.icon(
-                          onPressed: _busy ? null : _retry,
-                          icon: const Icon(Icons.refresh),
-                          label: const Text('重试同步'),
-                        ),
+                    if (_busy) ...[
+                      const SizedBox(height: 12),
+                      const LinearProgressIndicator(),
+                    ],
+                    if (widget.authRepository != null) ...[
+                      const SizedBox(height: PactaSpacing.xl),
+                      const PactaSectionHeader(title: '账号安全'),
+                      PactaGroupedList(
+                        children: [
+                          PactaSettingsTile(
+                            tileKey: const ValueKey(
+                              'profile-change-password-entry',
+                            ),
+                            leadingIcon: Icons.lock_outline,
+                            title: '修改密码',
+                            subtitle: '验证当前密码后更新登录密码',
+                            onTap: _busy || _picking
+                                ? null
+                                : _openChangePassword,
+                          ),
+                          // 退出登录跟着账号安全走：浏览型的《我的》不再常驻一颗
+                          // 危险按钮，这里与修改密码成对出现。
+                          PactaSettingsTile(
+                            tileKey: const ValueKey('profile-sign-out-entry'),
+                            leadingIcon: Icons.logout,
+                            title: '退出登录',
+                            subtitle: '取消本机提醒并清空本机的登录状态',
+                            showChevron: false,
+                            enabled: !_busy && !_picking && !_signingOut,
+                            onTap: _signOut,
+                          ),
+                        ],
                       ),
-                  ],
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    height: 48,
-                    child: FilledButton(
-                      onPressed: _busy || _picking ? null : _save,
-                      child: Text(_busy ? '正在保存…' : '保存'),
-                    ),
-                  ),
-                  if (_busy) ...[
-                    const SizedBox(height: 12),
-                    const LinearProgressIndicator(),
-                  ],
-                  if (widget.authRepository != null) ...[
-                    const SizedBox(height: PactaSpacing.xl),
-                    const PactaSectionHeader(title: '账号安全'),
-                    PactaGroupedList(
-                      children: [
-                        PactaSettingsTile(
-                          tileKey: const ValueKey(
-                            'profile-change-password-entry',
+                    ],
+                    if (widget.cloudSnapshotRepository != null) ...[
+                      const SizedBox(height: PactaSpacing.xl),
+                      PactaSectionHeader(
+                        title: '危险操作',
+                        // 与左侧错误色图标同一语义层：危险分区的标题不该仍是
+                        // 主色蓝，否则「重置所有记录」看起来和普通设置同级。
+                        titleColor: Theme.of(context).colorScheme.error,
+                      ),
+                      PactaGroupedList(
+                        children: [
+                          PactaSettingsTile(
+                            tileKey: const ValueKey(
+                              'profile-reset-records-entry',
+                            ),
+                            // 危险动作的图标取错误色：它和「账号安全」分成两段，
+                            // 不靠分隔线区分，只靠这一处颜色与语义。
+                            leading: Icon(
+                              Icons.restart_alt_outlined,
+                              size: PactaIconSizes.md,
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                            title: '重置所有记录',
+                            subtitle: '清空记录与进度，保留卡片、规则与任务',
+                            showChevron: false,
+                            enabled:
+                                !_busy &&
+                                !_picking &&
+                                !_signingOut &&
+                                !_resetting,
+                            onTap: _resetAllRecords,
                           ),
-                          leadingIcon: Icons.lock_outline,
-                          title: '修改密码',
-                          subtitle: '验证当前密码后更新登录密码',
-                          onTap: _busy || _picking ? null : _openChangePassword,
-                        ),
-                        // 退出登录跟着账号安全走：浏览型的《我的》不再常驻一颗
-                        // 危险按钮，这里与修改密码成对出现。
-                        PactaSettingsTile(
-                          tileKey: const ValueKey('profile-sign-out-entry'),
-                          leadingIcon: Icons.logout,
-                          title: '退出登录',
-                          subtitle: '取消本机提醒并清空本机的登录状态',
-                          showChevron: false,
-                          enabled: !_busy && !_picking && !_signingOut,
-                          onTap: _signOut,
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
+                    ],
                   ],
-                  if (widget.cloudSnapshotRepository != null) ...[
-                    const SizedBox(height: PactaSpacing.xl),
-                    const PactaSectionHeader(title: '危险操作'),
-                    PactaGroupedList(
-                      children: [
-                        PactaSettingsTile(
-                          tileKey: const ValueKey(
-                            'profile-reset-records-entry',
-                          ),
-                          // 危险动作的图标取错误色：它和「账号安全」分成两段，
-                          // 不靠分隔线区分，只靠这一处颜色与语义。
-                          leading: Icon(
-                            Icons.restart_alt_outlined,
-                            size: PactaIconSizes.md,
-                            color: Theme.of(context).colorScheme.error,
-                          ),
-                          title: '重置所有记录',
-                          subtitle: '清空全部记录与进度，保留卡片、规则与任务',
-                          showChevron: false,
-                          enabled:
-                              !_busy &&
-                              !_picking &&
-                              !_signingOut &&
-                              !_resetting,
-                          onTap: _resetAllRecords,
-                        ),
-                      ],
-                    ),
-                  ],
-                ],
+                ),
               ),
             ),
           ),
         ),
       ),
     );
+  }
+
+  /// 「放弃 / 保存 / 取消」三选：有未保存改动时退出前的显式确认。
+  ///
+  /// 三个出口都写清楚后果：放弃会丢掉本页的全部改动（昵称、签名、头像、
+  /// 时区），保存等同点「保存」按钮，取消回到编辑状态继续改。
+  Future<void> _confirmDiscardChanges() async {
+    if (_busy) return;
+    final action = await showDialog<_LeaveAction>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('要保存这次修改吗？'),
+        content: const Text('昵称、个性签名、头像与时区的改动还没有保存；直接离开会丢掉它们。'),
+        actions: [
+          TextButton(
+            key: const ValueKey('profile-discard-changes'),
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(_LeaveAction.discard),
+            child: const Text('放弃'),
+          ),
+          TextButton(
+            key: const ValueKey('profile-cancel-leave'),
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(_LeaveAction.cancel),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            key: const ValueKey('profile-save-and-leave'),
+            onPressed: () => Navigator.of(dialogContext).pop(_LeaveAction.save),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    switch (action) {
+      case _LeaveAction.discard:
+        Navigator.of(context).pop();
+      case _LeaveAction.save:
+        await _save();
+      case _LeaveAction.cancel:
+      case null:
+        break;
+    }
   }
 
   /// 头像区：上方一个大圆，下方一颗按钮。两者都只做一件事——换头像。
@@ -663,91 +758,42 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   Widget _timeZoneSection(BuildContext context) {
     final theme = Theme.of(context);
     final selected = _timeZoneId;
-    final currentCity = AccountTimeZones.cityFor(selected);
-    final offList = AccountTimeZones.isKnown(selected) && currentCity == null;
-    final cityLabel = currentCity?.label;
-    final cityZoneId = currentCity?.timeZoneId;
-    final summary = currentCity == null
-        ? (offList ? selected! : '未设置')
-        : '$cityLabel（$cityZoneId）';
+    final summary = profileTimeZoneSummary(selected);
     final zoneLabel = selected ?? '未设置';
     final explanation = <String>[
       '时区 ID：$zoneLabel',
       '时区属于账号资料：各设备显示同一时区，城市按夏令时规则换算。',
       '国策检查点按账号时区的 04:00 结算，时区改变后结算时刻随之移动。',
     ].join('\n');
+    // 低频设置收成一行摘要：17 个城市胶囊原本在表单正中间平铺近半页，把
+    // 「保存」与「账号安全」整体推到首屏之外。选择本身不写库，选完仍要点
+    // 「保存」——与其它字段同一套语义。
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PactaSectionHeader(
           title: '显示时区',
-          // 外层不再包 Flexible：PactaSectionHeader 给 trailing 的是「最多 72%
-          // 宽」而不是「与标题五五分」，摘要因此能完整渲染并贴齐右缘。
+          // 只留 ⓘ：摘要已经由下方那一行的副标题承担，标题右侧再写一遍是
+          // 同一句话在一屏里出现两次。
           trailing: Tooltip(
             triggerMode: TooltipTriggerMode.tap,
             message: explanation,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: Text(
-                    summary,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.end,
-                    style: theme.textTheme.bodySmall,
-                  ),
-                ),
-                const SizedBox(width: PactaSpacing.xs),
-                Icon(
-                  Icons.info_outline,
-                  size: PactaIconSizes.sm,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ],
+            child: Icon(
+              Icons.info_outline,
+              size: PactaIconSizes.sm,
+              color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
         ),
         PactaGroupedList(
           children: [
-            _checkpointComparison(context),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                PactaSpacing.lg,
-                PactaSpacing.md,
-                PactaSpacing.lg,
-                PactaSpacing.md,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final (index, group) in _timeZoneGroups(
-                    offList ? selected : null,
-                  ).indexed) ...[
-                    if (index > 0) const SizedBox(height: PactaSpacing.sm),
-                    Text(
-                      group.label,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                        fontWeight: PactaFonts.medium,
-                      ),
-                    ),
-                    const SizedBox(height: PactaSpacing.xs),
-                    Wrap(
-                      spacing: PactaSpacing.sm,
-                      runSpacing: PactaSpacing.sm,
-                      children: [
-                        for (final city in group.cities)
-                          _timeZoneChip(
-                            context,
-                            city,
-                            selected == city.timeZoneId,
-                          ),
-                      ],
-                    ),
-                  ],
-                ],
-              ),
+            PactaSettingsTile(
+              tileKey: const ValueKey('profile-timezone-entry'),
+              leading: const Icon(Icons.public, size: PactaIconSizes.md),
+              title: '显示时区',
+              subtitle: summary,
+              subtitleMaxLines: 1,
+              onTap: _busy ? null : _openTimeZonePicker,
             ),
           ],
         ),
@@ -755,130 +801,13 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
     );
   }
 
-  /// 把 17 个留学城市拆成 4 个大区组，避免所有芯片挤成一团。
-  List<({String label, List<DisplayTimeZoneCity> cities})> _timeZoneGroups(
-    String? offListTimeZoneId,
-  ) {
-    const regionDefs = <(String, Set<String>)>[
-      (
-        '亚太',
-        {
-          'Asia/Shanghai',
-          'Asia/Hong_Kong',
-          'Asia/Singapore',
-          'Asia/Tokyo',
-          'Asia/Seoul',
-        },
-      ),
-      ('澳新', {'Australia/Sydney', 'Australia/Melbourne', 'Pacific/Auckland'}),
-      (
-        '欧洲与 UTC',
-        {'Europe/London', 'Europe/Paris', 'Europe/Berlin', 'Etc/UTC'},
-      ),
-      (
-        '北美',
-        {
-          'America/Toronto',
-          'America/Vancouver',
-          'America/New_York',
-          'America/Chicago',
-          'America/Los_Angeles',
-        },
-      ),
-    ];
-    final byId = <String, DisplayTimeZoneCity>{
-      for (final city in AccountTimeZones.cities) city.timeZoneId: city,
-    };
-    final matched = <String>{};
-    final groups = <({String label, List<DisplayTimeZoneCity> cities})>[];
-    for (final (label, ids) in regionDefs) {
-      final list = <DisplayTimeZoneCity>[
-        for (final city in AccountTimeZones.cities)
-          if (ids.contains(city.timeZoneId)) city,
-      ];
-      if (list.isNotEmpty) {
-        groups.add((label: label, cities: list));
-        matched.addAll(ids);
-      }
-    }
-    final remaining = <DisplayTimeZoneCity>[
-      for (final id in byId.keys)
-        if (!matched.contains(id)) byId[id]!,
-      if (offListTimeZoneId != null)
-        DisplayTimeZoneCity(label: '当前时区', timeZoneId: offListTimeZoneId),
-    ];
-    if (remaining.isNotEmpty) {
-      groups.add((label: '其他时区', cities: remaining));
-    }
-    return groups;
-  }
-
-  /// 账号结算点与本机墙钟的对照。
-  ///
-  /// 芯片选中即预览：`_timeZoneId` 是「当前选择」而不是「已保存值」，所以点
-  /// 一颗尚未保存的城市也会立刻换算。偏移一致时对照行只说账号当地的 04:00，
-  /// 不一致时才补上它落在本机几点——否则用户会以为结算漏了一天。
-  Widget _checkpointComparison(BuildContext context) {
-    final theme = Theme.of(context);
-    final comparison = AccountTimeZones.formatCheckpointComparison(
-      accountTimeZoneId: _timeZoneId,
-      referenceUtc: DateTime.now().toUtc(),
+  /// 打开时区二级页；只带回「当前选择」，不写库。
+  Future<void> _openTimeZonePicker() async {
+    final picked = await showProfileTimeZonePage(
+      context,
+      initialTimeZoneId: _timeZoneId,
     );
-    return Padding(
-      key: const ValueKey('profile-timezone-checkpoint-comparison'),
-      padding: const EdgeInsets.symmetric(
-        horizontal: PactaSpacing.lg,
-        vertical: PactaSpacing.md,
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            Icons.schedule,
-            size: PactaIconSizes.sm,
-            color: theme.colorScheme.primary,
-          ),
-          const SizedBox(width: PactaSpacing.sm),
-          Expanded(
-            child: Text(
-              comparison,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _timeZoneChip(
-    BuildContext context,
-    DisplayTimeZoneCity city,
-    bool selected,
-  ) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return ChoiceChip(
-      label: Text(city.label),
-      tooltip: city.timeZoneId,
-      selected: selected,
-      showCheckmark: false,
-      visualDensity: VisualDensity.compact,
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      shape: const StadiumBorder(),
-      selectedColor: colors.primaryContainer,
-      backgroundColor: colors.surfaceContainerLow,
-      side: BorderSide(
-        color: selected ? colors.primary : colors.outlineVariant,
-      ),
-      labelStyle: theme.textTheme.labelLarge?.copyWith(
-        color: selected ? colors.onPrimaryContainer : colors.onSurface,
-        fontWeight: selected ? PactaFonts.medium : PactaFonts.regular,
-      ),
-      onSelected: _busy
-          ? null
-          : (_) => setState(() => _timeZoneId = city.timeZoneId),
-    );
+    if (!mounted || picked == null) return;
+    setState(() => _timeZoneId = picked);
   }
 }

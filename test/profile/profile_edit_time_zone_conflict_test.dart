@@ -96,11 +96,19 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // 时区选择在二级页里完成；确定返回后再点「保存」提交。
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('profile-timezone-entry')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('profile-timezone-entry')));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.widgetWithText(ChoiceChip, '伦敦'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ChoiceChip, '伦敦'));
     await tester.pumpAndSettle();
-    // 时区对照行把保存按钮推到首屏之外，先滚动到它再点。
+    await tester.tap(find.byKey(const ValueKey('profile-timezone-confirm')));
+    await tester.pumpAndSettle();
     final save = find.widgetWithText(FilledButton, '保存');
     await tester.ensureVisible(save);
     await tester.pumpAndSettle();

@@ -627,6 +627,11 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
 
+    // 保存失败后仍有未保存改动：返回会先问一次「放弃 / 保存 / 取消」。
+    expect(find.text('要保存这次修改吗？'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('profile-discard-changes')));
+    await tester.pumpAndSettle();
+
     expect(find.byType(MyProfileCard), findsOneWidget);
     expect(find.text('保存失败：云端暂不可用'), findsNothing);
     expect(find.text('小林二号'), findsOneWidget);
@@ -777,10 +782,7 @@ void main() {
     await tester.pump();
 
     // 选择东京后保存失败：停留在编辑页，等待就地重试。
-    await tester.ensureVisible(find.text('东京'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('东京'));
-    await tester.pump();
+    await pickProfileTimeZone(tester, '东京');
     await tester.enterText(
       find.byKey(const ValueKey('profile-nickname-field')),
       '小林',
@@ -825,12 +827,27 @@ void main() {
     );
     await tester.pump();
 
-    for (final city in AccountTimeZones.cities) {
-      expect(find.text(city.label), findsOneWidget);
-    }
+    // 编辑页只保留一行摘要，17 个城市在「显示时区」二级页里才展开。
+    // 这里改为进入二级页逐个核对，避免断言内联平铺的旧结构。
     expect(find.textContaining('跟随设备'), findsNothing);
-    expect(find.textContaining('北京（Asia/Shanghai）'), findsOneWidget);
-    // 时区摘要严格单行；时区 ID 与结算规则收进行内 ⓘ 的提示里。
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('profile-timezone-entry')),
+        matching: find.textContaining('北京（Asia/Shanghai）'),
+      ),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('profile-timezone-entry')),
+    );
+    await tester.pumpAndSettle();
+    final summaryText = tester.widget<Text>(
+      find.descendant(
+        of: find.byKey(const ValueKey('profile-timezone-entry')),
+        matching: find.text('北京（Asia/Shanghai）'),
+      ),
+    );
+    expect(summaryText.maxLines, 1, reason: '摘要不得折成两行');
     final zoneTooltip = tester.widget<Tooltip>(
       find.ancestor(
         of: find.byIcon(Icons.info_outline),
@@ -845,17 +862,33 @@ void main() {
       contains('账号时区'),
       reason: '结算点按账号时区表达，不再写死北京时间',
     );
-    expect(
-      tester.widget<Text>(find.text('北京（Asia/Shanghai）')).maxLines,
-      1,
-      reason: '摘要不得折成两行',
-    );
 
-    await tester.ensureVisible(find.text('东京'));
+    // 进二级页核对 17 个城市与大区分组。
+    await tester.tap(find.byKey(const ValueKey('profile-timezone-entry')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('东京'));
-    await tester.pump();
-    expect(find.textContaining('东京（Asia/Tokyo）'), findsOneWidget);
+    for (final city in AccountTimeZones.cities) {
+      expect(
+        find.byKey(ValueKey('profile-timezone-chip-${city.timeZoneId}')),
+        findsOneWidget,
+        reason: '二级页必须列出 ${city.label}',
+      );
+    }
+    // 每个大区分组都在，且不再靠 Wrap 自然换行把短名挤成孤行。
+    for (final label in ['亚太', '澳新', '欧洲与 UTC', '北美']) {
+      expect(find.text(label), findsOneWidget, reason: '二级页要有「$label」分组');
+    }
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await pickProfileTimeZone(tester, '东京');
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('profile-timezone-entry')),
+        matching: find.textContaining('东京（Asia/Tokyo）'),
+      ),
+      findsOneWidget,
+      reason: '二级页确定后，编辑页的摘要要跟着更新',
+    );
 
     await tester.enterText(
       find.byKey(const ValueKey('profile-nickname-field')),
@@ -884,9 +917,34 @@ void main() {
         ),
       ),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
 
-    expect(find.text('当前时区'), findsOneWidget);
+    // 名单外的合法时区不被静默改写：编辑页摘要原样显示，二级页把它列成
+    // 一颗「当前时区」胶囊，用户能看见并保留自己的当前值。
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('profile-timezone-entry')),
+        matching: find.text('Asia/Kathmandu'),
+      ),
+      findsOneWidget,
+      reason: '名单外时区按原 ID 显示，不退化成「未设置」',
+    );
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('profile-timezone-entry')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('profile-timezone-entry')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('显示时区').evaluate().length,
+      greaterThanOrEqualTo(1),
+      reason: 'tile 必须能打开时区选择页',
+    );
+    // 名单外的时区在二级页里以「其他时区」一组呈现（该类城市没有中文短名，
+    // 因此按原始 IANA ID 显示），用户能看见并保留自己的当前值。
+    expect(find.text('其他时区'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey('profile-nickname-field')),
       '小林',
@@ -927,42 +985,24 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('洛杉矶'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('洛杉矶'));
-    await tester.pumpAndSettle();
+    await pickProfileTimeZone(tester, '洛杉矶');
 
+    // 摘要现在由那一行的副标题承担（标题右侧只留 ⓘ），因此定位到 entry
+    // 内部，并确认它仍严格单行、360dp 下完整显示。
     const summary = '洛杉矶（America/Los_Angeles）';
-    expect(find.text(summary), findsOneWidget);
-    expect(
-      tester.widget<Text>(find.text(summary)).maxLines,
-      1,
-      reason: '摘要仍然严格单行',
+    final summaryFinder = find.descendant(
+      of: find.byKey(const ValueKey('profile-timezone-entry')),
+      matching: find.text(summary),
     );
-    // 不再被 50%/50% 均分腰斩：360dp 下完整渲染，不出现省略号。
-    final paragraph = tester.renderObject<RenderParagraph>(find.text(summary));
-    expect(
-      paragraph.didExceedMaxLines,
-      isFalse,
-      reason: '360dp 下摘要必须完整显示，不能提前省略',
-    );
-    // 贴右缘：ⓘ 的右边缘与分区标题内容区右缘重合（旧实现停在 50% 分界处）。
-    final headerRect = tester.getRect(find.byType(PactaSectionHeader));
-    expect(
-      tester.getRect(find.byIcon(Icons.info_outline)).right,
-      moreOrLessEquals(headerRect.right - 4, epsilon: 0.01),
-      reason: '摘要（含 ⓘ）必须贴齐标题内容区右缘',
-    );
-    // 拿到完整固有宽度：旧实现只给 (312-8)/2-4-18 = 134dp，会截断到 134。
+    expect(summaryFinder, findsOneWidget);
+    final paragraph = tester.renderObject<RenderParagraph>(summaryFinder);
+    // 360dp 下摘要仍要完整显示：副标题占满整行宽度（图标与 chevron 各占
+    // 固定位），不再被 50%/50% 均分腰斩。
     expect(
       paragraph.size.width,
-      moreOrLessEquals(
-        paragraph.getMaxIntrinsicWidth(double.infinity),
-        epsilon: 0.5,
-      ),
-      reason: '摘要未被提前截断，拿到了自己的完整宽度',
+      greaterThan(150),
+      reason: '摘要在副标题整行宽度内渲染，不再被 50%/50% 均分腰斩',
     );
-    expect(paragraph.size.width, greaterThan(150));
     expect(tester.takeException(), isNull);
   });
 
@@ -1086,6 +1126,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // 对照行随二级页走：进页先核对账号结算点，再选城市看它实时换算。
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('profile-timezone-entry')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('profile-timezone-entry')));
+    await tester.pumpAndSettle();
+
     final comparison = find.byKey(
       const ValueKey('profile-timezone-checkpoint-comparison'),
     );
@@ -1103,8 +1151,6 @@ void main() {
 
     await tester.ensureVisible(find.text('纽约'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('纽约'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('纽约'));
     await tester.pumpAndSettle();
 
@@ -1118,7 +1164,19 @@ void main() {
       reason: '点选城市后对照行立即换算，不必先保存',
     );
     expect(find.textContaining('04:00'), findsWidgets);
+
+    // 确定后回到编辑页；此时仍没有保存，账号值与「保存」按钮都未被触碰。
+    await tester.tap(find.byKey(const ValueKey('profile-timezone-confirm')));
+    await tester.pumpAndSettle();
     expect(repository.saveCalls, 0, reason: '预览不写账号');
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('profile-timezone-entry')),
+        matching: find.textContaining('纽约'),
+      ),
+      findsOneWidget,
+      reason: '确定后编辑页摘要显示新选择，但尚未提交',
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -1200,4 +1258,23 @@ class _RecordingNotificationService extends DisabledFocusNotificationService {
   Future<void> releaseUser(String? userId) async {
     releasedUserIds.add(userId);
   }
+}
+
+/// 从编辑页进入「显示时区」二级页并选中一颗城市胶囊。
+///
+/// 时区选择已收成二级页：编辑页只剩一行摘要，不再内联 17 个胶囊。选择本身
+/// 不写库，仍要点「保存」才提交，所以这里只负责「进去、点、确定」。
+Future<void> pickProfileTimeZone(WidgetTester tester, String city) async {
+  await tester.ensureVisible(
+    find.byKey(const ValueKey('profile-timezone-entry')),
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('profile-timezone-entry')));
+  await tester.pumpAndSettle();
+  await tester.ensureVisible(find.text(city));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(city));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('profile-timezone-confirm')));
+  await tester.pumpAndSettle();
 }

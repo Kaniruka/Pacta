@@ -3248,6 +3248,27 @@ Widget demo(BuildContext context) => PopupMenuItem<String>(
       );
     });
 
+    test('lib/src 不写无参 OutlineInputBorder（会覆盖主题的 12dp 圆角）', () {
+      // 无参构造的 OutlineInputBorder 圆角是 Flutter 默认的 4dp，一旦在
+      // 单个 InputDecoration 里写出来就会盖掉 pactaTheme 里统一的 12dp，
+      // 相邻输入框因此一尖一圆。需要描边时统一交给主题。
+      final bare = RegExp(r'OutlineInputBorder\s*\(\s*\)');
+      final offenders = <String>[];
+      for (final file in _libSources()) {
+        final source = file.readAsStringSync();
+        for (final match in bare.allMatches(source)) {
+          final line =
+              '\n'.allMatches(source.substring(0, match.start)).length + 1;
+          offenders.add('${_relativePath(file)}:$line');
+        }
+      }
+      expect(
+        offenders,
+        isEmpty,
+        reason: '表单控件圆角必须来自主题，不得用无参 OutlineInputBorder 覆盖：$offenders',
+      );
+    });
+
     test(
       'showModalBottomSheet(isScrollControlled: true) 必须显式传 useSafeArea: true',
       () {

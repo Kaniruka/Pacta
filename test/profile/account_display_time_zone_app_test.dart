@@ -274,9 +274,19 @@ void main() {
     await tester.tap(find.byTooltip('编辑资料'));
     await tester.pumpAndSettle();
 
-    // 不输入昵称，只选择另一个城市并保存。
+    // 不输入昵称，只选择另一个城市并保存。时区选择在二级页里完成。
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('profile-timezone-entry')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('profile-timezone-entry')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('新加坡'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('新加坡'));
-    await tester.pump();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('profile-timezone-confirm')));
+    await tester.pumpAndSettle();
     expect(find.textContaining('新加坡（Asia/Singapore）'), findsOneWidget);
     await tester.ensureVisible(find.text('保存'));
     await tester.pumpAndSettle();

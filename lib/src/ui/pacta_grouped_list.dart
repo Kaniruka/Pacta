@@ -16,17 +16,24 @@ class PactaSectionHeader extends StatelessWidget {
     required this.title,
     this.trailing,
     this.padding = const EdgeInsets.fromLTRB(4, 16, 4, 8),
+    this.titleColor,
   });
 
   final String title;
   final Widget? trailing;
   final EdgeInsetsGeometry padding;
 
+  /// 标题颜色；为空时取 [ColorScheme.primary]。
+  ///
+  /// 只有语义需要与主色区分时才传：危险分区块用 [ColorScheme.error]，
+  /// 让标题与它左侧的错误色图标在同一语义层，而不是「红色图标配蓝色标题」。
+  final Color? titleColor;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final style = theme.textTheme.titleSmall?.copyWith(
-      color: theme.colorScheme.primary,
+      color: titleColor ?? theme.colorScheme.primary,
       fontWeight: PactaFonts.medium,
     );
     // 没有尾部组件时不要套 Row：Row 会强迫标题占满整行并让调用方把 trailing
@@ -241,6 +248,7 @@ class PactaSettingsTile extends StatelessWidget {
     this.leading,
     required this.title,
     this.subtitle,
+    this.subtitleMaxLines = 2,
     this.statusBadge,
     this.trailing,
     this.showChevron = true,
@@ -259,8 +267,13 @@ class PactaSettingsTile extends StatelessWidget {
 
   final String title;
 
-  /// 副标题最多两行，超出省略，避免长中文把整行撑高。
   final String? subtitle;
+
+  /// 副标题最多几行；默认两行，超出省略，避免长中文把整行撑高。
+  ///
+  /// 需要严格单行时传 1（例如「显示时区」那行摘要，折行会让它看起来像
+  /// 两段不同的信息）。
+  final int subtitleMaxLines;
 
   /// 右侧紧凑状态胶囊；与 [trailing] 互斥，[trailing] 优先。
   final PactaStatusBadge? statusBadge;
@@ -293,7 +306,11 @@ class PactaSettingsTile extends StatelessWidget {
         title: Text(title),
         subtitle: subtitle == null
             ? null
-            : Text(subtitle!, maxLines: 2, overflow: TextOverflow.ellipsis),
+            : Text(
+                subtitle!,
+                maxLines: subtitleMaxLines,
+                overflow: TextOverflow.ellipsis,
+              ),
         trailing: trailing ?? _buildTrailing(colors),
       ),
     );

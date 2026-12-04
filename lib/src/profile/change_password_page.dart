@@ -256,7 +256,6 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
     onSubmitted: onSubmitted,
     decoration: InputDecoration(
       labelText: label,
-      border: const OutlineInputBorder(),
       suffixIcon: IconButton(
         tooltip: obscure ? '显示密码' : '隐藏密码',
         onPressed: _busy ? null : onToggle,
