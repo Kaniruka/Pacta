@@ -49,15 +49,25 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    // 标题与 48dp 打开按钮同一行；标题视觉顶距固定 16dp，卡片上下不再
-    // 一空一紧（48dp 按钮中心 y=32 与标题中线 y≈28 本就不同，这里断言
-    // 的是同一行与正确的视觉顶距）。
+    // 标题与 48dp 打开按钮同一行。头部改为中心对齐后，标题不再固定顶上
+    // 16dp，而是与 48dp 按钮共享同一条水平中线；这里断言的是「同一行」
+    // 与「标题落在卡片上部合理区间」，不再绑定某个固定顶距。
     final cardRect = tester.getRect(find.byType(Card));
     final titleRect = tester.getRect(find.text('国策状态'));
     final openRect = tester.getRect(find.text('打开国策树'));
     expect(openRect.center.dy, greaterThan(titleRect.top));
     expect(openRect.center.dy, lessThan(titleRect.bottom + 16));
-    expect(titleRect.top - cardRect.top, closeTo(16, 0.5));
+    expect(
+      titleRect.top - cardRect.top,
+      inInclusiveRange(8, 24),
+      reason: '标题落在卡片上部的合理留白区间内',
+    );
+    // 三者共享同一水平中线：标题中线与按钮中线相差不超过半行。
+    expect(
+      (titleRect.center.dy - openRect.center.dy).abs(),
+      lessThan(titleRect.height / 2),
+      reason: '标题与打开按钮垂直居中于同一行',
+    );
     expect(cardRect.right - openRect.right, greaterThan(0));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());

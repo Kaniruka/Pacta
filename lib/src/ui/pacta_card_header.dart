@@ -19,6 +19,7 @@ class PactaCardHeader extends StatelessWidget {
     this.trailing,
     this.titleStyle,
     this.padding,
+    this.subtitle,
   });
 
   final String title;
@@ -29,6 +30,13 @@ class PactaCardHeader extends StatelessWidget {
   final TextStyle? titleStyle;
   final EdgeInsetsGeometry? padding;
 
+  /// 紧贴标题下方的紧凑内容（元数据胶囊等）。
+  ///
+  /// 放在标题列里而不是卡片正文顶部：这样它与标题同属一个视觉块，右侧的
+  /// `trailing` 依然垂直居中；只有一枚短标签时也不会独占一整行、把卡片
+  /// 无端拉高。
+  final Widget? subtitle;
+
   @override
   Widget build(BuildContext context) {
     final style = titleStyle ?? Theme.of(context).textTheme.titleMedium;
@@ -37,7 +45,10 @@ class PactaCardHeader extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 48),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          // 居中而不是顶部对齐：图标井、标题与右侧操作在同一行时应当共享
+          // 一条水平中线。此前用 start + 只给标题加 top 内边距，于是图标和
+          // 右侧按钮停在这行顶部、标题却向下偏移 8dp，三者看着高低不齐。
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             if (leading != null) ...[
               leading!,
@@ -45,8 +56,19 @@ class PactaCardHeader extends StatelessWidget {
             ],
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.only(top: PactaSpacing.sm),
-                child: Text(title, style: style),
+                // 标题多行时仍与图标垂直居中；这里不再额外下推。
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(title, style: style),
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 6),
+                      subtitle!,
+                    ],
+                  ],
+                ),
               ),
             ),
             ?trailing,

@@ -257,6 +257,10 @@ class _NationalFocusCardLibraryPageState
       onPressed: () => _createCard(context),
       icon: const Icon(Icons.add),
       label: const Text('新建国策卡'),
+      // 页面级主操作统一用实底主色：卡片内的「放入国策树」是 tonal 浅色，
+      // 两者都用浅色时靠近就混成一块，分不清哪是页面入口、哪是卡片动作。
+      backgroundColor: Theme.of(context).colorScheme.primary,
+      foregroundColor: Theme.of(context).colorScheme.onPrimary,
     ),
   );
 }
@@ -309,7 +313,16 @@ class _LibraryCardList extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 900),
           child: ListView.separated(
-            padding: PactaSpacing.pageInsets(context).copyWith(bottom: 100),
+            // 底部留白必须让最后一张卡的「放入国策树」整体滚到 FAB 上方。
+            // 硬编码一个 100 在 FAB 高度、外边距或手势条变化时就会失准：
+            // 这里按 M3 的固定几何 + 实际安全区推导，手势条越高留白越大。
+            padding: PactaSpacing.pageInsets(context).copyWith(
+              bottom:
+                  kFloatingActionButtonMargin +
+                  56 /* extended FAB 高度 */ +
+                  PactaSpacing.md +
+                  MediaQuery.paddingOf(context).bottom,
+            ),
             itemCount: cards.length,
             separatorBuilder: (_, _) => const SizedBox(height: PactaSpacing.md),
             itemBuilder: (context, index) => _LibraryCard(
@@ -377,7 +390,16 @@ class _DeletedNationalFocusCardList extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 900),
           child: ListView.separated(
-            padding: PactaSpacing.pageInsets(context).copyWith(bottom: 100),
+            // 底部留白必须让最后一张卡的「放入国策树」整体滚到 FAB 上方。
+            // 硬编码一个 100 在 FAB 高度、外边距或手势条变化时就会失准：
+            // 这里按 M3 的固定几何 + 实际安全区推导，手势条越高留白越大。
+            padding: PactaSpacing.pageInsets(context).copyWith(
+              bottom:
+                  kFloatingActionButtonMargin +
+                  56 /* extended FAB 高度 */ +
+                  PactaSpacing.md +
+                  MediaQuery.paddingOf(context).bottom,
+            ),
             itemCount: cards.length,
             separatorBuilder: (_, _) => const SizedBox(height: PactaSpacing.md),
             itemBuilder: (context, index) => _DeletedLibraryCard(
@@ -975,13 +997,15 @@ class _LibraryCardShell extends StatelessWidget {
           ),
           padding: EdgeInsets.fromLTRB(16, 8, trailing == null ? 16 : 8, 4),
           trailing: trailing,
+          // 元数据胶囊跟标题同属一个视觉块：只有「含判例」时也不会独占
+          // 一整行把卡片拉高，同时右侧的 `⋮` 仍与该块垂直居中。
+          subtitle: _LibraryCardMeta(card: card),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _LibraryCardMeta(card: card),
               // 列表只负责识别这张卡：规则最多三行，全文留给详情页，
               // 滚动时不再被长文本撑成一屏一张卡。
               Text(
@@ -1050,31 +1074,27 @@ class _LibraryCardMeta extends StatelessWidget {
         !hasExceptionNotes) {
       return const SizedBox.shrink();
     }
-    return Padding(
-      padding: const EdgeInsets.only(bottom: PactaSpacing.sm),
-      child: Wrap(
-        spacing: 6,
-        runSpacing: 4,
-        children: [
-          if (strengtheningLevel != null)
-            PactaStatusBadge(
-              label: '强化 $strengtheningLevel 级',
-              icon: Icons.trending_up,
-              tone: PactaStatusBadgeTone.primary,
-            ),
-          if (card.isInternalized)
-            const PactaStatusBadge(
-              label: '已内化',
-              icon: Icons.verified_outlined,
-              tone: PactaStatusBadgeTone.success,
-            ),
-          if (hasExceptionNotes)
-            const PactaStatusBadge(
-              label: '含判例',
-              icon: Icons.menu_book_outlined,
-            ),
-        ],
-      ),
+    // 这行胶囊挂在 PactaCardHeader 的标题列里，纵向间距由那一层给（标题与
+    // 胶囊之间 6dp），这里不再自己补 bottom，否则会与下方正文之间空两截。
+    return Wrap(
+      spacing: 6,
+      runSpacing: 4,
+      children: [
+        if (strengtheningLevel != null)
+          PactaStatusBadge(
+            label: '强化 $strengtheningLevel 级',
+            icon: Icons.trending_up,
+            tone: PactaStatusBadgeTone.primary,
+          ),
+        if (card.isInternalized)
+          const PactaStatusBadge(
+            label: '已内化',
+            icon: Icons.verified_outlined,
+            tone: PactaStatusBadgeTone.success,
+          ),
+        if (hasExceptionNotes)
+          const PactaStatusBadge(label: '含判例', icon: Icons.menu_book_outlined),
+      ],
     );
   }
 }

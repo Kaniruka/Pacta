@@ -29,6 +29,10 @@ migrate_working_dir/
 
 # Temporary screenshots, databases, and publication drafts.
 .scratch/
+# 同一临时目录的平铺变体（.scratch_*.py / .scratch_*.sql 等）：只在目录名上
+# 加斜杠会漏掉这些文件，它们一旦被 `git add -A` 收进提交就只能改写历史才
+# 能真正移除。
+.scratch_*
 
 # Flutter/Dart/Pub related
 **/doc/api/

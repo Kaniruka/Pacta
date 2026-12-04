@@ -587,16 +587,27 @@ Future<void> runAccountZoneScenario(
   expect(find.text('18:00–19:00'), findsOneWidget);
   await fixture.capture(tester, 'account-zone-tokyo-light-wide');
 
-  // 真实入口：我的 → 编辑资料（身份整行入口）→ 城市选择（产品自带 ChoiceChip）。
+  // 真实入口：我的 → 编辑资料（身份整行入口）→ 显示时区（二级页）→ 城市。
   await openMyDestination(tester);
   await tester.tap(find.byTooltip('编辑资料'));
   await fixture.settle(tester);
   expect(find.text('编辑资料'), findsOneWidget);
+  // 时区是低频设置，已收进二级页：编辑页只留一行摘要。
+  final zoneEntry = find.byKey(const ValueKey('profile-timezone-entry'));
+  await revealPlanUi(tester, zoneEntry);
+  await tester.tap(zoneEntry);
+  await fixture.settle(tester);
   final newYork = find.widgetWithText(ChoiceChip, '纽约');
   await revealPlanUi(tester, newYork);
   await tester.tap(newYork);
   await fixture.settle(tester);
-  expect(find.text('纽约（America/New_York）'), findsOneWidget);
+  // 选中即确定：返回编辑页时选择随之带回，摘要立即更新。
+  await tester.pageBack();
+  await fixture.settle(tester);
+  expect(
+    find.descendant(of: zoneEntry, matching: find.text('纽约（America/New_York）')),
+    findsOneWidget,
+  );
   await fixture.capture(tester, 'profile-zone-picker-light-wide');
 
   // 另一台设备先写伦敦：保存时账号存储按修订号保留伦敦，页面必须如实
