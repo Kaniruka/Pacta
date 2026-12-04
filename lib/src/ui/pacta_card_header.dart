@@ -4,10 +4,10 @@ import '../theme/pacta_spacing.dart';
 
 /// 卡片首行标题 + 48dp 行内操作按钮的统一头部。
 ///
-/// 外层若直接套 `EdgeInsets.all(16)`，48dp 高的 `TextButton` 会把单行标题
-/// 垂直居中，标题距卡片顶部被撑到约 29dp，与底部 16dp 不对称。这里把
-/// 标题的视觉顶距固定为 16dp（8dp 外层补偿 + 8dp 内部偏移），同时让右侧
-/// 操作保留完整的 48×48dp 命中区；没有 trailing 时也保持同样的 16dp 基线。
+/// 头部内层保持至少 48dp 高，图标井、标题与右侧操作沿交叉轴居中排布，
+/// 共享同一条水平中线；标题不再靠额外的顶部内边距下推，右侧操作仍保留
+/// 完整的 48×48dp 命中区。`subtitle`（元数据胶囊等）紧贴标题下方，与标题
+/// 组成同一个视觉块。
 ///
 /// 尾部图标按钮的图标尺寸取 `PactaIconSizes`（行内 `compact`、主操作 `md`），
 /// 页面不在此另写像素值。
@@ -64,7 +64,7 @@ class PactaCardHeader extends StatelessWidget {
                   children: [
                     Text(title, style: style),
                     if (subtitle != null) ...[
-                      const SizedBox(height: 6),
+                      const SizedBox(height: PactaSpacing.xs),
                       subtitle!,
                     ],
                   ],
