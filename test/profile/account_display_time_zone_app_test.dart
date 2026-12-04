@@ -285,7 +285,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('新加坡'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('profile-timezone-confirm')));
+    // 选中即确定：直接返回，选择随之带回编辑页。
+    await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.textContaining('新加坡（Asia/Singapore）'), findsOneWidget);
     await tester.ensureVisible(find.text('保存'));

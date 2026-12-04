@@ -52,49 +52,49 @@ class _ProfileTimeZonePageState extends State<ProfileTimeZonePage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return PactaSurfaces.wrapIfMissing(
-      context,
-      Scaffold(
-        appBar: AppBar(
-          title: const Text('显示时区'),
-          actions: [
-            TextButton(
-              key: const ValueKey('profile-timezone-confirm'),
-              onPressed: () => Navigator.of(context).pop(_selected),
-              child: const Text('确定'),
-            ),
-            const SizedBox(width: PactaSpacing.xs),
-          ],
-        ),
-        body: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-              children: [
-                Text(
-                  '时区属于账号资料：各设备显示同一时区，城市按夏令时规则换算。'
-                  '国策检查点按账号时区的 04:00 结算。',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: PactaSpacing.md),
-                PactaGroupedList(children: [_checkpointComparison(context)]),
-                for (final (index, group) in _timeZoneGroups().indexed) ...[
-                  PactaSectionHeader(
-                    title: group.label,
-                    padding: EdgeInsets.fromLTRB(
-                      4,
-                      index == 0 ? PactaSpacing.lg : PactaSpacing.md,
-                      4,
-                      8,
+    return PopScope<String>(
+      // 选中即确定：返回时把当前选择带回编辑页，不再有独立的「确定」按钮。
+      // 是否真的提交仍由编辑页的「保存」决定，所以这里只是「选择完成」，
+      // 不是「已经保存」。
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        Navigator.of(context).pop(_selected);
+      },
+      child: PactaSurfaces.wrapIfMissing(
+        context,
+        Scaffold(
+          appBar: AppBar(title: const Text('显示时区')),
+          body: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+                children: [
+                  Text(
+                    '时区属于账号资料：各设备显示同一时区，城市按夏令时规则换算。'
+                    '国策检查点按账号时区的 04:00 结算。',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
-                  _timeZoneGrid(group.cities),
+                  const SizedBox(height: PactaSpacing.md),
+                  PactaGroupedList(children: [_checkpointComparison(context)]),
+                  for (final (index, group) in _timeZoneGroups().indexed) ...[
+                    PactaSectionHeader(
+                      title: group.label,
+                      padding: EdgeInsets.fromLTRB(
+                        4,
+                        index == 0 ? PactaSpacing.lg : PactaSpacing.md,
+                        4,
+                        8,
+                      ),
+                    ),
+                    _timeZoneGrid(group.cities),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),

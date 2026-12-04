@@ -1166,7 +1166,8 @@ void main() {
     expect(find.textContaining('04:00'), findsWidgets);
 
     // 确定后回到编辑页；此时仍没有保存，账号值与「保存」按钮都未被触碰。
-    await tester.tap(find.byKey(const ValueKey('profile-timezone-confirm')));
+    // 选中即确定：直接返回，选择随之带回编辑页。
+    await tester.pageBack();
     await tester.pumpAndSettle();
     expect(repository.saveCalls, 0, reason: '预览不写账号');
     expect(
@@ -1275,6 +1276,7 @@ Future<void> pickProfileTimeZone(WidgetTester tester, String city) async {
   await tester.pumpAndSettle();
   await tester.tap(find.text(city));
   await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const ValueKey('profile-timezone-confirm')));
+  // 选中即确定：直接返回，选择随之带回编辑页。
+  await tester.pageBack();
   await tester.pumpAndSettle();
 }
