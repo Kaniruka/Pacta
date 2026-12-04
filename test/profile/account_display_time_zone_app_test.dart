@@ -45,6 +45,7 @@ class _MemoryProfileRemote implements ProfileRemote {
     required DateTime updatedAt,
     String? displayTimeZoneId,
     int? timeZoneRevision,
+    String? personalSignature,
   }) async {
     saveCalls++;
     final previous = stored[userId];

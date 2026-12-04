@@ -97,6 +97,42 @@ class McpSkillsScriptsTest(unittest.TestCase):
         self.assertIn('create_national_focus_group', bundle)
         self.assertIn('member_card_ids', bundle)
 
+    def test_skills_document_card_edit_history_and_single_batch_temp_ids(self):
+        """The bundled skill must teach the C14 edit-history read tool and C9 temp_id batching."""
+        skill_root = ROOT / 'skills/better-national-focus'
+        skill = (skill_root / 'SKILL.md').read_text(encoding='utf-8')
+        self.assertIn(
+            'list_national_focus_card_edits',
+            skill,
+            'SKILL.md must tell the agent to read the hidden edit history before substantive changes',
+        )
+        self.assertIn(
+            'temp_id',
+            skill,
+            'SKILL.md must document single-batch temp_id instead of the old two-batch workaround',
+        )
+        # The old two-batch instruction must be gone: it contradicts the writer.
+        self.assertNotIn(
+            '第一批',
+            skill,
+            'SKILL.md must not tell the agent to split creates into a first batch',
+        )
+
+        card_design = (skill_root / 'references/card-design.md').read_text(encoding='utf-8')
+        self.assertIn('list_national_focus_card_edits', card_design)
+        self.assertIn('changed_fields', card_design)
+
+        tree_reference = (skill_root / 'references/tree-and-recovery.md').read_text(encoding='utf-8')
+        self.assertIn('temp_id', tree_reference)
+
+        workflow = (ROOT / 'skills/pacta-workflow/SKILL.md').read_text(encoding='utf-8')
+        self.assertIn('temp_id', workflow)
+        self.assertIn('list_national_focus_card_edits', workflow)
+
+        bundle = (ROOT / 'supabase/functions/national-focus-mcp/skills_bundle.ts').read_text(encoding='utf-8')
+        self.assertIn('list_national_focus_card_edits', bundle)
+        self.assertIn('temp_id', bundle)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -1,8 +1,9 @@
 -- Rollback-only authorization, RLS, scoped token, audit log, suspension,
--- constrained write-invariant and national-focus-group checks for MCP v5.
--- Run only in an isolated Supabase project after applying
--- 202612010001_cloud_snapshot_schema_v5_and_mcp_groups.sql. Creates
--- transaction-local test identities; no ordinary user is selected or modified.
+-- constrained write-invariant, national-focus-group and card-edit-history checks
+-- for MCP v6. Run only in an isolated Supabase project after applying
+-- 202612040002_cloud_snapshot_schema_v6_and_mcp_card_edits.sql (and the
+-- migrations it builds on). Creates transaction-local test identities; no
+-- ordinary user is selected or modified.
 
 begin;
 
@@ -17,8 +18,8 @@ begin
   perform set_config('request.jwt.claim.role', 'service_role', true);
   insert into auth.users(instance_id,id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
   values
-    ('00000000-0000-0000-0000-000000000000',test_user_id,'authenticated','authenticated','nf-v5-'||test_user_id||'@probe.invalid','',now(),now(),now()),
-    ('00000000-0000-0000-0000-000000000000',other_user_id,'authenticated','authenticated','nf-v5-'||other_user_id||'@probe.invalid','',now(),now(),now());
+    ('00000000-0000-0000-0000-000000000000',test_user_id,'authenticated','authenticated','nf-v6-'||test_user_id||'@probe.invalid','',now(),now(),now()),
+    ('00000000-0000-0000-0000-000000000000',other_user_id,'authenticated','authenticated','nf-v6-'||other_user_id||'@probe.invalid','',now(),now(),now());
 
   other_token_hash := encode(sha256(convert_to(other_token, 'UTF8')), 'hex');
 
@@ -29,16 +30,18 @@ begin
     other_token_hash, 'pacta_mcp_bbbb...', now() + interval '1 hour'
   ) returning id into other_grant_id;
 
-  -- v5 fixture: one focus group with a single lit member, plus a lit tree card
+  -- v6 fixture: one focus group with a single lit member, plus a lit tree card
   -- and an extinguished downstream card hanging under the group. The group is
   -- satisfied (1 of 1), so every mutation below starts from a legal state.
+  -- Version 6 requires the complete 20-table set, so every table appears even
+  -- when empty.
   insert into public.cloud_business_snapshots(
     user_id, revision, payload, device_id, device_name, data_updated_at, row_count
   ) values (
     test_user_id,
     1,
     jsonb_build_object(
-      'schemaVersion', 5,
+      'schemaVersion', 6,
       'userId', test_user_id::text,
       'tables', jsonb_build_object(
         'local_goals', '[]'::jsonb,
@@ -143,6 +146,7 @@ begin
           )
         ),
         'local_national_focus_strengthening_levels', '[]'::jsonb,
+        'local_national_focus_card_edits', '[]'::jsonb,
         'local_national_focus_maintenance', '[]'::jsonb,
         'local_national_focus_failures', '[]'::jsonb,
         'focus_precedent_rules', '[]'::jsonb,
@@ -176,18 +180,18 @@ $setup$;
 do $write_signature$
 begin
   if to_regprocedure(
-      'public.write_national_focus_mcp_snapshot(text,bigint,jsonb,jsonb,text,text)'
+      'public.write_national_focus_mcp_snapshot(text,bigint,jsonb,jsonb,jsonb,text,text)'
     ) is not null then
-    raise exception 'legacy_six_argument_write_rpc_still_exists';
+    raise exception 'legacy_seven_argument_write_rpc_still_exists';
   end if;
   if to_regprocedure(
-      'public.write_national_focus_mcp_snapshot(text,bigint,jsonb,jsonb,jsonb,text,text)'
+      'public.write_national_focus_mcp_snapshot(text,bigint,jsonb,jsonb,jsonb,text,text,jsonb)'
     ) is null then
-    raise exception 'seven_argument_write_rpc_missing';
+    raise exception 'eight_argument_write_rpc_missing';
   end if;
   if has_function_privilege(
       'authenticated',
-      'public.write_national_focus_mcp_snapshot(text,bigint,jsonb,jsonb,jsonb,text,text)',
+      'public.write_national_focus_mcp_snapshot(text,bigint,jsonb,jsonb,jsonb,text,text,jsonb)',
       'EXECUTE'
     ) then
     raise exception 'write_rpc_granted_to_client_role';
@@ -258,6 +262,8 @@ declare
   bad_cards jsonb;
   renamed_cards jsonb;
   cascade_cards jsonb;
+  new_member jsonb;
+  created_meta jsonb;
 begin
   -- Suspended user token fails.
   begin
@@ -289,7 +295,8 @@ begin
   begin
     perform public.write_national_focus_mcp_snapshot(
       current_setting('nf_mcp_test.rw_hash'), 1, bad_cards, stored_groups,
-      '[]'::jsonb, 'update_national_focus_card', 'illegal progress edit'
+      '[]'::jsonb, 'update_national_focus_card', 'illegal progress edit',
+      null
     );
     raise exception 'illegal_progress_mutation_succeeded';
   exception when sqlstate '42501' then null;
@@ -301,57 +308,66 @@ begin
   begin
     perform public.write_national_focus_mcp_snapshot(
       current_setting('nf_mcp_test.rw_hash'), 1, cascade_cards, stored_groups,
-      '[]'::jsonb, 'update_national_focus_card', 'illegal cascade attribution'
+      '[]'::jsonb, 'update_national_focus_card', 'illegal cascade attribution',
+      null
     );
     raise exception 'illegal_cascade_mutation_succeeded';
   exception when sqlstate '42501' then null;
   end;
 
-  -- A newly created card cannot start inside a group.
-  begin
-    perform public.write_national_focus_mcp_snapshot(
-      current_setting('nf_mcp_test.rw_hash'), 1,
-      stored_cards || jsonb_build_array(jsonb_build_object(
-        'user_id', owner_id,
-        'id', 'new-member',
-        'name', '新成员',
-        'trigger_condition', '',
-        'action', '立刻进组',
-        'scope', null,
-        'exception_notes', null,
-        'is_in_tree', 1,
-        'parent_id', null,
-        'state', 'extinguished',
-        'successful_days', 0,
-        'current_consecutive_days', 0,
-        'best_consecutive_days', 0,
-        'maintenance_cycle_started', 0,
-        'failure_reason', null,
-        'cascade_source_card_id', null,
-        'cascade_prior_state', null,
-        'group_id', 'group-1',
-        'parent_group_id', null,
-        'cascade_source_group_id', null,
-        'review_disposition', 'accepted',
-        'active_strengthening_level', null,
-        'icon_key', null,
-        'created_at', 1700000000,
-        'updated_at', 1700000000,
-        'deleted_at', null
-      )),
-      stored_groups, '[]'::jsonb,
-      'create_national_focus_card', 'illegal initial group membership'
-    );
-    raise exception 'new_member_card_was_accepted';
-  exception when sqlstate '42501' then null;
-  end;
+  -- v6: a newly created card MAY be placed into a group in the same
+  -- write. The previous rejection ("new cards must stay in the library")
+  -- is gone; what still holds is the initial-invariant set on the row
+  -- itself (extinguished, zeroed, no cascade attribution, not soft-deleted).
+  new_member := jsonb_build_object(
+    'user_id', owner_id,
+    'id', 'new-member',
+    'name', '新成员',
+    'trigger_condition', '',
+    'action', '读一页',
+    'scope', null,
+    'exception_notes', null,
+    'is_in_tree', 1,
+    'parent_id', null,
+    'state', 'extinguished',
+    'successful_days', 0,
+    'current_consecutive_days', 0,
+    'best_consecutive_days', 0,
+    'maintenance_cycle_started', 0,
+    'failure_reason', null,
+    'cascade_source_card_id', null,
+    'cascade_prior_state', null,
+    'group_id', 'group-1',
+    'parent_group_id', null,
+    'cascade_source_group_id', null,
+    'review_disposition', 'accepted',
+    'active_strengthening_level', null,
+    'icon_key', null,
+    'created_at', 1700000000,
+    'updated_at', 1700000000,
+    'deleted_at', null
+  );
+  created_meta := public.write_national_focus_mcp_snapshot(
+    current_setting('nf_mcp_test.rw_hash'), 1,
+    stored_cards || jsonb_build_array(new_member),
+    stored_groups, '[]'::jsonb,
+    'create_national_focus_card', 'new card joins a group in one write',
+    null
+  );
+  if (created_meta ->> 'revision')::bigint <> 2 then
+    raise exception 'new card plus group membership was rejected in v6';
+  end if;
+  if created_meta ->> 'no_op' is distinct from 'false' then
+    raise exception 'an effective write was reported as a no-op';
+  end if;
 
   -- Malformed group rows are refused before any write.
   begin
     perform public.write_national_focus_mcp_snapshot(
       current_setting('nf_mcp_test.rw_hash'), 1, stored_cards,
       jsonb_set(stored_groups, '{0,name}', to_jsonb('   '::text)),
-      '[]'::jsonb, 'update_national_focus_group', 'empty group name'
+      '[]'::jsonb, 'update_national_focus_group', 'empty group name',
+      null
     );
     raise exception 'empty_group_name_was_accepted';
   exception when sqlstate '22023' then null;
@@ -372,7 +388,8 @@ begin
         'created_at', 1700000000,
         'updated_at', 1700000000
       )),
-      '[]'::jsonb, 'create_national_focus_group', 'group without members'
+      '[]'::jsonb, 'create_national_focus_group', 'group without members',
+      null
     );
     raise exception 'memberless_group_was_accepted';
   exception when sqlstate '22023' then null;
@@ -383,7 +400,8 @@ begin
     perform public.write_national_focus_mcp_snapshot(
       current_setting('nf_mcp_test.rw_hash'), 1, stored_cards,
       jsonb_set(stored_groups, '{0,allowed_failures}', '1'::jsonb),
-      '[]'::jsonb, 'update_national_focus_group', 'tolerance above member count'
+      '[]'::jsonb, 'update_national_focus_group', 'tolerance above member count',
+      null
     );
     raise exception 'oversized_tolerance_was_accepted';
   exception when sqlstate '22023' then null;
@@ -394,7 +412,8 @@ begin
     perform public.write_national_focus_mcp_snapshot(
       current_setting('nf_mcp_test.rw_hash'), 1, stored_cards,
       jsonb_set(stored_groups, '{0,parent_group_id}', to_jsonb('group-1'::text)),
-      '[]'::jsonb, 'update_national_focus_group', 'cyclic group hierarchy'
+      '[]'::jsonb, 'update_national_focus_group', 'cyclic group hierarchy',
+      null
     );
     raise exception 'cyclic_group_hierarchy_was_accepted';
   exception when sqlstate '22023' then null;
@@ -405,7 +424,8 @@ begin
     perform public.write_national_focus_mcp_snapshot(
       current_setting('nf_mcp_test.rw_hash'), 1, stored_cards,
       jsonb_set(stored_groups, '{0,parent_card_id}', to_jsonb('member-1'::text)),
-      '[]'::jsonb, 'update_national_focus_group', 'group under member card'
+      '[]'::jsonb, 'update_national_focus_group', 'group under member card',
+      null
     );
     raise exception 'group_under_member_card_was_accepted';
   exception when sqlstate '22023' then null;
@@ -416,7 +436,8 @@ begin
     stored_cards, '{0,name}', to_jsonb('先发制人'::text));
   meta := public.write_national_focus_mcp_snapshot(
     current_setting('nf_mcp_test.rw_hash'), 1, renamed_cards, stored_groups,
-    '[]'::jsonb, 'update_national_focus_card', '更新国策卡「先发制人」'
+    '[]'::jsonb, 'update_national_focus_card', '更新国策卡「先发制人」',
+    null
   );
   if (meta ->> 'revision')::integer <> 2 then
     raise exception 'write_did_not_advance_revision';
@@ -451,7 +472,8 @@ begin
       jsonb_set(stored_cards, '{0,parent_group_id}', to_jsonb('group-1'::text)),
       jsonb_set(stored_groups, '{0,parent_card_id}', to_jsonb('card-1'::text)),
       '[]'::jsonb,
-      'move_national_focus_card', 'mixed card group cycle'
+      'move_national_focus_card', 'mixed card group cycle',
+      null
     );
     raise exception 'mixed_card_group_cycle_was_accepted';
   exception when sqlstate '22023' then null;
@@ -492,7 +514,8 @@ begin
       current_setting('nf_mcp_test.rw_hash'), 2,
       jsonb_set(stored_cards, '{0,name}', to_jsonb('先发制人（二次）'::text)),
       stored_groups, '[]'::jsonb,
-      'update_national_focus_card', 'extinguished group keeps lit downstream'
+      'update_national_focus_card', 'extinguished group keeps lit downstream',
+      null
     );
     raise exception 'q10_downstream_violation_was_accepted';
   exception when sqlstate '22023' then null;
@@ -613,7 +636,8 @@ begin
   meta := public.write_national_focus_mcp_snapshot(
     current_setting('nf_mcp_test.rw_hash'), scenario_revision,
     scenario_cards, scenario_groups, '[]'::jsonb,
-    'update_national_focus_group', 'extinguished group keeps its own lit member'
+    'update_national_focus_group', 'extinguished group keeps its own lit member',
+    null
   );
   if (meta ->> 'revision')::bigint <> scenario_revision + 1 then
     raise exception 'q10_parent_group_lit_member_was_not_accepted';
@@ -637,7 +661,8 @@ begin
     perform public.write_national_focus_mcp_snapshot(
       current_setting('nf_mcp_test.rw_hash'), scenario_revision + 1,
       scenario_cards, scenario_groups, '[]'::jsonb,
-      'update_national_focus_card', 'lit member inside downstream child group'
+      'update_national_focus_card', 'lit member inside downstream child group',
+      null
     );
     raise exception 'q10_child_group_lit_member_was_accepted';
   exception when sqlstate '22023' then null;
@@ -809,5 +834,168 @@ begin
   end;
 end
 $revoked_rejected$;
+
+-- v6: the hidden card edit history is readable through its own RPC, paginates
+-- with a stable cursor, and rejects out-of-range arguments. It reads the same
+-- snapshot the write path produces, so the probes below first write one edit.
+do $card_edits_read_probe$
+declare
+  owner_id text := current_setting('nf_mcp_test.user_id');
+  hash text := current_setting('nf_mcp_test.rw_hash');
+  current_revision bigint;
+  cards jsonb;
+  groups jsonb;
+  levels jsonb;
+  result jsonb;
+  first_page jsonb;
+  second_page jsonb;
+  cursor_value text;
+begin
+  select revision,
+         payload -> 'tables' -> 'local_national_focus_cards',
+         payload -> 'tables' -> 'local_national_focus_groups',
+         coalesce(
+           payload -> 'tables' -> 'local_national_focus_strengthening_levels',
+           '[]'::jsonb)
+  into current_revision, cards, groups, levels
+  from public.cloud_business_snapshots
+  where user_id = owner_id::uuid;
+
+  -- One valid edit row is appended with source forced to 'mcp'.
+  result := public.write_national_focus_mcp_snapshot(
+    hash, current_revision, cards, groups, levels,
+    'update_national_focus_card', 'probe appends one edit history row',
+    jsonb_build_array(jsonb_build_object(
+      'user_id', owner_id,
+      'id', 'edit-probe-1',
+      'card_id', 'card-1',
+      'edited_at', 1700000001,
+      'source', 'app',
+      'operation', 'edit_card',
+      'name', '早起断屏',
+      'action', '起床 30 分钟内不用娱乐 App',
+      'exception_notes', null,
+      'active_strengthening_level', null,
+      'strengthening_levels_json', '[]',
+      'changed_fields_json', '["action"]'
+    ))
+  );
+  if (result ->> 'revision')::bigint <> current_revision + 1 then
+    raise exception 'card edit write did not advance the revision';
+  end if;
+  if result ->> 'no_op' is distinct from 'false' then
+    raise exception 'card edit write was reported as a no-op';
+  end if;
+
+  -- The stored row is stamped 'mcp' regardless of what the caller sent: a
+  -- client cannot launder an external write as a local edit.
+  if (select edit ->> 'source'
+      from public.cloud_business_snapshots as s,
+           jsonb_array_elements(
+             s.payload -> 'tables' -> 'local_national_focus_card_edits') as edit
+      where s.user_id = owner_id::uuid
+        and edit ->> 'id' = 'edit-probe-1') <> 'mcp' then
+    raise exception 'mcp card edit was not stamped with source mcp';
+  end if;
+
+  -- Reading back through the dedicated RPC returns the row.
+  result := public.read_national_focus_mcp_card_edits_snapshot(
+    hash, 'card-1', null, null, 20, null, null
+  );
+  if result ->> 'status' <> 'available' then
+    raise exception 'card edit read did not report available';
+  end if;
+  if jsonb_array_length(result -> 'card_edits') <> 1 then
+    raise exception 'card edit read returned % rows instead of 1',
+      jsonb_array_length(result -> 'card_edits');
+  end if;
+  if result -> 'card_edits' -> 0 ->> 'operation' <> 'edit_card' then
+    raise exception 'card edit read lost the operation';
+  end if;
+
+  -- Page size bounds are enforced by the RPC, not the caller.
+  begin
+    perform public.read_national_focus_mcp_card_edits_snapshot(
+      hash, null, null, null, 0, null, null
+    );
+    raise exception 'zero page size was accepted';
+  exception when sqlstate '22023' then null;
+  end;
+  begin
+    perform public.read_national_focus_mcp_card_edits_snapshot(
+      hash, null, null, null, 101, null, null
+    );
+    raise exception 'page size above 100 was accepted';
+  exception when sqlstate '22023' then null;
+  end;
+
+  -- An unknown card is an error, not an empty page: "no history yet" and
+  -- "this card does not exist" must not collapse into the same answer.
+  begin
+    perform public.read_national_focus_mcp_card_edits_snapshot(
+      hash, 'card-that-does-not-exist', null, null, 20, null, null
+    );
+    raise exception 'unknown card id was accepted by the edit history read';
+  exception when sqlstate '22023' then null;
+  end;
+
+  -- Cursor pagination returns disjoint pages.
+  first_page := public.read_national_focus_mcp_card_edits_snapshot(
+    hash, null, null, null, 1, null, null
+  );
+  cursor_value := first_page ->> 'next_cursor';
+  if jsonb_array_length(first_page -> 'card_edits') <> 1 then
+    raise exception 'first page did not return exactly one row';
+  end if;
+  second_page := public.read_national_focus_mcp_card_edits_snapshot(
+    hash, null, null, null, 1, cursor_value, null
+  );
+  if (second_page -> 'card_edits' -> 0 ->> 'id')
+      = (first_page -> 'card_edits' -> 0 ->> 'id') then
+    raise exception 'cursor pagination repeated the same row';
+  end if;
+end
+$card_edits_read_probe$;
+
+-- v6: a write that changes nothing must not burn a revision. MCP clients
+-- replay the payload they just read to verify it, and if that replay bumped
+-- the revision the other device's CAS would fail forever.
+do $no_op_probe$
+declare
+  owner_id text := current_setting('nf_mcp_test.user_id');
+  hash text := current_setting('nf_mcp_test.rw_hash');
+  current_revision bigint;
+  cards jsonb;
+  groups jsonb;
+  levels jsonb;
+  result jsonb;
+begin
+  select revision,
+         payload -> 'tables' -> 'local_national_focus_cards',
+         payload -> 'tables' -> 'local_national_focus_groups',
+         coalesce(
+           payload -> 'tables' -> 'local_national_focus_strengthening_levels',
+           '[]'::jsonb)
+  into current_revision, cards, groups, levels
+  from public.cloud_business_snapshots
+  where user_id = owner_id::uuid;
+
+  result := public.write_national_focus_mcp_snapshot(
+    hash, current_revision, cards, groups, levels,
+    'get_national_focus_tree', 'probe replays the payload it just read',
+    null
+  );
+  if result ->> 'no_op' is distinct from 'true' then
+    raise exception 'an identical write was not reported as a no-op';
+  end if;
+  if (result ->> 'revision')::bigint <> current_revision then
+    raise exception 'a no-op write advanced the revision';
+  end if;
+  if (select revision from public.cloud_business_snapshots
+      where user_id = owner_id::uuid) <> current_revision then
+    raise exception 'a no-op write changed the stored revision';
+  end if;
+end
+$no_op_probe$;
 
 rollback;

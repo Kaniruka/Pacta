@@ -2,6 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../plan/schedule_editor_dialogs.dart';
+import '../schedules/schedule_models.dart';
+import '../schedules/schedule_repository.dart';
+import '../tasks/task_models.dart';
 import '../theme/pacta_fonts.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
@@ -24,11 +28,19 @@ class NationalFocusCardLibraryPage extends StatefulWidget {
     required this.repository,
     this.selectCreatedCard = false,
     this.displayTimeZoneId,
+    this.scheduleRepository,
+    this.scheduleGoals = const [],
   });
 
   final NationalFocusRepository repository;
   final bool selectCreatedCard;
   final String? displayTimeZoneId;
+
+  /// 日程仓储；为空时卡片详情页不显示「点亮计划」区。
+  final ScheduleRepository? scheduleRepository;
+
+  /// 新建点亮计划时的任务来源。
+  final List<Goal> scheduleGoals;
 
   @override
   State<NationalFocusCardLibraryPage> createState() =>
@@ -226,6 +238,8 @@ class _NationalFocusCardLibraryPageState
                   onPlace: (card) => Navigator.of(context).pop(card),
                   onDelete: _deleteCard,
                   displayTimeZoneId: widget.displayTimeZoneId,
+                  scheduleRepository: widget.scheduleRepository,
+                  scheduleGoals: widget.scheduleGoals,
                 ),
               ),
               PactaPagerWheelCatcher(
@@ -253,12 +267,16 @@ class _LibraryCardList extends StatelessWidget {
     required this.onPlace,
     required this.onDelete,
     this.displayTimeZoneId,
+    this.scheduleRepository,
+    this.scheduleGoals = const [],
   });
 
   final NationalFocusRepository repository;
   final ValueChanged<NationalFocusCard> onPlace;
   final ValueChanged<NationalFocusCard> onDelete;
   final String? displayTimeZoneId;
+  final ScheduleRepository? scheduleRepository;
+  final List<Goal> scheduleGoals;
 
   @override
   Widget build(BuildContext context) => StreamBuilder<List<NationalFocusCard>>(
@@ -304,6 +322,8 @@ class _LibraryCardList extends StatelessWidget {
                     lightBlocked: false,
                     cascadeSourceLabel: null,
                     displayTimeZoneId: displayTimeZoneId,
+                    scheduleRepository: scheduleRepository,
+                    scheduleGoals: scheduleGoals,
                   ),
                 ),
               ),
@@ -1124,6 +1144,8 @@ class NationalFocusCardDetailPage extends StatelessWidget {
     required this.cascadeSourceLabel,
     this.cascadeSourceGroupName,
     this.displayTimeZoneId,
+    this.scheduleRepository,
+    this.scheduleGoals = const [],
   });
   final NationalFocusRepository repository;
   final NationalFocusCard card;
@@ -1134,6 +1156,15 @@ class NationalFocusCardDetailPage extends StatelessWidget {
   /// 「受国策组「XX」连带熄灭」，不再套用上游卡片的口径。
   final String? cascadeSourceGroupName;
   final String? displayTimeZoneId;
+
+  /// 日程仓储；为空时详情页不显示「点亮计划」区。
+  ///
+  /// 关联是只读信息加一个新建入口：本页从不自动点亮或熄灭卡片，点亮仍然
+  /// 是用户在国策页自己做的决定。
+  final ScheduleRepository? scheduleRepository;
+
+  /// 新建点亮计划时可选的任务来源；为空时编辑器只提供独立事项与国策卡两档。
+  final List<Goal> scheduleGoals;
 
   Future<void> _editCard(BuildContext context, NationalFocusCard card) =>
       Navigator.of(context).push<void>(
@@ -1225,6 +1256,19 @@ class NationalFocusCardDetailPage extends StatelessWidget {
                     key: const ValueKey('national-focus-detail-records-card'),
                     card: card,
                   ),
+                  if (scheduleRepository != null) ...[
+                    const SizedBox(height: PactaSpacing.lg),
+                    _LightingPlanSection(
+                      key: const ValueKey(
+                        'national-focus-detail-lighting-plan',
+                      ),
+                      repository: scheduleRepository!,
+                      repositoryOwner: repository,
+                      card: card,
+                      displayTimeZoneId: displayTimeZoneId,
+                      goals: scheduleGoals,
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -1253,6 +1297,137 @@ class _ExceptionNotesSection extends StatelessWidget {
       ),
     ],
   );
+}
+
+/// 国策卡详情里的「点亮计划」区。
+///
+/// 只读列出已经关联到这张卡的安排，并提供「安排点亮计划」这一个新建入口。
+/// 它从不自动点亮或熄灭卡片：关联表达的是"这件事服务于这张卡"，采纳与否
+/// 仍是用户在国策页做的判断。
+class _LightingPlanSection extends StatelessWidget {
+  const _LightingPlanSection({
+    super.key,
+    required this.repository,
+    required this.repositoryOwner,
+    required this.card,
+    required this.displayTimeZoneId,
+    required this.goals,
+  });
+
+  final ScheduleRepository repository;
+  final NationalFocusRepository repositoryOwner;
+  final NationalFocusCard card;
+  final String? displayTimeZoneId;
+  final List<Goal> goals;
+
+  Future<void> _createPlan(BuildContext context) async {
+    final zoneId = displayTimeZoneId;
+    if (zoneId == null) return;
+    final result = await showScheduleEditor(
+      context,
+      goals: goals,
+      displayTimeZoneId: zoneId,
+      initialDay: DateTime.now(),
+      nationalFocusCards: [card],
+      initialNationalFocusCardId: card.id,
+    );
+    if (result == null || !context.mounted) return;
+    try {
+      await repository.createSchedule(result.draft);
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('点亮计划没有保存，请稍后重试。')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(PactaSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text('点亮计划', style: theme.textTheme.titleMedium),
+                ),
+                TextButton.icon(
+                  key: const ValueKey(
+                    'national-focus-detail-add-lighting-plan',
+                  ),
+                  onPressed: displayTimeZoneId == null
+                      ? null
+                      : () => _createPlan(context),
+                  icon: const Icon(Icons.event_available),
+                  label: const Text('安排点亮计划'),
+                ),
+              ],
+            ),
+            const SizedBox(height: PactaSpacing.xs),
+            Text(
+              '在这里安排的事会标记为服务这张卡；点亮与否仍由你在国策页决定。',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: PactaSpacing.sm),
+            StreamBuilder<List<Schedule>>(
+              stream: repository.watchSchedulesForNationalFocusCard(card.id),
+              builder: (context, snapshot) {
+                final plans = snapshot.data ?? const <Schedule>[];
+                if (plans.isEmpty) {
+                  return Text(
+                    '还没有安排。',
+                    key: const ValueKey(
+                      'national-focus-detail-no-lighting-plan',
+                    ),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final plan in plans)
+                      Padding(
+                        padding: const EdgeInsets.only(top: PactaSpacing.xs),
+                        child: Row(
+                          children: [
+                            Icon(
+                              plan.isCompleted
+                                  ? Icons.check_circle
+                                  : Icons.circle_outlined,
+                              size: PactaIconSizes.sm,
+                              color: plan.isCompleted
+                                  ? theme.colorScheme.primary
+                                  : theme.colorScheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: PactaSpacing.sm),
+                            Expanded(
+                              child: Text(
+                                plan.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodyMedium,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 String? _requiredFieldError(String? value, String label) =>

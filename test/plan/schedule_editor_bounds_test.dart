@@ -257,14 +257,46 @@ void main() {
     await tester.tap(find.text('打开编辑器'));
     await tester.pumpAndSettle();
 
-    expect(find.text('独立事项（不关联任务）'), findsOneWidget);
+    // C7：关联目标改成三档分段控件，默认落在「独立事项」。
+    expect(find.text('独立事项'), findsWidgets);
+    final linkMode = find.byKey(const ValueKey('schedule-editor-link-mode'));
+    expect(linkMode, findsOneWidget);
+    expect(
+      tester.getSize(linkMode).width,
+      lessThanOrEqualTo(360),
+      reason: '分段在 360 宽内必须撑得下',
+    );
     expect(tester.takeException(), isNull, reason: '360 宽 + MiSans 下不应溢出');
 
-    // 打开任务下拉，菜单项同样不能溢出。
-    await tester.tap(find.byType(DropdownButtonFormField<String?>));
+    // 没有可关联的国策卡时不出现「关联国策卡」档：
+    // 一个永远选不出结果的档位比少一个档位更容易误导。
+    expect(find.text('关联国策卡'), findsNothing);
+    // 默认档下不渲染任何下拉。
+    expect(
+      find.byKey(const ValueKey('schedule-editor-task-link')),
+      findsNothing,
+      reason: '默认独立事项档不渲染任务下拉',
+    );
+
+    // 切到「关联任务」后任务下拉才出现；没有目标时它只有「不关联任务」一项，
+    // 这一段同时验证下拉菜单项在 360 宽下不溢出。
+    await tester.ensureVisible(find.text('关联任务'));
     await tester.pumpAndSettle();
-    expect(find.text('独立事项（不关联任务）'), findsWidgets);
+    await tester.tap(find.text('关联任务'));
+    await tester.pumpAndSettle();
+    final taskLink = find.byKey(const ValueKey('schedule-editor-task-link'));
+    expect(taskLink, findsOneWidget, reason: '切换档位后任务下拉应出现');
+    await tester.ensureVisible(taskLink);
+    await tester.pumpAndSettle();
+    await tester.tap(taskLink);
+    await tester.pumpAndSettle();
+    expect(find.text('不关联任务'), findsWidgets);
     expect(tester.takeException(), isNull, reason: '下拉菜单在 360 宽下不应溢出');
+    expect(
+      find.byKey(const ValueKey('schedule-editor-card-link')),
+      findsNothing,
+      reason: '任务档不渲染国策卡下拉',
+    );
   });
 
   testWidgets('跨夜窗口由结束日显式给出：春季 DST 缺口仍按当地日历日推进', (tester) async {

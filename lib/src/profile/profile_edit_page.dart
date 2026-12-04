@@ -66,6 +66,9 @@ class ProfileEditPage extends StatefulWidget {
 
 class _ProfileEditPageState extends State<ProfileEditPage> {
   final TextEditingController _nameController = TextEditingController();
+  // 个性签名控制器在 _load 完成后以账号当前值覆盖文本；首帧只作为空输入
+  // 存在，避免 late 字段在异步加载完成前被 build 访问。
+  final TextEditingController _signatureController = TextEditingController();
   Uint8List? _pickedAvatar;
   Uint8List? _cropSource;
   Uint8List? _storedAvatar;
@@ -89,12 +92,16 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   @override
   void dispose() {
     _nameController.dispose();
+    _signatureController.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
     final profile = await widget.repository.getProfile();
     if (!mounted) return;
+    // 个性签名随账号同步：本页不区分「未改过」与「改回原值」，始终用账号
+    // 当前值做编辑起点；保存时一并提交归一化后的文本。
+    _signatureController.text = profile.personalSignature;
     setState(() {
       if (!_nameEdited) _nameController.text = profile.displayName;
       _storedAvatar = profile.avatar?.bytes;
@@ -240,6 +247,9 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
               ),
         clearAvatar: _clearAvatar,
         timeZoneId: requestedTimeZoneId,
+        personalSignature: normalizePersonalSignature(
+          _signatureController.text,
+        ),
       );
       if (!mounted) return;
       // 账号时区可能已被另一台设备更新。账号存储按修订号保留了最新接受值，
@@ -489,6 +499,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                   _avatarSection(context),
                   const SizedBox(height: 20),
                   TextField(
+                    key: const ValueKey('profile-nickname-field'),
                     controller: _nameController,
                     onChanged: (_) => _nameEdited = true,
                     enabled: !_busy,
@@ -497,6 +508,20 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                       labelText: '昵称',
                       border: OutlineInputBorder(),
                     ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    key: const ValueKey('profile-signature-field'),
+                    controller: _signatureController,
+                    enabled: !_busy,
+                    decoration: const InputDecoration(
+                      labelText: '个性签名',
+                      hintText: '写一句提醒或激励自己的话（选填）',
+                      counterText: '',
+                    ),
+                    maxLength: maxPersonalSignatureLength,
+                    maxLines: 2,
+                    textInputAction: TextInputAction.done,
                   ),
                   const SizedBox(height: 8),
                   _timeZoneSection(context),

@@ -24,9 +24,14 @@ import 'cloud_sync_result.dart';
 /// `cascade_source_group_id`，失败记录的 `tree_snapshot` 升级为
 /// `{"cards": [...], "groups": [...]}` 对象。
 ///
-/// 客户端与读取侧都只走这一版：v5 是严格当前形状，缺表缺列整体拒绝；旧版
-/// v1–v4 载荷不再被接受，客户端也不写出任何旧版形状。
-const int cloudSnapshotSchemaVersion = 5;
+/// 版本 6（Wave 2 Stage 1）在 v5 之上加入：`local_national_focus_card_edits`
+/// 整表（第 20 张业务表，纯追加的编辑历史）、日程与重复规则上的
+/// `national_focus_card_id`（可空，与 `task_id` 互斥）。账号签名
+/// `personal_signature` 属于账号资料，不进入业务快照。
+///
+/// 客户端与读取侧都只走这一版：v6 是严格当前形状，缺表缺列整体拒绝；旧版
+/// v1–v5 载荷不再被接受，客户端也不写出任何旧版形状。
+const int cloudSnapshotSchemaVersion = 6;
 
 /// 同一上传请求被用于不同内容（服务端 PT422）。自动上传必须停止并检查，
 /// 不能把它改写成新请求。
@@ -761,6 +766,9 @@ class CloudSnapshotRepository {
     'local_national_focus_groups',
     'local_national_focus_cards',
     'local_national_focus_strengthening_levels',
+    // v6 的卡片编辑历史。紧跟强化等级、位于卡片之后：导入按本列表顺序写入，
+    // 引用目标（卡片）必须先于引用它的行落地。
+    'local_national_focus_card_edits',
     'local_national_focus_maintenance',
     'local_national_focus_failures',
     'focus_precedent_rules',
@@ -1305,6 +1313,15 @@ class CloudSnapshotRepository {
       'SELECT id FROM local_national_focus_cards WHERE user_id = ?)',
       [userId, userId],
     );
+    // 编辑历史与卡片、强化等级同级：属于用户写下的内容，替换本机数据之外的
+    // 重置一律整表保留；只有卡片本身被重置删掉时，那些再也解释不了的编辑
+    // 记录才随卡一起消失——否则快照会带悬空 card_id 而整体校验失败。
+    await database.customStatement(
+      'DELETE FROM local_national_focus_card_edits WHERE user_id = ? '
+      'AND card_id NOT IN ('
+      'SELECT id FROM local_national_focus_cards WHERE user_id = ?)',
+      [userId, userId],
+    );
     // 组本身一行都不删；只有父卡被删（或本来就不存在）时才回到根，与保留卡
     // 的回根规则一致。留着悬空引用会让整份快照校验失败，组也会变得无法解释。
     await database.customStatement(
@@ -1509,6 +1526,11 @@ class CloudSnapshotRepository {
     // 指向它，缺表就无法判断这些引用是“顶层”还是“组不存在”。
     if (rawTables['local_national_focus_groups'] is! List) {
       throw StateError('快照缺少国策组表，已整体拒绝；请重新上传完整快照。');
+    }
+    // v6：卡片编辑历史整表随快照同步。缺表就分不清"这棵树没有编辑历史"
+    // 与"这一端没带编辑历史"，按严格当前形状整体拒绝。
+    if (rawTables['local_national_focus_card_edits'] is! List) {
+      throw StateError('快照缺少国策卡编辑历史表，已整体拒绝；请重新上传完整快照。');
     }
     const expectedTables = _businessTables;
     if (rawTables.keys.length != expectedTables.length ||
@@ -1771,6 +1793,75 @@ class CloudSnapshotRepository {
         );
       }
     }
+    // v6：卡片编辑历史。纯追加的记录表，逐字段成立才写回本机；任何一条
+    // 形状不成立都整体拒绝，避免把无法解释的历史同步到别的设备。
+    for (final row in tables['local_national_focus_card_edits']!) {
+      final editId = row['id'];
+      requireRule(
+        editId is String && editId.trim().isNotEmpty,
+        '快照里的国策卡编辑记录缺少标识，已整体拒绝；请重新上传完整快照。',
+      );
+      final editOwner = row['user_id'];
+      requireRule(
+        editOwner is String && editOwner.isNotEmpty,
+        '快照里的国策卡编辑记录缺少归属账号，已整体拒绝；请重新上传完整快照。',
+      );
+      final editCardId = row['card_id'];
+      requireRule(
+        editCardId is String && editCardId.isNotEmpty,
+        '快照里的国策卡编辑记录缺少卡片标识，已整体拒绝；请重新上传完整快照。',
+      );
+      requireReference(
+        cardIds.contains(editCardId),
+        'National Focus card edit reference',
+      );
+      // 来源只有本机界面与 MCP 两条写入路径；其它值无法解释这次改动是谁做的。
+      final editSource = row['source'];
+      requireRule(
+        editSource == 'app' || editSource == 'mcp',
+        '快照里的国策卡编辑来源不是 app 或 mcp，已整体拒绝；请重新上传完整快照。',
+      );
+      final editOperation = row['operation'];
+      requireRule(
+        editOperation is String && editOperation.trim().isNotEmpty,
+        '快照里的国策卡编辑操作名为空，已整体拒绝；请重新上传完整快照。',
+      );
+      final editName = row['name'];
+      requireRule(
+        editName is String && editName.trim().isNotEmpty,
+        '快照里的国策卡编辑记录卡名为空，已整体拒绝；请重新上传完整快照。',
+      );
+      final editAction = row['action'];
+      requireRule(
+        editAction is String && editAction.trim().isNotEmpty,
+        '快照里的国策卡编辑记录行动内容为空，已整体拒绝；请重新上传完整快照。',
+      );
+      // 时间列在 SQLite 里是 Unix 秒；只接受能还原成公历时间的整数。
+      final editedAt = row['edited_at'];
+      requireRule(
+        editedAt is int &&
+            editedAt >= _minSnapshotTimestampSeconds &&
+            editedAt <= _maxSnapshotTimestampSeconds,
+        '快照里的国策卡编辑时间不是合法时间戳，已整体拒绝；请重新上传完整快照。',
+      );
+      // 强化等级与卡片主表同一契约：null 或 1..5。
+      final editLevel = row['active_strengthening_level'];
+      requireRule(
+        editLevel == null ||
+            (editLevel is int && editLevel >= 1 && editLevel <= 5),
+        '快照里的国策卡编辑强化等级越界，已整体拒绝；请重新上传完整快照。',
+      );
+      requireRule(
+        _isJsonArray(row['strengthening_levels_json']),
+        '快照里的国策卡编辑强化等级内容不是 JSON 数组，已整体拒绝；'
+        '请重新上传完整快照。',
+      );
+      requireRule(
+        _isJsonArray(row['changed_fields_json']),
+        '快照里的国策卡编辑改动字段不是 JSON 数组，已整体拒绝；'
+        '请重新上传完整快照。',
+      );
+    }
     // 失败记录冻结的是 v5 的整棵树对象：{"cards": [...], "groups": [...]}。
     // 裸数组是已废弃的 v4 形状，按脏数据整体拒绝，不做兼容读取。
     for (final row in tables['local_national_focus_failures']!) {
@@ -1873,6 +1964,13 @@ class CloudSnapshotRepository {
         ruleTaskId == null || taskIds.contains(ruleTaskId),
         'Schedule recurrence Task reference',
       );
+      // v6：规则模板同样可以挂国策卡，契约与实例一致。
+      _requireNationalFocusCardLink(
+        row,
+        cardIds,
+        requireRule,
+        requireReference,
+      );
       // 规则模板的提醒偏移与普通实例共用同一契约：null 或 0..10080 分钟。
       // 类型（小数/字符串）与缺键已由 SQLite 列类型和严格列集合提前拒绝；
       // 这里补上范围，避免越界值在恢复后随懒展开扩散到实例。
@@ -1914,6 +2012,15 @@ class CloudSnapshotRepository {
       if (taskId != null) {
         requireReference(taskIds.contains(taskId), 'Schedule Task reference');
       }
+      // v6：日程可以改成挂国策卡。值只能是 null 或已去首尾空白的非空字符串，
+      // 非空时必须指向本份载荷里的卡片，且与 task_id 互斥——一条日程不可能
+      // 同时是一条任务和一张国策卡的执行项。
+      _requireNationalFocusCardLink(
+        row,
+        cardIds,
+        requireRule,
+        requireReference,
+      );
       final title = row['title'];
       requireReference(
         title is String && title.trim().isNotEmpty,
@@ -2006,6 +2113,29 @@ class CloudSnapshotRepository {
     }
   }
 
+  /// v6 的国策卡链接契约：`national_focus_card_id` 只能是 null 或合法的
+  /// 卡片引用，且与 `task_id` 互斥。
+  ///
+  /// 日程实例与重复规则模板共用这一份判断：两处写的是同一个业务字段，读回
+  /// 时的可接受形状也必须一致，否则恢复后会得到"规则能挂、实例不能挂"的
+  /// 半截数据。
+  void _requireNationalFocusCardLink(
+    Map<String, Object?> row,
+    Set<Object?> cardIds,
+    void Function(bool valid, String message) requireRule,
+    void Function(bool valid, String label) requireReference,
+  ) {
+    final cardId = row['national_focus_card_id'];
+    requireRule(
+      cardId == null ||
+          (cardId is String && cardId.isNotEmpty && cardId == cardId.trim()),
+      '快照中的国策卡日程引用格式无效，已整体拒绝；请重新上传完整快照。',
+    );
+    if (cardId == null) return;
+    requireReference(cardIds.contains(cardId), 'National Focus schedule card');
+    requireRule(row['task_id'] == null, '快照里的日程同时挂在任务与国策卡上，已整体拒绝；请重新上传完整快照。');
+  }
+
   bool _isCalendarDate(Object? value) {
     if (value is! String) return false;
     try {
@@ -2023,6 +2153,18 @@ class CloudSnapshotRepository {
     } on Object {
       return false;
     }
+  }
+
+  /// JSON 数组文本：结构列（强化等级内容、改动字段）只接受可解析的数组。
+  bool _isJsonArray(Object? value) {
+    if (value is! String) return false;
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(value);
+    } on FormatException {
+      return false;
+    }
+    return decoded is List;
   }
 
   /// 星期集合的存储形式：整数数组。非法内容返回 null，由调用方拒绝整份载荷。
@@ -2158,6 +2300,7 @@ class CloudSnapshotRepository {
       'effective_from',
       'checkpoint_at',
       'last_settled_checkpoint_at',
+      'edited_at',
     };
     DateTime? latest;
     final tables = payload['tables'] as Map<String, dynamic>;
@@ -2261,6 +2404,13 @@ class CloudSnapshotRepository {
 /// 201 行夹具在 pumpAndSettle 里永久挂起），同时保留对长年积累大库的优化。
 /// 两条路径共用同一个 [_fingerprintDigest]，摘要字节完全一致。
 const int _isolateFingerprintRowThreshold = 2000;
+
+/// 快照时间戳列的可接受区间（Unix 秒）：1970-01-01 起，到 9999-12-31 止。
+///
+/// SQLite 里日期列是整数秒；超出这个区间的值无法还原成公历时间，会在恢复
+/// 后把 DateTime 构造炸掉，因此在写入本机之前就整体拒绝。
+const int _minSnapshotTimestampSeconds = 0;
+const int _maxSnapshotTimestampSeconds = 253402300799;
 
 /// FNV-1a 变更指纹；只在本地做变更检测，从不当完整性边界。
 ///

@@ -29,7 +29,7 @@ void main() {
 
     expect(cleaned, isTrue);
     await _expectUserRows(database, 'old-user-id', 0);
-    await _expectUserRows(database, 'new-user-id', 19);
+    await _expectUserRows(database, 'new-user-id', 20);
   });
 }
 
@@ -82,6 +82,20 @@ Future<void> _seedUser(PactaDatabase db, String userId) async {
           levelNumber: 1,
           createdAt: now,
           updatedAt: now,
+        ),
+      );
+  await db
+      .into(db.localNationalFocusCardEdits)
+      .insert(
+        LocalNationalFocusCardEditsCompanion.insert(
+          id: 'edit-$userId',
+          userId: userId,
+          cardId: 'card-$userId',
+          editedAt: now,
+          source: 'app',
+          operation: 'create_card',
+          name: '工作启动',
+          action: 'write first step',
         ),
       );
   await db
@@ -256,6 +270,9 @@ Future<void> _expectUserRows(PactaDatabase db, String userId, int count) async {
     )..where((row) => row.userId.equals(userId))).get(),
     await (db.select(
       db.localNationalFocusStrengtheningLevels,
+    )..where((row) => row.userId.equals(userId))).get(),
+    await (db.select(
+      db.localNationalFocusCardEdits,
     )..where((row) => row.userId.equals(userId))).get(),
     await (db.select(
       db.localNationalFocusMaintenance,

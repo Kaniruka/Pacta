@@ -44,6 +44,7 @@ class _ConflictRemote implements ProfileRemote {
     required DateTime updatedAt,
     String? displayTimeZoneId,
     int? timeZoneRevision,
+    String? personalSignature,
   }) async {
     lastRequestedZone = displayTimeZoneId;
     lastRequestedRevision = timeZoneRevision;
@@ -95,6 +96,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.widgetWithText(ChoiceChip, '伦敦'));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ChoiceChip, '伦敦'));
     await tester.pumpAndSettle();
     // 时区对照行把保存按钮推到首屏之外，先滚动到它再点。

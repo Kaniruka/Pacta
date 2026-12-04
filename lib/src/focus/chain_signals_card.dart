@@ -58,6 +58,7 @@ class FocusStreakBadge extends StatelessWidget {
     super.key,
     required this.current,
     this.semanticsLabel,
+    this.textStyle,
   });
 
   final int current;
@@ -65,11 +66,18 @@ class FocusStreakBadge extends StatelessWidget {
   /// 读屏用的完整句子；为空时只读胶囊文本。
   final String? semanticsLabel;
 
+  /// 胶囊字阶；为空时用 [PactaStatusBadge] 默认的 `labelSmall`。
+  ///
+  /// 放进分段按钮（「精锐」「普通」）时由调用方传同一字阶，否则同一段
+  /// 文字里 `#7` 会明显小于档位名。
+  final TextStyle? textStyle;
+
   @override
   Widget build(BuildContext context) {
     final badge = PactaStatusBadge(
       label: '#$current',
       tone: focusStreakTone(current),
+      textStyle: textStyle,
     );
     final label = semanticsLabel;
     if (label == null) return badge;
@@ -86,10 +94,14 @@ class FocusModeSegmentLabel extends StatelessWidget {
     super.key,
     required this.mode,
     required this.current,
+    this.textStyle,
   });
 
   final FocusChainMode mode;
   final int current;
+
+  /// 与所在分段按钮正文同字阶；为空时沿用胶囊默认字阶。
+  final TextStyle? textStyle;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -97,7 +109,7 @@ class FocusModeSegmentLabel extends StatelessWidget {
     children: [
       Text(mode.label, maxLines: 1, softWrap: false),
       const SizedBox(width: PactaSpacing.xs),
-      FocusStreakBadge(current: current),
+      FocusStreakBadge(current: current, textStyle: textStyle),
     ],
   );
 }

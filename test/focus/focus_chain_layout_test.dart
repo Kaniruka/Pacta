@@ -95,7 +95,7 @@ void main() {
     await _disposeWidget(tester);
   });
 
-  testWidgets('选择任务页的连续任务卡片相隔 8dp', (tester) async {
+  testWidgets('选择任务页的目标分组整体是一张卡', (tester) async {
     final fixture = await _Fixture.create();
     addTearDown(fixture.dispose);
     await _mount(tester, fixture);
@@ -103,14 +103,43 @@ void main() {
     await tester.tap(find.text('选择任务'));
     await tester.pumpAndSettle();
 
-    final cards = find.descendant(
+    // Stage 3：目标分组整体是一张 M3 Card，组内任务行是同一张卡里的
+    // ListTile。间距因此落在「组卡与组卡之间」，而不是「任务卡与任务卡之间」；
+    // 任务行同属一张卡，之间没有卡片间距，所以这里不再断言 8dp 卡片间距。
+    final groups = find.descendant(
       of: find.byType(FocusTaskPickerPage),
-      matching: find.byType(Card),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is Card &&
+            widget.key is ValueKey<String> &&
+            (widget.key! as ValueKey<String>).value.startsWith(
+              'focus-task-group-',
+            ) &&
+            !(widget.key! as ValueKey<String>).value.contains('toggle'),
+      ),
     );
-    expect(cards, findsNWidgets(2));
-    final first = tester.getRect(cards.at(0));
-    final second = tester.getRect(cards.at(1));
-    expect(second.top - first.bottom, PactaSpacing.sm);
+    expect(groups, findsOneWidget, reason: '本 fixture 只有一个目标分组');
+
+    // 组内两个任务都以 ListTile 呈现，且都在同一张组卡内。
+    final tiles = find.descendant(
+      of: find.byType(FocusTaskPickerPage),
+      matching: find.byType(ListTile),
+    );
+    expect(
+      tester.widgetList<ListTile>(tiles).length,
+      greaterThanOrEqualTo(2),
+      reason: '组内两个任务都以 ListTile 呈现',
+    );
+    for (final element in tiles.evaluate()) {
+      expect(
+        find.ancestor(
+          of: find.byElementPredicate((e) => e == element),
+          matching: groups,
+        ),
+        findsOneWidget,
+        reason: '任务行必须在组卡内部',
+      );
+    }
     expect(tester.takeException(), isNull);
     await _disposeWidget(tester);
   });

@@ -63,6 +63,7 @@ class _FakeProfileRemote implements ProfileRemote {
     required DateTime updatedAt,
     String? displayTimeZoneId,
     int? timeZoneRevision,
+    String? personalSignature,
   }) async {
     saveCalls++;
     timeZoneWrites.add(displayTimeZoneId);

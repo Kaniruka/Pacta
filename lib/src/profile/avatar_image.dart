@@ -15,6 +15,9 @@ const int maxAvatarEdgePixels = 384;
 /// Longest accepted display name, counted in user-perceived characters.
 const int maxDisplayNameLength = 32;
 
+/// Longest accepted personal signature, counted in user-perceived characters.
+const int maxPersonalSignatureLength = 60;
+
 enum AvatarImageFormat {
   png('image/png', 'PNG'),
   jpeg('image/jpeg', 'JPEG');
@@ -178,4 +181,15 @@ String validateDisplayName(String value) {
     throw const AvatarValidationException('昵称最多 32 个字符。');
   }
   return trimmed;
+}
+
+String normalizePersonalSignature(String value) =>
+    value.replaceAll(RegExp(r'[\r\n]+'), ' ').trim();
+
+String validatePersonalSignature(String value) {
+  final normalized = normalizePersonalSignature(value);
+  if (normalized.characters.length > maxPersonalSignatureLength) {
+    throw const AvatarValidationException('个性签名最多 60 个字符。');
+  }
+  return normalized;
 }

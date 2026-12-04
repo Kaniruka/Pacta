@@ -94,6 +94,7 @@ class Schedule {
     this.isCompleted = false,
     this.completedAt,
     this.taskId,
+    this.nationalFocusCardId,
     this.reminderMinutesBefore,
     this.origin = ScheduleOrigin.owned,
     this.sourceIds = const [],
@@ -125,6 +126,10 @@ class Schedule {
 
   /// Null means the schedule stands alone (for example, picking up a parcel).
   final String? taskId;
+
+  /// National focus card this schedule is linked to as a lighting plan.
+  /// Mutually exclusive with [taskId]: at most one may be non-null.
+  final String? nationalFocusCardId;
 
   /// Optional reminder offset in minutes before [startsAt]. Notification
   /// delivery is not part of this model; an unset value produces no reminder.
@@ -188,6 +193,8 @@ class Schedule {
     bool clearCompletedAt = false,
     String? taskId,
     bool clearTaskId = false,
+    String? nationalFocusCardId,
+    bool clearNationalFocusCardId = false,
     int? reminderMinutesBefore,
     bool clearReminder = false,
     ScheduleOrigin? origin,
@@ -217,6 +224,9 @@ class Schedule {
     isCompleted: isCompleted ?? this.isCompleted,
     completedAt: clearCompletedAt ? null : (completedAt ?? this.completedAt),
     taskId: clearTaskId ? null : (taskId ?? this.taskId),
+    nationalFocusCardId: clearNationalFocusCardId
+        ? null
+        : (nationalFocusCardId ?? this.nationalFocusCardId),
     reminderMinutesBefore: clearReminder
         ? null
         : (reminderMinutesBefore ?? this.reminderMinutesBefore),
@@ -284,10 +294,15 @@ class ScheduleDraft {
     required this.window,
     this.notes = '',
     this.taskId,
+    this.nationalFocusCardId,
   });
 
   final String title;
   final String notes;
   final ScheduleWindow window;
   final String? taskId;
+
+  /// National focus card this draft links to as a lighting plan.
+  /// Mutually exclusive with [taskId].
+  final String? nationalFocusCardId;
 }

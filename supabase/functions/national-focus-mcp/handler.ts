@@ -3,9 +3,11 @@ import {
   projectNationalFocusMetadata,
   projectNationalFocusSnapshot,
   projectNationalFocusHistory,
+  projectNationalFocusCardEdits,
   nationalFocusDateBounds,
   summarizeFailureEvent,
 } from './projection.ts';
+import { cardEditRowsFromDiff } from './card_edits.ts';
 import {
   applyCreateCard,
   applyUpdateCard,
@@ -139,6 +141,25 @@ const failureTool = {
       expected_revision: { type: 'integer', minimum: 1 },
     },
     required: ['event_id', 'expected_revision'],
+    additionalProperties: false,
+  },
+  annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+};
+
+const listCardEditsTool = {
+  name: 'list_national_focus_card_edits',
+  description:
+    'Read the hidden edit history of National Focus cards: every substantive create/rename/edit/strengthening change, newest first. Use it before proposing substantive changes to guess where the user\'s friction is (which fields they keep rewriting, how actions shrink over time) instead of asking them to restate it. Omit card_id to read across the whole library. Paginate with the returned next_cursor; limit 1–100 (default 20).',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      card_id: { type: 'string', minLength: 1, maxLength: 200 },
+      since: { type: 'string', format: 'date-time' },
+      until: { type: 'string', format: 'date-time' },
+      limit: { type: 'integer', minimum: 1, maximum: 100 },
+      cursor: { type: 'string', maxLength: 4096 },
+      expected_revision: { type: 'integer', minimum: 1 },
+    },
     additionalProperties: false,
   },
   annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -378,7 +399,7 @@ const disbandGroupTool = {
 const batchMutateTool = {
   name: 'batch_mutate_national_focus',
   description:
-    'Apply 1–40 create/update/move/set_deleted/create_group/update_group/set_group_members/disband_group operations atomically under one expected_revision check, cloud backup, and audit entry. Align drafts and confirm cloud freshness with the user first. Note: newly created cards must commit to Library in batch 1 before moving or grouping them in batch 2.',
+    'Apply 1–40 create/update/move/set_deleted/create_group/update_group/set_group_members/disband_group operations atomically under one expected_revision check, cloud backup, and audit entry. Create and create_group accept a temp_id, and later operations in the same batch may reference that temp_id — so creating a card and mounting or grouping it in one batch is supported. Align drafts and confirm cloud freshness with the user first.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -403,6 +424,12 @@ const batchMutateTool = {
                 'set_group_members',
                 'disband_group',
               ],
+            },
+            temp_id: {
+              type: 'string',
+              minLength: 1,
+              maxLength: 100,
+              description: 'Only on create and create_group. Later operations in the same batch may reference this temp_id instead of a real id.',
             },
             card_id: { type: 'string', minLength: 1, maxLength: 200 },
             group_id: { type: 'string', minLength: 1, maxLength: 200 },
@@ -444,6 +471,7 @@ const READONLY_TOOLS = [
   cardTool,
   historyTool,
   failureTool,
+  listCardEditsTool,
   listIconsTool,
   listSkillsTool,
   getSkillTool,
@@ -971,12 +999,13 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
                           : ['expected_revision', 'group_id'],
           );
           const batchOpAllowed: Record<string, Set<string>> = {
-            create: new Set(['op', ...cardEditFields]),
+            create: new Set(['op', 'temp_id', ...cardEditFields]),
             update: new Set(['op', 'card_id', ...cardEditFields]),
             move: new Set(['op', 'card_id', 'is_in_tree', 'parent_id', 'parent_group_id']),
             set_deleted: new Set(['op', 'card_id', 'deleted']),
             create_group: new Set([
               'op',
+              'temp_id',
               'name',
               'icon_key',
               'allowed_failures',
@@ -1075,6 +1104,12 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
               p_strengthening_levels: batchOutcome.strengtheningLevels,
               p_tool_name: name,
               p_summary: batchOutcome.summary,
+              p_card_edits: cardEditRowsFromDiff(
+                rawTables.local_national_focus_cards,
+                batchOutcome.cards,
+                ownerId,
+                nowEpoch,
+              ),
             });
             const updatedMeta = projectNationalFocusMetadata(updatedMetaRaw);
             const projected = projectNationalFocusSnapshot({
@@ -1095,6 +1130,7 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
               operations_applied: batchOutcome.operationsApplied,
               created_card_ids: batchOutcome.createdCardIds,
               created_group_ids: batchOutcome.createdGroupIds,
+              created_temp_ids: batchOutcome.createdTempIds,
               mutated_card_ids: batchOutcome.mutatedCardIds,
               mutated_group_ids: batchOutcome.mutatedGroupIds,
               cards: touchedCards,
@@ -1132,6 +1168,12 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
             p_strengthening_levels: outcome.strengtheningLevels,
             p_tool_name: name,
             p_summary: outcome.summary,
+            p_card_edits: cardEditRowsFromDiff(
+              rawTables.local_national_focus_cards,
+              outcome.cards,
+              ownerId,
+              nowEpoch,
+            ),
           });
           const updatedMeta = projectNationalFocusMetadata(updatedMetaRaw);
           const projected = projectNationalFocusSnapshot({
@@ -1164,6 +1206,80 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
               : {}),
             summary: outcome.summary,
             reminder: 'Cloud snapshot updated with automatic backup. Manually download in Pacta App to apply to a device.',
+          });
+        }
+
+        if (name === listCardEditsTool.name) {
+          const allowedKeys = new Set([
+            'card_id',
+            'since',
+            'until',
+            'limit',
+            'cursor',
+            'expected_revision',
+          ]);
+          const limit = args.limit === undefined ? 20 : args.limit;
+          if (
+            Object.keys(args).some((key) => !allowedKeys.has(key))
+            || (args.card_id !== undefined
+              && (typeof args.card_id !== 'string'
+                || !args.card_id.trim()
+                || args.card_id.length > 200))
+            || (args.since !== undefined && typeof args.since !== 'string')
+            || (args.until !== undefined && typeof args.until !== 'string')
+            || !Number.isSafeInteger(limit)
+            || Number(limit) < 1
+            || Number(limit) > 100
+            || (args.cursor !== undefined && typeof args.cursor !== 'string')
+            || (args.expected_revision !== undefined
+              && (!Number.isSafeInteger(args.expected_revision)
+                || Number(args.expected_revision) < 1))
+          ) {
+            return failure(-32602, 'Invalid tool arguments');
+          }
+          const rawEdits = await store.rpc(
+            'read_national_focus_mcp_card_edits_snapshot',
+            {
+              p_token_hash: tokenHash,
+              ...(args.card_id === undefined ? {} : { p_card_id: args.card_id }),
+              ...(args.since === undefined ? {} : { p_since: args.since }),
+              ...(args.until === undefined ? {} : { p_until: args.until }),
+              p_limit: limit,
+              ...(args.cursor === undefined ? {} : { p_cursor: args.cursor }),
+              ...(args.expected_revision === undefined
+                ? {}
+                : { p_expected_revision: args.expected_revision }),
+            },
+          );
+          const edits = projectNationalFocusCardEdits(rawEdits);
+          if (
+            args.expected_revision !== undefined
+            && edits.metadata.revision !== args.expected_revision
+          ) {
+            return toolResult(
+              {
+                metadata: edits.metadata,
+                error: {
+                  code: 'snapshot_changed',
+                  recovery: 'Read metadata again and restart the edit history query.',
+                },
+              },
+              true,
+            );
+          }
+          await auditRead(
+            args.card_id === undefined
+              ? '读取国策卡编辑历史'
+              : '读取国策卡编辑历史 ' + String(args.card_id),
+            edits.metadata.revision,
+          );
+          return toolResult({
+            metadata: edits.metadata,
+            card_edits: edits.edits,
+            next_cursor: edits.nextCursor,
+            truncated: edits.nextCursor !== null,
+            limitations:
+              'Edit history is capped at the 50 most recent entries per card and only exists once the device uploaded a schema version 6 snapshot. It records substantive field changes; icon-only edits are not recorded. Use it to infer friction, not as a complete audit log.',
           });
         }
 

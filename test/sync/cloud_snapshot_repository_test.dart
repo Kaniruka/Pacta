@@ -1418,6 +1418,222 @@ void main() {
     });
   });
 
+  group('v6 国策卡编辑历史与卡链接载荷', () {
+    test('v6 载荷把编辑历史与日程卡链接完整往返，且业务表共 20 张', () async {
+      await _seedGroupTree(database, userId: 'user-a');
+      await _seedCardEdit(database, userId: 'user-a');
+      await _seedCardSchedule(database, userId: 'user-a');
+      final local = await repository.captureLocalState();
+      final tables = local.payload['tables'] as Map<String, dynamic>;
+      expect(tables.keys, hasLength(20));
+      expect(
+        tables.keys.toList().indexOf('local_national_focus_card_edits'),
+        tables.keys.toList().indexOf('local_national_focus_cards') + 2,
+        reason: '编辑历史必须排在卡片与强化等级之后，导入时引用目标已落库',
+      );
+
+      await repository.uploadLocal(
+        expectedRevision: 0,
+        expectedFingerprint: local.fingerprint,
+      );
+      await database.delete(database.localNationalFocusCardEdits).go();
+      await database.delete(database.localSchedules).go();
+      final beforeDownload = await repository.captureLocalState();
+      await repository.downloadCloud(
+        expectedRevision: 1,
+        expectedFingerprint: beforeDownload.fingerprint,
+      );
+
+      final edit = await database
+          .select(database.localNationalFocusCardEdits)
+          .getSingle();
+      expect(edit.cardId, 'card-member');
+      expect(edit.source, 'mcp');
+      expect(edit.operation, 'mcp_update_card');
+      expect(edit.name, '组成员');
+      expect(edit.action, '执行');
+      expect(edit.changedFieldsJson, '["name"]');
+      expect(edit.editedAt.toUtc(), DateTime.utc(2026, 11, 20, 4));
+      final schedule = await database
+          .select(database.localSchedules)
+          .getSingle();
+      expect(schedule.nationalFocusCardId, 'card-member');
+      expect(schedule.taskId, isNull);
+    });
+
+    test('日程挂到不存在的国策卡时整体拒绝', () async {
+      await _seedGroupTree(database, userId: 'user-a');
+      await _seedCardSchedule(database, userId: 'user-a');
+      final local = await repository.captureLocalState();
+      final tables = Map<String, dynamic>.from(local.payload['tables'] as Map);
+      ((tables['local_schedules'] as List).single
+              as Map<String, dynamic>)['national_focus_card_id'] =
+          'card-missing';
+      await _expectSnapshotRejected(
+        repository: repository,
+        remote: remote,
+        local: local,
+        payload: <String, dynamic>{...local.payload, 'tables': tables},
+        matcher: isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('National Focus schedule card'),
+        ),
+      );
+    });
+
+    test('日程同时挂任务与国策卡时整体拒绝', () async {
+      await _seedGroupTree(database, userId: 'user-a');
+      await _addGoal(database, userId: 'user-a', id: 'goal-card', title: '目标');
+      await _addTask(
+        database,
+        userId: 'user-a',
+        goalId: 'goal-card',
+        id: 'task-linked',
+      );
+      await _seedCardSchedule(database, userId: 'user-a');
+      final local = await repository.captureLocalState();
+      final tables = Map<String, dynamic>.from(local.payload['tables'] as Map);
+      // 两端都是真实引用：任务存在、卡片也存在，只有「同时挂两个」这一点违规。
+      ((tables['local_schedules'] as List).single
+              as Map<String, dynamic>)['task_id'] =
+          'task-linked';
+      await _expectSnapshotRejected(
+        repository: repository,
+        remote: remote,
+        local: local,
+        payload: <String, dynamic>{...local.payload, 'tables': tables},
+        matcher: isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('同时挂在任务与国策卡上'),
+        ),
+      );
+    });
+
+    test('重复规则的国策卡链接与实例共用同一份契约', () async {
+      await _seedGroupTree(database, userId: 'user-a');
+      await _seedCardSchedule(database, userId: 'user-a', withRule: true);
+      final local = await repository.captureLocalState();
+      final tables = Map<String, dynamic>.from(local.payload['tables'] as Map);
+      ((tables['local_schedule_recurrences'] as List).single
+              as Map<String, dynamic>)['national_focus_card_id'] =
+          'card-missing';
+      await _expectSnapshotRejected(
+        repository: repository,
+        remote: remote,
+        local: local,
+        payload: <String, dynamic>{...local.payload, 'tables': tables},
+        matcher: isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('National Focus schedule card'),
+        ),
+      );
+    });
+
+    test('缺编辑历史表的载荷整体拒绝', () async {
+      final local = await repository.captureLocalState();
+      final tables = Map<String, dynamic>.from(local.payload['tables'] as Map)
+        ..remove('local_national_focus_card_edits');
+      await _expectSnapshotRejected(
+        repository: repository,
+        remote: remote,
+        local: local,
+        payload: <String, dynamic>{...local.payload, 'tables': tables},
+        matcher: isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('国策卡编辑历史表'),
+        ),
+      );
+    });
+
+    test('编辑记录来源不是 app/mcp 时整体拒绝', () async {
+      await _seedGroupTree(database, userId: 'user-a');
+      await _seedCardEdit(database, userId: 'user-a');
+      final local = await repository.captureLocalState();
+      final tables = Map<String, dynamic>.from(local.payload['tables'] as Map);
+      ((tables['local_national_focus_card_edits'] as List).single
+              as Map<String, dynamic>)['source'] =
+          'plugin';
+      await _expectSnapshotRejected(
+        repository: repository,
+        remote: remote,
+        local: local,
+        payload: <String, dynamic>{...local.payload, 'tables': tables},
+        matcher: isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('编辑来源不是 app 或 mcp'),
+        ),
+      );
+    });
+
+    test('编辑记录指向不存在的卡片时整体拒绝', () async {
+      await _seedGroupTree(database, userId: 'user-a');
+      await _seedCardEdit(database, userId: 'user-a');
+      final local = await repository.captureLocalState();
+      final tables = Map<String, dynamic>.from(local.payload['tables'] as Map);
+      ((tables['local_national_focus_card_edits'] as List).single
+              as Map<String, dynamic>)['card_id'] =
+          'card-missing';
+      await _expectSnapshotRejected(
+        repository: repository,
+        remote: remote,
+        local: local,
+        payload: <String, dynamic>{...local.payload, 'tables': tables},
+        matcher: isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('National Focus card edit reference'),
+        ),
+      );
+    });
+
+    test('编辑记录强化等级越界时整体拒绝', () async {
+      await _seedGroupTree(database, userId: 'user-a');
+      await _seedCardEdit(database, userId: 'user-a');
+      final local = await repository.captureLocalState();
+      final tables = Map<String, dynamic>.from(local.payload['tables'] as Map);
+      ((tables['local_national_focus_card_edits'] as List).single
+              as Map<String, dynamic>)['active_strengthening_level'] =
+          6;
+      await _expectSnapshotRejected(
+        repository: repository,
+        remote: remote,
+        local: local,
+        payload: <String, dynamic>{...local.payload, 'tables': tables},
+        matcher: isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('强化等级越界'),
+        ),
+      );
+    });
+
+    test('编辑记录的 JSON 结构列不是数组时整体拒绝', () async {
+      await _seedGroupTree(database, userId: 'user-a');
+      await _seedCardEdit(database, userId: 'user-a');
+      final local = await repository.captureLocalState();
+      final tables = Map<String, dynamic>.from(local.payload['tables'] as Map);
+      ((tables['local_national_focus_card_edits'] as List).single
+              as Map<String, dynamic>)['changed_fields_json'] =
+          '{"name": true}';
+      await _expectSnapshotRejected(
+        repository: repository,
+        remote: remote,
+        local: local,
+        payload: <String, dynamic>{...local.payload, 'tables': tables},
+        matcher: isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('改动字段不是 JSON 数组'),
+        ),
+      );
+    });
+  });
+
   group('传输进度、取消、超时与去重检测', () {
     test('uploadLocal 与 downloadCloud 按阶段上报进度并在提交期不可取消', () async {
       await _addGoal(database, userId: 'user-a', id: 'goal-1', title: 'Local');
@@ -1713,6 +1929,96 @@ Future<void> _seedGroupTree(
           checkpointAt: now,
           cause: 'missed',
           treeSnapshot: '{"cards": [], "groups": []}',
+        ),
+      );
+}
+
+/// Seed one append-only card edit history row pointing at \`card-member\`.
+Future<void> _seedCardEdit(
+  PactaDatabase database, {
+  required String userId,
+}) async {
+  final now = DateTime.utc(2026, 11, 20, 4);
+  await database
+      .into(database.localNationalFocusCardEdits)
+      .insert(
+        LocalNationalFocusCardEditsCompanion.insert(
+          id: 'edit-a',
+          userId: userId,
+          cardId: 'card-member',
+          editedAt: now,
+          source: 'mcp',
+          operation: 'mcp_update_card',
+          name: '组成员',
+          action: '执行',
+          changedFieldsJson: const Value('["name"]'),
+        ),
+      );
+}
+
+/// Seed one owned schedule linked to \`card-member\` (optionally with its rule).
+Future<void> _seedCardSchedule(
+  PactaDatabase database, {
+  required String userId,
+  bool withRule = false,
+}) async {
+  final now = DateTime.utc(2026, 11, 20, 4);
+  if (withRule) {
+    await database
+        .into(database.localScheduleRecurrences)
+        .insert(
+          LocalScheduleRecurrencesCompanion.insert(
+            userId: userId,
+            id: 'rule-card',
+            frequency: 'daily',
+            firstDate: '2026-11-20',
+            timeZoneId: 'Asia/Shanghai',
+            title: const Value('卡日程'),
+            nationalFocusCardId: const Value('card-member'),
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+  }
+  await database
+      .into(database.localSchedules)
+      .insert(
+        LocalSchedulesCompanion.insert(
+          userId: userId,
+          id: 'schedule-card',
+          title: '卡日程',
+          startsAt: now,
+          endsAt: now.add(const Duration(hours: 1)),
+          nationalFocusCardId: const Value('card-member'),
+          recurrenceId: Value(withRule ? 'rule-card' : null),
+          recurrenceSeriesId: Value(withRule ? 'series-card' : null),
+          recurrenceDate: Value(withRule ? '2026-11-20' : null),
+          recurrenceTimeZoneId: Value(withRule ? 'Asia/Shanghai' : null),
+          recurrenceStartMinutes: Value(withRule ? 600 : null),
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+}
+
+Future<void> _addTask(
+  PactaDatabase database, {
+  required String userId,
+  required String goalId,
+  required String id,
+}) async {
+  final now = DateTime.utc(2026, 10, 4);
+  await database
+      .into(database.localTasks)
+      .insertOnConflictUpdate(
+        LocalTasksCompanion.insert(
+          userId: userId,
+          id: id,
+          goalId: goalId,
+          title: '任务',
+          classification: 'regular',
+          createdAt: now,
+          updatedAt: now,
         ),
       );
 }

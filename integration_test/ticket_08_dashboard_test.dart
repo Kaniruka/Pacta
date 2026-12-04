@@ -158,6 +158,7 @@ class _MemoryProfileRemote implements ProfileRemote {
     required DateTime updatedAt,
     String? displayTimeZoneId,
     int? timeZoneRevision,
+    String? personalSignature,
   }) async {
     stored = RemoteProfile(
       displayName: displayName,

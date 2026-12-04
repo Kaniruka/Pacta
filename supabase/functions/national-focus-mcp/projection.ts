@@ -855,3 +855,109 @@ export function projectNationalFocusHistory(value: unknown): NationalFocusHistor
     return { metadata: safeUnsupportedMetadata(raw), events: [] };
   }
 }
+
+/**
+ * 卡片编辑历史投影。
+ *
+ * 每行都来自 `local_national_focus_card_edits`：一条只读的、由 App 或 MCP 写入
+ * 的实质改动记录。这里额外算出 `action_length_delta` 这类容易被忽略的信号——
+ * 同一个动作越写越短通常意味着用户在收缩承诺，而界面上看不出来。
+ */
+export interface ProjectedNationalFocusCardEdit extends JsonObject {
+  id: string;
+  card_id: string;
+  edited_at: string;
+  source: string;
+  operation: string;
+  name: string;
+  action: string;
+  exception_notes: string | null;
+  active_strengthening_level: number | null;
+  strengthening_levels: JsonObject[];
+  changed_fields: string[];
+  action_length: number;
+}
+
+export interface NationalFocusCardEditProjection {
+  metadata: NationalFocusMetadata;
+  edits: ProjectedNationalFocusCardEdit[];
+  nextCursor: string | null;
+}
+
+export function projectNationalFocusCardEdits(
+  value: unknown,
+): NationalFocusCardEditProjection {
+  const raw = object(value) ? value : {};
+  try {
+    const metadata = projectMetadata(raw);
+    if (metadata.status !== 'available') {
+      return { metadata, edits: [], nextCursor: null };
+    }
+    const rows = Array.isArray(raw.card_edits) ? raw.card_edits : [];
+    const edits = rows.map((row): ProjectedNationalFocusCardEdit => {
+      if (!object(row)) throw new Error('malformed edit row');
+      const editedAtRaw = row.edited_at;
+      if (typeof editedAtRaw !== 'number' || !Number.isFinite(editedAtRaw)) {
+        throw new Error('malformed edit timestamp');
+      }
+      // 线上存的是 epoch 秒（handler 传 Math.floor(now()/1000)，迁移里也用
+      // to_timestamp(...::double precision)），而 new Date() 要毫秒。不做换算
+      // 会把每条历史都投影到 1970 年。用 1e11 作分界：毫秒时间戳已远大于它，
+      // 秒时间戳要等到公元 5138 年才会越过。
+      const editedAtMs = editedAtRaw > 1e11 ? editedAtRaw : editedAtRaw * 1000;
+      const operation = requiredString(row, 'operation');
+      if (![
+        'create_card', 'edit_card', 'rename_card',
+        'edit_strengthening_level', 'select_strengthening_level',
+      ].includes(operation)) {
+        throw new Error('unknown edit operation');
+      }
+      const source = requiredString(row, 'source');
+      if (source !== 'app' && source !== 'mcp') {
+        throw new Error('unknown edit source');
+      }
+      const action = requiredString(row, 'action');
+      const activeLevel = row.active_strengthening_level;
+      const decodedChanged = decodeJsonArray(row.changed_fields_json);
+      return {
+        id: requiredString(row, 'id'),
+        card_id: requiredString(row, 'card_id'),
+        edited_at: new Date(editedAtMs).toISOString(),
+        source,
+        operation,
+        name: requiredString(row, 'name'),
+        action,
+        exception_notes: nullableString(row, 'exception_notes'),
+        active_strengthening_level:
+          typeof activeLevel === 'number' ? activeLevel : null,
+        strengthening_levels: decodeJsonArray(row.strengthening_levels_json),
+        changed_fields: decodedChanged.map((item) => String(item)),
+        action_length: Array.from(action).length,
+      };
+    });
+    const cursor = typeof raw.next_cursor === 'string' && raw.next_cursor !== ''
+      ? raw.next_cursor
+      : null;
+    return { metadata, edits, nextCursor: cursor };
+  } catch {
+    return { metadata: safeUnsupportedMetadata(raw), edits: [], nextCursor: null };
+  }
+}
+
+/**
+ * 解析一个以 JSON 文本存放的数组列。
+ *
+ * 客户端把这两个字段写成 TEXT 列里的 JSON，读回时可能是字符串，也可能在
+ * 老数据里已经是数组；两种都接受，畸形一律当成空数组，不让一条坏行把整页
+ * 历史变成不可读。
+ */
+function decodeJsonArray(value: unknown): unknown[] {
+  if (Array.isArray(value)) return value;
+  if (typeof value !== 'string' || value.trim() === '') return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
