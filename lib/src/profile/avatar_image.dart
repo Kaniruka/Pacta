@@ -183,8 +183,14 @@ String validateDisplayName(String value) {
   return trimmed;
 }
 
+/// 归一化个性签名：换行与连续空白折叠成单个空格，再去掉首尾空白。
+///
+/// 必须与服务端 `save_profile_account` 的 `regexp_replace(..., '\s+', ' ', 'g')`
+/// 逐字一致：客户端算出的字符数决定能不能保存，服务端算出的长度决定收不收。
+/// 两边规则不同时，「本地能存、云端拒绝」或「保存后文本被云端改写」都会出现，
+/// 后者会让名片上显示的文字与用户刚输入的不一样。
 String normalizePersonalSignature(String value) =>
-    value.replaceAll(RegExp(r'[\r\n]+'), ' ').trim();
+    value.replaceAll(RegExp(r'\s+'), ' ').trim();
 
 String validatePersonalSignature(String value) {
   final normalized = normalizePersonalSignature(value);
