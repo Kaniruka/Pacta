@@ -63,6 +63,8 @@ EXIT_MISSING_CONFIG = 2
 
 # The complete set of keys a client build may receive.
 CLIENT_DEFINE_KEYS = ('SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY')
+# Local toolchain keys loaded from .env into the child process environment.
+TOOLCHAIN_ENV_KEYS = ('ANDROID_HOME', 'ANDROID_SDK_ROOT', 'ANDROID_AVD_HOME')
 
 DEFAULT_ENV_FILE = '.env'
 DEFAULT_KEYSTORE = 'android/app/upload-keystore.jks'
@@ -280,7 +282,11 @@ def collect_client_defines(
 
 def ignored_keys(file_values: Mapping[str, str]) -> list:
     """Keys present in `.env` that are deliberately never injected."""
-    return sorted(key for key in file_values if key not in CLIENT_DEFINE_KEYS)
+    return sorted(
+        key
+        for key in file_values
+        if key not in CLIENT_DEFINE_KEYS and key not in TOOLCHAIN_ENV_KEYS
+    )
 
 
 def defines_payload(defines: Mapping[str, str]) -> dict:
@@ -387,10 +393,22 @@ def build_env(environ: Mapping[str, str], *, require_release_signing: bool) -> d
     return environment
 
 
+def resolve_toolchain_env(environ: Mapping[str, str], file_values: Mapping[str, str]) -> dict:
+    """Overlay Android toolchain keys from .env onto the process environment."""
+    environment = dict(environ)
+    for key in TOOLCHAIN_ENV_KEYS:
+        value = (file_values.get(key) or '').strip()
+        if value:
+            environment[key] = value
+    return environment
+
+
 def resolve_android_device(context: Context) -> str:
     """First supported Android device/emulator reported by the Flutter SDK."""
     command = tool_command('flutter', 'devices', '--machine')
-    result = context.runner.run(command, cwd=context.repo, capture=True, echo=False)
+    result = context.runner.run(
+        command, cwd=context.repo, capture=True, echo=False, env=context.environ
+    )
     if result.returncode != 0:
         raise BuildError(
             '无法列出 Flutter 设备：{}'.format(result.stderr.strip() or '未知错误')
@@ -415,10 +433,15 @@ def resolve_android_device(context: Context) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _resolve_defines(arguments, context: Context):
+def _env_file_path(arguments, context: Context) -> Path:
     env_file = Path(getattr(arguments, 'env_file', DEFAULT_ENV_FILE) or DEFAULT_ENV_FILE)
     if not env_file.is_absolute():
         env_file = context.repo / env_file
+    return env_file
+
+
+def _resolve_defines(arguments, context: Context):
+    env_file = _env_file_path(arguments, context)
     file_values = read_env_file(env_file)
     defines = collect_client_defines(
         cli={
@@ -510,7 +533,7 @@ def _print_plan(
 
 def _run_steps(steps: Sequence[Sequence[str]], context: Context) -> int:
     for step in steps:
-        result = context.runner.run(step, cwd=context.repo, env=None)
+        result = context.runner.run(step, cwd=context.repo, env=context.environ)
         if result.returncode != 0:
             raise BuildError(
                 '构建步骤失败（退出码 {}）：{}'.format(
@@ -2978,6 +3001,13 @@ def main(
             parser.print_help(file=err)
             return EXIT_MISSING_CONFIG
     try:
+        context = dataclasses.replace(
+            context,
+            environ=resolve_toolchain_env(
+                context.environ,
+                read_env_file(_env_file_path(arguments, context)),
+            ),
+        )
         return HANDLERS[command](arguments, context)
     except BuildError as error:
         print('[pacta] ' + str(error), file=err)

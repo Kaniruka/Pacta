@@ -315,6 +315,39 @@ class CommandAssemblyTests(unittest.TestCase):
         self.assertEqual('true', strict[subject.SIGNING_REQUIRED_ENV])
 
 
+class ToolchainEnvTests(unittest.TestCase):
+    def test_overlays_only_toolchain_keys(self):
+        merged = subject.resolve_toolchain_env(
+            {'PATH': 'x', 'ANDROID_HOME': 'old'},
+            {
+                'ANDROID_HOME': 'new',
+                'ANDROID_SDK_ROOT': 'sdk',
+                'ANDROID_AVD_HOME': 'avd',
+                'SUPABASE_SECRET_KEY': 'secret',
+            },
+        )
+        self.assertEqual('new', merged['ANDROID_HOME'])
+        self.assertEqual('sdk', merged['ANDROID_SDK_ROOT'])
+        self.assertEqual('avd', merged['ANDROID_AVD_HOME'])
+        self.assertNotIn('SUPABASE_SECRET_KEY', merged)
+
+    def test_empty_file_value_keeps_existing_environment(self):
+        merged = subject.resolve_toolchain_env({'ANDROID_HOME': 'old'}, {'ANDROID_HOME': ''})
+        self.assertEqual('old', merged['ANDROID_HOME'])
+
+    def test_toolchain_keys_are_consumed_not_reported_as_ignored(self):
+        self.assertEqual(
+            [],
+            subject.ignored_keys(
+                {
+                    'ANDROID_HOME': 'x',
+                    'ANDROID_SDK_ROOT': 'x',
+                    'ANDROID_AVD_HOME': 'x',
+                }
+            ),
+        )
+
+
 class BuildExecutionTests(unittest.TestCase):
     def setUp(self):
         self._directory = tempfile.TemporaryDirectory()
@@ -440,6 +473,26 @@ class BuildExecutionTests(unittest.TestCase):
                 if part.startswith('--dart-define-from-file='):
                     self.assertNotEqual('.env', Path(part.split('=', 1)[1]).name)
 
+    def test_dotenv_toolchain_keys_reach_flutter_build_env(self):
+        dotenv_path(
+            self.repo,
+            'SUPABASE_URL=%s\n'
+            'SUPABASE_PUBLISHABLE_KEY=%s\n'
+            'SUPABASE_SECRET_KEY=%s\n'
+            'ANDROID_HOME=D:\\Sdk\n'
+            'ANDROID_SDK_ROOT=D:\\Sdk\n'
+            'ANDROID_AVD_HOME=F:\\AVD\n' % (SECRET_URL, SECRET_KEY, SECRET_VALUE),
+        )
+        code, _, err, runner = self._run_build(
+            ['build', '--target', 'apk', '--skip-fonts', '--skip-pub-get']
+        )
+        self.assertEqual(subject.EXIT_OK, code, err)
+        environment = runner.environments[-1]
+        self.assertEqual('D:\\Sdk', environment['ANDROID_HOME'])
+        self.assertEqual('D:\\Sdk', environment['ANDROID_SDK_ROOT'])
+        self.assertEqual('F:\\AVD', environment['ANDROID_AVD_HOME'])
+        self.assertNotIn('SUPABASE_SECRET_KEY', environment)
+
 
 class RunExecutionTests(unittest.TestCase):
     def setUp(self):
@@ -447,6 +500,30 @@ class RunExecutionTests(unittest.TestCase):
         self.addCleanup(self._directory.cleanup)
         self.repo = Path(self._directory.name)
         dotenv_path(self.repo, 'SUPABASE_URL=%s\nSUPABASE_PUBLISHABLE_KEY=%s\n' % (SECRET_URL, SECRET_KEY))
+
+    def test_dotenv_toolchain_keys_reach_flutter_devices_env(self):
+        dotenv_path(
+            self.repo,
+            'SUPABASE_URL=%s\n'
+            'SUPABASE_PUBLISHABLE_KEY=%s\n'
+            'ANDROID_HOME=D:\\Sdk\n' % (SECRET_URL, SECRET_KEY),
+        )
+        runner = FakeRunner(
+            devices=[{'id': 'emulator-5554', 'targetPlatform': 'android-x64', 'isSupported': True}]
+        )
+        code = subject.main(
+            ['run', '--target', 'android', '--skip-fonts', '--skip-pub-get'],
+            runner=runner,
+            environ={'PATH': 'x'},
+            out=io.StringIO(),
+            err=io.StringIO(),
+            repo=self.repo,
+        )
+        self.assertEqual(subject.EXIT_OK, code)
+        device_env = next(
+            env for command, env in zip(runner.commands, runner.environments) if 'devices' in command
+        )
+        self.assertEqual('D:\\Sdk', device_env['ANDROID_HOME'])
 
     def test_run_targets_windows_by_default_with_debug(self):
         runner = FakeRunner()
@@ -934,19 +1011,21 @@ class InteractiveAndReleaseWorkflowTests(unittest.TestCase):
         scenarios = (
             ('1', 'build --target windows --release'),
             ('2', 'build --target apk --release'),
-            ('4', 'build --target appbundle --release'),
-            ('5', 'build --target all --release'),
+            ('3', 'build apk --release --target-platform=android-arm64'),
+            ('4', 'build apk --release --split-per-abi'),
+            ('5', 'build --target appbundle --release'),
+            ('6', 'build --target all --release'),
         )
         for choice, expected in scenarios:
             code, out, err, runner, _ = self._run_interactive(['--dry-run', 'interactive'], ['2', choice])
             self.assertEqual(subject.EXIT_OK, code, err)
             self.assertIn(expected, out)
             self.assertEqual([], runner.commands)
-        code, out, err, _, _ = self._run_interactive(['--dry-run', 'interactive'], ['2', '3'])
+        code, out, err, _, _ = self._run_interactive(['--dry-run', 'interactive'], ['2', '4'])
         self.assertEqual(subject.EXIT_OK, code, err)
         self.assertIn('build --target apk --release', out)
         self.assertIn('--split-per-abi', out)
-        code, out, err, _, _ = self._run_interactive(['--dry-run', 'interactive'], ['2', '5'])
+        code, out, err, _, _ = self._run_interactive(['--dry-run', 'interactive'], ['2', '6'])
         self.assertEqual(subject.EXIT_OK, code, err)
         self.assertIn('requireReleaseSigning=true', out)
 
