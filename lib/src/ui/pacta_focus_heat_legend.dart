@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/pacta_calendar_colors.dart';
+import 'pacta_calendar_markers.dart';
 
 /// 专注热力五档图例与格底标记说明。
 ///
@@ -25,7 +26,9 @@ class PactaFocusHeatLegend extends StatelessWidget {
     );
     return Semantics(
       container: true,
-      label: '专注热力图例：颜色越深表示当天有效专注时长越长',
+      label:
+          '专注热力图例：颜色越深表示当天有效专注时长越长；'
+          '圆点表示有安排，短杠表示有国策失败。',
       excludeSemantics: true,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -71,8 +74,8 @@ class PactaFocusHeatLegend extends StatelessWidget {
                 children: [
                   Container(
                     key: const ValueKey('pacta-heat-legend-schedule-dot'),
-                    width: 4,
-                    height: 4,
+                    width: PactaCalendarMarkers.scheduleDotSize,
+                    height: PactaCalendarMarkers.scheduleDotSize,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: theme.colorScheme.onSurfaceVariant,
@@ -87,11 +90,13 @@ class PactaFocusHeatLegend extends StatelessWidget {
                 children: [
                   Container(
                     key: const ValueKey('pacta-heat-legend-failure-bar'),
-                    width: 10,
-                    height: 3,
+                    width: PactaCalendarMarkers.failureBarWidth,
+                    height: PactaCalendarMarkers.failureBarHeight,
                     decoration: BoxDecoration(
                       color: colors.failureDotColor,
-                      borderRadius: BorderRadius.circular(999),
+                      borderRadius: BorderRadius.circular(
+                        PactaCalendarMarkers.failureBarRadius,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 6),

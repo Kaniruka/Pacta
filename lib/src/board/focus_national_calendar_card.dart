@@ -21,6 +21,7 @@ import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
 import '../ui/pacta_calendar_day_cell.dart';
+import '../ui/pacta_calendar_markers.dart';
 import '../ui/pacta_check_circle.dart';
 import '../ui/pacta_focus_heat_legend.dart';
 import '../ui/pacta_grouped_list.dart';
@@ -1243,8 +1244,8 @@ class _FocusNationalCalendarCardState extends State<FocusNationalCalendarCard> {
         ? ExcludeSemantics(
             child: Container(
               key: ValueKey('board-focus-schedule-dot-$day'),
-              width: 4,
-              height: 4,
+              width: PactaCalendarMarkers.scheduleDotSize,
+              height: PactaCalendarMarkers.scheduleDotSize,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: foreground.withValues(alpha: 0.72),
@@ -1329,11 +1330,13 @@ class _FocusNationalCalendarCardState extends State<FocusNationalCalendarCard> {
     final bar = ExcludeSemantics(
       child: Container(
         key: ValueKey('board-focus-failure-dot-$day'),
-        width: 10,
-        height: 3,
+        width: PactaCalendarMarkers.failureBarWidth,
+        height: PactaCalendarMarkers.failureBarHeight,
         decoration: BoxDecoration(
           color: colors.failureDotColor,
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: BorderRadius.circular(
+            PactaCalendarMarkers.failureBarRadius,
+          ),
         ),
       ),
     );

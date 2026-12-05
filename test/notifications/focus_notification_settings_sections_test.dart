@@ -1,6 +1,7 @@
 import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/src/notifications/device_permission_gateway.dart';
@@ -8,6 +9,7 @@ import 'package:pacta/src/notifications/focus_device_preferences.dart';
 import 'package:pacta/src/notifications/focus_notification_service.dart';
 import 'package:pacta/src/notifications/focus_notification_settings_page.dart';
 import 'package:pacta/src/theme/pacta_icon_sizes.dart';
+import 'package:pacta/src/theme/pacta_theme.dart';
 import 'package:pacta/src/ui/pacta_grouped_list.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -439,6 +441,50 @@ void main() {
       '每日提醒时间（本机时间）',
     ]) {
       expect(find.text(row), findsOneWidget, reason: row);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('360dp 默认字号下两个提醒时间标题都落在单行', (tester) async {
+    final service = _StubNotificationService(
+      const FocusDevicePreferences(
+        notificationsEnabled: false,
+        backgroundRunningEnabled: false,
+        dailyOpenReminderTimeChosen: true,
+      ),
+    );
+    tester.view.physicalSize = const Size(360, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    // 360dp 单行证明必须使用生产字体 MiSans：test font 会把每个字形都排成
+    // 一个全角方块，放大行尾时间值，制造真实字体下不存在的折行。
+    final fontLoader = FontLoader('MiSans')
+      ..addFont(rootBundle.load('assets/fonts/MiSans-Regular.ttf'));
+    await fontLoader.load();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: pactaTheme(Brightness.light),
+        home: FocusNotificationSettingsPage(
+          service: service,
+          isAndroid: true,
+          permissionGateway: _RecordingPermissionGateway(),
+          batteryOptimizationGateway: _RecordingBatteryGateway(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 行标题不能只证明“控件存在”：用实际排版盒证明默认字号下每个标题
+    // 恰好一行，末字不会被挤成孤行。
+    for (final title in <String>['国策提醒时间（账号时区）', '每日提醒时间（本机时间）']) {
+      final paragraph = tester.renderObject<RenderParagraph>(find.text(title));
+      final boxes = paragraph.getBoxesForSelection(
+        TextSelection(baseOffset: 0, extentOffset: title.length),
+      );
+      expect(boxes, hasLength(1), reason: '$title 在 360dp 默认字号下必须单行');
     }
     expect(tester.takeException(), isNull);
   });

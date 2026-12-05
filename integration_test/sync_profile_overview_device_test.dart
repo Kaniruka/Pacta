@@ -165,16 +165,48 @@ void main() {
         await _capture(tester, binding, 'sync-operations');
 
         expect(find.text('云端来源：2206123SC（Android）'), findsOneWidget);
-        expect(find.textContaining('本机记录：'), findsNothing);
-        expect(find.textContaining('云端记录：'), findsNothing);
+        expect(find.text('本机数据'), findsNothing);
+        expect(find.text('云端数据'), findsNothing);
         for (final upload in [false, true]) {
           await tester.ensureVisible(find.text(upload ? '上传' : '下载'));
           await tester.tap(find.text(upload ? '上传' : '下载'));
           await tester.pumpAndSettle();
-          expect(find.text(upload ? '上传并覆盖云端？' : '下载并覆盖本地？'), findsOneWidget);
-          expect(find.textContaining('本机记录：'), findsOneWidget);
-          expect(find.textContaining('云端记录：'), findsOneWidget);
-          expect(find.text('来源：2206123SC（Android）'), findsOneWidget);
+          expect(find.text(upload ? '上传并覆盖云端？' : '下载并覆盖本机？'), findsOneWidget);
+          final localCard = find.byKey(
+            const ValueKey('cloud-sync-compare-local'),
+          );
+          final cloudCard = find.byKey(
+            const ValueKey('cloud-sync-compare-cloud'),
+          );
+          expect(
+            find.descendant(of: localCard, matching: find.text('本机数据')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: localCard,
+              matching: find.textContaining('条记录'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: cloudCard, matching: find.text('云端数据')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: cloudCard,
+              matching: find.textContaining('条记录'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: cloudCard,
+              matching: find.text('来自 2206123SC（Android）'),
+            ),
+            findsOneWidget,
+          );
           expect(tester.takeException(), isNull);
           await _capture(
             tester,

@@ -111,7 +111,8 @@ void main() {
         reason: '${brightness.name}：失败短杠用现有 failureDotColor',
       );
 
-      // 五档色块不逐块朗读：整块收敛成一条语义说明。
+      // 五档色块与第二行的两种格底标记收敛成一条语义说明：颜色深浅解释
+      // 专注时长，圆点解释有安排，短杠解释有国策失败。
       final semantics = tester.widget<Semantics>(
         find
             .descendant(
@@ -122,7 +123,11 @@ void main() {
       );
       expect(semantics.container, isTrue);
       expect(semantics.excludeSemantics, isTrue);
-      expect(semantics.properties.label, '专注热力图例：颜色越深表示当天有效专注时长越长');
+      expect(
+        semantics.properties.label,
+        '专注热力图例：颜色越深表示当天有效专注时长越长；'
+        '圆点表示有安排，短杠表示有国策失败。',
+      );
 
       final label = tester.widget<Text>(find.text('专注时长'));
       expect(label.style?.color, theme.colorScheme.onSurfaceVariant);
@@ -177,8 +182,9 @@ void main() {
     );
     expect(
       semantics.properties.label,
-      '专注热力图例：颜色越深表示当天有效专注时长越长',
-      reason: '语义说明不随可见文案改写，读屏仍解释同一件事',
+      '专注热力图例：颜色越深表示当天有效专注时长越长；'
+      '圆点表示有安排，短杠表示有国策失败。',
+      reason: '自定义前缀只改可见文案；读屏仍听到完整的两行标记说明',
     );
   });
 }

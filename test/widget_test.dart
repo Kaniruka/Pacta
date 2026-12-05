@@ -38,11 +38,12 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('专注与国策'), findsOneWidget);
-    // 没有置顶目标时整套「置顶目标」区块与空卡片都不渲染，
-    // 今天没有安排的空态落在融合卡的日期详情里。
+    // 没有置顶目标时整套「置顶目标」区块与空卡片都不渲染；
+    // 零安排的日期详情只保留计数标题，不再渲染旧的空态句。
     expect(find.text('置顶目标'), findsNothing);
     expect(find.text('还没有置顶目标'), findsNothing);
-    expect(find.text('今天还没有安排。'), findsOneWidget);
+    expect(find.text('今日安排（0 项）'), findsOneWidget);
+    expect(find.text('今天还没有安排。'), findsNothing);
     // 融合卡直接贴着页头：上方没有残留的空区块死空间。
     expect(
       tester

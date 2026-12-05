@@ -121,15 +121,18 @@ void main() {
         await tester.tap(find.byTooltip('查看云同步'));
         await tester.pumpAndSettle();
         expect(cloudRemote.inspectCalls, initialChecks + 1);
-        expect(
-          find.text('本地记录：${localBeforeUpload.rowCount} 条'),
-          findsOneWidget,
-        );
         expect(find.text('云端暂无数据，可首次上传。'), findsOneWidget);
 
         await tester.tap(find.text('上传'));
         await tester.pumpAndSettle();
         expect(find.text('上传并覆盖云端？'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('cloud-sync-compare-local')),
+            matching: find.text('${localBeforeUpload.rowCount} 条记录'),
+          ),
+          findsOneWidget,
+        );
         await tester.tap(find.text('确认上传'));
         await tester.pumpAndSettle();
         expect(cloudRemote.uploadCalls, 1);
@@ -143,10 +146,17 @@ void main() {
         await tester.tap(find.byTooltip('查看云同步'));
         await tester.pumpAndSettle();
         expect(find.text('云端来源：Android emulator test mirror'), findsOneWidget);
-        await tester.tap(find.text('从云端更新'));
+        await tester.tap(find.text('下载'));
         await tester.pumpAndSettle();
-        expect(find.text('下载并覆盖本地？'), findsOneWidget);
-        await tester.tap(find.text('确认下载'));
+        expect(find.text('下载并覆盖本机？'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('cloud-sync-compare-local')),
+            matching: find.text('${localBeforeUpload.rowCount} 条记录'),
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('覆盖本机'));
         await tester.pumpAndSettle();
         expect(cloudRemote.downloadCalls, 1);
         expect(find.text('下载完成，已覆盖本机数据。'), findsOneWidget);

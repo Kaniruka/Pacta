@@ -205,8 +205,8 @@ void main() {
         await _capture(tester, 'issue72-manual-preview-after-ignore');
         await _tap(tester, find.text('下载'));
         await tester.pumpAndSettle();
-        expect(find.text('下载并覆盖本地？'), findsOneWidget);
-        expect(find.textContaining('本机独有的记录将被丢弃'), findsOneWidget);
+        expect(find.text('下载并覆盖本机？'), findsOneWidget);
+        expect(find.text('将用云端快照完整替换本机数据；未上传到云端的修改无法恢复。'), findsOneWidget);
         await _tap(tester, find.text('取消'));
         await tester.pumpAndSettle();
         await _tap(tester, find.byTooltip('查看云端并选择方向'));

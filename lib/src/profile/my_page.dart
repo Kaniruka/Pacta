@@ -1,5 +1,4 @@
-import 'dart:io';
-
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -23,17 +22,11 @@ import 'profile_card.dart';
 /// 退出登录不再占本页底部的一整行：它是账号安全动作，跟着《编辑资料》的
 /// 「账号安全」分组成对出现，避免在浏览型页面里放一颗常驻的危险按钮。
 class MyPage extends ConsumerWidget {
-  const MyPage({super.key, this.isAndroid});
-
-  /// 测试用平台覆盖；生产按 [Platform.isAndroid]。
-  ///
-  /// 与《通知与设备权限》同款约定：注入后一律按 Android 分支走，桌面宿主
-  /// 的 widget 测试才能覆盖 Android 专属副标题与日历入口文案。
-  final bool? isAndroid;
+  const MyPage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isAndroid = this.isAndroid ?? Platform.isAndroid;
+    final isAndroid = defaultTargetPlatform == TargetPlatform.android;
     final repository = ref.watch(authRepositoryProvider);
     final calendarRepository = ref.watch(calendarRepositoryProvider);
     final scheduleRepository = ref.watch(scheduleRepositoryProvider);

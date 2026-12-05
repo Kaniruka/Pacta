@@ -264,10 +264,11 @@ void main() {
       await tester.tap(find.text('看板'));
       await tester.pumpAndSettle();
       // 完成计划页的独立安排不会写入专注：当天详情仍是 0 分钟，也没有
-      // 任何失败语言。
+      // 任何失败状态或失败记录语言（热力图例的静态说明除外）。
       expect(find.text('2026年11月'), findsOneWidget);
       expect(find.text('0分钟'), findsOneWidget);
-      expect(find.textContaining('失败'), findsNothing);
+      expect(find.text('有失败记录'), findsNothing);
+      expect(find.textContaining('条国策失败记录'), findsNothing);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();

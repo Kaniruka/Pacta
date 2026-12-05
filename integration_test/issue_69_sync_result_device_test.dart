@@ -155,7 +155,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('云端与本机'), findsNothing);
         await _open(tester);
-        await tester.tap(find.text('取消'));
+        await tester.tap(find.text('关闭'));
         await tester.pumpAndSettle();
         expect(find.text('2026-11-12 10:30:00'), findsOneWidget);
         final goal = (await tasks.getGoals()).single;
@@ -170,17 +170,17 @@ void main() {
         );
         await tester.pumpAndSettle();
         await _open(tester);
-        await tester.ensureVisible(find.text('从云端更新'));
+        await tester.ensureVisible(find.text('下载'));
         await tester.pumpAndSettle();
         expect(
           tester
-              .widget<FilledButton>(find.widgetWithText(FilledButton, '从云端更新'))
+              .widget<FilledButton>(find.widgetWithText(FilledButton, '下载'))
               .onPressed,
           isNull,
         );
         expect(find.text('本机有未结束的专注或预约，请先处理后再下载。'), findsOneWidget);
         await _capture(tester, 'ui79-$_run-unfinished');
-        await tester.tap(find.text('取消'));
+        await tester.tap(find.text('关闭'));
         await tester.pumpAndSettle();
       } else if (_phase == 'write') {
         expect(find.text('尚未同步'), findsOneWidget);
@@ -233,7 +233,11 @@ void main() {
         await tester.tap(find.text('我的').last);
         await tester.pumpAndSettle();
         await _open(tester);
-        expect(find.text('本机有尚未同步的修改；下载将丢弃这些修改。'), findsOneWidget);
+        await tester.ensureVisible(find.text('下载'));
+        await tester.tap(find.text('下载'));
+        await tester.pumpAndSettle();
+        expect(find.text('下载并覆盖本机？'), findsOneWidget);
+        expect(find.text('本机有尚未同步的修改，覆盖后无法恢复。'), findsOneWidget);
         await tester.tap(find.text('取消'));
         await tester.pumpAndSettle();
 
@@ -246,7 +250,10 @@ void main() {
         await _capture(tester, 'cross-entry-second-summary');
 
         await _open(tester);
-        expect(find.text('本机数据与上次成功同步时一致。'), findsOneWidget);
+        await tester.ensureVisible(find.text('下载'));
+        await tester.tap(find.text('下载'));
+        await tester.pumpAndSettle();
+        expect(find.text('本机自上次成功同步后没有修改；云端快照较新，可安全更新。'), findsOneWidget);
         expect(find.textContaining('本机有尚未同步的修改'), findsNothing);
         await tester.tap(find.text('取消'));
         await tester.pumpAndSettle();
@@ -263,7 +270,7 @@ void main() {
         expect(saved!.succeededAt.toIso8601String(), previous);
         await _open(tester);
         expect(find.text('云端暂无数据，可首次上传。'), findsOneWidget);
-        await tester.tap(find.text('取消'));
+        await tester.tap(find.text('关闭'));
         await tester.pumpAndSettle();
         expect(find.text('尚未同步'), findsNothing);
         expect(

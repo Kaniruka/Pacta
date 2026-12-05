@@ -98,6 +98,23 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// 取宽森林每棵根节点的屏幕矩形，供取景边界断言复用。
+  List<Rect> rootRectsFor(
+    WidgetTester tester,
+    List<NationalFocusCard> roots,
+  ) => [
+    for (final root in roots)
+      tester.getRect(find.byKey(ValueKey('national-focus-node-${root.id}'))),
+  ];
+
+  Rect leftmostRootRect(List<Rect> rects) => rects.reduce(
+    (first, second) => first.left <= second.left ? first : second,
+  );
+
+  Rect rightmostRootRect(List<Rect> rects) => rects.reduce(
+    (first, second) => first.left >= second.left ? first : second,
+  );
+
   testWidgets('失败原因与分类相同时只展示一次且保留原记录', (tester) async {
     final card = await createPlacedCard();
     await repository.lightCard(card.id);
@@ -514,36 +531,14 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final roots = <NationalFocusCard>[];
-    for (var index = 0; index < 7; index++) {
-      final root = await repository.createCard(
-        NationalFocusCardDraft(
-          name: '顶层节点 $index',
-          triggerCondition: '条件 $index',
-          action: '行动 $index',
-        ),
-      );
-      await repository.placeCard(cardId: root.id, parentId: null);
-      final child = await repository.createCard(
-        NationalFocusCardDraft(
-          name: '子节点 $index',
-          triggerCondition: '父节点之后',
-          action: '完成行动 $index',
-        ),
-      );
-      await repository.placeCard(cardId: child.id, parentId: root.id);
-      roots.add(root);
-    }
+    final roots = await createWideForest();
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(body: NationalFocusTreePage(repository: repository)),
       ),
     );
     await pumpNationalFocusUi(tester);
-    await tester.tap(find.text('简洁视图'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('详细视图').last);
-    await tester.pumpAndSettle();
+    await selectDetailedView(tester);
 
     final canvas = find.byKey(const ValueKey('national-focus-canvas'));
     final surface = find
@@ -557,27 +552,21 @@ void main() {
       reason: '360dp 详细视图初始缩放不应低于可读下限 0.85×',
     );
     expect(scale, lessThanOrEqualTo(1.0));
-    // 两行详细卡：128 + 36 + 128，再加 24dp 画布内缘 = 316dp。
+    // 两行详细卡 128 + 36 + 128 = 292dp；视口按初始 0.85× 的渲染高度
+    // 贴合内容，而不是按未缩放树高留出 316dp 的空白带。
     expect(
       canvasRect.height,
-      closeTo(316, 1),
-      reason: '详细视图视口应贴合树内容高度，而不是固定占整屏约 65%',
+      closeTo(292 * scale + 24, 1),
+      reason: '详细视图视口应贴合渲染后的树内容高度，而不是固定占整屏约 65%',
     );
     expect(canvasRect.height, lessThan(0.65 * 800 - 1));
 
     final firstNode = tester.getRect(
       find.byKey(ValueKey('national-focus-node-${roots.first.id}')),
     );
-    final rootRects = [
-      for (final root in roots)
-        tester.getRect(find.byKey(ValueKey('national-focus-node-${root.id}'))),
-    ];
-    final leftmostRoot = rootRects.reduce(
-      (first, second) => first.left <= second.left ? first : second,
-    );
-    final rightmostRoot = rootRects.reduce(
-      (first, second) => first.left >= second.left ? first : second,
-    );
+    final rootRects = rootRectsFor(tester, roots);
+    final leftmostRoot = leftmostRootRect(rootRects);
+    final rightmostRoot = rightmostRootRect(rootRects);
     expect(leftmostRoot.left, greaterThanOrEqualTo(canvasRect.left - 0.5));
     expect(
       leftmostRoot.left,
@@ -652,20 +641,16 @@ void main() {
             reason: '${brightness.name} 下详细视图初始缩放不应低于可读下限',
           );
           expect(scale, lessThanOrEqualTo(1.0));
-          // 两行详细卡 128 + 36 + 128，再加 24dp 画布内缘。
-          expect(canvasRect.height, closeTo(316, 1), reason: '详细视图视口应贴合树内容高度');
-          final rootRects = [
-            for (final root in roots)
-              tester.getRect(
-                find.byKey(ValueKey('national-focus-node-${root.id}')),
-              ),
-          ];
-          final leftmost = rootRects.reduce(
-            (first, second) => first.left <= second.left ? first : second,
+          // 两行详细卡 128 + 36 + 128 = 292dp；视口按初始渲染比例贴合实际
+          // 内容高度，不再按未缩放树高在内容上下留出空白带。
+          expect(
+            canvasRect.height,
+            closeTo(292 * scale + 24, 1),
+            reason: '详细视图视口应贴合渲染后的树内容高度',
           );
-          final rightmost = rootRects.reduce(
-            (first, second) => first.left >= second.left ? first : second,
-          );
+          final rootRects = rootRectsFor(tester, roots);
+          final leftmost = leftmostRootRect(rootRects);
+          final rightmost = rightmostRootRect(rootRects);
           expect(leftmost.left, greaterThanOrEqualTo(canvasRect.left - 0.5));
           expect(
             leftmost.left,
@@ -717,24 +702,17 @@ void main() {
         reason: '2.0× 字号的可读下限应按文本缩放换算为默认字号 0.85×',
       );
       expect(scale, lessThanOrEqualTo(1.0));
-      // 两倍字号两行详细卡：192 + 36 + 192，再加 24dp 画布内缘。
+      // 两倍字号两行详细卡 192 + 36 + 192 = 420dp；0.425× 初始比例下
+      // 实际渲染高度约 179dp，视口贴合它并加 24dp 内缘，而不是旧版
+      // 按未缩放树高保留的 444dp 空白带。
       expect(
         canvasRect.height,
-        closeTo(444, 1),
-        reason: '详细视图视口应贴合两倍字号下的树内容高度',
+        closeTo(420 * scale + 24, 1),
+        reason: '详细视图视口应贴合两倍字号下渲染后的树内容高度',
       );
-      final rootRects = [
-        for (final root in roots)
-          tester.getRect(
-            find.byKey(ValueKey('national-focus-node-${root.id}')),
-          ),
-      ];
-      final leftmost = rootRects.reduce(
-        (first, second) => first.left <= second.left ? first : second,
-      );
-      final rightmost = rootRects.reduce(
-        (first, second) => first.left >= second.left ? first : second,
-      );
+      final rootRects = rootRectsFor(tester, roots);
+      final leftmost = leftmostRootRect(rootRects);
+      final rightmost = rightmostRootRect(rootRects);
       expect(leftmost.left, greaterThanOrEqualTo(canvasRect.left - 0.5));
       expect(leftmost.left, lessThanOrEqualTo(canvasRect.left + 40));
       expect(rightmost.left, greaterThan(canvasRect.right));

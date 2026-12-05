@@ -94,8 +94,9 @@ class NationalFocusTreeCanvas extends StatefulWidget {
   /// 仍按全览拟合。
   final double minimumFitScale;
 
-  /// 视口高度是否贴合内容高度。历史快照与实时树详细视图据此不再漂浮在
-  /// 整屏空白里；简洁视图保持固定视口比例不变。
+  /// 视口高度是否贴合初始比例下实际渲染的内容高度。历史快照与实时树详细
+  /// 视图据此不再按未缩放的树高在内容上下留下整条空白带；简洁视图保持
+  /// 固定视口比例不变。
   final bool fitViewportToContent;
 
   @override
@@ -236,10 +237,24 @@ class NationalFocusTreeCanvasState extends State<NationalFocusTreeCanvas> {
         360.0,
         720.0,
       );
+      // 视口高度必须按初始取景比例换算后的渲染高度计算，而不是未缩放的
+      // 树高：详细视图在 2.0× 字号下初始只有 0.425×，原树高 420dp 会
+      // 留下 444dp 视口，在约 179dp 的渲染内容上下各空出约 120dp。
+      final widthFitScale = math.min(
+        1.0,
+        math.max(1.0, constraints.maxWidth - 24) / widget.treeWidth,
+      );
+      final initialContentScale = math.max(
+        widthFitScale,
+        widget.minimumFitScale.clamp(0.0, 1.0),
+      );
       final viewport = Size(
         constraints.maxWidth,
         widget.fitViewportToContent
-            ? (widget.treeHeight + 24).clamp(200.0, availableHeight)
+            ? (widget.treeHeight * initialContentScale + 24).clamp(
+                200.0,
+                availableHeight,
+              )
             : availableHeight,
       );
       if (_viewport != viewport) {
