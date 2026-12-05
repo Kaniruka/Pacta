@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/main.dart';
 import 'package:pacta/src/focus/focus_models.dart' as focus;
@@ -12,6 +14,11 @@ import 'package:pacta/src/profile/profile_repository.dart';
 import 'package:pacta/src/ui/pacta_page_header.dart';
 
 import 'support/fake_auth_repository.dart';
+
+/// Android「通知与设备权限」副标题：保留「系统日历只读导入」语义，
+/// 去掉与「通知」重复的「提醒」。16 字版本在 360dp 下仍折出末字孤行，
+/// 因此按票据约定退回 14 字版本。
+const _androidNotificationSubtitle = '后台运行、通知与日历只读导入';
 
 void main() {
   testWidgets('亮暗主题正文与主要操作达到4.5对比度', (tester) async {
@@ -451,9 +458,9 @@ void main() {
     expect(find.text('日历块'), findsNothing, reason: '不再单列日历卡片');
     expect(find.text('提醒与通知'), findsNothing, reason: '不再单列提醒卡片');
     expect(
-      find.textContaining('系统日历只读导入'),
+      find.text('通知提醒与系统日历只读导入'),
       findsOneWidget,
-      reason: '副标题说明这张卡片同时覆盖日历只读导入',
+      reason: '非 Android 副标题说明这张卡片同时覆盖日历只读导入',
     );
 
     await tester.tap(find.text('通知与设备权限'));
@@ -468,6 +475,108 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets('我的页 Android 副标题在 360dp 单行可容纳，不出现孤字', (tester) async {
+    await _pumpMyPage(tester, isAndroid: true);
+
+    final scrollable = find
+        .descendant(of: find.byType(MyPage), matching: find.byType(Scrollable))
+        .first;
+    await tester.scrollUntilVisible(
+      find.text('通知与设备权限'),
+      160,
+      scrollable: scrollable,
+    );
+    await tester.pumpAndSettle();
+
+    final subtitleFinder = find.text(_androidNotificationSubtitle);
+    expect(
+      subtitleFinder,
+      findsOneWidget,
+      reason: 'Android 副标题保留「系统日历只读导入」语义并去掉重复的「提醒」',
+    );
+    final paragraph = tester.renderObject<RenderParagraph>(subtitleFinder);
+    final boxes = paragraph.getBoxesForSelection(
+      TextSelection(
+        baseOffset: 0,
+        extentOffset: _androidNotificationSubtitle.length,
+      ),
+    );
+    expect(boxes, hasLength(1), reason: '360dp 下副标题必须落在同一行，不能把末字挤成孤行');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('我的页 Android 副标题在 2.0× 字号与亮暗主题下不溢出', (tester) async {
+    for (final brightness in Brightness.values) {
+      await _pumpMyPage(
+        tester,
+        isAndroid: true,
+        brightness: brightness,
+        textScale: 2,
+      );
+      final scrollable = find
+          .descendant(
+            of: find.byType(MyPage),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.text('通知与设备权限'),
+        160,
+        scrollable: scrollable,
+      );
+      await tester.pumpAndSettle();
+
+      const subtitle = _androidNotificationSubtitle;
+      final subtitleFinder = find.text(subtitle);
+      expect(subtitleFinder, findsOneWidget, reason: '$brightness 下副标题完整显示');
+      final paragraph = tester.renderObject<RenderParagraph>(subtitleFinder);
+      final boxes = paragraph.getBoxesForSelection(
+        TextSelection(baseOffset: 0, extentOffset: subtitle.length),
+      );
+      expect(
+        boxes.length,
+        lessThanOrEqualTo(2),
+        reason: '$brightness 2.0× 下副标题最多两行，卡片高度不继续拉高',
+      );
+      expect(tester.takeException(), isNull, reason: '$brightness 2.0× 下不溢出');
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    }
+  });
+}
+
+/// 360dp 窄屏下直接挂载《我的》页：注入 Android 平台覆盖，复用与
+/// `PactaApp` 相同的不可用仓储默认值，只替换认证与资料仓库，让页面可交互。
+Future<void> _pumpMyPage(
+  WidgetTester tester, {
+  required bool isAndroid,
+  Brightness brightness = Brightness.light,
+  double textScale = 1,
+}) async {
+  tester.view.physicalSize = const Size(360, 800);
+  tester.view.devicePixelRatio = 1;
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+  final auth = FakeAuthRepository()..signedInUser = 'layout-user';
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        authRepositoryProvider.overrideWithValue(auth),
+        profileRepositoryFactoryProvider.overrideWithValue(
+          (_) => _LayoutProfileRepository('layout-user'),
+        ),
+      ],
+      child: MaterialApp(
+        theme: pactaTheme(brightness),
+        home: Scaffold(body: MyPage(isAndroid: isAndroid)),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
 }
 
 /// 已就绪的账号资料仓库：让「我的」名片的编辑入口可用，从而走通
