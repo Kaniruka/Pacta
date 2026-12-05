@@ -291,12 +291,16 @@ class NationalFocusTreeCanvasState extends State<NationalFocusTreeCanvas> {
                               builder: (context, matrix, _) => Transform(
                                 key: const ValueKey('national-focus-canvas'),
                                 transform: matrix,
-                                child: SizedBox(
-                                  width: widget.treeWidth,
-                                  height: widget.treeHeight,
-                                  child: NationalFocusTreeCanvasScale(
-                                    scale: _scale,
-                                    child: widget.child,
+                                // 平移/缩放每帧只改矩阵；缓存子树图层后，
+                                // 整棵树不会跟着逐帧重绘。
+                                child: RepaintBoundary(
+                                  child: SizedBox(
+                                    width: widget.treeWidth,
+                                    height: widget.treeHeight,
+                                    child: NationalFocusTreeCanvasScale(
+                                      scale: _scale,
+                                      child: widget.child,
+                                    ),
                                   ),
                                 ),
                               ),

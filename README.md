@@ -45,6 +45,7 @@ python scripts/pacta_build.py run -d windows
 | `  run -d windows` | 桌面调试；`-d android` 自动取第一台 Android 设备，或 `-d <device-id>` |
 | `python scripts/pacta_build.py run -d emulator-5554 --profile` | 指定设备与构建模式（`--debug`/`--profile`/`--release`） |
 | `python scripts/pacta_build.py build --target apk --release --split-per-abi` | 分 ABI 的 APK |
+| `python scripts/pacta_build.py build --target apk --release --target-platform android-arm64` | 仅 arm64-v8a 的 APK（现代手机，体积最小） |
 | `python scripts/pacta_build.py build --target appbundle --release` | Google Play AAB |
 | `python scripts/pacta_build.py build --target windows --release` | Windows Release（自动打包便携包 `build/Pacta-windows-x64-release.zip` 与安装程序 `build/Pacta-windows-x64-setup.exe`） |
 | `python scripts/pacta_build.py build --target all --release --require-release-signing` | 全平台，缺正式签名即失败 |

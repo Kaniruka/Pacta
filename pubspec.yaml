@@ -50,7 +50,7 @@ dependencies:
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^2.0.0
   lunar: ^1.7.9
-  lucide_icons_flutter: ^4.0.3
+  lucide_icons_flutter: ^4.0.5
   flutter_tabler_icons: ^1.43.0
 
 dev_dependencies:
@@ -86,8 +86,6 @@ flutter:
           weight: 500
         - asset: assets/fonts/MiSans-Semibold.ttf
           weight: 600
-        - asset: assets/fonts/MiSans-Bold.ttf
-          weight: 700
 
   assets:
     - assets/fonts/MiSans-LICENSE.txt
