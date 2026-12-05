@@ -312,6 +312,11 @@ class PactaApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         theme: pactaTheme(Brightness.light),
         darkTheme: pactaTheme(Brightness.dark),
+        // 本地化会重写 textTheme，AppBar 主题必须在这里用本地化后的字阶补齐。
+        builder: (context, child) => Theme(
+          data: applyPactaPageTitle(Theme.of(context)),
+          child: child ?? const SizedBox.shrink(),
+        ),
         // 开屏层在最外层：冷启动后先看品牌动画，再露出清理观察器与首屏，
         // 动画结束即整块卸载，不会给首屏留一层透明拦截。
         home: PactaSplashGate(

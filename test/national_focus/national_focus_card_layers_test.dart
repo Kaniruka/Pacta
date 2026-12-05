@@ -486,9 +486,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('查看详情'), findsOneWidget);
     expect(find.text('删除'), findsOneWidget);
-    final deleteItem = tester.widget<Text>(find.text('删除'));
+    final deleteItem = tester.widget<MenuItemButton>(
+      find.ancestor(of: find.text('删除'), matching: find.byType(MenuItemButton)),
+    );
     expect(
-      deleteItem.style?.color,
+      deleteItem.style?.foregroundColor?.resolve({}),
       Theme.of(tester.element(find.text('删除'))).colorScheme.error,
     );
     expect(find.text('编辑卡片'), findsNothing);
@@ -887,7 +889,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('已删除卡片保留恢复提示与恢复回调，窄卡片底栏自动堆叠', (tester) async {
+  testWidgets('已删除卡片保留恢复提示与恢复回调，窄卡片底栏保持单排', (tester) async {
     tester.view.physicalSize = const Size(280, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(() {
@@ -916,14 +918,20 @@ void main() {
     expect(find.text('恢复后会回到卡片库；树位置和点亮状态需要重新选择。'), findsOneWidget);
     final restore = find.widgetWithText(FilledButton, '恢复到卡片库');
     expect(restore, findsOneWidget);
-    // 280dp 视口下卡片内容宽约 216dp（< 300dp）：进度摘要与按钮上下堆叠。
+    // 280dp 视口下卡片内容宽约 216dp（< 300dp）：动作收成紧凑版，
+    // 但进度摘要与按钮仍在同一行，不再上下堆叠。
     final progress = find.textContaining('成功日');
     expect(progress, findsOneWidget);
+    final progressRect = tester.getRect(progress);
+    final restoreRect = tester.getRect(restore);
     expect(
-      tester.getRect(restore).top,
-      greaterThanOrEqualTo(tester.getRect(progress).bottom),
-      reason: '极窄卡片把操作按钮放到摘要下方，不再并排挤压',
+      (progressRect.center.dy - restoreRect.center.dy).abs(),
+      lessThanOrEqualTo(8),
+      reason: '极窄卡片底栏仍保持单排，进度与恢复按钮共享同一水平中线',
     );
+    expect(restoreRect.left, greaterThan(progressRect.left));
+    expect(restoreRect.top, lessThan(progressRect.bottom));
+    expect(restoreRect.bottom, greaterThan(progressRect.top));
     expect(tester.getRect(restore).left, greaterThanOrEqualTo(0));
     expect(tester.getRect(restore).right, lessThanOrEqualTo(280));
     expect(tester.takeException(), isNull);

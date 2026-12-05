@@ -28,6 +28,7 @@ import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
 import 'package:pacta/src/ui/pacta_check_circle.dart';
 import 'package:pacta/src/ui/pacta_page_header.dart';
+import 'package:pacta/src/ui/pacta_popup_menu_button.dart';
 
 import '../test/support/fake_auth_repository.dart';
 
@@ -482,11 +483,11 @@ void main() {
           key.value.startsWith('national-focus-card-');
     });
 
-    /// 国策视图偏好菜单：整个应用只有国策树页有 PopupMenuButton<bool>，
+    /// 国策视图偏好菜单：整个应用只有国策树页有 PactaPopupMenuButton<bool>，
     /// 这里仍按页面收敛，避免以后别的页面加同类菜单时取到错误的那个。
     Finder nationalViewMenu() => find.descendant(
       of: find.byType(NationalFocusTreePage),
-      matching: find.byType(PopupMenuButton<bool>),
+      matching: find.byType(PactaPopupMenuButton<bool>),
     );
 
     Finder nationalViewLabel(String label) =>

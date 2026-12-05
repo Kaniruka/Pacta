@@ -16,6 +16,7 @@ import '../theme/pacta_surfaces.dart';
 import '../ui/pacta_error_text.dart';
 import '../ui/pacta_grouped_list.dart';
 import '../ui/pacta_page_header.dart';
+import '../ui/pacta_popup_menu_button.dart';
 import 'national_focus_checkpoints.dart';
 import 'national_focus_failure_pages.dart';
 import 'national_focus_group_dialogs.dart';
@@ -1999,72 +2000,54 @@ class _TreePageHeader extends StatelessWidget {
                     runSpacing: PactaSpacing.xs,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      PopupMenuButton<bool>(
+                      PactaPopupMenuButton<bool>(
                         enabled: onViewSelected != null,
                         onSelected: onViewSelected,
-                        itemBuilder: (_) => const [
-                          PopupMenuItem(value: false, child: Text('简洁视图')),
-                          PopupMenuItem(value: true, child: Text('详细视图')),
+                        label: detailed ? '详细视图' : '简洁视图',
+                        items: const [
+                          PactaMenuItem(value: false, label: '简洁视图'),
+                          PactaMenuItem(value: true, label: '详细视图'),
                         ],
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(
-                            minWidth: 48,
-                            minHeight: 48,
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  detailed ? '详细视图' : '简洁视图',
-                                  style: theme.textTheme.labelLarge?.copyWith(
-                                    color: colors.onSurface,
-                                  ),
-                                ),
-                                Icon(
-                                  Icons.arrow_drop_down,
-                                  size: PactaIconSizes.compact,
-                                  color: colors.onSurface,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
                       ),
-                      const SizedBox(width: 6),
-                      Tooltip(
-                        message: '卡片库',
-                        child: TextButton(
-                          key: const ValueKey('national-focus-library-entry'),
-                          style: TextButton.styleFrom(
-                            foregroundColor: colors.onSurface,
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            minimumSize: const Size(48, 48),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            visualDensity: VisualDensity.compact,
-                          ),
-                          onPressed: onLibrary,
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.library_books_outlined,
-                                size: PactaIconSizes.sm,
-                              ),
-                              SizedBox(width: PactaSpacing.xs),
-                              Text('卡片库'),
-                            ],
-                          ),
+                      // 4dp 只保最小可辨间距：360dp 下工具栏与「每日结算」
+                      // 摘要要留在同一行，视图触发器不再额外挂下拉箭头。
+                      const SizedBox(width: PactaSpacing.xs),
+                      // 文字已由按钮自己展示，不再另挂同文 Tooltip。
+                      TextButton(
+                        key: const ValueKey('national-focus-library-entry'),
+                        style: TextButton.styleFrom(
+                          foregroundColor: colors.onSurface,
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          minimumSize: const Size(48, 48),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: onLibrary,
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.library_books_outlined,
+                              size: PactaIconSizes.sm,
+                            ),
+                            SizedBox(width: PactaSpacing.xs),
+                            Text('卡片库'),
+                          ],
                         ),
                       ),
                       const SizedBox(width: 2),
                       // 新建入口收成一个「+」：工具栏四个动作统一用 onSurface，
                       // 把主色视觉重心留给第一行「全部确认」。
-                      PopupMenuButton<String>(
+                      PactaPopupMenuButton<String>(
                         key: const ValueKey('national-focus-create-menu'),
                         enabled: onCreateCard != null || onCreateGroup != null,
                         tooltip: '新建',
+                        dense: true,
+                        icon: Icon(
+                          Icons.add,
+                          size: PactaIconSizes.md,
+                          color: colors.onSurface,
+                        ),
                         onSelected: (value) {
                           if (value == 'card') {
                             onCreateCard?.call();
@@ -2072,39 +2055,34 @@ class _TreePageHeader extends StatelessWidget {
                             onCreateGroup?.call();
                           }
                         },
-                        itemBuilder: (_) => [
-                          PopupMenuItem<String>(
-                            value: 'card',
+                        items: [
+                          PactaMenuItem(
                             key: const ValueKey(
                               'national-focus-create-card-option',
                             ),
+                            value: 'card',
+                            label: '新建卡片',
                             enabled: onCreateCard != null,
-                            child: const Text('新建卡片'),
                           ),
-                          PopupMenuItem<String>(
-                            value: 'group',
+                          PactaMenuItem(
                             key: const ValueKey(
                               'national-focus-create-group-option',
                             ),
+                            value: 'group',
+                            label: '新建国策组',
                             enabled: onCreateGroup != null,
-                            child: const Text('新建国策组'),
                           ),
                         ],
-                        child: SizedBox(
-                          width: 34,
-                          height: 48,
-                          child: Center(
-                            child: Icon(
-                              Icons.add,
-                              size: PactaIconSizes.md,
-                              color: colors.onSurface,
-                            ),
-                          ),
-                        ),
                       ),
-                      PopupMenuButton<String>(
+                      PactaPopupMenuButton<String>(
                         key: const ValueKey('national-focus-more-menu'),
                         tooltip: '更多',
+                        dense: true,
+                        icon: Icon(
+                          Icons.more_vert,
+                          size: PactaIconSizes.md,
+                          color: colors.onSurface,
+                        ),
                         onSelected: (value) {
                           if (value == 'ai') {
                             onOpenAiAnalysis?.call();
@@ -2112,41 +2090,37 @@ class _TreePageHeader extends StatelessWidget {
                             onOpenFailureRecords();
                           }
                         },
-                        itemBuilder: (_) => [
-                          const PopupMenuItem(
-                            value: 'records',
-                            child: Text('失败记录'),
-                          ),
+                        items: [
+                          const PactaMenuItem(value: 'records', label: '失败记录'),
                           if (onOpenAiAnalysis != null)
-                            const PopupMenuItem(
-                              value: 'ai',
-                              child: Text('开放能力'),
-                            ),
+                            const PactaMenuItem(value: 'ai', label: '开放能力'),
                         ],
-                        child: SizedBox(
-                          width: 34,
-                          height: 48,
-                          child: Center(
-                            child: Icon(
-                              Icons.more_vert,
-                              size: PactaIconSizes.md,
-                              color: colors.onSurface,
-                            ),
-                          ),
-                        ),
                       ),
                     ],
                   ),
-                  Tooltip(
-                    message: checkpointSummary,
-                    child: Text(
+                  // 窄屏摘要被压缩成「结算 04:00」时才需要 tooltip 补全；
+                  // 完整文案已可见，不再重复同文气泡。
+                  if (compactSummary == checkpointSummary)
+                    Text(
                       compactSummary,
                       key: const ValueKey('national-focus-checkpoint-summary'),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colors.onSurfaceVariant,
                       ),
+                    )
+                  else
+                    Tooltip(
+                      message: checkpointSummary,
+                      child: Text(
+                        compactSummary,
+                        key: const ValueKey(
+                          'national-focus-checkpoint-summary',
+                        ),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
                     ),
-                  ),
                 ],
               );
             },

@@ -29,6 +29,26 @@ TextTheme _pactaTextTheme(TextTheme theme) {
   );
 }
 
+/// 应用页标题的唯一字阶：本地化后的 `titleLarge` 22sp + semibold。
+///
+/// `MaterialApp` 在本地化前就构建了 `ThemeData`，那时 `textTheme.titleLarge`
+/// 还没有字号；因此 `AppBarTheme.titleTextStyle` 不能直接写死主题对象里的
+/// 样式。应用入口的 `builder` 用本地化后的主题调用 [applyPactaPageTitle]，
+/// `PactaPageHeader` 也用 [pactaPageTitleStyle] 取同一份样式。
+TextStyle? pactaPageTitleStyle(BuildContext context) =>
+    Theme.of(context).textTheme.titleLarge
+        ?.copyWith(fontWeight: PactaFonts.semibold);
+
+/// 用本地化后的 `textTheme` 补齐 AppBar 标题样式，其余主题字段原样保留。
+ThemeData applyPactaPageTitle(ThemeData theme) => theme.copyWith(
+  appBarTheme: theme.appBarTheme.copyWith(
+    titleTextStyle: theme.textTheme.titleLarge?.copyWith(
+      fontWeight: PactaFonts.semibold,
+      color: theme.colorScheme.onSurface,
+    ),
+  ),
+);
+
 /// The app theme, shared with offline layout fixtures so evidence never
 /// invents a second visual language.
 ThemeData pactaTheme(Brightness brightness) {
@@ -97,12 +117,17 @@ ThemeData pactaTheme(Brightness brightness) {
       ),
       margin: EdgeInsets.zero,
     ),
-    // 弹出菜单与卡片同一表面语言：白底、12dp 圆角、轻微抬起。
+    // 弹出菜单与卡片同一表面语言：20dp 圆角、1dp 发丝轮廓；深色下再抬
+    // 高一档容器色，避免菜单和底下卡片同色、边界完全消失。
     popupMenuTheme: PopupMenuThemeData(
-      color: surfaces.card,
+      color: dark ? colors.surfaceContainerHigh : surfaces.card,
       elevation: 3,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      menuPadding: const EdgeInsets.all(PactaSpacing.xs),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(PactaSpacing.cardRadius),
+        side: BorderSide(color: colors.outlineVariant),
+      ),
     ),
     // 分组列表的 1dp 细分隔线：只用来切分同一容器内的相邻行。
     dividerTheme: DividerThemeData(
@@ -128,6 +153,30 @@ ThemeData pactaTheme(Brightness brightness) {
       backgroundColor: surfaces.page,
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
+      // 页标题字阶由应用入口的 builder 在本地化后补齐（见
+      // [applyPactaPageTitle]）；这里不写死 titleTextStyle，否则会拿到
+      // 本地化前、没有字号的 textTheme。titleSpacing 归零后返回图标到
+      // 标题的实际间隙为 16dp，与页边距一致。
+      titleSpacing: 0,
+    ),
+    // 气泡跟随表面语言：深色不再用默认亮白块；统一向上弹出并贴近目标，
+    // 避免压住下方画布或卡片顶边。
+    tooltipTheme: TooltipThemeData(
+      preferBelow: false,
+      verticalOffset: PactaSpacing.sm,
+      waitDuration: const Duration(milliseconds: 500),
+      padding: const EdgeInsets.symmetric(
+        horizontal: PactaSpacing.md,
+        vertical: PactaSpacing.sm,
+      ),
+      decoration: BoxDecoration(
+        color: dark ? colors.surfaceContainerHighest : colors.inverseSurface,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      textStyle: textTheme.labelMedium?.copyWith(
+        color: dark ? colors.onSurface : colors.onInverseSurface,
+      ),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: surfaces.card,

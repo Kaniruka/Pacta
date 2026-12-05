@@ -18,6 +18,7 @@ import '../theme/pacta_icon_sizes.dart';
 import '../ui/pacta_calendar_day_cell.dart';
 import '../ui/pacta_check_circle.dart';
 import '../ui/pacta_hold_action_reorder.dart';
+import '../ui/pacta_popup_menu_button.dart';
 import 'calendar_almanac.dart';
 import 'schedule_editor_dialogs.dart';
 
@@ -1194,7 +1195,7 @@ class _ScheduleTile extends StatelessWidget {
                 ),
             ],
           ),
-          trailing: PopupMenuButton<String>(
+          trailing: PactaPopupMenuButton<String>(
             tooltip: '安排操作',
             icon: const Icon(Icons.more_vert, size: PactaIconSizes.compact),
             onSelected: (value) {
@@ -1207,10 +1208,10 @@ class _ScheduleTile extends StatelessWidget {
                   onDelete();
               }
             },
-            itemBuilder: (context) => const [
-              PopupMenuItem(value: 'edit', child: Text('编辑安排')),
-              PopupMenuItem(value: 'reschedule', child: Text('改期')),
-              PopupMenuItem(value: 'delete', child: Text('删除安排')),
+            items: const [
+              PactaMenuItem(value: 'edit', label: '编辑安排'),
+              PactaMenuItem(value: 'reschedule', label: '改期'),
+              PactaMenuItem(value: 'delete', label: '删除安排'),
             ],
           ),
           onTap: onEdit,

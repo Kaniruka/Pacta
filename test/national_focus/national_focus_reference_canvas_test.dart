@@ -117,14 +117,18 @@ void main() {
     await tester.tap(find.text('全部确认 (1)'));
     await tester.pumpAndSettle();
     expect(find.text('全部确认 (0)'), findsOneWidget);
-    await tester.tap(find.byTooltip('卡片库'));
+    await tester.tap(
+      find.byKey(const ValueKey('national-focus-library-entry')),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('放入国策树'));
     await tester.pumpAndSettle();
     expect(find.text('为「记录收获」选择位置：点顶层或一个节点。'), findsOneWidget);
     await capture('small-320-placement');
     await tester.tap(find.text('简洁视图'));
-    await tester.tap(find.byTooltip('卡片库'));
+    await tester.tap(
+      find.byKey(const ValueKey('national-focus-library-entry')),
+    );
     await tester.pumpAndSettle();
     expect(find.text('详细视图'), findsNothing);
     expect(find.text('国策卡片库'), findsNothing);

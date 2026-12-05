@@ -8,6 +8,7 @@ import 'package:pacta/src/schedules/schedule_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/theme/pacta_icon_sizes.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
+import 'package:pacta/src/ui/pacta_popup_menu_button.dart';
 
 const _user = 'plan-calendar-tile-actions';
 
@@ -76,7 +77,7 @@ void main() {
       PactaIconSizes.sm,
     );
     expect(
-      iconSize(find.byType(PopupMenuButton<String>)),
+      iconSize(find.byType(PactaPopupMenuButton<String>)),
       PactaIconSizes.compact,
     );
     await host.unmount(tester);

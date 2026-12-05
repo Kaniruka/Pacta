@@ -98,6 +98,7 @@ SOURCE_FILES = (
     'lib/src/ui/pacta_horizontal_pager.dart',
     'lib/src/ui/pacta_hold_action_reorder.dart',
     'lib/src/ui/pacta_page_header.dart',
+    'lib/src/ui/pacta_popup_menu_button.dart',
 )
 
 RUN_ID_PATTERN = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$')

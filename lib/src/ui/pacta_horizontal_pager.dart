@@ -16,6 +16,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
+import 'pacta_popup_menu_button.dart';
+
 /// 分页吸附物理：宽视口下慢拖也能可靠翻页，轻触回弹原页。
 ///
 /// Flutter 自带的 [PageScrollPhysics] 以半个视口为慢拖门槛：1280dp 桌面必须
@@ -206,6 +208,9 @@ class _PactaHorizontalPagerScopeState extends State<PactaHorizontalPagerScope> {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) return false;
     // 正在输入文字或拖动滑杆时，方向键属于控件本身。
     if (_focusIsTextEntry()) return false;
+    // 弹出菜单盖在上方时，方向键与 Esc 属于菜单：MenuAnchor 不走路由，
+    // 只能靠共享登记判断。
+    if (PactaPopupMenus.isOpen) return false;
     final HardwareKeyboard keyboard = HardwareKeyboard.instance;
     final LogicalKeyboardKey key = event.logicalKey;
     if (key == LogicalKeyboardKey.tab &&

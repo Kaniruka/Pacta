@@ -315,6 +315,28 @@ void main() {
     expect(find.text('甲组任务二'), findsOneWidget);
     await _dispose(tester);
   });
+
+  testWidgets('任务行整行点按开始，行尾不再重复实心主按钮', (tester) async {
+    final repository = _GoalStreamRepository([
+      _goal(id: 'goal-a', title: '目标甲', tasks: [_task('task-a1', '甲组任务一')]),
+    ]);
+    addTearDown(repository.dispose);
+    await _pumpPicker(tester, repository);
+
+    final tile = find.byKey(const ValueKey('focus-task-card-task-a1'));
+    expect(tile, findsOneWidget);
+    expect(
+      find.descendant(of: tile, matching: find.byType(FilledButton)),
+      findsNothing,
+      reason: '整行已经是开始入口，行尾不再重复一颗实心按钮',
+    );
+    expect(
+      find.descendant(of: tile, matching: find.byIcon(Icons.play_arrow)),
+      findsOneWidget,
+      reason: '行尾保留低强调的开始图标',
+    );
+    await _dispose(tester);
+  });
 }
 
 Goal _goal({

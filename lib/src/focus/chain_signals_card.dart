@@ -59,6 +59,7 @@ class FocusStreakBadge extends StatelessWidget {
     required this.current,
     this.semanticsLabel,
     this.textStyle,
+    this.emphasized = true,
   });
 
   final int current;
@@ -72,11 +73,17 @@ class FocusStreakBadge extends StatelessWidget {
   /// 文字里 `#7` 会明显小于档位名。
   final TextStyle? textStyle;
 
+  /// 是否用主色强调「有连胜」。分段控件里只有选中段保持 true：
+  /// 未选中段的 `#N` 退到中性，否则 `#7` 会比选中态更抢眼。
+  final bool emphasized;
+
   @override
   Widget build(BuildContext context) {
     final badge = PactaStatusBadge(
       label: '#$current',
-      tone: focusStreakTone(current),
+      tone: emphasized
+          ? focusStreakTone(current)
+          : PactaStatusBadgeTone.neutral,
       textStyle: textStyle,
     );
     final label = semanticsLabel;
@@ -95,6 +102,7 @@ class FocusModeSegmentLabel extends StatelessWidget {
     required this.mode,
     required this.current,
     this.textStyle,
+    this.emphasized = true,
   });
 
   final FocusChainMode mode;
@@ -103,13 +111,20 @@ class FocusModeSegmentLabel extends StatelessWidget {
   /// 与所在分段按钮正文同字阶；为空时沿用胶囊默认字阶。
   final TextStyle? textStyle;
 
+  /// 分段控件里由调用方按「是否当前选中」传入。
+  final bool emphasized;
+
   @override
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
       Text(mode.label, maxLines: 1, softWrap: false),
       const SizedBox(width: PactaSpacing.xs),
-      FocusStreakBadge(current: current, textStyle: textStyle),
+      FocusStreakBadge(
+        current: current,
+        textStyle: textStyle,
+        emphasized: emphasized,
+      ),
     ],
   );
 }

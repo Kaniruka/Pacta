@@ -13,6 +13,7 @@ import '../theme/pacta_surfaces.dart';
 import '../ui/pacta_disclosure_section.dart';
 import '../ui/pacta_error_text.dart';
 import '../ui/pacta_grouped_list.dart';
+import '../ui/pacta_popup_menu_button.dart';
 import 'national_focus_group_widgets.dart';
 import 'national_focus_icons.dart';
 import 'national_focus_models.dart';
@@ -328,7 +329,7 @@ class _FailureBatchCardState extends State<_FailureBatchCard> {
                     ),
                   ),
                 ),
-                PopupMenuButton<String>(
+                PactaPopupMenuButton<String>(
                   key: ValueKey(
                     'national-focus-failure-batch-menu-${representative.batchId}',
                   ),
@@ -337,10 +338,10 @@ class _FailureBatchCardState extends State<_FailureBatchCard> {
                   onSelected: (value) {
                     if (value == 'explanation') widget.onEditExplanation();
                   },
-                  itemBuilder: (_) => [
-                    PopupMenuItem<String>(
+                  items: [
+                    PactaMenuItem(
                       value: 'explanation',
-                      child: Text(hasExplanation ? '编辑共同说明' : '补充说明'),
+                      label: hasExplanation ? '编辑共同说明' : '补充说明',
                     ),
                   ],
                 ),

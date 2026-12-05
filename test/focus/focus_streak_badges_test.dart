@@ -169,6 +169,31 @@ void main() {
       expect(tester.takeException(), isNull);
       await _dispose(tester);
     });
+
+    testWidgets('未选中段的连胜胶囊退到中性，只有选中段保留主色', (tester) async {
+      await _pumpPicker(
+        tester,
+        streaks: const {FocusChainMode.elite: 12, FocusChainMode.regular: 3},
+      );
+
+      PactaStatusBadge badgeOf(String label) => tester.widget<PactaStatusBadge>(
+        find.ancestor(
+          of: find.text(label),
+          matching: find.byType(PactaStatusBadge),
+        ),
+      );
+
+      // 默认停在「全部」：两档都未选中，数字只表达数量。
+      expect(badgeOf('#12').tone, PactaStatusBadgeTone.neutral);
+      expect(badgeOf('#3').tone, PactaStatusBadgeTone.neutral);
+
+      await tester.tap(find.text('普通'));
+      await tester.pumpAndSettle();
+      // 选中「普通」后只有这一档保留主色，另一档退到中性。
+      expect(badgeOf('#3').tone, PactaStatusBadgeTone.primary);
+      expect(badgeOf('#12').tone, PactaStatusBadgeTone.neutral);
+      await _dispose(tester);
+    });
   });
 
   group('开始专注弹窗', () {

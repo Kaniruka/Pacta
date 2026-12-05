@@ -30,6 +30,9 @@ abstract final class PactaSpacing {
   /// 卡片圆角：页面级卡片统一用一个值，避免每处各写一遍。
   static const double cardRadius = 20;
 
+  /// 弹出菜单项圆角：外层容器保持 20dp，菜单项在内缘留 4dp 后取 12dp。
+  static const double menuItemRadius = 12;
+
   /// 分区卡片的内边距：详情页里并列的规则区／记录区共用同一个 16dp 内缘。
   static const EdgeInsets cardInsets = EdgeInsets.all(lg);
 

@@ -414,8 +414,8 @@ void main() {
       expect(first.height, 56, reason: '48dp 标题行 + 8dp 固定下间距');
       expect(
         first.titleY,
-        moreOrLessEquals(24, epsilon: 0.1),
-        reason: '16dp 页顶 + 48dp 行内居中',
+        moreOrLessEquals(26, epsilon: 0.1),
+        reason: '16dp 页顶 + 48dp 行内居中（22sp 标题约 16dp 核心字形上缘）',
       );
       if (size.width < 720) {
         expect(first.titleX, 16, reason: '移动页边距 16');

@@ -17,6 +17,7 @@ import '../ui/pacta_error_text.dart';
 import '../ui/pacta_grouped_list.dart';
 import '../ui/pacta_horizontal_pager.dart';
 import '../ui/pacta_page_header.dart';
+import '../ui/pacta_popup_menu_button.dart';
 import 'chain_signals_card.dart';
 import 'effective_duration_text.dart';
 import 'focus_chain_history.dart';
@@ -948,6 +949,7 @@ class _FocusTaskPickerPageState extends ConsumerState<FocusTaskPickerPage> {
                           label: _streakSegmentLabel(
                             '精锐',
                             FocusChainMode.elite,
+                            selected: _filter == TaskClassification.elite,
                           ),
                         ),
                         ButtonSegment<TaskClassification?>(
@@ -955,6 +957,7 @@ class _FocusTaskPickerPageState extends ConsumerState<FocusTaskPickerPage> {
                           label: _streakSegmentLabel(
                             '普通',
                             FocusChainMode.regular,
+                            selected: _filter == TaskClassification.regular,
                           ),
                         ),
                       ],
@@ -1174,12 +1177,11 @@ class _FocusTaskPickerPageState extends ConsumerState<FocusTaskPickerPage> {
         title: Text(task.title),
         subtitle: Text(_taskSubtitle(goal, task, withGoalName: false)),
         onTap: () => _showSetup(task),
-        trailing: Tooltip(
-          message: '开始任务：${task.title}',
-          child: FilledButton.tonal(
-            onPressed: () => _showSetup(task),
-            child: const Text('开始'),
-          ),
+        // 整行已经可点开始；行尾只留低强调图标，不再重复一颗实心按钮。
+        trailing: Icon(
+          Icons.play_arrow,
+          size: PactaIconSizes.compact,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
       );
 
@@ -1194,12 +1196,10 @@ class _FocusTaskPickerPageState extends ConsumerState<FocusTaskPickerPage> {
       title: Text(task.title),
       subtitle: Text(_taskSubtitle(goal, task, withGoalName: withGoalName)),
       onTap: () => _showSetup(task),
-      trailing: Tooltip(
-        message: '开始任务：${task.title}',
-        child: FilledButton.tonal(
-          onPressed: () => _showSetup(task),
-          child: const Text('开始'),
-        ),
+      trailing: Icon(
+        Icons.play_arrow,
+        size: PactaIconSizes.compact,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
       ),
     ),
   );
@@ -1207,14 +1207,20 @@ class _FocusTaskPickerPageState extends ConsumerState<FocusTaskPickerPage> {
   /// 分段标签：链名 + `#N` 连续胶囊，数字取当前连续（0 也照写）。
   ///
   /// 链名保持纯文本：既有按「精锐 / 普通」定位的交互与读屏仍能命中；
-  /// 数字放进胶囊，缩放交给外层 FittedBox。
-  Widget _streakSegmentLabel(String name, FocusChainMode mode) => Row(
+  /// 数字放进胶囊，缩放交给外层 FittedBox。只有选中段保留主色胶囊，
+  /// 未选中段退到中性，避免 `#7` 压过选中态。
+  Widget _streakSegmentLabel(
+    String name,
+    FocusChainMode mode, {
+    required bool selected,
+  }) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
       Text(name, maxLines: 1, softWrap: false),
       const SizedBox(width: PactaSpacing.xs),
       FocusStreakBadge(
         current: _streaks[mode] ?? 0,
+        emphasized: selected,
         // 与分段按钮正文同字阶：胶囊默认的 labelSmall 比「精锐 / 普通」小
         // 一档，混排时 `#7` 看起来像降级附注而不是同一组信息。
         textStyle: Theme.of(context).textTheme.labelLarge
@@ -2271,9 +2277,8 @@ class _FocusHistoryTimeline extends StatelessWidget {
               onPressed: () => _editNodeNote(context, node),
             );
     }
-    final colors = Theme.of(context).colorScheme;
-    // PopupMenuButton 的内建 IconButton 自带 48×48dp 最小命中区。
-    return PopupMenuButton<String>(
+    // 菜单按钮内建 48×48dp 最小命中区。
+    return PactaPopupMenuButton<String>(
       key: ValueKey('focus-history-node-menu-${entry.id}'),
       tooltip: '更多操作',
       icon: const Icon(Icons.more_vert, size: PactaIconSizes.compact),
@@ -2285,15 +2290,9 @@ class _FocusHistoryTimeline extends StatelessWidget {
             unawaited(_markSessionFailed(context, entry));
         }
       },
-      itemBuilder: (context) => [
-        if (node != null)
-          const PopupMenuItem<String>(value: 'note', child: Text('编辑节点备注')),
-        PopupMenuItem<String>(
-          value: 'fail',
-          // 只取错误色，不改字阶：与「编辑节点备注」共用父级 labelLarge，
-          // 同组菜单不会出现一大一小的字号。
-          child: Text('判定为失败', style: TextStyle(color: colors.error)),
-        ),
+      items: [
+        if (node != null) const PactaMenuItem(value: 'note', label: '编辑节点备注'),
+        const PactaMenuItem(value: 'fail', label: '判定为失败', destructive: true),
       ],
     );
   }
@@ -2660,7 +2659,7 @@ class PrecedentRulesCardState extends ConsumerState<PrecedentRulesCard> {
       PactaGroupedList(
         key: const ValueKey('precedent-rules-list'),
         children: [
-          for (final rule in _rules) _ruleRow(context, theme, colors, rule),
+          for (final rule in _rules) _ruleRow(context, theme, rule),
           if (widget.showCreateButton) _createTile(colors),
         ],
       ),
@@ -2678,7 +2677,6 @@ class PrecedentRulesCardState extends ConsumerState<PrecedentRulesCard> {
   Widget _ruleRow(
     BuildContext context,
     ThemeData theme,
-    ColorScheme colors,
     PrecedentRule rule,
   ) => InkWell(
     onTap: _busy ? null : () => _edit(rule),
@@ -2687,7 +2685,7 @@ class PrecedentRulesCardState extends ConsumerState<PrecedentRulesCard> {
       child: Row(
         children: [
           Expanded(child: Text(rule.text, style: theme.textTheme.bodyLarge)),
-          PopupMenuButton<String>(
+          PactaPopupMenuButton<String>(
             tooltip: '规则操作',
             icon: const Icon(Icons.more_vert, size: PactaIconSizes.compact),
             onSelected: (value) {
@@ -2698,13 +2696,9 @@ class PrecedentRulesCardState extends ConsumerState<PrecedentRulesCard> {
                   unawaited(_delete(rule));
               }
             },
-            itemBuilder: (context) => [
-              const PopupMenuItem<String>(value: 'edit', child: Text('编辑')),
-              PopupMenuItem<String>(
-                value: 'delete',
-                // 只取错误色，不改字阶：同组菜单字号一致。
-                child: Text('删除', style: TextStyle(color: colors.error)),
-              ),
+            items: const [
+              PactaMenuItem(value: 'edit', label: '编辑'),
+              PactaMenuItem(value: 'delete', label: '删除', destructive: true),
             ],
           ),
         ],

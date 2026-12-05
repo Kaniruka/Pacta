@@ -472,6 +472,7 @@ class _AppointmentPreparationPageState
                                     label: FocusModeSegmentLabel(
                                       mode: mode,
                                       current: _streaks[mode] ?? 0,
+                                      emphasized: _mode == mode,
                                     ),
                                     enabled: canEdit,
                                   ),
