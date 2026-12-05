@@ -1381,6 +1381,13 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
                                 _branchWidth(root, structure, _treeNodeWidth),
                           ),
                           treeHeight: _forestHeight(roots, structure),
+                          // 详细视图先给可读取景：初始比例不低于默认字号
+                          // 0.85× 的等价可读下限，全览交给「适应屏幕」；
+                          // 简洁视图保持既有全览拟合与固定视口比例。
+                          minimumFitScale: _detailed
+                              ? _detailedMinimumFitScale
+                              : 0,
+                          fitViewportToContent: _detailed,
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -1660,6 +1667,14 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
   }
 
   double get _treeNodeWidth => _detailed ? _detailedNodeWidth : 148;
+
+  /// 详细视图的初始可读下限：以默认字号 0.85× 的可读性为基准，按当前
+  /// 文本缩放换算为等价画布比例（2.0× 字号时为 0.425×，卡片字号仍相当于
+  /// 默认字号的 0.85×）。字号不大于默认值时不做额外放大。
+  double get _detailedMinimumFitScale {
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    return 0.85 / math.max(1.0, textScale);
+  }
 
   double get _branchGap => 36;
 

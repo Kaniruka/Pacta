@@ -64,6 +64,40 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// 宽森林：每棵根各带一个子节点，横向远远超出 360dp 视口。
+  Future<List<NationalFocusCard>> createWideForest({int rootCount = 7}) async {
+    final roots = <NationalFocusCard>[];
+    for (var index = 0; index < rootCount; index++) {
+      final root = await repository.createCard(
+        NationalFocusCardDraft(
+          name: '顶层节点 $index',
+          triggerCondition: '条件 $index',
+          action: '行动 $index',
+        ),
+      );
+      await repository.placeCard(cardId: root.id, parentId: null);
+      final child = await repository.createCard(
+        NationalFocusCardDraft(
+          name: '子节点 $index',
+          triggerCondition: '父节点之后',
+          action: '完成行动 $index',
+        ),
+      );
+      await repository.placeCard(cardId: child.id, parentId: root.id);
+      roots.add(root);
+    }
+    return roots;
+  }
+
+  /// 通过页头视图菜单切到详细视图；已处于详细视图时保持不变。
+  Future<void> selectDetailedView(WidgetTester tester) async {
+    if (find.text('简洁视图').evaluate().isEmpty) return;
+    await tester.tap(find.text('简洁视图'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('详细视图').last);
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('失败原因与分类相同时只展示一次且保留原记录', (tester) async {
     final card = await createPlacedCard();
     await repository.lightCard(card.id);
@@ -471,6 +505,368 @@ void main() {
     expect(zoomedScale, greaterThan(initialScale));
     await first.up();
     await second.up();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('360dp 详细视图初始按可读比例取景、视口贴合树高且从第一棵根开始', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final roots = <NationalFocusCard>[];
+    for (var index = 0; index < 7; index++) {
+      final root = await repository.createCard(
+        NationalFocusCardDraft(
+          name: '顶层节点 $index',
+          triggerCondition: '条件 $index',
+          action: '行动 $index',
+        ),
+      );
+      await repository.placeCard(cardId: root.id, parentId: null);
+      final child = await repository.createCard(
+        NationalFocusCardDraft(
+          name: '子节点 $index',
+          triggerCondition: '父节点之后',
+          action: '完成行动 $index',
+        ),
+      );
+      await repository.placeCard(cardId: child.id, parentId: root.id);
+      roots.add(root);
+    }
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: NationalFocusTreePage(repository: repository)),
+      ),
+    );
+    await pumpNationalFocusUi(tester);
+    await tester.tap(find.text('简洁视图'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('详细视图').last);
+    await tester.pumpAndSettle();
+
+    final canvas = find.byKey(const ValueKey('national-focus-canvas'));
+    final surface = find
+        .ancestor(of: canvas, matching: find.byType(RawGestureDetector))
+        .first;
+    final canvasRect = tester.getRect(surface);
+    final scale = tester.widget<Transform>(canvas).transform.entry(0, 0).abs();
+    expect(
+      scale,
+      greaterThanOrEqualTo(0.85),
+      reason: '360dp 详细视图初始缩放不应低于可读下限 0.85×',
+    );
+    expect(scale, lessThanOrEqualTo(1.0));
+    // 两行详细卡：128 + 36 + 128，再加 24dp 画布内缘 = 316dp。
+    expect(
+      canvasRect.height,
+      closeTo(316, 1),
+      reason: '详细视图视口应贴合树内容高度，而不是固定占整屏约 65%',
+    );
+    expect(canvasRect.height, lessThan(0.65 * 800 - 1));
+
+    final firstNode = tester.getRect(
+      find.byKey(ValueKey('national-focus-node-${roots.first.id}')),
+    );
+    final rootRects = [
+      for (final root in roots)
+        tester.getRect(find.byKey(ValueKey('national-focus-node-${root.id}'))),
+    ];
+    final leftmostRoot = rootRects.reduce(
+      (first, second) => first.left <= second.left ? first : second,
+    );
+    final rightmostRoot = rootRects.reduce(
+      (first, second) => first.left >= second.left ? first : second,
+    );
+    expect(leftmostRoot.left, greaterThanOrEqualTo(canvasRect.left - 0.5));
+    expect(
+      leftmostRoot.left,
+      lessThanOrEqualTo(canvasRect.left + 40),
+      reason: '内容超出视口时初始取景应从第一棵根开始，而不是落在整树几何中心',
+    );
+    expect(
+      rightmostRoot.left,
+      greaterThan(canvasRect.right),
+      reason: '宽森林在可读比例下应超出视口，允许拖动查看',
+    );
+    expect(firstNode.top, greaterThanOrEqualTo(canvasRect.top - 0.5));
+    expect(firstNode.bottom, lessThanOrEqualTo(canvasRect.bottom + 0.5));
+
+    expect(find.byTooltip('适应屏幕'), findsOneWidget);
+    expect(find.text('适应屏幕'), findsNothing);
+    await tester.ensureVisible(find.byTooltip('适应屏幕'));
+    await tester.tap(find.byTooltip('适应屏幕'));
+    await tester.pump();
+    final fittedCanvasRect = tester.getRect(surface);
+    final fittedScale = tester
+        .widget<Transform>(canvas)
+        .transform
+        .entry(0, 0)
+        .abs();
+    expect(fittedScale, lessThan(0.85), reason: '「适应屏幕」仍回到全览拟合');
+    for (final root in roots) {
+      final rect = tester.getRect(
+        find.byKey(ValueKey('national-focus-node-${root.id}')),
+      );
+      expect(rect.left, greaterThanOrEqualTo(fittedCanvasRect.left - 0.5));
+      expect(rect.right, lessThanOrEqualTo(fittedCanvasRect.right + 0.5));
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  for (final size in const [Size(360, 800), Size(393, 873)]) {
+    for (final brightness in Brightness.values) {
+      testWidgets(
+        '详细视图初始可读取景在 ${size.width}×${size.height} ${brightness.name} 下成立',
+        (tester) async {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          final roots = await createWideForest();
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: pactaTheme(brightness),
+              home: Scaffold(
+                body: NationalFocusTreePage(repository: repository),
+              ),
+            ),
+          );
+          await pumpNationalFocusUi(tester);
+          await selectDetailedView(tester);
+
+          final canvas = find.byKey(const ValueKey('national-focus-canvas'));
+          final surface = find
+              .ancestor(of: canvas, matching: find.byType(RawGestureDetector))
+              .first;
+          final canvasRect = tester.getRect(surface);
+          final scale = tester
+              .widget<Transform>(canvas)
+              .transform
+              .entry(0, 0)
+              .abs();
+          expect(
+            scale,
+            greaterThanOrEqualTo(0.85),
+            reason: '${brightness.name} 下详细视图初始缩放不应低于可读下限',
+          );
+          expect(scale, lessThanOrEqualTo(1.0));
+          // 两行详细卡 128 + 36 + 128，再加 24dp 画布内缘。
+          expect(canvasRect.height, closeTo(316, 1), reason: '详细视图视口应贴合树内容高度');
+          final rootRects = [
+            for (final root in roots)
+              tester.getRect(
+                find.byKey(ValueKey('national-focus-node-${root.id}')),
+              ),
+          ];
+          final leftmost = rootRects.reduce(
+            (first, second) => first.left <= second.left ? first : second,
+          );
+          final rightmost = rootRects.reduce(
+            (first, second) => first.left >= second.left ? first : second,
+          );
+          expect(leftmost.left, greaterThanOrEqualTo(canvasRect.left - 0.5));
+          expect(
+            leftmost.left,
+            lessThanOrEqualTo(canvasRect.left + 40),
+            reason: '初始取景应从第一棵根开始',
+          );
+          expect(rightmost.left, greaterThan(canvasRect.right));
+          expect(tester.takeException(), isNull);
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump(const Duration(seconds: 1));
+        },
+      );
+    }
+  }
+
+  for (final brightness in Brightness.values) {
+    testWidgets('详细视图 2.0× 字号在 20:9 ${brightness.name} 下保持等价可读下限', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(393, 873);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final roots = await createWideForest();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: pactaTheme(brightness),
+          home: Scaffold(body: NationalFocusTreePage(repository: repository)),
+        ),
+      );
+      await pumpNationalFocusUi(tester);
+      await selectDetailedView(tester);
+
+      final canvas = find.byKey(const ValueKey('national-focus-canvas'));
+      final surface = find
+          .ancestor(of: canvas, matching: find.byType(RawGestureDetector))
+          .first;
+      final canvasRect = tester.getRect(surface);
+      final scale = tester
+          .widget<Transform>(canvas)
+          .transform
+          .entry(0, 0)
+          .abs();
+      expect(
+        scale,
+        greaterThanOrEqualTo(0.425 - 0.001),
+        reason: '2.0× 字号的可读下限应按文本缩放换算为默认字号 0.85×',
+      );
+      expect(scale, lessThanOrEqualTo(1.0));
+      // 两倍字号两行详细卡：192 + 36 + 192，再加 24dp 画布内缘。
+      expect(
+        canvasRect.height,
+        closeTo(444, 1),
+        reason: '详细视图视口应贴合两倍字号下的树内容高度',
+      );
+      final rootRects = [
+        for (final root in roots)
+          tester.getRect(
+            find.byKey(ValueKey('national-focus-node-${root.id}')),
+          ),
+      ];
+      final leftmost = rootRects.reduce(
+        (first, second) => first.left <= second.left ? first : second,
+      );
+      final rightmost = rootRects.reduce(
+        (first, second) => first.left >= second.left ? first : second,
+      );
+      expect(leftmost.left, greaterThanOrEqualTo(canvasRect.left - 0.5));
+      expect(leftmost.left, lessThanOrEqualTo(canvasRect.left + 40));
+      expect(rightmost.left, greaterThan(canvasRect.right));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 1));
+    });
+  }
+
+  testWidgets('简洁视图保持既有全览拟合与固定视口高度', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final roots = await createWideForest();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: NationalFocusTreePage(repository: repository)),
+      ),
+    );
+    await pumpNationalFocusUi(tester);
+
+    final canvas = find.byKey(const ValueKey('national-focus-canvas'));
+    final surface = find
+        .ancestor(of: canvas, matching: find.byType(RawGestureDetector))
+        .first;
+    final canvasRect = tester.getRect(surface);
+    final scale = tester.widget<Transform>(canvas).transform.entry(0, 0).abs();
+    expect(scale, lessThan(0.85), reason: '简洁视图不套用可读下限');
+    expect(canvasRect.height, closeTo(0.65 * 800, 1), reason: '简洁视图保持现有固定视口比例');
+    for (final root in roots) {
+      final rect = tester.getRect(
+        find.byKey(ValueKey('national-focus-node-${root.id}')),
+      );
+      expect(rect.left, greaterThanOrEqualTo(canvasRect.left - 0.5));
+      expect(rect.right, lessThanOrEqualTo(canvasRect.right + 0.5));
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('详细视图内容不溢出时保持居中而非强制左上对齐', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final card = await createPlacedCard();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: NationalFocusTreePage(repository: repository)),
+      ),
+    );
+    await pumpNationalFocusUi(tester);
+    await selectDetailedView(tester);
+
+    final canvas = find.byKey(const ValueKey('national-focus-canvas'));
+    final surface = find
+        .ancestor(of: canvas, matching: find.byType(RawGestureDetector))
+        .first;
+    final canvasRect = tester.getRect(surface);
+    final scale = tester.widget<Transform>(canvas).transform.entry(0, 0).abs();
+    expect(scale, closeTo(1.0, 0.001), reason: '小树不放大也不缩小');
+    expect(
+      canvasRect.height,
+      closeTo(200, 1),
+      reason: '小树视口取内容高度 + 24dp，并保留 200dp 最小高度',
+    );
+    final nodeRect = tester.getRect(
+      find.byKey(ValueKey('national-focus-node-${card.id}')),
+    );
+    expect(nodeRect.center.dx, closeTo(canvasRect.center.dx, 1));
+    expect(nodeRect.top, greaterThanOrEqualTo(canvasRect.top - 0.5));
+    expect(nodeRect.bottom, lessThanOrEqualTo(canvasRect.bottom + 0.5));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('详细视图树高超出视口时从顶部开始取景', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final root = await repository.createCard(
+      const NationalFocusCardDraft(
+        name: '深层根节点',
+        triggerCondition: '条件',
+        action: '行动',
+      ),
+    );
+    await repository.placeCard(cardId: root.id, parentId: null);
+    var parent = root;
+    for (var index = 1; index < 7; index++) {
+      final child = await repository.createCard(
+        NationalFocusCardDraft(
+          name: '深层节点 $index',
+          triggerCondition: '父节点之后',
+          action: '行动 $index',
+        ),
+      );
+      await repository.placeCard(cardId: child.id, parentId: parent.id);
+      parent = child;
+    }
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: NationalFocusTreePage(repository: repository)),
+      ),
+    );
+    await pumpNationalFocusUi(tester);
+    await selectDetailedView(tester);
+
+    final canvas = find.byKey(const ValueKey('national-focus-canvas'));
+    final surface = find
+        .ancestor(of: canvas, matching: find.byType(RawGestureDetector))
+        .first;
+    final canvasRect = tester.getRect(surface);
+    final scale = tester.widget<Transform>(canvas).transform.entry(0, 0).abs();
+    expect(scale, greaterThanOrEqualTo(0.85));
+    expect(
+      canvasRect.height,
+      closeTo(0.65 * 800, 1),
+      reason: '树高超过可用高度时视口封顶为既有可用高度',
+    );
+    final rootRect = tester.getRect(
+      find.byKey(ValueKey('national-focus-node-${root.id}')),
+    );
+    expect(
+      rootRect.top,
+      closeTo(canvasRect.top + 12, 1),
+      reason: '树高超出视口时从顶部开始取景，而不是垂直居中落在树中部',
+    );
+    expect(rootRect.top, greaterThanOrEqualTo(canvasRect.top - 0.5));
+    expect(rootRect.bottom, lessThanOrEqualTo(canvasRect.bottom + 0.5));
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
   });

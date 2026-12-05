@@ -89,13 +89,13 @@ class NationalFocusTreeCanvas extends StatefulWidget {
   final double treeHeight;
   final Widget child;
 
-  /// 初始取景允许的最小可读比例。0 表示沿用现有树的行为：
-  /// 只在需要时缩小，绝不放大原始尺寸的内容；历史视角用 0.85 保证初始
-  /// 字号可读，显式「适应屏幕」仍按全览拟合。
+  /// 初始取景允许的最小可读比例。0 表示只按全览拟合缩小、绝不放大；
+  /// 历史快照保持全览，实时树的详细视图传入可读下限，显式「适应屏幕」
+  /// 仍按全览拟合。
   final double minimumFitScale;
 
-  /// 视口高度是否贴合内容高度。历史小森林据此不再漂浮在整屏空白里；
-  /// 现有树保持固定视口比例不变。
+  /// 视口高度是否贴合内容高度。历史快照与实时树详细视图据此不再漂浮在
+  /// 整屏空白里；简洁视图保持固定视口比例不变。
   final bool fitViewportToContent;
 
   @override
@@ -195,24 +195,36 @@ class NationalFocusTreeCanvasState extends State<NationalFocusTreeCanvas> {
 
   /// 初始取景比例：在全览比例之上套用可读下限。
   ///
-  /// 历史视角因此一开始就把字号保持在 85% 以上，即便森林更大；
-  /// 现有树的 minimumFitScale 为 0，初始取景与全览完全一致。
+  /// 实时树详细视图传入可读下限后因此一开始就把字号保持在可读范围；
+  /// 简洁视图与历史快照的 minimumFitScale 为 0，初始取景与全览完全一致。
   double _initialFitScale(Size viewport) =>
       math.max(_fitAllScale(viewport), widget.minimumFitScale.clamp(0.0, 1.0));
 
   double _minimumScale(Size viewport) =>
       math.min(0.01, _initialFitScale(viewport));
 
+  /// 可读初始取景在内容超出视口时使用的统一外缘留白，与全览拟合的
+  /// 24dp 内缩同源（左右各 12dp）。
+  static const double _readableStartInset = PactaSpacing.md;
+
   void _fit(Size viewport, {bool fitAll = false}) {
     _viewport = viewport;
-    final scale = fitAll ? _fitAllScale(viewport) : _initialFitScale(viewport);
+    final fitAllScale = _fitAllScale(viewport);
+    final scale = fitAll ? fitAllScale : _initialFitScale(viewport);
+    // 可读下限把比例抬到大于全览比例时，内容必然在至少一个方向溢出。
+    // 此时取景从第一棵根 / 左上开始，而不是落在整树几何中心；未溢出的
+    // 方向仍居中，保持小森林与全览取景的既有观感。
+    final readableStart = !fitAll && scale > fitAllScale + 0.0001;
+    final scaledWidth = widget.treeWidth * scale;
+    final scaledHeight = widget.treeHeight * scale;
+    final dx = readableStart && scaledWidth > viewport.width
+        ? _readableStartInset
+        : (viewport.width - scaledWidth) / 2;
+    final dy = readableStart && scaledHeight > viewport.height
+        ? _readableStartInset
+        : (viewport.height - scaledHeight) / 2;
     _transform.value = Matrix4.identity()
-      ..translateByDouble(
-        (viewport.width - widget.treeWidth * scale) / 2,
-        (viewport.height - widget.treeHeight * scale) / 2,
-        0,
-        1,
-      )
+      ..translateByDouble(dx, dy, 0, 1)
       ..scaleByDouble(scale, scale, 1, 1);
     setState(() => _scale = scale);
   }
