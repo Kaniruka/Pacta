@@ -133,7 +133,7 @@ void main() {
     await tester.ensureVisible(find.text('下载'));
     await tester.tap(find.text('下载'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('覆盖本地'));
+    await tester.tap(find.text('覆盖本机'));
     await settleAsync(tester);
     await settleAsync(tester);
 

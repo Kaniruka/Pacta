@@ -349,7 +349,7 @@ void main() {
       await _tapLabel(tester, _downloadAction());
       await _tapLabel(
         tester,
-        _firstLabelled(const ['覆盖本地', '确认下载', '确认从云端更新']),
+        _firstLabelled(const ['覆盖本机', '确认下载', '确认从云端更新']),
       );
 
       expect(await harness.goalTitles(), ['电脑记录']);
@@ -408,7 +408,7 @@ void main() {
       await tester.tap(find.byType(Card));
       await tester.pumpAndSettle();
       await _tapLabel(tester, _downloadAction());
-      expect(find.textContaining('覆盖本地'), findsWidgets);
+      expect(find.textContaining('覆盖本机'), findsWidgets);
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
       expect(
@@ -444,7 +444,7 @@ void main() {
       await _tapLabel(tester, _downloadAction());
       await _tapLabel(
         tester,
-        _firstLabelled(const ['覆盖本地', '确认下载', '确认从云端更新']),
+        _firstLabelled(const ['覆盖本机', '确认下载', '确认从云端更新']),
       );
 
       expect(find.textContaining('云端快照已不存在'), findsWidgets);
@@ -469,7 +469,7 @@ void main() {
       await _tapLabel(tester, _downloadAction());
       await _tapLabel(
         tester,
-        _firstLabelled(const ['覆盖本地', '确认下载', '确认从云端更新']),
+        _firstLabelled(const ['覆盖本机', '确认下载', '确认从云端更新']),
       );
 
       expect(find.textContaining('云端快照与当前版本不兼容，请重新上传。'), findsWidgets);
@@ -536,7 +536,7 @@ void main() {
       await tester.tap(download);
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('覆盖本地'), findsWidgets);
+      expect(find.textContaining('覆盖本机'), findsWidgets);
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
 

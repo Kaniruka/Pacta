@@ -151,7 +151,7 @@ void main() {
           await tester.ensureVisible(find.text('下载'));
           await tester.tap(find.text('下载'));
           await tester.pumpAndSettle();
-          expect(find.text('本机有尚未同步的修改；下载将丢弃这些修改。'), findsOneWidget);
+          expect(find.text('本机有尚未同步的修改，覆盖后无法恢复。'), findsOneWidget);
           await tester.tap(find.text('取消'));
           await tester.pumpAndSettle();
           syncTime = DateTime(2026, 10, 26, 11, 30, 0);
@@ -178,7 +178,7 @@ void main() {
           await tester.ensureVisible(find.text('下载'));
           await tester.tap(find.text('下载'));
           await tester.pumpAndSettle();
-          expect(find.text('本机数据与上次成功同步时一致。'), findsOneWidget);
+          expect(find.text('本机自上次成功同步后没有修改；云端快照较新，可安全更新。'), findsOneWidget);
           expect(find.textContaining('本机有尚未同步的修改'), findsNothing);
           await tester.tap(find.text('取消'));
           await tester.pumpAndSettle();
@@ -451,7 +451,7 @@ void main() {
             // 来源只显示名称与平台；厂商型号不再单列。
             expect(find.textContaining('设备标识'), findsNothing);
             expect(find.textContaining('google · Pixel 8'), findsNothing);
-            expect(find.text('本机有尚未同步的修改；下载将丢弃这些修改。'), findsNothing);
+            expect(find.text('本机有尚未同步的修改，覆盖后无法恢复。'), findsNothing);
             expect(
               (await cloudRepository.loadSyncResult())!.succeededAt,
               successfulTime,
@@ -459,13 +459,13 @@ void main() {
             await tester.ensureVisible(find.text('下载'));
             await tester.tap(find.text('下载'));
             await tester.pumpAndSettle();
-            expect(find.text('下载并覆盖本地？'), findsOneWidget);
-            expect(find.text('本机有尚未同步的修改；下载将丢弃这些修改。'), findsOneWidget);
+            expect(find.text('下载并覆盖本机？'), findsOneWidget);
+            expect(find.text('本机有尚未同步的修改，覆盖后无法恢复。'), findsOneWidget);
             final failResultSave =
                 platform == TargetPlatform.windows &&
                 brightness == Brightness.dark;
             resultStore.failSave = failResultSave;
-            await tester.tap(find.text('覆盖本地'));
+            await tester.tap(find.text('覆盖本机'));
             await tester.pumpAndSettle();
             expect(cloudRemote.downloadCalls, 1);
             if (failResultSave) {
@@ -723,7 +723,7 @@ void main() {
       await tester.ensureVisible(find.text('下载'));
       await tester.tap(find.text('下载'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('覆盖本地'));
+      await tester.tap(find.text('覆盖本机'));
       await tester.pumpAndSettle();
       expect(find.text('下载完成，已覆盖本机数据。'), findsOneWidget);
 
