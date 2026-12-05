@@ -1,12 +1,22 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/main.dart';
 import 'package:pacta/src/profile/about_pacta_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fake_auth_repository.dart';
+
+/// MiSans 官方许可 PDF 的完整地址，独立抄自 `assets/fonts/README.md`。
+const _misansLicenseUrl =
+    'https://hyperos.mi.com/font-download/MiSans%E5%AD%97%E4%BD%93'
+    '%E7%9F%A5%E8%AF%86%E4%BA%A7%E6%9D%83%E8%AE%B8%E5%8F%AF'
+    '%E5%8D%8F%E8%AE%AE.pdf';
+
+const _misansSubtitle = '界面与正文统一使用 MiSans；版权归小米所有，按官方许可使用。';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -29,16 +39,116 @@ void main() {
     expect(find.text('理论出处'), findsOneWidget);
     expect(find.text('知乎原回答'), findsOneWidget);
     expect(find.text('字体与开源许可'), findsOneWidget);
-    // 出处链接与 GitHub 项目地址完整可见。
-    expect(find.text(pactaTheorySourceUrl), findsOneWidget);
+    // 知乎行只保留人类可读的短副标题，长 URL 不再铺在页面上。
+    expect(find.text('知乎问题 19888447'), findsOneWidget);
+    expect(find.text(pactaTheorySourceUrl), findsNothing);
+    // GitHub 项目地址仍完整可见。
     expect(find.text('GitHub 项目主页'), findsOneWidget);
     expect(find.text(pactaGithubRepoUrl), findsOneWidget);
     expect(find.text('小米 MiSans 字体'), findsOneWidget);
+    expect(find.text(_misansSubtitle), findsOneWidget);
     expect(find.byKey(const ValueKey('about-license-entry')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('点击出处链接与 GitHub 项目主页直接跳转外部浏览器，失败时提示', (tester) async {
+  testWidgets('点击出处行打开链接弹层，完整 URL 通过打开链接跳转', (tester) async {
+    final launchedUris = <Uri>[];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: pactaTheme(Brightness.light),
+        home: AboutPactaPage(
+          launchExternalUrl: (uri) async {
+            launchedUris.add(uri);
+            return true;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('about-theory-source-entry')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('知乎原回答'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text(pactaTheorySourceUrl), findsOneWidget);
+    expect(
+      tester
+          .widget<SelectableText>(
+            find.byKey(const ValueKey('about-theory-link-url')),
+          )
+          .data,
+      pactaTheorySourceUrl,
+    );
+
+    await tester.tap(find.text('打开链接'));
+    await tester.pumpAndSettle();
+
+    expect(launchedUris, [Uri.parse(pactaTheorySourceUrl)]);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('链接弹层打开失败时沿用外部启动器失败提示', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: pactaTheme(Brightness.light),
+        home: AboutPactaPage(launchExternalUrl: (_) async => false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('about-theory-source-entry')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('打开链接'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('无法打开浏览器，请检查系统默认浏览器设置'), findsOneWidget);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('复制链接写入系统剪贴板并给出轻量反馈', (tester) async {
+    String? copiedText;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copiedText = (call.arguments as Map)['text'] as String;
+          }
+          return null;
+        });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: pactaTheme(Brightness.light),
+        home: const AboutPactaPage(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('about-theory-source-entry')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('复制链接'));
+    await tester.pumpAndSettle();
+
+    expect(copiedText, pactaTheorySourceUrl);
+    expect(find.text('链接已复制'), findsOneWidget);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('GitHub 项目主页行保持完整 URL 与直接打开外部浏览器', (tester) async {
     final launchedUris = <Uri>[];
     var shouldSucceed = true;
 
@@ -55,21 +165,116 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('about-theory-source-entry')));
-    await tester.pumpAndSettle();
-    expect(launchedUris, [Uri.parse(pactaTheorySourceUrl)]);
+    expect(find.text(pactaGithubRepoUrl), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('about-github-repo-entry')));
     await tester.pumpAndSettle();
-    expect(launchedUris, [
-      Uri.parse(pactaTheorySourceUrl),
-      Uri.parse(pactaGithubRepoUrl),
-    ]);
+    expect(launchedUris, [Uri.parse(pactaGithubRepoUrl)]);
+    expect(find.byType(AlertDialog), findsNothing);
 
     shouldSucceed = false;
     await tester.tap(find.byKey(const ValueKey('about-github-repo-entry')));
     await tester.pumpAndSettle();
     expect(find.text('无法打开浏览器，请检查系统默认浏览器设置'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('点击字体行打开 MiSans 官方许可弹层并打开 PDF', (tester) async {
+    final launchedUris = <Uri>[];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: pactaTheme(Brightness.light),
+        home: AboutPactaPage(
+          launchExternalUrl: (uri) async {
+            launchedUris.add(uri);
+            return true;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final fontEntry = find.byKey(const ValueKey('about-misans-license-entry'));
+    await tester.scrollUntilVisible(
+      fontEntry,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(fontEntry);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('MiSans 字体许可'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text(_misansLicenseUrl), findsOneWidget);
+    expect(
+      tester
+          .widget<SelectableText>(
+            find.byKey(const ValueKey('about-misans-license-url')),
+          )
+          .data,
+      _misansLicenseUrl,
+    );
+
+    await tester.tap(find.text('打开链接'));
+    await tester.pumpAndSettle();
+
+    expect(launchedUris, [Uri.parse(_misansLicenseUrl)]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('360dp 下字体副标题与许可弹层链接完整不截断', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: pactaTheme(Brightness.light),
+        home: const AboutPactaPage(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final theoryParagraph = tester.renderObject<RenderParagraph>(
+      find.text('知乎问题 19888447'),
+    );
+    expect(theoryParagraph.didExceedMaxLines, isFalse);
+
+    final fontEntry = find.byKey(const ValueKey('about-misans-license-entry'));
+    await tester.scrollUntilVisible(
+      fontEntry,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    final fontSubtitle = find.text(_misansSubtitle);
+    expect(fontSubtitle, findsOneWidget);
+    expect(
+      tester.renderObject<RenderParagraph>(fontSubtitle).didExceedMaxLines,
+      isFalse,
+    );
+
+    await tester.tap(fontEntry);
+    await tester.pumpAndSettle();
+
+    expect(find.text(_misansLicenseUrl), findsOneWidget);
+    final selectable = tester.widget<SelectableText>(
+      find.byKey(const ValueKey('about-misans-license-url')),
+    );
+    expect(selectable.data, _misansLicenseUrl);
+    expect(selectable.maxLines, isNull);
     expect(tester.takeException(), isNull);
   });
 
