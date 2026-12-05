@@ -38,10 +38,6 @@ FONTS = {
         "MiSans/ttf/MiSans-Semibold.ttf",
         "77c23f31ae124867778344970155a0c8d34a89897dedaab81aeee82ff00a4ce6",
     ),
-    "MiSans-Bold.ttf": (
-        "MiSans/ttf/MiSans-Bold.ttf",
-        "d0c1d327952ed935e86fb78a97a6c182b44f2c2b08777326786b1f8b26d1fe1e",
-    ),
 }
 
 
@@ -80,7 +76,7 @@ def main() -> int:
         print(f"Already present and verified: {target}")
 
     if not missing:
-        print("All four MiSans files are already present and verified; no download needed.")
+        print("All three MiSans files are already present and verified; no download needed.")
         return 0
 
     print(f"Downloading MiSans from {SOURCE_URL}")
@@ -129,7 +125,7 @@ def main() -> int:
                 os.replace(staged, target)
                 print(f"Installed verified font: {target}")
 
-    print(f"All four MiSans files verified ({total_bytes:,} bytes total).")
+    print(f"All three MiSans files verified ({total_bytes:,} bytes total).")
     print(f"Review the official license: {LICENSE_URL}")
     return 0
 

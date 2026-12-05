@@ -351,6 +351,7 @@ def flutter_build_commands(
     defines_path: object,
     mode: str = 'release',
     split_per_abi: bool = False,
+    target_platform: str = None,
 ) -> list:
     """One `flutter build` command per requested target, in a stable order."""
     targets = BUILD_TARGETS[:-1] if target == 'all' else (target,)
@@ -359,6 +360,8 @@ def flutter_build_commands(
         arguments = ['build', name, '--{}'.format(mode)]
         if name == 'apk' and split_per_abi:
             arguments.append('--split-per-abi')
+        if name == 'apk' and target_platform:
+            arguments.append('--target-platform={}'.format(target_platform))
         arguments.append('--dart-define-from-file={}'.format(defines_path))
         commands.append(tool_command('flutter', *arguments))
     return commands
@@ -723,6 +726,9 @@ def handle_build(arguments, context: Context) -> int:
         )
 
     split_per_abi = bool(getattr(arguments, 'split_per_abi', False))
+    target_platform = getattr(arguments, 'target_platform', None)
+    if target_platform and arguments.target not in ('apk', 'all'):
+        raise BuildError('--target-platform 只对 APK 生效：请配合 --target apk 使用。')
     steps = prepare_steps(
         context.repo,
         skip_fonts=bool(getattr(arguments, 'skip_fonts', False)),
@@ -733,6 +739,7 @@ def handle_build(arguments, context: Context) -> int:
         defines_path=DEFINES_PLACEHOLDER,
         mode=mode,
         split_per_abi=split_per_abi,
+        target_platform=target_platform,
     )
     if arguments.dry_run:
         _print_plan(
@@ -766,6 +773,7 @@ def handle_build(arguments, context: Context) -> int:
             defines_path=path,
             mode=mode,
             split_per_abi=split_per_abi,
+            target_platform=target_platform,
         )
         for command in commands:
             result = context.runner.run(command, cwd=context.repo, env=environment)
@@ -2531,25 +2539,27 @@ def _interactive_run_menu(arguments, context: Context, read_input) -> Optional[i
 def _interactive_build_menu(arguments, context: Context, read_input) -> Optional[int]:
     """Category 2: pre-canned release builds."""
     options = {
-        '1': ('windows', False, False),
-        '2': ('apk', False, False),
-        '3': ('apk', True, False),
-        '4': ('appbundle', False, False),
-        '5': ('all', False, True),
+        '1': ('windows', False, False, None),
+        '2': ('apk', False, False, None),
+        '3': ('apk', False, False, 'android-arm64'),
+        '4': ('apk', True, False, None),
+        '5': ('appbundle', False, False, None),
+        '6': ('all', False, True, None),
     }
     while True:
         print(
             '\n--- 构建与打包 ---\n'
             '  1) Windows Release（自动打包便携 zip 与 setup.exe）\n'
-            '  2) Android Release APK\n'
-            '  3) Android Release APK（--split-per-abi）\n'
-            '  4) Android Release AAB (Google Play)\n'
-            '  5) 全平台 Release（Windows + APK + AAB，强制正式签名）\n'
+            '  2) Android Release APK（全 ABI）\n'
+            '  3) Android Release APK（仅 arm64-v8a，体积最小）\n'
+            '  4) Android Release APK（--split-per-abi）\n'
+            '  5) Android Release AAB (Google Play)\n'
+            '  6) 全平台 Release（Windows + APK + AAB，强制正式签名）\n'
             '  0) 返回主菜单（b）',
             file=context.out,
         )
         choice = _interactive_prompt(
-            context, read_input, '[pacta] 请选择构建项 [1-5, 0/b 返回, q 退出]: '
+            context, read_input, '[pacta] 请选择构建项 [1-6, 0/b 返回, q 退出]: '
         )
         if choice is None or choice in _SUBMENU_QUIT:
             return _interactive_exit(context)
@@ -2558,11 +2568,11 @@ def _interactive_build_menu(arguments, context: Context, read_input) -> Optional
         option = options.get(choice)
         if option is None:
             print(
-                '[pacta] 无效编号 "{}"，请输入 1-5 或 0/b/q。'.format(choice),
+                '[pacta] 无效编号 "{}"，请输入 1-6 或 0/b/q。'.format(choice),
                 file=context.err,
             )
             continue
-        target, split_per_abi, require_signing = option
+        target, split_per_abi, require_signing, target_platform = option
         return handle_build(
             _shared_namespace(
                 arguments,
@@ -2571,6 +2581,7 @@ def _interactive_build_menu(arguments, context: Context, read_input) -> Optional
                 mode='release',
                 split_per_abi=split_per_abi,
                 require_release_signing=require_signing,
+                target_platform=target_platform,
             ),
             context,
         )
@@ -2816,6 +2827,12 @@ def build_parser() -> argparse.ArgumentParser:
         action='store_true',
         default=False,
         help='APK 按 ABI 拆分（仅对 apk 生效）',
+    )
+    build_parser_.add_argument(
+        '--target-platform',
+        choices=('android-arm', 'android-arm64', 'android-x64'),
+        default=None,
+        help='只为一个 ABI 构建 APK；android-arm64 即现代手机专用包（仅对 apk 生效）',
     )
     build_parser_.add_argument(
         '--require-release-signing',

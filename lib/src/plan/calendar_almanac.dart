@@ -94,10 +94,26 @@ class CalendarAlmanac {
 
   final Map<String, CalendarHoliday> _byDate;
 
+  /// 日期 → 当天呈现。
+  ///
+  /// 月视图每次重建都会问 42 个格子；`describe` 每次都要新建 `Solar`/`Lunar`
+  /// 并串接中文字符串，不缓存就是每帧 42 次历法换算。数据是纯的，按
+  /// 日期键永久缓存即可，无需失效。
+  final Map<int, CalendarDayInfo> _described = {};
+
   bool get isEmpty => _byDate.isEmpty;
 
   CalendarDayInfo describe(DateTime day) {
     final date = DateTime(day.year, day.month, day.day);
+    final key = date.year * 10000 + date.month * 100 + date.day;
+    final cached = _described[key];
+    if (cached != null) return cached;
+    final info = _describe(date);
+    _described[key] = info;
+    return info;
+  }
+
+  CalendarDayInfo _describe(DateTime date) {
     final entry = _byDate[_ymd(date)];
     final solar = Solar.fromYmd(date.year, date.month, date.day);
     final lunar = solar.getLunar();

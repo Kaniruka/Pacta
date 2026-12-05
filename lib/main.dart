@@ -2,6 +2,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'src/app/app_providers.dart';
@@ -47,6 +48,9 @@ export 'src/ui/pacta_error_text.dart';
 export 'src/ui/pacta_hold_action_reorder.dart';
 
 Future<void> main() async {
+  // 让 release 的图标精简器给 Lucide 实际用到的字形做子集；不调用时
+  // lucide_icons_flutter 会把整套字重字体原样打包（约 3 MB）。
+  LucideIcons.forceCompileTimeTreeShaking();
   WidgetsFlutterBinding.ensureInitialized();
   final sourceDevice = await SourceDeviceInfo.load();
   final database = PactaDatabase.open();
