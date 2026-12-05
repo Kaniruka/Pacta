@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../theme/pacta_fonts.dart';
@@ -16,6 +17,12 @@ const String pactaAppVersion = '0.6.1+8';
 const String pactaTheorySourceUrl =
     'https://www.zhihu.com/question/19888447/answer/1930799480401293785';
 
+/// MiSans 官方许可 PDF：字体说明行与许可弹层共用同一个地址。
+const String pactaMisansLicenseUrl =
+    'https://hyperos.mi.com/font-download/MiSans%E5%AD%97%E4%BD%93'
+    '%E7%9F%A5%E8%AF%86%E4%BA%A7%E6%9D%83%E8%AE%B8%E5%8F%AF'
+    '%E5%8D%8F%E8%AE%AE.pdf';
+
 /// 开源仓库主页。
 const String pactaGithubRepoUrl = 'https://github.com/Kaniruka/Pacta';
 
@@ -25,11 +32,14 @@ typedef PactaExternalUrlLauncher = Future<bool> Function(Uri uri);
 Future<bool> _defaultLaunchExternalUrl(Uri uri) =>
     launchUrl(uri, mode: LaunchMode.externalApplication);
 
+/// 链接弹层里用户选中的动作。
+enum _PactaLinkAction { copy, open }
+
 /// 《关于 Pacta》：版本、方法论出处与字体／开源许可。
 ///
-/// 只做三件事：报出当前版本、把理论出处与项目主页摆出来并支持点击直达浏览器、
-/// 给出字体与开源许可入口。页面没有设置项，也没有次级动作，因此全是静态内容：
-/// 品牌卡 + 两个 [PactaSectionHeader] 分组。
+/// 只做三件事：报出当前版本、把理论出处与项目主页摆出来（出处经链接弹层
+/// 打开或复制，项目主页点击直达）、给出字体与开源许可入口。页面没有设置项，
+/// 也没有次级动作，因此全是静态内容：品牌卡 + 两个 [PactaSectionHeader] 分组。
 class AboutPactaPage extends StatelessWidget {
   const AboutPactaPage({
     super.key,
@@ -52,6 +62,35 @@ class AboutPactaPage extends StatelessWidget {
     messenger.showSnackBar(
       const SnackBar(content: Text('无法打开浏览器，请检查系统默认浏览器设置')),
     );
+  }
+
+  Future<void> _copyLink(BuildContext context, String url) async {
+    await Clipboard.setData(ClipboardData(text: url));
+    if (!context.mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(const SnackBar(content: Text('链接已复制')));
+  }
+
+  /// 长 URL 不铺在行里：弹层先展示可复制的完整地址，再让用户选择复制或打开。
+  Future<void> _showLinkSheet(
+    BuildContext context, {
+    required String title,
+    required String url,
+    required Key urlKey,
+  }) async {
+    final action = await showDialog<_PactaLinkAction>(
+      context: context,
+      builder: (_) => _PactaLinkDialog(title: title, url: url, urlKey: urlKey),
+    );
+    if (action == null || !context.mounted) return;
+    switch (action) {
+      case _PactaLinkAction.copy:
+        await _copyLink(context, url);
+      case _PactaLinkAction.open:
+        await _openLink(context, url);
+    }
   }
 
   @override
@@ -86,13 +125,18 @@ class AboutPactaPage extends StatelessWidget {
                     tileKey: const ValueKey('about-theory-source-entry'),
                     leadingIcon: Icons.menu_book_outlined,
                     title: '知乎原回答',
-                    subtitle: pactaTheorySourceUrl,
+                    subtitle: '知乎问题 19888447',
                     trailing: Icon(
                       Icons.open_in_new_outlined,
                       size: PactaIconSizes.compact,
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
-                    onTap: () => _openLink(context, pactaTheorySourceUrl),
+                    onTap: () => _showLinkSheet(
+                      context,
+                      title: '知乎原回答',
+                      url: pactaTheorySourceUrl,
+                      urlKey: const ValueKey('about-theory-link-url'),
+                    ),
                   ),
                 ],
               ),
@@ -111,13 +155,25 @@ class AboutPactaPage extends StatelessWidget {
                     ),
                     onTap: () => _openLink(context, pactaGithubRepoUrl),
                   ),
-                  const PactaSettingsTile(
+                  PactaSettingsTile(
+                    tileKey: const ValueKey('about-misans-license-entry'),
                     leadingIcon: Icons.text_fields_outlined,
                     title: '小米 MiSans 字体',
-                    subtitle:
-                        '界面与正文统一使用 MiSans；字体版权归小米所有，'
-                        '按小米官方的 MiSans 字体许可使用。',
-                    showChevron: false,
+                    subtitle: '界面与正文统一使用 MiSans；版权归小米所有，按官方许可使用。',
+                    // 许可说明是完整句子而非元信息：允许它在窄屏与大字号下
+                    // 自然换行，不靠省略号收尾。
+                    subtitleMaxLines: 5,
+                    trailing: Icon(
+                      Icons.open_in_new_outlined,
+                      size: PactaIconSizes.compact,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    onTap: () => _showLinkSheet(
+                      context,
+                      title: 'MiSans 字体许可',
+                      url: pactaMisansLicenseUrl,
+                      urlKey: const ValueKey('about-misans-license-url'),
+                    ),
                   ),
                   PactaSettingsTile(
                     tileKey: const ValueKey('about-license-entry'),
@@ -209,6 +265,51 @@ class AboutPactaPage extends StatelessWidget {
           fontWeight: PactaFonts.medium,
         ),
       ),
+    );
+  }
+}
+
+/// 轻量链接弹层：完整 URL 可选中，动作只有「复制链接」与「打开链接」。
+class _PactaLinkDialog extends StatelessWidget {
+  const _PactaLinkDialog({
+    required this.title,
+    required this.url,
+    required this.urlKey,
+  });
+
+  final String title;
+  final String url;
+  final Key urlKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return AlertDialog(
+      title: Text(title),
+      content: Container(
+        padding: const EdgeInsets.all(PactaSpacing.md),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(PactaSpacing.md),
+          border: Border.all(color: colors.outlineVariant),
+        ),
+        child: SelectableText(
+          url,
+          key: urlKey,
+          style: theme.textTheme.bodyMedium,
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(_PactaLinkAction.copy),
+          child: const Text('复制链接'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_PactaLinkAction.open),
+          child: const Text('打开链接'),
+        ),
+      ],
     );
   }
 }
