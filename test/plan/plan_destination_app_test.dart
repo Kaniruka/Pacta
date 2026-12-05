@@ -343,6 +343,17 @@ void main() {
       final othersHeader = find.widgetWithText(PactaSectionHeader, '其他目标');
       expect(pinnedHeader, findsOneWidget);
       expect(othersHeader, findsOneWidget);
+      // 工单 05：置顶分区有 2 项即可排序，提示只出现在「置顶目标」；
+      // 相邻「其他目标」不再重复同一条提示。
+      expect(find.text('长按拖动排序'), findsOneWidget);
+      expect(
+        find.descendant(of: pinnedHeader, matching: find.text('长按拖动排序')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: othersHeader, matching: find.text('长按拖动排序')),
+        findsNothing,
+      );
       final pinnedTitle = find.descendant(
         of: pinnedHeader,
         matching: find.text('置顶目标'),

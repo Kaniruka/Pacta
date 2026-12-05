@@ -421,6 +421,12 @@ class _PlanPageState extends ConsumerState<PlanPage> {
       for (final goal in goals)
         if (!goal.isPinned) goal,
     ];
+    // 「长按拖动排序」只属于第一个真正可排序的分区：单项列表拖不动，
+    // 同一屏也只在第一处提示一次，不重复到相邻分区。
+    final reorderHintStyle = Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
+    final showPinnedReorderHint = pinned.length > 1;
+    final showOthersReorderHint = !showPinnedReorderHint && others.length > 1;
     return [
       Row(
         children: [
@@ -463,12 +469,9 @@ class _PlanPageState extends ConsumerState<PlanPage> {
         // 左缘，16dp 顶距 + 8dp 底距由组件自己承担，不再另加 SizedBox。
         PactaSectionHeader(
           title: '置顶目标',
-          trailing: Text(
-            '长按拖动排序',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
+          trailing: showPinnedReorderHint
+              ? Text('长按拖动排序', style: reorderHintStyle)
+              : null,
           padding: const EdgeInsets.fromLTRB(
             0,
             PactaSpacing.lg,
@@ -509,12 +512,9 @@ class _PlanPageState extends ConsumerState<PlanPage> {
       if (others.isNotEmpty) ...[
         PactaSectionHeader(
           title: pinned.isEmpty ? '全部目标' : '其他目标',
-          trailing: Text(
-            '长按拖动排序',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
+          trailing: showOthersReorderHint
+              ? Text('长按拖动排序', style: reorderHintStyle)
+              : null,
           padding: const EdgeInsets.fromLTRB(
             0,
             PactaSpacing.lg,
