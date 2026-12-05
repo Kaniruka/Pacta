@@ -23,10 +23,17 @@ import 'profile_card.dart';
 /// 退出登录不再占本页底部的一整行：它是账号安全动作，跟着《编辑资料》的
 /// 「账号安全」分组成对出现，避免在浏览型页面里放一颗常驻的危险按钮。
 class MyPage extends ConsumerWidget {
-  const MyPage({super.key});
+  const MyPage({super.key, this.isAndroid});
+
+  /// 测试用平台覆盖；生产按 [Platform.isAndroid]。
+  ///
+  /// 与《通知与设备权限》同款约定：注入后一律按 Android 分支走，桌面宿主
+  /// 的 widget 测试才能覆盖 Android 专属副标题与日历入口文案。
+  final bool? isAndroid;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final isAndroid = this.isAndroid ?? Platform.isAndroid;
     final repository = ref.watch(authRepositoryProvider);
     final calendarRepository = ref.watch(calendarRepositoryProvider);
     final scheduleRepository = ref.watch(scheduleRepositoryProvider);
@@ -90,9 +97,9 @@ class MyPage extends ConsumerWidget {
             PactaSettingsTile(
               leadingIcon: Icons.tune_outlined,
               title: '通知与设备权限',
-              subtitle: Platform.isAndroid
-                  ? '后台运行、通知提醒与系统日历只读导入'
-                  : '通知提醒与系统日历只读导入',
+              // 16 字版本（「后台运行、通知与系统日历只读导入」）在 360dp 下
+              // 仍会把末字「入」折成孤行，按票据约定退回 14 字版本。
+              subtitle: isAndroid ? '后台运行、通知与日历只读导入' : '通知提醒与系统日历只读导入',
               onTap: () => Navigator.of(context).push<void>(
                 MaterialPageRoute<void>(
                   builder: (_) => FocusNotificationSettingsPage(
@@ -104,7 +111,7 @@ class MyPage extends ConsumerWidget {
                             .displayTimeZoneId,
                     calendarSourcesBuilder: (_) => CalendarSourcesPage(
                       repository: calendarRepository,
-                      isAndroid: Platform.isAndroid,
+                      isAndroid: isAndroid,
                       scheduleRepository: scheduleRepository,
                       displayTimeZoneIdLoader: () =>
                           resolveAccountDisplayTimeZoneId(
