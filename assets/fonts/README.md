@@ -1,8 +1,8 @@
 # MiSans
 
 Pacta uses the official MiSans Version 4.009 TrueType fonts for its bundled
-UI typography. The four regular, medium, semibold, and bold files total
-32,270,460 bytes.
+UI typography. The three regular, medium, and semibold files total
+24,261,144 bytes.
 
 The font binaries are excluded from Git. On the first local build, run:
 
@@ -11,8 +11,8 @@ python scripts/fetch_misans.py
 ```
 
 The script checks local files first and exits without networking when all
-four match their SHA256 digests. If files are missing, it downloads the Xiaomi
-archive, verifies all four source files, and writes only the missing unchanged
+three match their SHA256 digests. If files are missing, it downloads the Xiaomi
+archive, verifies all three source files, and writes only the missing unchanged
 TTFs. A local file with an unexpected digest causes an error without being
 overwritten. The script does not alter or subset the fonts and does not accept
 any license agreement on the user's behalf.

@@ -13,6 +13,7 @@ import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/notifications/focus_notification_service.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
+import 'package:pacta/src/ui/pacta_popup_menu_button.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../test/support/fake_auth_repository.dart';
@@ -148,7 +149,7 @@ void _expectView(WidgetTester tester, String label) {
 }
 
 Future<void> _selectView(WidgetTester tester, String label) async {
-  await tester.tap(find.byType(PopupMenuButton<bool>).first);
+  await tester.tap(find.byType(PactaPopupMenuButton<bool>).first);
   await tester.pumpAndSettle();
   await tester.tap(find.text(label).last);
   await tester.pumpAndSettle();

@@ -2293,11 +2293,17 @@ void main() {
         await tester.tap(find.byTooltip('规则操作'));
         await tester.pumpAndSettle();
         expect(find.text('编辑'), findsOneWidget);
-        final deleteText = tester.widget<Text>(find.text('删除'));
+        final deleteItem = tester.widget<MenuItemButton>(
+          find.ancestor(
+            of: find.text('删除'),
+            matching: find.byType(MenuItemButton),
+          ),
+        );
         expect(
-          deleteText.style?.color,
+          deleteItem.style?.foregroundColor?.resolve({}),
           Theme.of(tester.element(find.text('删除'))).colorScheme.error,
         );
+        final deleteText = tester.widget<Text>(find.text('删除'));
         expect(deleteText.style?.fontSize, isNull, reason: '危险项不改字阶');
         expect(tester.takeException(), isNull);
       } finally {
@@ -3148,7 +3154,7 @@ class Demo extends StatelessWidget {
       expect(_centeredScrollViewLines(centeredCardSource), isEmpty);
     });
 
-    test('PopupMenuItem 子树内不覆写 textTheme 字阶', () {
+    test('菜单项子树内不覆写 textTheme 字阶', () {
       final offenders = <String>[];
       for (final file in _libSources()) {
         for (final line in _popupMenuTextThemeLines(file.readAsStringSync())) {
@@ -3159,13 +3165,12 @@ class Demo extends StatelessWidget {
         offenders,
         isEmpty,
         reason:
-            '同组溢出菜单必须维持统一字阶，危险项只允许传 TextStyle(color: '
-            'colors.error)：违规：$offenders',
+            '同组溢出菜单必须维持统一字阶（MenuItemButton 默认 labelLarge），'
+            '危险项只允许在 PactaMenuItem 上标记 destructive：违规：$offenders',
       );
 
       const violatingSource = '''
-Widget demo(BuildContext context) => PopupMenuItem<String>(
-  value: 'fail',
+Widget demo(BuildContext context) => MenuItemButton(
   child: Text(
     '判定为失败',
     style: Theme.of(context).textTheme.bodyLarge?.copyWith(
@@ -3175,16 +3180,70 @@ Widget demo(BuildContext context) => PopupMenuItem<String>(
 );
 ''';
       const compliantSource = '''
-Widget demo(BuildContext context) => PopupMenuItem<String>(
-  value: 'fail',
-  child: Text(
-    '判定为失败',
-    style: TextStyle(color: Theme.of(context).colorScheme.error),
+Widget demo(BuildContext context) => MenuItemButton(
+  style: ButtonStyle(
+    foregroundColor: WidgetStatePropertyAll(
+      Theme.of(context).colorScheme.error,
+    ),
   ),
+  child: Text('判定为失败'),
 );
 ''';
       expect(_popupMenuTextThemeLines(violatingSource), hasLength(1));
       expect(_popupMenuTextThemeLines(compliantSource), isEmpty);
+    });
+
+    test('lib/src 禁止裸用 PopupMenuButton，统一走 PactaPopupMenuButton', () {
+      final offenders = <String>[];
+      for (final file in _libSources()) {
+        final lines = file.readAsStringSync().split('\n');
+        for (var index = 0; index < lines.length; index++) {
+          // 匹配裸构造函数；`PactaPopupMenuButton(` 前缀不是词边界。
+          if (RegExp(r'\bPopupMenuButton\s*\(').hasMatch(lines[index])) {
+            offenders.add('${_relativePath(file)}:${index + 1}');
+          }
+        }
+      }
+      expect(
+        offenders,
+        isEmpty,
+        reason:
+            '弹出菜单必须经 PactaPopupMenuButton 打开，才能保证菜单项圆角、'
+            '外层裁切与键盘行为一致：违规：$offenders',
+      );
+    });
+
+    test('Tooltip 只给不可见信息：禁止同文重复与嵌套气泡', () {
+      final duplicates = <String>[];
+      final nested = <String>[];
+      for (final file in _libSources()) {
+        final source = file.readAsStringSync();
+        final visitor = _TooltipRedundancyVisitor();
+        parseString(
+          content: source,
+          throwIfDiagnostics: false,
+        ).unit.accept(visitor);
+        for (final offset in visitor.duplicates) {
+          duplicates.add('${_relativePath(file)}:${_lineOf(source, offset)}');
+        }
+        for (final offset in visitor.nested) {
+          nested.add('${_relativePath(file)}:${_lineOf(source, offset)}');
+        }
+      }
+      expect(
+        duplicates,
+        isEmpty,
+        reason:
+            'Tooltip 文案不得与子树里已可见的 Text 重复：按钮已显示文字时'
+            '直接删掉 tooltip，而不是再弹一个同名单词：违规：$duplicates',
+      );
+      expect(
+        nested,
+        isEmpty,
+        reason:
+            'Tooltip 子树里不得再出现另一个 Tooltip（含 IconButton.tooltip）：'
+            '嵌套气泡会叠出两层提示：违规：$nested',
+      );
     });
 
     test('lib/src 字符串字面量禁止使用中圆点「·」拼接文案', () {
@@ -3611,9 +3670,9 @@ List<int> _centeredScrollViewLines(String source) {
   return [for (final offset in visitor.offsets) _lineOf(source, offset)];
 }
 
-/// 源码里所有「PopupMenuItem 构造函数参数子树内读取 textTheme」的行号。
+/// 源码里所有「菜单项构造函数参数子树内读取 textTheme」的行号。
 ///
-/// 同组溢出菜单必须统一字阶：危险项只能覆写颜色（TextStyle(color: ...)），
+/// 同组溢出菜单必须统一字阶：危险项只能改 `foregroundColor`，
 /// 一旦读 textTheme 就会把字号/字重改成与普通项不一致。
 List<int> _popupMenuTextThemeLines(String source) {
   final visitor = _PopupMenuTextStyleVisitor();
@@ -3777,9 +3836,16 @@ class _SingleChildScrollViewProbe extends RecursiveAstVisitor<void> {
 class _PopupMenuTextStyleVisitor extends RecursiveAstVisitor<void> {
   final offsets = <int>[];
 
+  static const _menuItemConstructors = {
+    'PopupMenuItem',
+    'MenuItemButton',
+    'SubmenuButton',
+    'CheckboxMenuButton',
+  };
+
   @override
   void visitInstanceCreationExpression(InstanceCreationExpression node) {
-    if (node.constructorName.type.name.lexeme == 'PopupMenuItem') {
+    if (_menuItemConstructors.contains(node.constructorName.type.name.lexeme)) {
       _collect(node.argumentList);
     }
     super.visitInstanceCreationExpression(node);
@@ -3787,8 +3853,10 @@ class _PopupMenuTextStyleVisitor extends RecursiveAstVisitor<void> {
 
   @override
   void visitMethodInvocation(MethodInvocation node) {
-    // 只做语法解析时，未解析的 `PopupMenuItem(...)` 会落在方法调用节点上。
-    if (node.methodName.name == 'PopupMenuItem') _collect(node.argumentList);
+    // 只做语法解析时，未解析的 `MenuItemButton(...)` 会落在方法调用节点上。
+    if (_menuItemConstructors.contains(node.methodName.name)) {
+      _collect(node.argumentList);
+    }
     super.visitMethodInvocation(node);
   }
 
@@ -3796,6 +3864,94 @@ class _PopupMenuTextStyleVisitor extends RecursiveAstVisitor<void> {
     final probe = _TextThemeProbe();
     arguments.accept(probe);
     offsets.addAll(probe.offsets);
+  }
+}
+
+/// 扫描 `Tooltip(message: 'X', child: …)`：
+/// 1. 子树里出现同文 `Text('X')` → 重复提示；
+/// 2. 子树里再出现 `Tooltip(` 或 `tooltip: `（IconButton 内建气泡）→ 嵌套。
+class _TooltipRedundancyVisitor extends RecursiveAstVisitor<void> {
+  final duplicates = <int>[];
+  final nested = <int>[];
+
+  @override
+  void visitInstanceCreationExpression(InstanceCreationExpression node) {
+    if (node.constructorName.type.name.lexeme == 'Tooltip') {
+      _inspect(node.argumentList, node.offset);
+    }
+    super.visitInstanceCreationExpression(node);
+  }
+
+  @override
+  void visitMethodInvocation(MethodInvocation node) {
+    if (node.methodName.name == 'Tooltip') {
+      _inspect(node.argumentList, node.offset);
+    }
+    super.visitMethodInvocation(node);
+  }
+
+  void _inspect(ArgumentList arguments, int offset) {
+    String? message;
+    Expression? child;
+    for (final argument in arguments.arguments) {
+      if (argument is NamedArgument) {
+        if (argument.name.lexeme == 'message') {
+          message = _literal(argument.argumentExpression);
+        }
+        if (argument.name.lexeme == 'child') {
+          child = argument.argumentExpression;
+        }
+      } else if (argument is Expression) {
+        child = argument;
+      }
+    }
+    if (child != null) {
+      final probe = _TooltipChildProbe();
+      child.accept(probe);
+      if (message != null && probe.texts.contains(message)) {
+        duplicates.add(offset);
+      }
+      if (probe.hasTooltip) nested.add(offset);
+    }
+  }
+
+  static String? _literal(Expression expression) => switch (expression) {
+    SimpleStringLiteral() => expression.value,
+    AdjacentStrings() => expression.stringValue,
+    _ => null,
+  };
+}
+
+class _TooltipChildProbe extends RecursiveAstVisitor<void> {
+  final texts = <String>{};
+  bool hasTooltip = false;
+
+  @override
+  void visitInstanceCreationExpression(InstanceCreationExpression node) {
+    final name = node.constructorName.type.name.lexeme;
+    if (name == 'Tooltip') hasTooltip = true;
+    if (name == 'IconButton') {
+      for (final argument in node.argumentList.arguments) {
+        if (argument is NamedArgument && argument.name.lexeme == 'tooltip') {
+          hasTooltip = true;
+        }
+      }
+    }
+    if (name == 'Text') {
+      for (final argument in node.argumentList.arguments) {
+        if (argument is Expression) {
+          final literal = _TooltipRedundancyVisitor._literal(argument);
+          if (literal != null) texts.add(literal);
+        }
+      }
+    }
+    super.visitInstanceCreationExpression(node);
+  }
+
+  @override
+  void visitMethodInvocation(MethodInvocation node) {
+    if (node.methodName.name == 'Tooltip') hasTooltip = true;
+    super.visitMethodInvocation(node);
   }
 }
 

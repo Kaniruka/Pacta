@@ -1,0 +1,275 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../theme/pacta_spacing.dart';
+
+/// 提交给 [PactaPopupMenuButton] 的一条菜单项。
+///
+/// 只暴露菜单需要的语义：值、文案、可用性和危险色。字阶由菜单统一取
+/// `labelLarge`，调用点不能逐项覆写。
+class PactaMenuItem<T> {
+  const PactaMenuItem({
+    required this.value,
+    required this.label,
+    this.enabled = true,
+    this.destructive = false,
+    this.key,
+  });
+
+  final T value;
+  final String label;
+  final bool enabled;
+  final bool destructive;
+  final Key? key;
+}
+
+/// 全站打开中的弹出菜单计数。
+///
+/// `MenuAnchor` 不使用路由，分页与全局快捷键守卫无法通过 `ModalRoute` 判断
+/// 菜单是否盖在上方；这里登记打开的菜单，守卫据此让方向键先归菜单。
+abstract final class PactaPopupMenus {
+  static int _openCount = 0;
+
+  static bool get isOpen => _openCount > 0;
+
+  static void _register() => _openCount++;
+
+  static void _unregister() {
+    if (_openCount > 0) _openCount--;
+  }
+}
+
+/// 全站统一的弹出菜单按钮：`MenuAnchor` + 12dp 圆角 `MenuItemButton`。
+///
+/// 两种触发器都是真实按钮，形状与同排按钮一致：
+/// - 传 [label] 时用 `TextButton`（stadium 状态层、紧凑密度），适合带文字的入口；
+/// - 否则用 `IconButton`（圆形状态层、48dp 命中区）。
+/// 组件不再接受任意 `child`，避免裸 `InkWell` 的直角焦点层与超高视觉盒回流。
+///
+/// 鼠标打开、再关闭菜单后，触发器会主动释放键盘焦点：桌面传统高亮模式下
+/// 焦点环会一直留在触发器上，与用户当前悬停的邻居按钮形成两个高亮。
+/// 键盘打开则保留焦点环，方向键与 Esc 仍从触发器继续工作。
+class PactaPopupMenuButton<T> extends StatefulWidget {
+  const PactaPopupMenuButton({
+    super.key,
+    required this.items,
+    required this.onSelected,
+    this.label,
+    this.labelLeading,
+    this.icon,
+    this.tooltip,
+    this.enabled = true,
+    this.dense = false,
+  }) : assert(items.length > 0, 'A popup menu needs at least one item.');
+
+  final List<PactaMenuItem<T>> items;
+  final ValueChanged<T>? onSelected;
+
+  /// 文字触发器；与图标触发器互斥。文字已可见时不再另挂同文 tooltip。
+  final String? label;
+
+  /// 文字触发器行首图标。
+  final Widget? labelLeading;
+
+  /// 图标触发器的图标；为空时使用默认 `more_vert`。尺寸由调用点从
+  /// `PactaIconSizes` 传入。
+  final Widget? icon;
+
+  /// 图标触发器的 tooltip；文字触发器不使用（文字已可见）。
+  final String? tooltip;
+
+  /// 工具栏等密集行使用：图标触发器视觉盒收到 40dp（命中区仍由
+  /// `MaterialTapTargetSize.padded` 撑到 48dp），避免窄屏工具栏折行。
+  final bool dense;
+
+  final bool enabled;
+
+  @override
+  State<PactaPopupMenuButton<T>> createState() =>
+      _PactaPopupMenuButtonState<T>();
+}
+
+class _PactaPopupMenuButtonState<T> extends State<PactaPopupMenuButton<T>> {
+  final FocusNode _triggerFocusNode = FocusNode(
+    debugLabel: 'pacta-menu-trigger',
+  );
+  bool _open = false;
+  bool _openedByPointer = false;
+  bool _pointerActivatesNextTap = false;
+
+  @override
+  void dispose() {
+    if (_open) PactaPopupMenus._unregister();
+    _triggerFocusNode.dispose();
+    super.dispose();
+  }
+
+  void _handleOpen() {
+    if (_open) return;
+    _open = true;
+    _openedByPointer = _pointerActivatesNextTap;
+    _pointerActivatesNextTap = false;
+    PactaPopupMenus._register();
+  }
+
+  void _handleClose() {
+    if (!_open) return;
+    _open = false;
+    final releaseFocus = _openedByPointer;
+    _openedByPointer = false;
+    PactaPopupMenus._unregister();
+    if (releaseFocus) {
+      // 指针打开再关闭后，MenuAnchor 会把焦点还给触发器；桌面传统高亮
+      // 模式下这圈焦点层会一直留着，与用户当前悬停的邻居按钮形成两个
+      // 高亮。指针用户不需要焦点环，下一帧主动释放；键盘打开则保留。
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _triggerFocusNode.unfocus();
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final popupTheme = theme.popupMenuTheme;
+    final itemWidth = _resolveItemWidth(context);
+    final popupShape = popupTheme.shape;
+    final menuShape = popupShape is OutlinedBorder
+        ? popupShape
+        : RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(PactaSpacing.cardRadius),
+          );
+    final menuStyle = MenuStyle(
+      backgroundColor: WidgetStatePropertyAll<Color?>(
+        popupTheme.color ?? theme.colorScheme.surfaceContainerHigh,
+      ),
+      elevation: WidgetStatePropertyAll<double?>(popupTheme.elevation ?? 3),
+      surfaceTintColor: WidgetStatePropertyAll<Color?>(
+        popupTheme.surfaceTintColor ?? Colors.transparent,
+      ),
+      padding: WidgetStatePropertyAll<EdgeInsetsGeometry>(
+        popupTheme.menuPadding ?? const EdgeInsets.all(PactaSpacing.xs),
+      ),
+      shape: WidgetStatePropertyAll<OutlinedBorder>(menuShape),
+      alignment: AlignmentDirectional.bottomEnd,
+    );
+    final itemStyle = ButtonStyle(
+      shape: WidgetStatePropertyAll<OutlinedBorder>(
+        RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(PactaSpacing.menuItemRadius),
+        ),
+      ),
+      padding: const WidgetStatePropertyAll<EdgeInsetsGeometry>(
+        EdgeInsets.symmetric(horizontal: PactaSpacing.sm),
+      ),
+      minimumSize: WidgetStatePropertyAll<Size>(Size(itemWidth, 48)),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
+
+    return Listener(
+      onPointerDown: (_) => _pointerActivatesNextTap = true,
+      child: MenuAnchor(
+        style: menuStyle,
+        clipBehavior: Clip.antiAlias,
+        alignmentOffset: const Offset(0, PactaSpacing.xs),
+        childFocusNode: _triggerFocusNode,
+        onOpen: _handleOpen,
+        onClose: _handleClose,
+        menuChildren: [
+          for (final item in widget.items)
+            MenuItemButton(
+              key: item.key,
+              onPressed:
+                  widget.enabled && item.enabled && widget.onSelected != null
+                  ? () => widget.onSelected!(item.value)
+                  : null,
+              style: itemStyle.copyWith(
+                foregroundColor: item.destructive
+                    ? WidgetStateProperty.resolveWith((states) {
+                        if (states.contains(WidgetState.disabled)) {
+                          return theme.colorScheme.onSurface.withValues(
+                            alpha: 0.38,
+                          );
+                        }
+                        return theme.colorScheme.error;
+                      })
+                    : null,
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Text(
+                item.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+        ],
+        builder: (context, controller, _) => _buildTrigger(context, controller),
+      ),
+    );
+  }
+
+  Widget _buildTrigger(BuildContext context, MenuController controller) {
+    void toggle() {
+      // 键盘激活不会收到 pointer down；这里清掉标志，防上一轮指针状态残留。
+      if (!_pointerActivatesNextTap) _openedByPointer = false;
+      if (controller.isOpen) {
+        controller.close();
+      } else {
+        controller.open();
+      }
+    }
+
+    final label = widget.label;
+    if (label != null) {
+      final theme = Theme.of(context);
+      return TextButton(
+        focusNode: _triggerFocusNode,
+        style: TextButton.styleFrom(
+          foregroundColor: theme.colorScheme.onSurface,
+          padding: const EdgeInsets.symmetric(horizontal: PactaSpacing.xs),
+          minimumSize: const Size(48, 48),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          visualDensity: VisualDensity.compact,
+        ),
+        onPressed: widget.enabled ? toggle : null,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (widget.labelLeading case final leading?) ...[
+              leading,
+              const SizedBox(width: PactaSpacing.xs),
+            ],
+            Text(label),
+          ],
+        ),
+      );
+    }
+    return IconButton(
+      focusNode: _triggerFocusNode,
+      tooltip: widget.tooltip,
+      visualDensity: widget.dense ? VisualDensity.compact : null,
+      onPressed: widget.enabled ? toggle : null,
+      icon: widget.icon ?? const Icon(Icons.more_vert),
+    );
+  }
+
+  /// 菜单项统一等宽，圆角高亮铺满整行；宽度按 `labelLarge` 实测最长文案。
+  double _resolveItemWidth(BuildContext context) {
+    final style = Theme.of(context).textTheme.labelLarge;
+    final painter = TextPainter(
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    );
+    var widest = 0.0;
+    for (final item in widget.items) {
+      painter.text = TextSpan(text: item.label, style: style);
+      painter.layout();
+      widest = math.max(widest, painter.width);
+    }
+    painter.dispose();
+    // 菜单左右各 4dp 内缘；条目自身左右各 8dp 内缘。最小外宽保持 112dp。
+    return math.max(104.0, widest + PactaSpacing.sm * 2);
+  }
+}

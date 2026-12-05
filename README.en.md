@@ -45,6 +45,7 @@ python scripts/pacta_build.py run -d windows
 | `python scripts/pacta_build.py run -d windows` | Desktop debugging; `-d android` picks the first Android device, or pass `-d <device-id>` |
 | `python scripts/pacta_build.py run -d emulator-5554 --profile` | Explicit device and build mode (`--debug`/`--profile`/`--release`) |
 | `python scripts/pacta_build.py build --target apk --release --split-per-abi` | Per-ABI APKs |
+| `python scripts/pacta_build.py build --target apk --release --target-platform android-arm64` | arm64-v8a only (modern phones, smallest APK) |
 | `python scripts/pacta_build.py build --target appbundle --release` | Google Play AAB |
 | `python scripts/pacta_build.py build --target windows --release` | Windows release (packages both portable `build/Pacta-windows-x64-release.zip` and installer `build/Pacta-windows-x64-setup.exe`) |
 | `python scripts/pacta_build.py build --target all --release --require-release-signing` | Everything, failing on a missing release signature |

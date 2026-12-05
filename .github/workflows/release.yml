@@ -179,6 +179,7 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: >-
           python scripts/pacta_build.py build --target apk --release
+          --target-platform android-arm64
           --require-release-signing --skip-fonts --skip-pub-get
 
       - name: Build signed app bundle

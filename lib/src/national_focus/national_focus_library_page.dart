@@ -16,6 +16,7 @@ import '../ui/pacta_disclosure_section.dart';
 import '../ui/pacta_error_text.dart';
 import '../ui/pacta_grouped_list.dart';
 import '../ui/pacta_horizontal_pager.dart';
+import '../ui/pacta_popup_menu_button.dart';
 import 'national_focus_icons.dart';
 import 'national_focus_models.dart';
 import 'national_focus_repository.dart';
@@ -205,6 +206,18 @@ class _NationalFocusCardLibraryPageState
   Widget _buildPage(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: const Text('国策卡片库'),
+      // 新建入口放在 AppBar，不再用浮层 FAB：卡片的主操作也在右下角，
+      // 悬浮按钮会在滚动中途把它盖住。
+      actions: _settledIndex == 0
+          ? [
+              IconButton(
+                key: const ValueKey('national-focus-library-create'),
+                tooltip: '新建国策卡',
+                onPressed: () => _createCard(context),
+                icon: const Icon(Icons.add),
+              ),
+            ]
+          : null,
       bottom: TabBar(
         controller: _tabController,
         onTap: _selectTab,
@@ -253,20 +266,6 @@ class _NationalFocusCardLibraryPageState
         ),
       ),
     ),
-    // 页面级新建入口只属于「卡片库」页签：已删除页没有新建动作，FAB 也不
-    // 应悬浮在可恢复列表上方。跟随吸附落点页，不另设第二套页签状态。
-    floatingActionButton: _settledIndex == 0
-        ? FloatingActionButton.extended(
-            onPressed: () => _createCard(context),
-            icon: const Icon(Icons.add),
-            label: const Text('新建国策卡'),
-            // 页面级主操作统一用实底主色：卡片内的「放入国策树」是 tonal
-            // 浅色，两者都用浅色时靠近就混成一块，分不清哪是页面入口、
-            // 哪是卡片动作。
-            backgroundColor: Theme.of(context).colorScheme.primary,
-            foregroundColor: Theme.of(context).colorScheme.onPrimary,
-          )
-        : null,
   );
 }
 
@@ -318,15 +317,11 @@ class _LibraryCardList extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 900),
           child: ListView.separated(
-            // 底部留白必须让最后一张卡的「放入国策树」整体滚到 FAB 上方。
-            // 硬编码一个 100 在 FAB 高度、外边距或手势条变化时就会失准：
-            // 这里按 M3 的固定几何 + 实际安全区推导，手势条越高留白越大。
-            padding: PactaSpacing.pageInsets(context).copyWith(
-              bottom:
-                  kFloatingActionButtonMargin +
-                  56 /* extended FAB 高度 */ +
-                  PactaSpacing.md +
-                  MediaQuery.paddingOf(context).bottom,
+            // 新建入口已在 AppBar：列表只需普通页底距 + 手势条安全区，
+            // 不再为浮层 FAB 预留一截空白。
+            padding: PactaSpacing.pageInsets(
+              context,
+              bottom: PactaSpacing.xl + MediaQuery.paddingOf(context).bottom,
             ),
             itemCount: cards.length,
             separatorBuilder: (_, _) => const SizedBox(height: PactaSpacing.md),
@@ -419,9 +414,9 @@ class _DeletedNationalFocusCardList extends StatelessWidget {
               Expanded(
                 child: ListView.separated(
                   key: const ValueKey('national-focus-deleted-list'),
-                  // 已删除页没有 FAB，列表底距回到普通页底距；手势条安全区
-                  // 仍计入，最后一张卡可以完整滚进视口。顶部页内距由上方
-                  // 固定说明承担，列表从说明下方直接开始。
+                  // 已删除页没有新建入口，列表底距使用普通页底距；手势条
+                  // 安全区仍计入，最后一张卡可以完整滚进视口。顶部页内距由
+                  // 上方固定说明承担，列表从说明下方直接开始。
                   padding: insets.copyWith(
                     top: 0,
                     bottom:
@@ -953,12 +948,11 @@ class _LibraryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return _LibraryCardShell(
       card: card,
       // 整卡是详情入口：读者点标题、规则或留白都进同一个阅读页。
       onTap: onDetails,
-      trailing: PopupMenuButton<String>(
+      trailing: PactaPopupMenuButton<String>(
         tooltip: '卡片操作',
         onSelected: (value) {
           if (value == 'details') {
@@ -967,12 +961,13 @@ class _LibraryCard extends StatelessWidget {
             onDelete?.call();
           }
         },
-        itemBuilder: (_) => [
-          const PopupMenuItem(value: 'details', child: Text('查看详情')),
-          PopupMenuItem(
+        items: [
+          const PactaMenuItem(value: 'details', label: '查看详情'),
+          PactaMenuItem(
             value: 'delete',
+            label: '删除',
             enabled: onDelete != null,
-            child: Text('删除', style: TextStyle(color: theme.colorScheme.error)),
+            destructive: true,
           ),
         ],
       ),
@@ -981,6 +976,7 @@ class _LibraryCard extends StatelessWidget {
         icon: const Icon(Icons.account_tree_outlined, size: PactaIconSizes.sm),
         label: const Text('放入国策树'),
       ),
+      compactAction: _compactLibraryAction(onPressed: onPlace, label: '放入国策树'),
     );
   }
 }
@@ -989,19 +985,24 @@ class _LibraryCard extends StatelessWidget {
 ///
 /// [onTap] 为空时（已删除卡片）不包 InkWell；[trailing] 为空时头部右侧改留
 /// 16dp 内缘，标题不会因为少一颗按钮而贴边。卡片内容宽度不足 300dp 时底栏
-/// 自动上下堆叠，按钮右对齐，进度摘要不被挤成一条。
+/// 仍保持单排：进度摘要吃满余宽，动作换成 [compactAction]（无图标、收窄
+/// 内边距），不再另起一行右对齐。
 class _LibraryCardShell extends StatelessWidget {
   const _LibraryCardShell({
     required this.card,
     required this.action,
+    required this.compactAction,
     this.onTap,
     this.trailing,
   });
 
   final NationalFocusCard card;
 
-  /// 底栏右侧的主操作（放入国策树 / 恢复到卡片库）。
+  /// 内容宽 `>= 300dp` 时使用的主操作（带图标）。
   final Widget action;
+
+  /// 内容宽 `< 300dp` 时使用的紧凑主操作（无图标、收窄内边距）。
+  final Widget compactAction;
 
   final VoidCallback? onTap;
   final Widget? trailing;
@@ -1054,24 +1055,18 @@ class _LibraryCardShell extends StatelessWidget {
               ),
               const SizedBox(height: PactaSpacing.md),
               // 左右平衡底栏：左侧进度摘要吃满余宽，右侧只留一颗主操作。
+              // 窄于 300dp 时只把动作换成紧凑版，不拆成上下两行。
               LayoutBuilder(
                 builder: (context, constraints) {
                   final compactProgress = _LibraryCardProgress(card: card);
-                  if (constraints.maxWidth >= 300) {
-                    return Row(
-                      children: [
-                        Expanded(child: compactProgress),
-                        const SizedBox(width: PactaSpacing.md),
-                        action,
-                      ],
-                    );
-                  }
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                  final resolvedAction = constraints.maxWidth >= 300
+                      ? action
+                      : compactAction;
+                  return Row(
                     children: [
-                      compactProgress,
-                      const SizedBox(height: PactaSpacing.md),
-                      Align(alignment: Alignment.centerRight, child: action),
+                      Expanded(child: compactProgress),
+                      const SizedBox(width: PactaSpacing.md),
+                      resolvedAction,
                     ],
                   );
                 },
@@ -1183,9 +1178,27 @@ class _DeletedLibraryCard extends StatelessWidget {
         icon: const Icon(Icons.restore, size: PactaIconSizes.sm),
         label: const Text('恢复到卡片库'),
       ),
+      compactAction: _compactLibraryAction(
+        onPressed: onRestore,
+        label: '恢复到卡片库',
+      ),
     );
   }
 }
+
+/// 窄卡片底栏的无图标紧凑动作：保持 40dp 视觉高度，命中区仍由
+/// [MaterialTapTargetSize.padded] 撑到 48dp。
+Widget _compactLibraryAction({
+  required VoidCallback? onPressed,
+  required String label,
+}) => FilledButton.tonal(
+  onPressed: onPressed,
+  style: FilledButton.styleFrom(
+    padding: const EdgeInsets.symmetric(horizontal: PactaSpacing.md),
+    minimumSize: const Size(0, 40),
+  ),
+  child: Text(label),
+);
 
 class NationalFocusCardDetailPage extends StatelessWidget {
   const NationalFocusCardDetailPage({
@@ -1254,20 +1267,16 @@ class NationalFocusCardDetailPage extends StatelessWidget {
             actions: [
               Padding(
                 padding: const EdgeInsets.only(right: PactaSpacing.sm),
-                child: Tooltip(
-                  message: '编辑卡片',
-                  child: TextButton.icon(
-                    key: const ValueKey('national-focus-detail-edit'),
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                    ),
-                    onPressed: () => _editCard(context, card),
-                    icon: const Icon(
-                      Icons.edit_outlined,
-                      size: PactaIconSizes.sm,
-                    ),
-                    label: const Text('编辑'),
+                // 文字「编辑」已可见，不再另挂同文 Tooltip。
+                child: TextButton.icon(
+                  key: const ValueKey('national-focus-detail-edit'),
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  onPressed: () => _editCard(context, card),
+                  icon: const Icon(
+                    Icons.edit_outlined,
+                    size: PactaIconSizes.sm,
                   ),
+                  label: const Text('编辑'),
                 ),
               ),
             ],

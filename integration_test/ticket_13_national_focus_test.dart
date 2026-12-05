@@ -131,7 +131,7 @@ Future<void> _createAndPlaceCard(
 }) async {
   await tester.tap(find.text('卡片库'));
   await tester.pumpAndSettle();
-  await tester.tap(find.byType(FloatingActionButton));
+  await tester.tap(find.byKey(const ValueKey('national-focus-library-create')));
   await tester.pumpAndSettle();
 
   final fields = find.byType(TextFormField);

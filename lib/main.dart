@@ -2,6 +2,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'src/app/app_providers.dart';
@@ -47,6 +48,9 @@ export 'src/ui/pacta_error_text.dart';
 export 'src/ui/pacta_hold_action_reorder.dart';
 
 Future<void> main() async {
+  // 让 release 的图标精简器给 Lucide 实际用到的字形做子集；不调用时
+  // lucide_icons_flutter 会把整套字重字体原样打包（约 3 MB）。
+  LucideIcons.forceCompileTimeTreeShaking();
   WidgetsFlutterBinding.ensureInitialized();
   final sourceDevice = await SourceDeviceInfo.load();
   final database = PactaDatabase.open();
@@ -312,6 +316,11 @@ class PactaApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         theme: pactaTheme(Brightness.light),
         darkTheme: pactaTheme(Brightness.dark),
+        // 本地化会重写 textTheme，AppBar 主题必须在这里用本地化后的字阶补齐。
+        builder: (context, child) => Theme(
+          data: applyPactaPageTitle(Theme.of(context)),
+          child: child ?? const SizedBox.shrink(),
+        ),
         // 开屏层在最外层：冷启动后先看品牌动画，再露出清理观察器与首屏，
         // 动画结束即整块卸载，不会给首屏留一层透明拦截。
         home: PactaSplashGate(

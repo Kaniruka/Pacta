@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../theme/pacta_spacing.dart';
+import '../theme/pacta_theme.dart';
 
 /// 目的地页头：所有一级页面共用同一行高、内边距、字号与尾部操作区。
 ///
@@ -26,9 +27,14 @@ class PactaPageHeader extends StatelessWidget {
   final String title;
   final Widget? trailing;
 
-  /// 用当前语义标题样式和 `textScaler` 实测行高，返回固定行高。
+  /// 页面标题的唯一字阶：`titleLarge` 22sp + semibold，与 AppBar 共用
+  /// [pactaPageTitleStyle]。
+  static TextStyle resolveTitleStyle(BuildContext context) =>
+      pactaPageTitleStyle(context) ?? const TextStyle();
+
+  /// 用当前页标题样式和 `textScaler` 实测行高，返回固定行高。
   static double resolveRowHeight(BuildContext context) {
-    final style = Theme.of(context).textTheme.headlineSmall;
+    final style = resolveTitleStyle(context);
     final painter = TextPainter(
       text: TextSpan(text: '国', style: style),
       textDirection: Directionality.of(context),
@@ -56,7 +62,7 @@ class PactaPageHeader extends StatelessWidget {
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.headlineSmall,
+                  style: resolveTitleStyle(context),
                 ),
               ),
               if (trailing case final widget?) ...[

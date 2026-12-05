@@ -64,6 +64,33 @@ class _PlanPageState extends ConsumerState<PlanPage> {
   final Map<String, bool> _hideCompletedByGoal = <String, bool>{};
   final Set<String> _hideCompletedLoading = <String>{};
 
+  /// 目标页只订阅一份看板指标。
+  ///
+  /// 指标流每次事件都会触发一次全表重算；如果给每个目标各建一条订阅，
+  /// N 个目标就是 N 次重算 + N 份重建。这里按（仓储, 显示时区）缓存
+  /// **流实例**，只在来源真正变化时重新订阅，build 本身不再反复订阅。
+  Object? _metricsRepository;
+  String? _metricsTimeZoneId;
+  Stream<FocusDashboardMetrics>? _metricsStream;
+
+  Stream<FocusDashboardMetrics> _dashboardMetrics(
+    FocusRepository repository,
+    String timeZoneId,
+  ) {
+    if (!identical(repository, _metricsRepository) ||
+        timeZoneId != _metricsTimeZoneId) {
+      _metricsRepository = repository;
+      _metricsTimeZoneId = timeZoneId;
+      // 页面重建时 StreamBuilder 会重新监听；单订阅流第二次监听会抛
+      // 「Stream has already been listened to」。转成广播流并在无人监听时
+      // 暂停而不是取消底层订阅，既能重复监听，也不会反复触发全表重算。
+      _metricsStream = repository
+          .watchDashboardMetrics(timeZoneId: timeZoneId)
+          .asBroadcastStream(onCancel: (subscription) => subscription.resume());
+    }
+    return _metricsStream!;
+  }
+
   /// 内容区左右滑动与分段按钮共用同一个页码。
   late final PageController _pageController = PageController(
     initialPage: _pageOf(_view),
@@ -240,6 +267,7 @@ class _PlanPageState extends ConsumerState<PlanPage> {
     final taskRepository = ref.watch(taskRepositoryProvider);
     final scheduleRepository = ref.watch(scheduleRepositoryProvider);
     final profileRepository = ref.watch(profileRepositoryProvider);
+    final focusRepository = ref.watch(focusRepositoryProvider);
     // 账号时区是页面唯一的显示来源：资料流更新（含另一台设备写入）后
     // 日历与目标卡立即按新时区重建；设备时区只在资料为空时提供固定 fallback。
     return FutureBuilder<String>(
@@ -345,18 +373,30 @@ class _PlanPageState extends ConsumerState<PlanPage> {
                                           maxWidth:
                                               PactaSpacing.maxContentWidth,
                                         ),
-                                        child: ListView(
-                                          padding: EdgeInsets.fromLTRB(
-                                            gutter,
-                                            PactaSpacing.md,
-                                            gutter,
-                                            PactaSpacing.xl,
-                                          ),
-                                          children: _buildGoals(
-                                            context,
-                                            taskRepository,
-                                            goals,
+                                        // 整页只在这里订阅一次看板指标，再把
+                                        // 结果分发给各目标卡；每卡一条订阅会
+                                        // 让一次专注事件重算 N 遍。
+                                        child: StreamBuilder<FocusDashboardMetrics>(
+                                          stream: _dashboardMetrics(
+                                            focusRepository,
                                             displayTimeZoneId,
+                                          ),
+                                          builder: (context, metrics) => ListView(
+                                            padding: EdgeInsets.fromLTRB(
+                                              gutter,
+                                              PactaSpacing.md,
+                                              gutter,
+                                              PactaSpacing.xl,
+                                            ),
+                                            children: _buildGoals(
+                                              context,
+                                              taskRepository,
+                                              goals,
+                                              displayTimeZoneId,
+                                              metrics
+                                                  .data
+                                                  ?.focusProgressSecondsByTask,
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -410,9 +450,9 @@ class _PlanPageState extends ConsumerState<PlanPage> {
     TaskRepository taskRepository,
     List<Goal> goals,
     String displayTimeZoneId,
+    Map<String, int>? focusProgressSecondsByTask,
   ) {
     final userId = ref.watch(authUserIdProvider) ?? '';
-    final focusRepository = ref.watch(focusRepositoryProvider);
     final pinned = [
       for (final goal in goals)
         if (goal.isPinned) goal,
@@ -501,10 +541,9 @@ class _PlanPageState extends ConsumerState<PlanPage> {
             child: _goalCard(
               context,
               taskRepository,
-              focusRepository,
               pinned[index],
               userId: userId,
-              displayTimeZoneId: displayTimeZoneId,
+              focusProgressSecondsByTask: focusProgressSecondsByTask,
             ),
           ),
         ),
@@ -540,10 +579,9 @@ class _PlanPageState extends ConsumerState<PlanPage> {
             child: _goalCard(
               context,
               taskRepository,
-              focusRepository,
               others[index],
               userId: userId,
-              displayTimeZoneId: displayTimeZoneId,
+              focusProgressSecondsByTask: focusProgressSecondsByTask,
             ),
           ),
         ),
@@ -554,30 +592,20 @@ class _PlanPageState extends ConsumerState<PlanPage> {
   Widget _goalCard(
     BuildContext context,
     TaskRepository taskRepository,
-    FocusRepository focusRepository,
     Goal goal, {
     required String userId,
-    required String displayTimeZoneId,
+    required Map<String, int>? focusProgressSecondsByTask,
   }) {
-    final hidden = _hideCompletedFor(goal, userId);
-    return StreamBuilder<FocusDashboardMetrics>(
-      stream: focusRepository.watchDashboardMetrics(
-        timeZoneId: displayTimeZoneId,
-      ),
-      builder: (context, metricsSnapshot) {
-        final metrics = metricsSnapshot.data;
-        return GoalCard(
-          key: ValueKey(goal.id),
-          repository: taskRepository,
-          goal: goal,
-          hideCompletedTasks: hidden,
-          onToggleHideCompleted: () =>
-              unawaited(_toggleHideCompleted(goal, userId)),
-          onHoldTask: (task) =>
-              unawaited(_openTaskActions(context, taskRepository, task)),
-          focusProgressSecondsByTask: metrics?.focusProgressSecondsByTask,
-        );
-      },
+    return GoalCard(
+      key: ValueKey(goal.id),
+      repository: taskRepository,
+      goal: goal,
+      hideCompletedTasks: _hideCompletedFor(goal, userId),
+      onToggleHideCompleted: () =>
+          unawaited(_toggleHideCompleted(goal, userId)),
+      onHoldTask: (task) =>
+          unawaited(_openTaskActions(context, taskRepository, task)),
+      focusProgressSecondsByTask: focusProgressSecondsByTask,
     );
   }
 

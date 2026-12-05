@@ -16,6 +16,7 @@ import '../theme/pacta_surfaces.dart';
 import '../ui/pacta_error_text.dart';
 import '../ui/pacta_grouped_list.dart';
 import '../ui/pacta_page_header.dart';
+import '../ui/pacta_popup_menu_button.dart';
 import 'national_focus_checkpoints.dart';
 import 'national_focus_failure_pages.dart';
 import 'national_focus_group_dialogs.dart';
@@ -78,6 +79,82 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
   bool _viewReadFailed = false;
   bool _viewSaveFailed = false;
   int _viewRequest = 0;
+
+  /// 画布几何缓存：分支宽/高在结构、详简视图或字号变化前保持不变。
+  ///
+  /// `_branchWidth`/`_branchHeight` 是递归的，而且每个节点又要为自己的子行
+  /// 再算一遍子节点宽度；每次 setState 都重算是 O(n²) 的拖拽开销。这里用
+  /// 结构实例（`_structure()` 已经按内容去重）+ 详简 + 字号标尺作键，
+  /// 命中时直接读表。
+  NationalFocusTreeStructure? _layoutStructure;
+  bool? _layoutDetailed;
+  double? _layoutTextScale;
+  Map<String, double> _branchWidths = const {};
+  double _forestWidth = 0;
+  double _forestHeightValue = 0;
+
+  void _ensureLayout(
+    List<NationalFocusTreeNodeRef> roots,
+    NationalFocusTreeStructure structure,
+  ) {
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    if (identical(structure, _layoutStructure) &&
+        _layoutDetailed == _detailed &&
+        _layoutTextScale == textScale) {
+      return;
+    }
+    final widths = <String, double>{};
+    final heights = <String, double>{};
+    // 自底向上记忆化：递归分支也走同一张表，`_branchWidthOf` 才能对每个
+    // 后代节点命中；否则只有根被算过，子分支宽度全读成 0。
+    double widthOf(NationalFocusTreeNodeRef node) {
+      final cached = widths[node.id];
+      if (cached != null) return cached;
+      final ownWidth = node.isCard
+          ? _treeNodeWidth
+          : _groupFrameWidthFor(node.group!.id, structure);
+      final children = structure.childrenOf(node);
+      final width = children.isEmpty
+          ? ownWidth + 16
+          : math.max(
+              ownWidth,
+              children.fold<double>(0, (sum, child) => sum + widthOf(child)),
+            );
+      widths[node.id] = width;
+      return width;
+    }
+
+    double heightOf(NationalFocusTreeNodeRef node) {
+      final cached = heights[node.id];
+      if (cached != null) return cached;
+      final own = node.isCard
+          ? _nodeHeight
+          : _groupHeight(node.group!.id, structure);
+      final children = structure.childrenOf(node);
+      final height = children.isEmpty
+          ? own
+          : own + _branchGap + children.map(heightOf).reduce(math.max);
+      heights[node.id] = height;
+      return height;
+    }
+
+    var forestWidth = 0.0;
+    var forestHeight = 0.0;
+    for (final root in roots) {
+      forestWidth += widthOf(root);
+      forestHeight = math.max(forestHeight, heightOf(root));
+    }
+    _branchWidths = widths;
+    _forestWidth = forestWidth;
+    _forestHeightValue = forestHeight;
+    _layoutStructure = structure;
+    _layoutDetailed = _detailed;
+    _layoutTextScale = textScale;
+  }
+
+  double _branchWidthOf(NationalFocusTreeNodeRef node) =>
+      _branchWidths[node.id] ?? 0;
+
   NationalFocusCard? _placementCard;
   String? _error;
   String _displayTimeZoneId = 'Etc/UTC';
@@ -1244,6 +1321,7 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
         // 页头、工具栏、提示横幅、空态与画布共用同一条纵轴：横向边距只能
         // 来自这一个 gutter 真源，页面里不再散落硬编码的 20dp。
         final gutter = PactaSpacing.gutterFor(MediaQuery.sizeOf(context).width);
+        if (roots.isNotEmpty) _ensureLayout(roots, structure);
 
         return Column(
           children: [
@@ -1374,13 +1452,8 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
                       padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 24),
                       sliver: SliverToBoxAdapter(
                         child: NationalFocusTreeCanvas(
-                          treeWidth: roots.fold<double>(
-                            0,
-                            (width, root) =>
-                                width +
-                                _branchWidth(root, structure, _treeNodeWidth),
-                          ),
-                          treeHeight: _forestHeight(roots, structure),
+                          treeWidth: _forestWidth,
+                          treeHeight: _forestHeightValue,
                           // 详细视图先给可读取景：初始比例不低于默认字号
                           // 0.85× 的等价可读下限，全览交给「适应屏幕」；
                           // 简洁视图保持既有全览拟合与固定视口比例。
@@ -1496,19 +1569,14 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
         : _groupHeight(node.group!.id, structure);
     // 分支宽度 = max(自身宽度, 子分支总宽)：组框比成员宽，子节点行必须
     // 在组框下方居中，连接线也要跟着居中，否则竖线会歪在组框一侧。
-    final childrenWidth = children.fold<double>(
-      0,
-      (sum, child) => sum + _branchWidth(child, structure, _treeNodeWidth),
-    );
+    // 子分支宽度来自本次快照的几何缓存，不再逐节点重走递归。
+    final childWidths = [for (final child in children) _branchWidthOf(child)];
+    final childrenWidth = childWidths.fold<double>(0, (sum, w) => sum + w);
     final width = math.max(
       nodeWidth + (children.isEmpty ? 16 : 0),
       childrenWidth,
     );
     final childLeftInset = (width - childrenWidth) / 2;
-    final childWidths = [
-      for (final child in children)
-        _branchWidth(child, structure, _treeNodeWidth),
-    ];
     return SizedBox(
       width: width,
       child: Column(
@@ -1686,28 +1754,6 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
     return _detailed ? _detailedNodeHeightFor(scale) : 100.0 * scale;
   }
 
-  /// 整片森林的高度：各条分支高度之和。
-  double _forestHeight(
-    List<NationalFocusTreeNodeRef> roots,
-    NationalFocusTreeStructure structure,
-  ) => roots.fold<double>(
-    0,
-    (height, root) => math.max(height, _branchHeight(root, structure)),
-  );
-
-  double _branchHeight(
-    NationalFocusTreeNodeRef node,
-    NationalFocusTreeStructure structure,
-  ) {
-    final own = node.isCard ? _nodeHeight : _groupHeight(node.id, structure);
-    final children = structure.childrenOf(node);
-    if (children.isEmpty) return own;
-    final childHeight = children
-        .map((child) => _branchHeight(child, structure))
-        .reduce(math.max);
-    return own + _branchGap + childHeight;
-  }
-
   double _groupFrameWidthFor(
     String groupId,
     NationalFocusTreeStructure structure,
@@ -1723,23 +1769,6 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
         pad * 2 +
         4;
     return math.max(raw, _detailed ? 256.0 : 172.0);
-  }
-
-  double _branchWidth(
-    NationalFocusTreeNodeRef node,
-    NationalFocusTreeStructure structure,
-    double nodeWidth,
-  ) {
-    final ownWidth = node.isCard
-        ? nodeWidth
-        : _groupFrameWidthFor(node.group!.id, structure);
-    final children = structure.childrenOf(node);
-    if (children.isEmpty) return ownWidth + 16;
-    final childrenWidth = children.fold<double>(
-      0,
-      (width, child) => width + _branchWidth(child, structure, nodeWidth),
-    );
-    return math.max(ownWidth, childrenWidth);
   }
 
   /// 分支里是否有任何点亮/待确认的卡片：决定能否放进熄灭父节点下。
@@ -2014,72 +2043,54 @@ class _TreePageHeader extends StatelessWidget {
                     runSpacing: PactaSpacing.xs,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      PopupMenuButton<bool>(
+                      PactaPopupMenuButton<bool>(
                         enabled: onViewSelected != null,
                         onSelected: onViewSelected,
-                        itemBuilder: (_) => const [
-                          PopupMenuItem(value: false, child: Text('简洁视图')),
-                          PopupMenuItem(value: true, child: Text('详细视图')),
+                        label: detailed ? '详细视图' : '简洁视图',
+                        items: const [
+                          PactaMenuItem(value: false, label: '简洁视图'),
+                          PactaMenuItem(value: true, label: '详细视图'),
                         ],
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(
-                            minWidth: 48,
-                            minHeight: 48,
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  detailed ? '详细视图' : '简洁视图',
-                                  style: theme.textTheme.labelLarge?.copyWith(
-                                    color: colors.onSurface,
-                                  ),
-                                ),
-                                Icon(
-                                  Icons.arrow_drop_down,
-                                  size: PactaIconSizes.compact,
-                                  color: colors.onSurface,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
                       ),
-                      const SizedBox(width: 6),
-                      Tooltip(
-                        message: '卡片库',
-                        child: TextButton(
-                          key: const ValueKey('national-focus-library-entry'),
-                          style: TextButton.styleFrom(
-                            foregroundColor: colors.onSurface,
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            minimumSize: const Size(48, 48),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            visualDensity: VisualDensity.compact,
-                          ),
-                          onPressed: onLibrary,
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.library_books_outlined,
-                                size: PactaIconSizes.sm,
-                              ),
-                              SizedBox(width: PactaSpacing.xs),
-                              Text('卡片库'),
-                            ],
-                          ),
+                      // 4dp 只保最小可辨间距：360dp 下工具栏与「每日结算」
+                      // 摘要要留在同一行，视图触发器不再额外挂下拉箭头。
+                      const SizedBox(width: PactaSpacing.xs),
+                      // 文字已由按钮自己展示，不再另挂同文 Tooltip。
+                      TextButton(
+                        key: const ValueKey('national-focus-library-entry'),
+                        style: TextButton.styleFrom(
+                          foregroundColor: colors.onSurface,
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          minimumSize: const Size(48, 48),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: onLibrary,
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.library_books_outlined,
+                              size: PactaIconSizes.sm,
+                            ),
+                            SizedBox(width: PactaSpacing.xs),
+                            Text('卡片库'),
+                          ],
                         ),
                       ),
                       const SizedBox(width: 2),
                       // 新建入口收成一个「+」：工具栏四个动作统一用 onSurface，
                       // 把主色视觉重心留给第一行「全部确认」。
-                      PopupMenuButton<String>(
+                      PactaPopupMenuButton<String>(
                         key: const ValueKey('national-focus-create-menu'),
                         enabled: onCreateCard != null || onCreateGroup != null,
                         tooltip: '新建',
+                        dense: true,
+                        icon: Icon(
+                          Icons.add,
+                          size: PactaIconSizes.md,
+                          color: colors.onSurface,
+                        ),
                         onSelected: (value) {
                           if (value == 'card') {
                             onCreateCard?.call();
@@ -2087,39 +2098,34 @@ class _TreePageHeader extends StatelessWidget {
                             onCreateGroup?.call();
                           }
                         },
-                        itemBuilder: (_) => [
-                          PopupMenuItem<String>(
-                            value: 'card',
+                        items: [
+                          PactaMenuItem(
                             key: const ValueKey(
                               'national-focus-create-card-option',
                             ),
+                            value: 'card',
+                            label: '新建卡片',
                             enabled: onCreateCard != null,
-                            child: const Text('新建卡片'),
                           ),
-                          PopupMenuItem<String>(
-                            value: 'group',
+                          PactaMenuItem(
                             key: const ValueKey(
                               'national-focus-create-group-option',
                             ),
+                            value: 'group',
+                            label: '新建国策组',
                             enabled: onCreateGroup != null,
-                            child: const Text('新建国策组'),
                           ),
                         ],
-                        child: SizedBox(
-                          width: 34,
-                          height: 48,
-                          child: Center(
-                            child: Icon(
-                              Icons.add,
-                              size: PactaIconSizes.md,
-                              color: colors.onSurface,
-                            ),
-                          ),
-                        ),
                       ),
-                      PopupMenuButton<String>(
+                      PactaPopupMenuButton<String>(
                         key: const ValueKey('national-focus-more-menu'),
                         tooltip: '更多',
+                        dense: true,
+                        icon: Icon(
+                          Icons.more_vert,
+                          size: PactaIconSizes.md,
+                          color: colors.onSurface,
+                        ),
                         onSelected: (value) {
                           if (value == 'ai') {
                             onOpenAiAnalysis?.call();
@@ -2127,41 +2133,37 @@ class _TreePageHeader extends StatelessWidget {
                             onOpenFailureRecords();
                           }
                         },
-                        itemBuilder: (_) => [
-                          const PopupMenuItem(
-                            value: 'records',
-                            child: Text('失败记录'),
-                          ),
+                        items: [
+                          const PactaMenuItem(value: 'records', label: '失败记录'),
                           if (onOpenAiAnalysis != null)
-                            const PopupMenuItem(
-                              value: 'ai',
-                              child: Text('开放能力'),
-                            ),
+                            const PactaMenuItem(value: 'ai', label: '开放能力'),
                         ],
-                        child: SizedBox(
-                          width: 34,
-                          height: 48,
-                          child: Center(
-                            child: Icon(
-                              Icons.more_vert,
-                              size: PactaIconSizes.md,
-                              color: colors.onSurface,
-                            ),
-                          ),
-                        ),
                       ),
                     ],
                   ),
-                  Tooltip(
-                    message: checkpointSummary,
-                    child: Text(
+                  // 窄屏摘要被压缩成「结算 04:00」时才需要 tooltip 补全；
+                  // 完整文案已可见，不再重复同文气泡。
+                  if (compactSummary == checkpointSummary)
+                    Text(
                       compactSummary,
                       key: const ValueKey('national-focus-checkpoint-summary'),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colors.onSurfaceVariant,
                       ),
+                    )
+                  else
+                    Tooltip(
+                      message: checkpointSummary,
+                      child: Text(
+                        compactSummary,
+                        key: const ValueKey(
+                          'national-focus-checkpoint-summary',
+                        ),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
                     ),
-                  ),
                 ],
               );
             },

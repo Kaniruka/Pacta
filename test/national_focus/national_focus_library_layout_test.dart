@@ -7,10 +7,10 @@ import 'package:pacta/src/theme/pacta_spacing.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
 import 'package:pacta/src/ui/pacta_card_header.dart';
 
-/// 卡片库页面的四处排版修复。
+/// 卡片库页面的排版契约。
 ///
-/// 1. 列表底部留白让最后一张卡的「放入国策树」整体避开右下角 FAB；
-/// 2. 页面级 FAB 用实底主色，与卡片内 tonal 按钮形成层级；
+/// 1. 新建入口位于「卡片库」页签的 AppBar，页面不再有浮层 FAB；
+/// 2. 列表底部留白为普通页底距 + 手势条安全区；
 /// 3. 「含判例」这类短标签并入标题列，不再独占一行；
 /// 4. 卡片头部的图标、标题与右侧操作共享同一条水平中线。
 class _CardsRepository implements NationalFocusRepository {
@@ -71,34 +71,64 @@ Widget _host(Widget child) => MaterialApp(
 );
 
 void main() {
-  group('卡片库：FAB 与列表留白', () {
-    testWidgets('FAB 用实底主色，与卡片内 tonal 按钮不同色阶', (tester) async {
+  group('卡片库：新建入口与列表留白', () {
+    testWidgets('新建入口位于 AppBar，页面不再有浮层 FAB', (tester) async {
       final page = NationalFocusCardLibraryPage(
         repository: _CardsRepository([_card(id: 'c1', name: '隔夜下单')]),
       );
       await tester.pumpWidget(_host(page));
       await tester.pumpAndSettle();
 
-      final fab = tester.widget<FloatingActionButton>(
-        find.byType(FloatingActionButton),
+      expect(find.byType(FloatingActionButton), findsNothing);
+      expect(
+        find.byKey(const ValueKey('national-focus-library-create')),
+        findsOneWidget,
+        reason: '新建国策卡入口放在 AppBar',
       );
-      final context = tester.element(find.byType(FloatingActionButton));
-      final scheme = Theme.of(context).colorScheme;
-      expect(fab.backgroundColor, scheme.primary, reason: '页面级主操作应是实底主色');
-      expect(fab.foregroundColor, scheme.onPrimary);
 
       final inCard = tester.widget<FilledButton>(
         find.widgetWithText(FilledButton, '放入国策树').first,
       );
+      final context = tester.element(
+        find.widgetWithText(FilledButton, '放入国策树').first,
+      );
+      final scheme = Theme.of(context).colorScheme;
       // tonal 按钮走主题的 tonal 样式，不显式覆盖成主色实底。
       expect(
         inCard.style?.backgroundColor,
         isNot(anyOf(equals(scheme.primary))),
-        reason: '卡片内动作保持 tonal，不与 FAB 同色',
+        reason: '卡片内动作保持 tonal，不与页面级入口同色',
       );
     });
 
-    testWidgets('列表底部留白按 FAB 几何 + 安全区推导', (tester) async {
+    testWidgets('360dp 窄屏底栏保持单排，进度与动作共享同一水平中线', (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final page = NationalFocusCardLibraryPage(
+        repository: _CardsRepository([_card(id: 'c1', name: '隔夜下单')]),
+      );
+      await tester.pumpWidget(_host(page));
+      await tester.pumpAndSettle();
+
+      final progress = find.textContaining('成功日');
+      final action = find.widgetWithText(FilledButton, '放入国策树');
+      expect(progress, findsOneWidget);
+      expect(action, findsOneWidget);
+
+      final progressRect = tester.getRect(progress);
+      final actionRect = tester.getRect(action);
+      expect(
+        (progressRect.center.dy - actionRect.center.dy).abs(),
+        lessThanOrEqualTo(8),
+        reason: '360dp 内容宽低于 300dp 时仍单排，动作收成无图标紧凑版',
+      );
+      expect(actionRect.left, greaterThan(progressRect.left));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('列表底部留白为普通页底距 + 安全区，不再为 FAB 预留', (tester) async {
       tester.view.physicalSize = const Size(411, 731);
       tester.view.devicePixelRatio = 1;
       tester.view.padding = const FakeViewPadding(bottom: 34);
@@ -113,18 +143,16 @@ void main() {
       await tester.pumpWidget(_host(page));
       await tester.pumpAndSettle();
 
-      final list = tester.widget<ListView>(find.byType(ListView).first);
-      final bottom = (list.padding as EdgeInsets).bottom;
-      // 断言「留白 >= FAB 几何 + 实际安全区」，而不是绑定某个魔法数：
-      // 手势条高度由平台决定，写死会让这条守卫在别的设备上误报。
-      final safeBottom =
-          tester.view.padding.bottom / tester.view.devicePixelRatio;
+      final listFinder = find.byType(ListView).first;
+      final list = tester.widget<ListView>(listFinder);
+      final listContext = tester.element(listFinder);
+      final pageInsets = PactaSpacing.pageInsets(listContext);
+      final safeBottom = MediaQuery.paddingOf(listContext).bottom;
+      expect(safeBottom, 34, reason: '测试视图确实注入了 34dp 手势条安全区');
       expect(
-        bottom,
-        greaterThanOrEqualTo(
-          kFloatingActionButtonMargin + 56 + safeBottom - 0.5,
-        ),
-        reason: '必须覆盖 FAB 高度、外边距与手势条安全区（safe=$safeBottom）',
+        (list.padding! as EdgeInsets).bottom,
+        pageInsets.bottom + safeBottom,
+        reason: '没有浮层 FAB 后，列表底距 = 普通页底距 + 手势条安全区',
       );
     });
   });

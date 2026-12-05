@@ -15,6 +15,7 @@ import 'package:pacta/src/theme/pacta_icon_sizes.dart';
 import 'package:pacta/src/theme/pacta_spacing.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
 import 'package:pacta/src/ui/pacta_page_header.dart';
+import 'package:pacta/src/ui/pacta_popup_menu_button.dart';
 
 void main() {
   late PactaDatabase database;
@@ -1037,6 +1038,8 @@ void main() {
     await tester.tap(find.byTooltip('更多'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('失败记录'));
+    // MenuItemButton 在下一帧才回调 onPressed（先把焦点还给触发按钮）。
+    await tester.pump();
     await pumpNationalFocusUi(tester);
 
     expect(find.text('国策失败记录'), findsOneWidget);
@@ -1568,7 +1571,9 @@ void main() {
   });
 
   Future<void> createInLibrary(WidgetTester tester, String name) async {
-    await tester.tap(find.text('新建国策卡'));
+    await tester.tap(
+      find.byKey(const ValueKey('national-focus-library-create')),
+    );
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).at(0), name);
     await tester.enterText(find.byType(TextFormField).at(1), '执行行动');
@@ -1590,7 +1595,9 @@ void main() {
       ),
     );
     await pumpNationalFocusUi(tester);
-    await tester.tap(find.byTooltip('卡片库'));
+    await tester.tap(
+      find.byKey(const ValueKey('national-focus-library-entry')),
+    );
     await tester.pumpAndSettle();
     await createInLibrary(tester, '留在库中的卡');
     expect(find.text('国策卡片库'), findsOneWidget);
@@ -1775,7 +1782,10 @@ void main() {
       ),
     );
     await pumpNationalFocusUi(tester);
-    expect(find.byTooltip('卡片库'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('national-focus-library-entry')),
+      findsOneWidget,
+    );
     expect(find.byTooltip('更多'), findsOneWidget);
     await tester.ensureVisible(find.byTooltip('适应屏幕'));
     await tester.pump();
@@ -2131,7 +2141,7 @@ void main() {
       expect(headerTitle.left, closeTo(header.left, 0.01));
 
       // 工具栏与页头同一内容列：视图下拉与页头左缘像素对齐。
-      final viewMenu = tester.getRect(find.byType(PopupMenuButton<bool>));
+      final viewMenu = tester.getRect(find.byType(PactaPopupMenuButton<bool>));
       expect(viewMenu.left, closeTo(header.left, 0.01));
 
       final summary = find.byKey(

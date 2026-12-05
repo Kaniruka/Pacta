@@ -45,12 +45,7 @@ void main() {
         );
         expect(
           style.fontWeight,
-          isIn([
-            PactaFonts.regular,
-            PactaFonts.medium,
-            PactaFonts.semibold,
-            PactaFonts.bold,
-          ]),
+          isIn([PactaFonts.regular, PactaFonts.medium, PactaFonts.semibold]),
           reason: '${brightness.name} $name 字重必须有对应 MiSans 文件',
         );
       }
@@ -64,19 +59,14 @@ void main() {
         );
         expect(
           style?.fontWeight,
-          isIn([
-            PactaFonts.regular,
-            PactaFonts.medium,
-            PactaFonts.semibold,
-            PactaFonts.bold,
-          ]),
+          isIn([PactaFonts.regular, PactaFonts.medium, PactaFonts.semibold]),
           reason: '${brightness.name} primary $name 字重必须有对应文件',
         );
       }
     }
     final pubspec = File('pubspec.yaml').readAsStringSync();
     expect(pubspec, contains('family: MiSans'));
-    for (final weight in [400, 500, 600, 700]) {
+    for (final weight in [400, 500, 600]) {
       final pattern = RegExp(
         r'asset:\s*assets/fonts/MiSans-[A-Za-z]+\.ttf\s*\r?\n\s*weight:\s*'
         '$weight'

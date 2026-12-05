@@ -120,7 +120,9 @@ void main() {
       MaterialApp(home: NationalFocusCardLibraryPage(repository: repository)),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('新建国策卡'));
+    await tester.tap(
+      find.byKey(const ValueKey('national-focus-library-create')),
+    );
     await tester.pumpAndSettle();
     final fields = find.byType(TextFormField);
     expect(fields, findsNWidgets(2));

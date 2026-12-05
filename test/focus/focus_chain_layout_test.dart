@@ -12,6 +12,7 @@ import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
 import 'package:pacta/src/theme/pacta_spacing.dart';
 import 'package:pacta/src/theme/pacta_surfaces.dart';
+import 'package:pacta/src/ui/pacta_popup_menu_button.dart';
 
 import '../support/fake_auth_repository.dart';
 
@@ -307,7 +308,7 @@ void main() {
 
     // 带 48dp 溢出菜单的完成卡片：直接量首个 Text 顶缘与末个 Text 底缘。
     final completedCard = find.ancestor(
-      of: find.byType(PopupMenuButton<String>),
+      of: find.byType(PactaPopupMenuButton<String>),
       matching: find.byType(Card),
     );
     expect(completedCard, findsOneWidget);
@@ -357,8 +358,27 @@ void main() {
     final errorColor = Theme.of(tester.element(find.text('判定为失败')))
         .colorScheme
         .error;
-    expect(failText.style?.color, errorColor);
-    expect(noteText.style?.color, isNull, reason: '普通项不覆写颜色');
+    // 危险项的颜色落在 MenuItemButton 前景色上，选项文案本身不再覆写。
+    final failItem = tester.widget<MenuItemButton>(
+      find.ancestor(
+        of: find.text('判定为失败'),
+        matching: find.byType(MenuItemButton),
+      ),
+    );
+    final noteItem = tester.widget<MenuItemButton>(
+      find.ancestor(
+        of: find.text('编辑节点备注'),
+        matching: find.byType(MenuItemButton),
+      ),
+    );
+    expect(failItem.style?.foregroundColor?.resolve({}), errorColor);
+    expect(
+      noteItem.style?.foregroundColor,
+      isNull,
+      reason: '普通项不覆写颜色，走菜单默认前景色',
+    );
+    expect(failText.style?.color, isNull);
+    expect(noteText.style?.color, isNull);
     // 渲染尺寸一致性：同组菜单不允许出现两种字号。
     expect(
       tester.getSize(find.text('判定为失败')).height,

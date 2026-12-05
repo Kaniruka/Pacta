@@ -326,7 +326,6 @@ class _NationalFocusAiAnalysisPageState
               child: IconButton(
                 onPressed: () =>
                     _infoTooltipKey.currentState?.ensureTooltipVisible(),
-                tooltip: '连接说明',
                 icon: const Icon(Icons.info_outline, size: PactaIconSizes.md),
               ),
             ),
