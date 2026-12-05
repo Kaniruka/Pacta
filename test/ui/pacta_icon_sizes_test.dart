@@ -65,8 +65,9 @@ void main() {
       await tester.pumpWidget(_legend(brightness: brightness));
       await tester.pumpAndSettle();
 
+      final theme = Theme.of(tester.element(find.byType(PactaFocusHeatLegend)));
       expect(
-        find.text('专注时长：按颜色深浅区分'),
+        find.text('专注时长'),
         findsOneWidget,
         reason: '${brightness.name}：默认说明文案',
       );
@@ -87,6 +88,29 @@ void main() {
         expect(tester.getSize(swatch), const Size(12, 12));
       }
 
+      // 第二行解释格底标记：中性圆点 = 有安排，珊瑚短杠 = 有国策失败。
+      expect(find.text('有安排'), findsOneWidget);
+      expect(find.text('有国策失败'), findsOneWidget);
+      final legendDot = tester.widget<Container>(
+        find.byKey(const ValueKey('pacta-heat-legend-schedule-dot')),
+      );
+      final dotDecoration = legendDot.decoration! as BoxDecoration;
+      expect(dotDecoration.shape, BoxShape.circle);
+      expect(
+        dotDecoration.color,
+        theme.colorScheme.onSurfaceVariant,
+        reason: '${brightness.name}：安排圆点用中性前景色',
+      );
+      final legendBar = tester.widget<Container>(
+        find.byKey(const ValueKey('pacta-heat-legend-failure-bar')),
+      );
+      final barDecoration = legendBar.decoration! as BoxDecoration;
+      expect(
+        barDecoration.color,
+        colors.failureDotColor,
+        reason: '${brightness.name}：失败短杠用现有 failureDotColor',
+      );
+
       // 五档色块不逐块朗读：整块收敛成一条语义说明。
       final semantics = tester.widget<Semantics>(
         find
@@ -100,8 +124,7 @@ void main() {
       expect(semantics.excludeSemantics, isTrue);
       expect(semantics.properties.label, '专注热力图例：颜色越深表示当天有效专注时长越长');
 
-      final label = tester.widget<Text>(find.text('专注时长：按颜色深浅区分'));
-      final theme = Theme.of(tester.element(find.byType(PactaFocusHeatLegend)));
+      final label = tester.widget<Text>(find.text('专注时长'));
       expect(label.style?.color, theme.colorScheme.onSurfaceVariant);
       expect(label.style?.fontSize, theme.textTheme.bodySmall?.fontSize);
     }
@@ -137,10 +160,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('本周专注：越深越久'), findsOneWidget);
-    expect(find.text('专注时长：按颜色深浅区分'), findsNothing);
+    expect(find.text('专注时长'), findsNothing);
     for (var level = 0; level <= 4; level++) {
       expect(find.byKey(ValueKey('pacta-heat-legend-$level')), findsOneWidget);
     }
+    // 自定义前缀只替换第一行说明，第二行的两种格底标记说明保持不变。
+    expect(find.text('有安排'), findsOneWidget);
+    expect(find.text('有国策失败'), findsOneWidget);
     final semantics = tester.widget<Semantics>(
       find
           .descendant(

@@ -205,9 +205,9 @@ void main() {
           // 详情按“选中的这一天”给时长，不是整月或近 7 天汇总。
           expect(find.text(activeDays == 0 ? '0分钟' : '13分钟'), findsOneWidget);
           expect(tester.takeException(), isNull, reason: 'width=$width');
-          // 今天没有安排时空态落在融合卡的日期详情里（不再是独立卡片）。
+          // 今天没有安排时只保留「今日安排（0 项）」标题，空态正文已删除。
           await tester.scrollUntilVisible(
-            find.text('今天还没有安排。'),
+            find.text('今日安排（0 项）'),
             200,
             scrollable: find
                 .descendant(
@@ -216,7 +216,8 @@ void main() {
                 )
                 .first,
           );
-          expect(find.text('今天还没有安排。'), findsOneWidget);
+          expect(find.text('今日安排（0 项）'), findsOneWidget);
+          expect(find.text('今天还没有安排。'), findsNothing);
           expect(tester.takeException(), isNull, reason: 'width=$width');
           await tester.scrollUntilVisible(
             find.descendant(
