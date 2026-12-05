@@ -409,12 +409,25 @@ void main() {
     await _tapDay(tester, 9);
     expect(find.text('11月9日国策记录'), findsOneWidget);
     expect(_badge(tester, '有失败记录').tone, PactaStatusBadgeTone.warning);
-    expect(find.text('节点0（未完成今日确认）'), findsOneWidget);
-    expect(find.text('节点1（未完成今日确认）'), findsOneWidget);
-    expect(find.text('节点2（未完成今日确认）'), findsOneWidget);
+    expect(find.text('4 条失败'), findsOneWidget);
+    expect(find.text('未知'), findsNothing);
+
+    await tester.tap(
+      find.byKey(const ValueKey('board-failure-details-toggle')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('节点0（漏确认）'), findsOneWidget);
+    expect(find.text('节点1（漏确认）'), findsOneWidget);
+    expect(find.text('节点2（漏确认）'), findsOneWidget);
     expect(find.text('节点3（未完成今日确认）'), findsNothing);
+    expect(find.text('节点3（漏确认）'), findsNothing);
     expect(find.text('等 4 个节点'), findsOneWidget);
     expect(find.text('未知'), findsNothing);
+    await tester.tap(
+      find.byKey(const ValueKey('board-failure-details-toggle')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('节点0（漏确认）'), findsNothing);
 
     await _tapDay(tester, 20);
     expect(find.text('11月20日国策状态'), findsOneWidget);
@@ -693,6 +706,13 @@ void main() {
     await tester.pumpAndSettle();
 
     await _tapDay(tester, 9);
+    final removedToggle = find.byKey(
+      const ValueKey('board-failure-details-toggle'),
+    );
+    await tester.ensureVisible(removedToggle);
+    await tester.pumpAndSettle();
+    await tester.tap(removedToggle);
+    await tester.pumpAndSettle();
     expect(find.textContaining('已移除的国策卡'), findsOneWidget);
     expect(find.textContaining('card-uuid-removed'), findsNothing);
     expect(tester.takeException(), isNull);

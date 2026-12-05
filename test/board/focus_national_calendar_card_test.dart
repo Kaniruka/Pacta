@@ -328,7 +328,18 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('有失败记录'), findsOneWidget);
-    expect(find.text('先写第一步（未完成今日确认）'), findsOneWidget);
+    // 历史日期用过去时措辞，不再复用带「今日」的枚举标签；失败明细默认
+    // 折叠成一行摘要，不把顶槽撑高。
+    expect(find.text('1 条失败'), findsOneWidget);
+    expect(find.text('先写第一步（漏确认）'), findsNothing);
+    // 点选后详情被滚进视口，顶槽可能已在折叠线以上：先滚回摘要再展开。
+    final toggle = find.byKey(const ValueKey('board-failure-details-toggle'));
+    await tester.ensureVisible(toggle);
+    await tester.pumpAndSettle();
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.text('先写第一步（漏确认）'), findsOneWidget);
+    expect(find.text('先写第一步（未完成今日确认）'), findsNothing);
     expect(find.text('未知'), findsNothing);
     await _unmount(tester);
   });
@@ -701,9 +712,13 @@ void main() {
     await tester.pumpWidget(harness.build());
     await tester.pumpAndSettle();
 
-    // 今日失败行并入顶部动态状态卡（最多 3 条 + 溢出提示），日期详情
-    // 不再单开「今日失败记录」区块。
+    // 今日失败摘要默认折叠，日期详情不再单开「今日失败记录」区块。
     expect(find.text('今日失败记录'), findsNothing);
+    expect(find.text('1 条失败'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey('board-failure-details-toggle')),
+    );
+    await tester.pumpAndSettle();
     expect(find.text('先写第一步（未完成今日确认）'), findsOneWidget);
     // 顶部「今日国策状态」仍负责实时计数；详情只补失败追溯，不复述数字。
     expect(find.text('熄灭 1'), findsOneWidget);

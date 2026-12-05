@@ -1454,13 +1454,13 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
                         child: NationalFocusTreeCanvas(
                           treeWidth: _forestWidth,
                           treeHeight: _forestHeightValue,
-                          // 详细视图先给可读取景：初始比例不低于默认字号
-                          // 0.85× 的等价可读下限，全览交给「适应屏幕」；
-                          // 简洁视图保持既有全览拟合与固定视口比例。
+                          // 简洁与详细视图都先给可读取景：初始比例不低于
+                          // 默认字号 0.8× / 0.85× 的等价可读下限，全览交给
+                          // 「适应屏幕」；视口高度贴合实际渲染内容。
                           minimumFitScale: _detailed
                               ? _detailedMinimumFitScale
-                              : 0,
-                          fitViewportToContent: _detailed,
+                              : _compactMinimumFitScale,
+                          fitViewportToContent: true,
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -1742,6 +1742,13 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
   double get _detailedMinimumFitScale {
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     return 0.85 / math.max(1.0, textScale);
+  }
+
+  /// 简洁视图的初始可读下限：简洁节点更小（名称 titleSmall／bodySmall），
+  /// 全览拟合在宽森林下会缩成不可读的缩略图，这里同样按文本缩放换算。
+  double get _compactMinimumFitScale {
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    return 0.8 / math.max(1.0, textScale);
   }
 
   double get _branchGap => 36;

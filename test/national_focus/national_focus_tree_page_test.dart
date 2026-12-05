@@ -723,7 +723,7 @@ void main() {
     });
   }
 
-  testWidgets('简洁视图保持既有全览拟合与固定视口高度', (tester) async {
+  testWidgets('简洁视图按可读比例取景、视口贴合树高并从第一棵根开始', (tester) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -742,14 +742,44 @@ void main() {
         .first;
     final canvasRect = tester.getRect(surface);
     final scale = tester.widget<Transform>(canvas).transform.entry(0, 0).abs();
-    expect(scale, lessThan(0.85), reason: '简洁视图不套用可读下限');
-    expect(canvasRect.height, closeTo(0.65 * 800, 1), reason: '简洁视图保持现有固定视口比例');
+    expect(scale, greaterThanOrEqualTo(0.8), reason: '简洁视图同样套用可读下限，首屏不再是极小缩略图');
+    expect(scale, lessThanOrEqualTo(1.0));
+    // 两行简洁节点 100 + 36 + 100 = 236dp；视口按初始比例的渲染高度
+    // 贴合内容，而不是固定占整屏约 65% 留下大片空白。
+    expect(
+      canvasRect.height,
+      closeTo(236 * scale + 24, 1),
+      reason: '简洁视图视口应贴合渲染后的树内容高度',
+    );
+    final rootRects = rootRectsFor(tester, roots);
+    final leftmost = leftmostRootRect(rootRects);
+    final rightmost = rightmostRootRect(rootRects);
+    expect(leftmost.left, greaterThanOrEqualTo(canvasRect.left - 0.5));
+    expect(
+      leftmost.left,
+      lessThanOrEqualTo(canvasRect.left + 40),
+      reason: '内容超出视口时初始取景应从第一棵根开始',
+    );
+    expect(rightmost.left, greaterThan(canvasRect.right));
+
+    // 「适应屏幕」仍回到全览拟合：全部根节点落在视口内。
+    expect(find.byTooltip('适应屏幕'), findsOneWidget);
+    await tester.ensureVisible(find.byTooltip('适应屏幕'));
+    await tester.tap(find.byTooltip('适应屏幕'));
+    await tester.pump();
+    final fittedCanvasRect = tester.getRect(surface);
+    final fittedScale = tester
+        .widget<Transform>(canvas)
+        .transform
+        .entry(0, 0)
+        .abs();
+    expect(fittedScale, lessThan(0.8), reason: '「适应屏幕」仍回到全览拟合');
     for (final root in roots) {
       final rect = tester.getRect(
         find.byKey(ValueKey('national-focus-node-${root.id}')),
       );
-      expect(rect.left, greaterThanOrEqualTo(canvasRect.left - 0.5));
-      expect(rect.right, lessThanOrEqualTo(canvasRect.right + 0.5));
+      expect(rect.left, greaterThanOrEqualTo(fittedCanvasRect.left - 0.5));
+      expect(rect.right, lessThanOrEqualTo(fittedCanvasRect.right + 0.5));
     }
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
@@ -946,7 +976,20 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await createPlacedCard();
+    // 简洁视图的视口高度现在贴合内容：单卡小树整页不再可滚，滚轮分流
+    // 就无从验证。这里用一条超屏高链，让页面确实存在滚动余量。
+    var parent = await createPlacedCard();
+    for (var index = 0; index < 8; index++) {
+      final child = await repository.createCard(
+        NationalFocusCardDraft(
+          name: '深层 $index',
+          triggerCondition: '深层 $index',
+          action: '行动',
+        ),
+      );
+      await repository.placeCard(cardId: child.id, parentId: parent.id);
+      parent = child;
+    }
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(body: NationalFocusTreePage(repository: repository)),

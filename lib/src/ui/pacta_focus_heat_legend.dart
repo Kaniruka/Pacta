@@ -8,14 +8,34 @@ import 'pacta_calendar_markers.dart';
 /// 看板「专注与国策」融合卡片内部使用这一份说明，色阶深浅与格底标记的
 /// 含义只有一处定义；色块从 [PactaCalendarColors] 取色，亮暗主题自动跟随。
 ///
-/// 第一行是「专注时长」+ 五档色块；第二行说明格底的两种标记：安排圆点与
-/// 国策失败短杠。整块仍是冗余提示，读屏不逐块朗读：整块收敛成一条语义
-/// 说明，真正的时长数字仍由调用方在页面上给出，颜色不承担唯一的语义线索。
+/// 第一行是「专注时长」+ 五档色块，每个色块下带分钟刻度，悬停/长按还有
+/// 区间说明；第二行说明格底的两种标记：安排圆点与国策失败短杠。整块仍是
+/// 冗余提示，读屏不逐块朗读：整块收敛成一条包含刻度的语义说明，真正的
+/// 时长数字仍由调用方在页面上给出，颜色不承担唯一的语义线索。
 class PactaFocusHeatLegend extends StatelessWidget {
   const PactaFocusHeatLegend({super.key, this.label = '专注时长'});
 
   /// 图例第一行前缀说明，默认与看板融合卡内的说明保持同一句话。
   final String label;
+
+  /// 五档色块下方的可见刻度，与 `heatLevelForSeconds` 的 30/90/180 分钟
+  /// 分界一一对应。
+  static const List<String> tickLabels = <String>[
+    '0',
+    '<30分',
+    '<90分',
+    '<180分',
+    '≥3小时',
+  ];
+
+  /// 每档的完整区间说明，供色块 Tooltip 使用。
+  static const List<String> rangeLabels = <String>[
+    '没有有效专注',
+    '不足 30 分钟',
+    '30 分钟到 90 分钟',
+    '90 分钟到 3 小时',
+    '3 小时及以上',
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -24,10 +44,14 @@ class PactaFocusHeatLegend extends StatelessWidget {
     final captionStyle = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
+    final tickStyle = theme.textTheme.labelSmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
     return Semantics(
       container: true,
       label:
-          '专注热力图例：颜色越深表示当天有效专注时长越长；'
+          '专注热力图例：颜色越深表示当天有效专注时长越长'
+          '（0 / 不足 30 分钟 / 30 到 90 分钟 / 90 分钟到 3 小时 / 3 小时以上）；'
           '圆点表示有安排，短杠表示有国策失败。',
       excludeSemantics: true,
       child: Column(
@@ -41,20 +65,36 @@ class PactaFocusHeatLegend extends StatelessWidget {
             runSpacing: 4,
             children: [
               Text(label, style: captionStyle),
-              Row(
-                mainAxisSize: MainAxisSize.min,
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.start,
                 children: [
                   for (var level = 0; level <= 4; level++)
-                    Padding(
-                      padding: EdgeInsets.only(left: level == 0 ? 0 : 3),
-                      child: Container(
-                        key: ValueKey('pacta-heat-legend-$level'),
-                        width: 12,
-                        height: 12,
-                        decoration: BoxDecoration(
-                          color: colors.heatColorsForLevel(level).$1,
-                          borderRadius: BorderRadius.circular(3),
-                        ),
+                    Tooltip(
+                      message: rangeLabels[level],
+                      excludeFromSemantics: true,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            key: ValueKey('pacta-heat-legend-$level'),
+                            width: 12,
+                            height: 12,
+                            decoration: BoxDecoration(
+                              color: colors.heatColorsForLevel(level).$1,
+                              borderRadius: BorderRadius.circular(3),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            tickLabels[level],
+                            key: ValueKey('pacta-heat-legend-tick-$level'),
+                            style: tickStyle,
+                            maxLines: 1,
+                            softWrap: false,
+                          ),
+                        ],
                       ),
                     ),
                 ],

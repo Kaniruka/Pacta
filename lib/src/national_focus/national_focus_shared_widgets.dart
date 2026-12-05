@@ -90,13 +90,12 @@ class NationalFocusTreeCanvas extends StatefulWidget {
   final Widget child;
 
   /// 初始取景允许的最小可读比例。0 表示只按全览拟合缩小、绝不放大；
-  /// 历史快照保持全览，实时树的详细视图传入可读下限，显式「适应屏幕」
-  /// 仍按全览拟合。
+  /// 历史快照保持全览，实时树的简洁与详细视图都传入可读下限，显式
+  /// 「适应屏幕」仍按全览拟合。
   final double minimumFitScale;
 
-  /// 视口高度是否贴合初始比例下实际渲染的内容高度。历史快照与实时树详细
-  /// 视图据此不再按未缩放的树高在内容上下留下整条空白带；简洁视图保持
-  /// 固定视口比例不变。
+  /// 视口高度是否贴合初始比例下实际渲染的内容高度。历史快照与实时树的
+  /// 简洁、详细视图据此不再按未缩放的树高在内容上下留下整条空白带。
   final bool fitViewportToContent;
 
   @override
@@ -196,8 +195,8 @@ class NationalFocusTreeCanvasState extends State<NationalFocusTreeCanvas> {
 
   /// 初始取景比例：在全览比例之上套用可读下限。
   ///
-  /// 实时树详细视图传入可读下限后因此一开始就把字号保持在可读范围；
-  /// 简洁视图与历史快照的 minimumFitScale 为 0，初始取景与全览完全一致。
+  /// 实时树简洁与详细视图都传入可读下限，初始取景因此不会缩成不可读的
+  /// 缩略图；历史快照的 minimumFitScale 为 0，初始取景与全览完全一致。
   double _initialFitScale(Size viewport) =>
       math.max(_fitAllScale(viewport), widget.minimumFitScale.clamp(0.0, 1.0));
 

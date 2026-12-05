@@ -125,9 +125,38 @@ void main() {
       expect(semantics.excludeSemantics, isTrue);
       expect(
         semantics.properties.label,
-        '专注热力图例：颜色越深表示当天有效专注时长越长；'
+        '专注热力图例：颜色越深表示当天有效专注时长越长'
+        '（0 / 不足 30 分钟 / 30 到 90 分钟 / 90 分钟到 3 小时 / 3 小时以上）；'
         '圆点表示有安排，短杠表示有国策失败。',
       );
+
+      // 色块下有一行可见分钟刻度，不再是无声的五块颜色。
+      for (var level = 0; level <= 4; level++) {
+        final tick = find.byKey(ValueKey('pacta-heat-legend-tick-$level'));
+        expect(
+          tick,
+          findsOneWidget,
+          reason: '${brightness.name}：第 $level 档刻度必须存在',
+        );
+        expect(
+          tester.widget<Text>(tick).data,
+          PactaFocusHeatLegend.tickLabels[level],
+        );
+      }
+      expect(find.text('0'), findsOneWidget);
+      expect(find.text('<30分'), findsOneWidget);
+      expect(find.text('<90分'), findsOneWidget);
+      expect(find.text('<180分'), findsOneWidget);
+      expect(find.text('≥3小时'), findsOneWidget);
+
+      // 每个色块带区间 Tooltip：悬停/长按补齐刻度之间的语义。
+      final tooltip = tester.widget<Tooltip>(
+        find.ancestor(
+          of: find.byKey(const ValueKey('pacta-heat-legend-4')),
+          matching: find.byType(Tooltip),
+        ),
+      );
+      expect(tooltip.message, PactaFocusHeatLegend.rangeLabels[4]);
 
       final label = tester.widget<Text>(find.text('专注时长'));
       expect(label.style?.color, theme.colorScheme.onSurfaceVariant);
@@ -182,7 +211,8 @@ void main() {
     );
     expect(
       semantics.properties.label,
-      '专注热力图例：颜色越深表示当天有效专注时长越长；'
+      '专注热力图例：颜色越深表示当天有效专注时长越长'
+      '（0 / 不足 30 分钟 / 30 到 90 分钟 / 90 分钟到 3 小时 / 3 小时以上）；'
       '圆点表示有安排，短杠表示有国策失败。',
       reason: '自定义前缀只改可见文案；读屏仍听到完整的两行标记说明',
     );

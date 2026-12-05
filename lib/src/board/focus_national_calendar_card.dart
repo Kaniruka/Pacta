@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:timezone/timezone.dart' as timezone;
 
 import '../focus/effective_duration_text.dart';
@@ -127,6 +128,10 @@ class _FocusNationalCalendarCardState extends State<FocusNationalCalendarCard> {
   /// 去计划页看，热力月历因此不会被置顶列表压到首屏之外。
   static const _pinnedSlotLimit = 2;
 
+  /// 动态国策状态卡的最小高度：与「带一行失败摘要」的自然高度对齐。
+  /// 切日期时无论有没有失败记录，顶槽都占同样高度，月历不再上下跳。
+  static const _statusCardMinHeight = 128.0;
+
   StreamSubscription<FocusMonthMetrics>? _monthSubscription;
   StreamSubscription<List<NationalFocusCard>>? _cardsSubscription;
   StreamSubscription<List<NationalFocusFailure>>? _failuresSubscription;
@@ -162,6 +167,13 @@ class _FocusNationalCalendarCardState extends State<FocusNationalCalendarCard> {
   /// 原地长按与垂直拖拽排序都不会误触。
   double _topSlotDragDistance = 0;
   static const _topSlotSwipeThreshold = 24.0;
+
+  /// 失败明细是否展开：默认只留一行摘要，切换日期时顶槽高度保持稳定，
+  /// 展开后才逐条列出节点。
+  bool _failureDetailsExpanded = false;
+
+  /// 日期详情的锚点：点选日期后只有它不在视口内时才滚动过去。
+  final GlobalKey _dayDetailKey = GlobalKey();
 
   /// 只读安排：仓储、账号时区或月份一变就整份丢弃并重新订阅；代次保证
   /// 上一账号/上一时区/上一月的迟到事件不会回显到屏上。
@@ -810,18 +822,9 @@ class _FocusNationalCalendarCardState extends State<FocusNationalCalendarCard> {
           ),
         );
       }
-      // 今天真落有检查点失败时补失败行（最多 3 条 + 溢出提示），保留追溯
-      // 能力；否则一行都不加，实时计数只在上面出现一次。
-      if (failures.isNotEmpty) {
-        body.add(const SizedBox(height: 8));
-        for (final line in _failureLines(failures)) {
-          body.add(
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(line, style: theme.textTheme.bodySmall),
-            ),
-          );
-        }
+      // 今天的失败明细默认折叠：摘要并进卡片底行，展开才逐条列出。
+      if (failures.isNotEmpty && _failureDetailsExpanded) {
+        body.addAll(_expandedFailureLines(failures, isToday: true));
       }
     } else if (isFuture) {
       body.add(Text('未来日期还没有结算数据，不预先推断结果。', style: theme.textTheme.bodyMedium));
@@ -862,13 +865,8 @@ class _FocusNationalCalendarCardState extends State<FocusNationalCalendarCard> {
           ),
         );
       }
-      for (final line in _failureLines(failures)) {
-        body.add(
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(line, style: theme.textTheme.bodySmall),
-          ),
-        );
+      if (failures.isNotEmpty && _failureDetailsExpanded) {
+        body.addAll(_expandedFailureLines(failures, isToday: false));
       }
     }
 
@@ -882,27 +880,29 @@ class _FocusNationalCalendarCardState extends State<FocusNationalCalendarCard> {
         onTap: widget.onOpenNationalFocus,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(title, style: theme.textTheme.titleSmall),
-                  ),
-                  ?badge,
-                ],
-              ),
-              const SizedBox(height: 10),
-              ...body,
-              const SizedBox(height: 8),
-              Text(
-                '查看国策树 →',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
+          // 失败明细折叠后各日期分支的内容高度仍有差异（计数胶囊 / 未来
+          // 说明 / 历史未知说明）。给状态卡一个最小高度，切日期与切页签
+          // 时月历都停在原位，不再上下抖动。
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: _statusCardMinHeight),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(title, style: theme.textTheme.titleSmall),
+                    ),
+                    ?badge,
+                  ],
                 ),
-              ),
-            ],
+                const SizedBox(height: 10),
+                ...body,
+                const SizedBox(height: 8),
+                _buildStatusFooter(context, failures, isToday),
+              ],
+            ),
           ),
         ),
       ),
@@ -1290,14 +1290,21 @@ class _FocusNationalCalendarCardState extends State<FocusNationalCalendarCard> {
             borderRadius: 12,
             // Q8 #2：正停在「置顶目标」页签时点任意日期格，立即切回
             // 「国策状态」，让用户马上看到所选日期的结论；这也算一次手动
-            // 选择，后续流刷新不再改写页签。
-            onTap: () => setState(() {
-              _selectedDay = day;
-              if (_topSlotTab == _TopSlotTab.pinned) {
-                _topSlotTabChosen = true;
-                _topSlotTab = _TopSlotTab.status;
-              }
-            }),
+            // 选择，后续流刷新不再改写页签。融合卡较长，日期详情常在折叠
+            // 线以下：点选后若它不在视口内，平滑滚动过去，避免「点了没反应」
+            // 的错觉（只在不可见时滚，已可见时不动页面）。
+            onTap: () {
+              setState(() {
+                _selectedDay = day;
+                if (_topSlotTab == _TopSlotTab.pinned) {
+                  _topSlotTabChosen = true;
+                  _topSlotTab = _TopSlotTab.status;
+                }
+              });
+              WidgetsBinding.instance.addPostFrameCallback(
+                (_) => _revealDayDetailIfHidden(),
+              );
+            },
             // 热力月历的固定形态：'今' 居中置顶、底部恒定 8dp 指示轨，
             // 右上角不再挂任何标记。
             centerTodayLabel: true,
@@ -1447,23 +1454,30 @@ class _FocusNationalCalendarCardState extends State<FocusNationalCalendarCard> {
   /// 也不会把整行撑破。加载与失败分支没有可确认的日期，因此只渲染标题。
   Widget _buildDayDetailHeader(BuildContext context, {String? dateLabel}) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final label = dateLabel;
-    return PactaSectionHeader(
-      title: '日期详情',
-      // 外层已经给了 16dp 版心与段前距：这里左侧归零，标题与下方两块
-      // tonal 容器共用同一条左缘；下方 8dp 是标题到内容的呼吸。
-      padding: const EdgeInsets.fromLTRB(0, 0, 0, PactaSpacing.sm),
-      trailing: label == null
-          ? null
-          : Text(
-              label,
-              maxLines: 2,
-              softWrap: true,
-              textAlign: TextAlign.end,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+    return Padding(
+      // 锚点包在标题上：滚动定位只认「日期详情」这一行，不把声明的 Key
+      // 挂到共享的 PactaSectionHeader 实例本身。
+      key: _dayDetailKey,
+      padding: const EdgeInsets.only(bottom: PactaSpacing.sm),
+      child: PactaSectionHeader(
+        title: '日期详情',
+        // 外层已经给了 16dp 版心与段前距：这里左侧归零，标题与下方两块
+        // tonal 容器共用同一条左缘；下方 8dp 是标题到内容的呼吸。
+        padding: EdgeInsets.zero,
+        trailing: label == null
+            ? null
+            : Text(
+                label,
+                maxLines: 2,
+                softWrap: true,
+                textAlign: TextAlign.end,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
               ),
-            ),
+      ),
     );
   }
 
@@ -1644,12 +1658,131 @@ class _FocusNationalCalendarCardState extends State<FocusNationalCalendarCard> {
     zoneId,
   );
 
+  /// 点选日期后把「日期详情」滚进视口，但只在它确实不可见时执行。
+  ///
+  /// 融合卡在窄屏可超过一屏，详情本来就在折叠线以下；不滚动会让用户以为
+  /// 点选没有反应。反过来，详情已经完整可见时不动页面，避免无意义跳动。
+  void _revealDayDetailIfHidden() {
+    if (!mounted) return;
+    final anchor = _dayDetailKey.currentContext;
+    if (anchor == null) return;
+    final anchorBox = anchor.findRenderObject();
+    final scrollable = Scrollable.maybeOf(anchor);
+    if (anchorBox is! RenderBox || scrollable == null) return;
+    final viewport = RenderAbstractViewport.of(anchorBox);
+    final position = scrollable.position;
+    // 详情顶部对齐视口顶部所需滚动偏移；与当前偏移、视口高度比较即可判断
+    // 它是否完整可见，不依赖任何全局坐标或外层留白。
+    final reveal = viewport.getOffsetToReveal(anchorBox, 0.0).offset;
+    final fullyVisible =
+        reveal >= position.pixels &&
+        reveal - position.pixels + anchorBox.size.height <=
+            position.viewportDimension;
+    if (fullyVisible) return;
+    position.ensureVisible(
+      anchorBox,
+      // 让详情标题落在视口约一半偏下的位置：月历与所选日期仍在视野里，
+      // 用户能同时看到「点了哪一天」与「那一天的详情」，而不是整页跳走。
+      alignment: 0.55,
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
   /// 失败节点明细：最多三行，超出时给出总数，不隐藏发生过的事。
-  List<String> _failureLines(List<NationalFocusFailure> failures) => [
+  ///
+  /// 看板面对的是「某一天」的历史记录，枚举里的「今日」只适用于今日语境，
+  /// 历史日期统一用「漏确认」这一过去时措辞。
+  List<String> _failureLines(
+    List<NationalFocusFailure> failures, {
+    required bool isToday,
+  }) => [
     for (final failure in failures.take(3))
-      '${_failureCardName(failure)}（${failure.cause.label}）',
+      '${_failureCardName(failure)}（${_failureCauseLabel(failure.cause, isToday: isToday)}）',
     if (failures.length > 3) '等 ${failures.length} 个节点',
   ];
+
+  String _failureCauseLabel(
+    NationalFocusFailureCause cause, {
+    required bool isToday,
+  }) {
+    if (cause == NationalFocusFailureCause.missedConfirmation && !isToday) {
+      return '漏确认';
+    }
+    return cause.label;
+  }
+
+  /// 失败明细入口：默认只留一枚「N 条失败」徽标，展开后才逐条列出节点。
+  ///
+  /// 徽标与「查看国策树 →」同占卡片底行，失败日不比无失败日多一行；
+  /// 0–3 条明细不再撑高顶槽，切日期时月历停在原位。
+  Widget _buildStatusFooter(
+    BuildContext context,
+    List<NationalFocusFailure> failures,
+    bool isToday,
+  ) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final expanded = _failureDetailsExpanded;
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            '查看国策树 →',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+        if (failures.isNotEmpty)
+          Semantics(
+            button: true,
+            label: expanded ? '收起失败明细' : '展开 ${failures.length} 条失败明细',
+            child: InkWell(
+              key: const ValueKey('board-failure-details-toggle'),
+              borderRadius: BorderRadius.circular(999),
+              onTap: () => setState(
+                () => _failureDetailsExpanded = !_failureDetailsExpanded,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    PactaStatusBadge(
+                      label: '${failures.length} 条失败',
+                      tone: PactaStatusBadgeTone.warning,
+                      textStyle: theme.textTheme.labelSmall,
+                    ),
+                    Icon(
+                      expanded ? Icons.expand_less : Icons.expand_more,
+                      size: PactaIconSizes.sm,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// 展开后的失败明细行，跟在正文之后、底部入口行之前。
+  List<Widget> _expandedFailureLines(
+    List<NationalFocusFailure> failures, {
+    required bool isToday,
+  }) {
+    final theme = Theme.of(context);
+    return [
+      const SizedBox(height: 4),
+      for (final line in _failureLines(failures, isToday: isToday))
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(line, style: theme.textTheme.bodySmall),
+        ),
+    ];
+  }
 
   String _failureCardName(NationalFocusFailure failure) {
     for (final snapshot in failure.treeSnapshot) {
