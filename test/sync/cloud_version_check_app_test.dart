@@ -133,7 +133,7 @@ void main() {
 
       await open();
       expect(find.text('云端与本机'), findsOneWidget);
-      await tester.tap(find.text('忽略'));
+      await tester.tap(find.text('忽略此版本提醒'));
       await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
@@ -449,7 +449,7 @@ void main() {
     },
   );
 
-  for (final action in ['忽略', '上传']) {
+  for (final action in ['忽略此版本提醒', '上传']) {
     testWidgets(
       'manual $action during focus prevents a deferred reminder after ending',
       (tester) async {
@@ -554,7 +554,7 @@ void main() {
       }
 
       await open();
-      await tester.tap(find.text('忽略'));
+      await tester.tap(find.text('忽略此版本提醒'));
       await tester.pumpAndSettle();
       remote.revision = 3;
       await tester.tap(find.text('我的'));
@@ -564,8 +564,10 @@ void main() {
       await tester.ensureVisible(find.text('下载'));
       await tester.tap(find.text('下载'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('独有的'), findsOneWidget);
-      await tester.tap(find.text('覆盖本地'));
+      expect(find.text('将用云端快照完整替换本机数据；未上传到云端的修改无法恢复。'), findsOneWidget);
+      expect(find.textContaining('独有的'), findsNothing);
+      expect(find.textContaining('条记录会丢弃'), findsNothing);
+      await tester.tap(find.text('覆盖本机'));
       await tester.pumpAndSettle();
       expect((await repository.loadSyncResult())!.cloudRevision, 3);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -615,8 +617,8 @@ void main() {
       await tester.ensureVisible(find.text('下载'));
       await tester.tap(find.text('下载'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('尚无可靠的本地同步基线'), findsOneWidget);
-      expect(find.text('本机有尚未同步的修改；下载将丢弃这些修改。'), findsNothing);
+      expect(find.text('无法确认本机是否有未同步修改，请谨慎覆盖。'), findsOneWidget);
+      expect(find.text('本机有尚未同步的修改，覆盖后无法恢复。'), findsNothing);
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox.shrink());

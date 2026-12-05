@@ -99,7 +99,7 @@ class _AutoUploadSwitchState extends State<_AutoUploadSwitch> {
     return SwitchListTile(
       contentPadding: EdgeInsets.zero,
       title: const Text('今日确认后自动上传'),
-      subtitle: const Text('今日确认成功后上传一次；关闭即停止待上传请求。'),
+      subtitle: const Text('只上传一次；关闭开关会取消待上传请求。'),
       value: _enabled ?? false,
       onChanged: _working ? null : _toggle,
     );
@@ -498,7 +498,7 @@ class _CloudSyncCardState extends State<CloudSyncCard> {
           sheet: sheet,
           session: session,
           displayTimeZoneId: _displayTimeZoneId,
-          baselineNote: _baselineNote(session.local),
+          baseline: _baselineState(session.local),
         ),
       );
       if (!mounted || widget.repository != repository) return;
@@ -525,12 +525,16 @@ class _CloudSyncCardState extends State<CloudSyncCard> {
     }
   }
 
-  String _baselineNote(CloudSnapshotLocalState local) =>
-      _result?.localFingerprint?.startsWith('v2:') != true
-      ? '尚无可靠的本地同步基线，无法确认本机是否有未同步修改；下载可能丢弃本机数据。'
-      : _result!.localFingerprint != local.fingerprint
-      ? '本机有尚未同步的修改；下载将丢弃这些修改。'
-      : '本机数据与上次成功同步时一致。';
+  /// 本机相对上次成功同步的基线状态：决定下载覆盖的安全结论与风险配色。
+  _BaselineState _baselineState(CloudSnapshotLocalState local) {
+    final fingerprint = _result?.localFingerprint;
+    if (fingerprint == null || !fingerprint.startsWith('v2:')) {
+      return _BaselineState.unknown;
+    }
+    return fingerprint == local.fingerprint
+        ? _BaselineState.clean
+        : _BaselineState.dirty;
+  }
 
   /// 常驻摘要只报最近一次成功同步的相对时间；方向、检查中与失败反馈改为弹层
   /// 内容或非阻断 SnackBar，不再占用常驻摘要。
@@ -683,6 +687,9 @@ enum _TransferModalOutcome {
   backgrounded,
   dismissedError,
 }
+
+/// 本机相对上次成功同步的基线状态：决定下载覆盖的安全结论与风险配色。
+enum _BaselineState { clean, dirty, unknown }
 
 class _CloudSyncTransferSession extends ChangeNotifier {
   _CloudSyncTransferSession({
@@ -888,13 +895,13 @@ class _CloudSyncTransferModal extends StatefulWidget {
     required this.sheet,
     required this.session,
     required this.displayTimeZoneId,
-    required this.baselineNote,
+    required this.baseline,
   });
 
   final bool sheet;
   final _CloudSyncTransferSession session;
   final String? displayTimeZoneId;
-  final String baselineNote;
+  final _BaselineState baseline;
 
   @override
   State<_CloudSyncTransferModal> createState() =>
@@ -960,12 +967,34 @@ class _CloudSyncTransferModalState extends State<_CloudSyncTransferModal> {
     final cloudIsNewer =
         cloud != null && cloud.dataUpdatedAt.isAfter(local.dataUpdatedAt);
     final isDestructive = upload ? cloud != null : local.rowCount > 0;
-    final overwritingNewer = upload ? cloudIsNewer : localIsNewer;
-    final (Color calloutBg, Color calloutFg) = overwritingNewer
-        ? (colors.errorContainer, colors.onErrorContainer)
-        : isDestructive
-        ? (colors.tertiaryContainer, colors.onTertiaryContainer)
-        : (colors.surfaceContainerLow, colors.onSurfaceVariant);
+    // 风险配色随真实状态变化：可安全更新用信息/中性色；回退、未同步修改或
+    // 无法确认基线用警告色；上传会覆盖较新的云端快照保持错误色。
+    final Color calloutBg;
+    final Color calloutFg;
+    final IconData calloutIcon;
+    if (upload) {
+      if (cloudIsNewer) {
+        calloutBg = colors.errorContainer;
+        calloutFg = colors.onErrorContainer;
+        calloutIcon = Icons.error_outline;
+      } else if (cloud != null) {
+        calloutBg = colors.tertiaryContainer;
+        calloutFg = colors.onTertiaryContainer;
+        calloutIcon = Icons.warning_amber_rounded;
+      } else {
+        calloutBg = colors.surfaceContainerLow;
+        calloutFg = colors.onSurfaceVariant;
+        calloutIcon = Icons.info_outline;
+      }
+    } else if (widget.baseline == _BaselineState.clean && !localIsNewer) {
+      calloutBg = colors.surfaceContainerLow;
+      calloutFg = colors.onSurfaceVariant;
+      calloutIcon = Icons.info_outline;
+    } else {
+      calloutBg = colors.tertiaryContainer;
+      calloutFg = colors.onTertiaryContainer;
+      calloutIcon = Icons.warning_amber_rounded;
+    }
 
     final tabularStyle = theme.textTheme.bodyMedium?.copyWith(
       fontFeatures: const [FontFeature.tabularFigures()],
@@ -977,11 +1006,11 @@ class _CloudSyncTransferModalState extends State<_CloudSyncTransferModal> {
 
     final actionLabel = upload
         ? (cloud == null ? '确认上传' : '覆盖云端')
-        : (local.rowCount > 0 ? '覆盖本地' : '确认下载');
+        : (local.rowCount > 0 ? '覆盖本机' : '确认下载');
 
     return AlertDialog(
       constraints: const BoxConstraints(maxWidth: 560),
-      title: Text(upload ? '上传并覆盖云端？' : '下载并覆盖本地？'),
+      title: Text(upload ? '上传并覆盖云端？' : '下载并覆盖本机？'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1044,50 +1073,39 @@ class _CloudSyncTransferModalState extends State<_CloudSyncTransferModal> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(
-                    overwritingNewer || isDestructive
-                        ? Icons.warning_amber_rounded
-                        : Icons.info_outline,
-                    size: PactaIconSizes.sm,
-                    color: calloutFg,
-                  ),
+                  Icon(calloutIcon, size: PactaIconSizes.sm, color: calloutFg),
                   const SizedBox(width: PactaSpacing.sm),
                   Expanded(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // 三层重复的风险说明合并成一条：先一句「会发生什么」，
-                        // 再用一条要点列清楚具体丢失什么。带数字的表述比三段
-                        // 复述同一件事更容易扫读，也更容易让人真的停下来读。
+                        // 一句「会发生什么」加一句状态感知的安全检查；设备
+                        // 来源与两端条数只由上方对比卡承担，不再复述。
                         Text(
                           upload
                               ? (cloud == null
                                     ? '本机数据将作为首份云端快照。'
-                                    : '将用本机数据替换云端')
-                              : '将用来自「${cloud!.deviceName}」的云端数据替换本机',
+                                    : '将用本机数据替换云端；云端当前快照会被覆盖。')
+                              : '将用云端快照完整替换本机数据；未上传到云端的修改无法恢复。',
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: calloutFg,
                             fontWeight: PactaFonts.medium,
                           ),
                         ),
-                        if (cloud != null) ...[
+                        if (upload && cloudIsNewer) ...[
                           const SizedBox(height: PactaSpacing.xs),
                           Text(
-                            _lossSummary(
-                              upload: upload,
-                              local: local,
-                              cloud: cloud,
-                            ),
+                            '云端较新，上传会覆盖这些更新。',
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: calloutFg,
                             ),
                           ),
                         ],
-                        if (!upload && widget.baselineNote.isNotEmpty) ...[
+                        if (!upload) ...[
                           const SizedBox(height: PactaSpacing.xs),
                           Text(
-                            widget.baselineNote,
+                            _downloadSafety(localIsNewer),
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: calloutFg,
                             ),
@@ -1123,6 +1141,20 @@ class _CloudSyncTransferModalState extends State<_CloudSyncTransferModal> {
         ),
       ],
     );
+  }
+
+  /// 下载方向唯一的安全检查句：先看基线，再结合云端与本机的新旧。
+  String _downloadSafety(bool localIsNewer) {
+    switch (widget.baseline) {
+      case _BaselineState.unknown:
+        return '无法确认本机是否有未同步修改，请谨慎覆盖。';
+      case _BaselineState.dirty:
+        return '本机有尚未同步的修改，覆盖后无法恢复。';
+      case _BaselineState.clean:
+        return localIsNewer
+            ? '本机自上次同步后没有修改，但云端快照比本机旧；下载会回退到较早的数据。'
+            : '本机自上次成功同步后没有修改；云端快照较新，可安全更新。';
+    }
   }
 
   AlertDialog _buildProgressDialog(BuildContext context) {
@@ -1230,24 +1262,6 @@ class _CloudSyncTransferModalState extends State<_CloudSyncTransferModal> {
           ),
       ],
     );
-  }
-
-  static String _lossSummary({
-    required bool upload,
-    required CloudSnapshotLocalState local,
-    required CloudSnapshotMetadata cloud,
-  }) {
-    final lost = upload ? cloud.rowCount : local.rowCount;
-    final kept = upload ? local.rowCount : cloud.rowCount;
-    final sideLoss = upload ? '云端' : '本机';
-    if (lost == 0) {
-      return '对端没有独有记录，覆盖后不会丢失数据。';
-    }
-    final delta = kept - lost;
-    final relation = delta > 0
-        ? '少 $delta 条'
-        : (delta < 0 ? '多 ${-delta} 条' : '条数相同');
-    return '$sideLoss独有的 $lost 条记录会丢弃；来源共 $kept 条，$relation。';
   }
 }
 
@@ -1471,8 +1485,10 @@ class _CloudSyncOperationsModalState extends State<_CloudSyncOperationsModal> {
   }
 
   List<Widget> _actions(BuildContext context) => [
-    if (_ready && _cloud != null && widget.versionCheck != null)
-      TextButton(onPressed: _ignore, child: const Text('忽略')),
+    if (_ready &&
+        _cloud != null &&
+        widget.versionCheck?.hasPendingVersion == true)
+      TextButton(onPressed: _ignore, child: const Text('忽略此版本提醒')),
     TextButton(
       onPressed: () => Navigator.pop(context),
       child: const Text('关闭'),

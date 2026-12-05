@@ -10,6 +10,7 @@ import 'package:pacta/src/sync/cloud_auto_upload_queue.dart';
 import 'package:pacta/src/sync/cloud_snapshot_repository.dart';
 import 'package:pacta/src/sync/cloud_sync_card.dart';
 import 'package:pacta/src/sync/cloud_sync_result.dart';
+import 'package:pacta/src/sync/cloud_version_check.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
@@ -17,7 +18,7 @@ import 'package:pacta/src/ui/pacta_grouped_list.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _userId = 'user-a';
-const _autoUploadSubtitle = '今日确认成功后上传一次；关闭即停止待上传请求。';
+const _autoUploadSubtitle = '只上传一次；关闭开关会取消待上传请求。';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -136,12 +137,12 @@ void main() {
     await tester.ensureVisible(find.text('下载'));
     await tester.tap(find.text('下载'));
     await tester.pumpAndSettle();
-    expect(find.text('下载并覆盖本地？'), findsOneWidget);
+    expect(find.text('下载并覆盖本机？'), findsOneWidget);
     expect(find.textContaining('请选择要保留的数据'), findsNothing);
-    expect(find.textContaining('将用来自'), findsOneWidget);
+    expect(find.text('将用云端快照完整替换本机数据；未上传到云端的修改无法恢复。'), findsOneWidget);
     expect(find.widgetWithText(PactaStatusBadge, '较新'), findsOneWidget);
     expect(find.textContaining('家里的电脑'), findsWidgets);
-    await tester.tap(find.text('覆盖本地'));
+    await tester.tap(find.text('覆盖本机'));
     await tester.pumpAndSettle();
     expect((await phoneTasks.getGoals()).single.title, '电脑记录');
     expect(refreshed, isTrue);
@@ -261,7 +262,7 @@ void main() {
         reason: '确认必须给出云端记录数。',
       );
       expect(find.textContaining('家里的电脑'), findsWidgets);
-      expect(find.text('将用本机数据替换云端'), findsOneWidget);
+      expect(find.text('将用本机数据替换云端；云端当前快照会被覆盖。'), findsOneWidget);
 
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
@@ -301,10 +302,20 @@ void main() {
       await tester.tap(find.text('下载'));
       await tester.pumpAndSettle();
 
-      expect(find.text('下载并覆盖本地？'), findsOneWidget);
-      expect(find.text('将用来自「家里的电脑」的云端数据替换本机'), findsOneWidget);
-      expect(find.text('本机有尚未同步的修改；下载将丢弃这些修改。'), findsOneWidget);
+      expect(find.text('下载并覆盖本机？'), findsOneWidget);
+      expect(find.text('将用云端快照完整替换本机数据；未上传到云端的修改无法恢复。'), findsOneWidget);
+      expect(find.text('本机有尚未同步的修改，覆盖后无法恢复。'), findsOneWidget);
       expect(find.textContaining('家里的电脑'), findsWidgets);
+      final theme = Theme.of(tester.element(find.text('下载并覆盖本机？')));
+      final callout = tester.widget<Container>(
+        find.byKey(const ValueKey('cloud-sync-risk-callout')),
+      );
+      expect(
+        (callout.decoration as BoxDecoration).color,
+        theme.colorScheme.tertiaryContainer,
+        reason: '有未同步修改时必须用警告色',
+      );
+      expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
 
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
@@ -407,7 +418,7 @@ void main() {
     await tester.tap(find.text('下载'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.text('下载并覆盖本地？'), findsOneWidget);
+    expect(find.text('下载并覆盖本机？'), findsOneWidget);
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox.shrink());
@@ -636,7 +647,8 @@ void main() {
     final fixture = await _CloudFixture.create();
     try {
       await fixture.pump(tester);
-      // 1) 下载且本机较新：本机卡片带「较新」，警告容器取 errorContainer，按钮为 error 色「覆盖本地」。
+      // 1) 下载且本机较新（本机也有未同步修改）：本机卡片带「较新」，警告容器取
+      // tertiaryContainer，按钮为 error 色「覆盖本机」。
       await tester.tap(find.byTooltip('查看云同步'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('下载'));
@@ -664,18 +676,19 @@ void main() {
         findsNothing,
       );
 
-      final theme = Theme.of(tester.element(find.text('下载并覆盖本地？')));
+      final theme = Theme.of(tester.element(find.text('下载并覆盖本机？')));
       final colors = theme.colorScheme;
       final callout = tester.widget<Container>(
         find.byKey(const ValueKey('cloud-sync-risk-callout')),
       );
       expect(
         (callout.decoration as BoxDecoration).color,
-        colors.errorContainer,
+        colors.tertiaryContainer,
+        reason: '有未同步修改时用警告色，而不是错误色',
       );
 
       final overwriteLocalBtn = tester.widget<FilledButton>(
-        find.widgetWithText(FilledButton, '覆盖本地'),
+        find.widgetWithText(FilledButton, '覆盖本机'),
       );
       expect(
         overwriteLocalBtn.style?.backgroundColor?.resolve({}),
@@ -692,11 +705,20 @@ void main() {
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
 
-      // 2) 上传且云端较旧：破坏性按钮仍为 error 色「覆盖云端」，无「较新」在云端。
+      // 2) 上传且云端较旧：破坏性按钮仍为 error 色「覆盖云端」，无「较新」在云端，
+      // 风险块用警告色。
       await tester.tap(find.byTooltip('查看云同步'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('上传'));
       await tester.pumpAndSettle();
+      final uploadCallout = tester.widget<Container>(
+        find.byKey(const ValueKey('cloud-sync-risk-callout')),
+      );
+      expect(
+        (uploadCallout.decoration as BoxDecoration).color,
+        colors.tertiaryContainer,
+        reason: '覆盖云端仍是破坏性操作，但较旧云端不属于错误级风险',
+      );
       final overwriteCloudBtn = tester.widget<FilledButton>(
         find.widgetWithText(FilledButton, '覆盖云端'),
       );
@@ -789,7 +811,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('下载'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('覆盖本地'));
+      await tester.tap(find.text('覆盖本机'));
       await tester.pump();
       await tester.pump();
 
@@ -911,7 +933,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('下载'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('覆盖本地'));
+      await tester.tap(find.text('覆盖本机'));
 
       await tester.runAsync(() => commitStarted.future);
       await tester.pump();
@@ -938,6 +960,159 @@ void main() {
       await phoneTasks.dispose();
       await phone.close();
       await desktop.close();
+    }
+  });
+  testWidgets('clean 基线且云端不旧于本机：下载确认给出可安全更新与中性风险色', (tester) async {
+    final fixture = await _CloudFixture.create(
+      desktopNow: DateTime.utc(2026, 10, 6, 10),
+      cleanBaseline: true,
+    );
+    try {
+      await fixture.pump(tester);
+      await tester.tap(find.byTooltip('查看云同步'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('下载'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('下载并覆盖本机？'), findsOneWidget);
+      expect(find.text('将用云端快照完整替换本机数据；未上传到云端的修改无法恢复。'), findsOneWidget);
+      expect(find.text('本机自上次成功同步后没有修改；云端快照较新，可安全更新。'), findsOneWidget);
+      expect(find.textContaining('独有'), findsNothing);
+      expect(find.textContaining('条记录会丢弃'), findsNothing);
+
+      final theme = Theme.of(tester.element(find.text('下载并覆盖本机？')));
+      final colors = theme.colorScheme;
+      final callout = tester.widget<Container>(
+        find.byKey(const ValueKey('cloud-sync-risk-callout')),
+      );
+      expect(
+        (callout.decoration as BoxDecoration).color,
+        colors.surfaceContainerLow,
+        reason: '可安全更新属于信息/中性风险，不用错误色',
+      );
+      expect(find.byIcon(Icons.info_outline), findsOneWidget);
+
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await fixture.dispose();
+    }
+  });
+
+  testWidgets('clean 基线但云端较旧：下载确认警告会回退到较早数据', (tester) async {
+    final fixture = await _CloudFixture.create(cleanBaseline: true);
+    try {
+      await fixture.pump(tester);
+      await tester.tap(find.byTooltip('查看云同步'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('下载'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('下载并覆盖本机？'), findsOneWidget);
+      expect(find.text('本机自上次同步后没有修改，但云端快照比本机旧；下载会回退到较早的数据。'), findsOneWidget);
+
+      final theme = Theme.of(tester.element(find.text('下载并覆盖本机？')));
+      final colors = theme.colorScheme;
+      final callout = tester.widget<Container>(
+        find.byKey(const ValueKey('cloud-sync-risk-callout')),
+      );
+      expect(
+        (callout.decoration as BoxDecoration).color,
+        colors.tertiaryContainer,
+        reason: '回退到较早数据属于警告',
+      );
+      expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
+
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await fixture.dispose();
+    }
+  });
+
+  testWidgets('上传覆盖较新云端：保持错误色并提示会覆盖更新', (tester) async {
+    final fixture = await _CloudFixture.create(
+      desktopNow: DateTime.utc(2026, 10, 6, 10),
+    );
+    try {
+      await fixture.pump(tester);
+      await tester.tap(find.byTooltip('查看云同步'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('上传'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('上传并覆盖云端？'), findsOneWidget);
+      expect(find.text('将用本机数据替换云端；云端当前快照会被覆盖。'), findsOneWidget);
+      expect(find.text('云端较新，上传会覆盖这些更新。'), findsOneWidget);
+      expect(find.textContaining('独有'), findsNothing);
+      expect(find.textContaining('条记录会丢弃'), findsNothing);
+
+      final theme = Theme.of(tester.element(find.text('上传并覆盖云端？')));
+      final colors = theme.colorScheme;
+      final callout = tester.widget<Container>(
+        find.byKey(const ValueKey('cloud-sync-risk-callout')),
+      );
+      expect(
+        (callout.decoration as BoxDecoration).color,
+        colors.errorContainer,
+      );
+      expect(find.byIcon(Icons.error_outline), findsOneWidget);
+
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await fixture.dispose();
+    }
+  });
+
+  testWidgets('普通面板只有关闭；确有待提醒版本才出现忽略此版本提醒', (tester) async {
+    final fixture = await _CloudFixture.create();
+    final versionCheck = CloudVersionCheck(
+      repository: fixture.phoneSync,
+      now: () => DateTime.utc(2026, 10, 4, 10),
+      canAccess: () async => true,
+      isAccessible: () async => true,
+    );
+    addTearDown(versionCheck.dispose);
+    try {
+      await fixture.pump(tester, versionCheck: versionCheck);
+      await tester.tap(find.byTooltip('查看云同步'));
+      await tester.pumpAndSettle();
+      expect(find.text('关闭'), findsOneWidget);
+      expect(find.text('忽略此版本提醒'), findsNothing);
+      await tester.tap(find.text('关闭'));
+      await tester.pumpAndSettle();
+
+      // 云端确有未处理版本：忽略动作才出现，且只抑制该版本提醒。
+      await const CloudSyncResultStore().save(
+        _userId,
+        CloudSyncResult(
+          succeededAt: DateTime.utc(2026, 10, 3, 10),
+          localFingerprint: 'v2:previous-session-fingerprint',
+          cloudRevision: 0,
+        ),
+      );
+      await versionCheck.check(force: true);
+      await tester.pump();
+      expect(versionCheck.hasPendingVersion, isTrue);
+      await tester.tap(find.byTooltip('查看云同步'));
+      await tester.pumpAndSettle();
+      expect(find.text('忽略此版本提醒'), findsOneWidget);
+      expect(find.text('关闭'), findsOneWidget);
+      await tester.tap(find.text('忽略此版本提醒'));
+      await tester.pumpAndSettle();
+      expect(find.text('云端与本机'), findsNothing);
+      expect(versionCheck.hasPendingVersion, isFalse);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await fixture.dispose();
     }
   });
 }
@@ -977,7 +1152,13 @@ class _CloudFixture {
   final CloudSnapshotRepository phoneSync;
   final int cloudRowCount;
 
-  static Future<_CloudFixture> create() async {
+  static Future<_CloudFixture> create({
+    DateTime? phoneNow,
+    DateTime? desktopNow,
+    bool cleanBaseline = false,
+  }) async {
+    final phoneTime = phoneNow ?? DateTime.utc(2026, 10, 4, 10);
+    final desktopTime = desktopNow ?? DateTime.utc(2026, 10, 3, 10);
     final phone = PactaDatabase(NativeDatabase.memory());
     final desktop = PactaDatabase(NativeDatabase.memory());
     final remote = _CountingRemote();
@@ -985,7 +1166,7 @@ class _CloudFixture {
       database: desktop,
       userId: _userId,
       remote: InMemoryTaskRemote(),
-      now: () => DateTime.utc(2026, 10, 3, 10),
+      now: () => desktopTime,
     );
     await desktopTasks.createGoal(
       const GoalDraft(title: '电脑记录', classification: TaskClassification.both),
@@ -1008,7 +1189,7 @@ class _CloudFixture {
       database: phone,
       userId: _userId,
       remote: InMemoryTaskRemote(),
-      now: () => DateTime.utc(2026, 10, 4, 10),
+      now: () => phoneTime,
     );
     await tasks.createGoal(
       const GoalDraft(title: '手机独有', classification: TaskClassification.both),
@@ -1020,15 +1201,28 @@ class _CloudFixture {
       deviceId: 'phone-a',
       deviceName: '我的手机',
     );
-    // 旧格式基线：无法确认本机是否有未同步修改，下载确认必须说明这一点。
-    await const CloudSyncResultStore().save(
-      _userId,
-      CloudSyncResult(
-        succeededAt: DateTime.utc(2026, 10, 3, 10),
-        localFingerprint: 'v2:previous-session-fingerprint',
-        cloudRevision: cloud.revision,
-      ),
-    );
+    if (cleanBaseline) {
+      // 与上次成功同步一致：基线指纹就是当前本机指纹。
+      final local = await phoneSync.captureLocalState();
+      await const CloudSyncResultStore().save(
+        _userId,
+        CloudSyncResult(
+          succeededAt: phoneTime,
+          localFingerprint: local.fingerprint,
+          cloudRevision: cloud.revision,
+        ),
+      );
+    } else {
+      // 旧格式基线：无法确认本机是否有未同步修改，下载确认必须说明这一点。
+      await const CloudSyncResultStore().save(
+        _userId,
+        CloudSyncResult(
+          succeededAt: DateTime.utc(2026, 10, 3, 10),
+          localFingerprint: 'v2:previous-session-fingerprint',
+          cloudRevision: cloud.revision,
+        ),
+      );
+    }
     return _CloudFixture._(
       phone: phone,
       desktop: desktop,
@@ -1042,6 +1236,7 @@ class _CloudFixture {
   Future<void> pump(
     WidgetTester tester, {
     CloudAutoUploadCoordinator? autoUpload,
+    CloudVersionCheck? versionCheck,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -1049,6 +1244,7 @@ class _CloudFixture {
           body: CloudSyncCard(
             repository: phoneSync,
             autoUpload: autoUpload,
+            versionCheck: versionCheck,
             onDownloaded: () async {},
           ),
         ),
