@@ -39,7 +39,7 @@ import 'national_focus_summary_card.dart';
 ///    不再作为独立超高区块压在月历上方，热力月历因此仍高居首屏；
 /// 3. 专注热力月历（[FocusRepository.watchMonthMetrics]，5 档绿色），
 ///    可切月、点选任意日；
-/// 4. 日期详情：当天有效专注时长 + 只读安排。今天取实时状态、未来日期明确
+/// 4. 日期详情：当天有效专注时长 + 只读安排。今天取实时计数、未来日期明确
 ///    标为“未到结算”、历史日期只认真实的失败记录，没有记录时严格显示
 ///    “未知”，绝不把未知推断成“全部确认/已点亮”。
 ///
@@ -723,9 +723,10 @@ class _FocusNationalCalendarCardState extends State<FocusNationalCalendarCard> {
         : isFuture
         ? '${date.month}月${date.day}日国策状态'
         : '${date.month}月${date.day}日国策记录';
-    // 胶囊必须与真实状态一致：失败/加载/成功、未知/失败、未到结算各自
-    // 可读，绝不在读取失败时继续亮绿色成功色。
-    final Widget badge;
+    // 胶囊只承担异常状态：读取失败、读取中、未知、未到结算、有失败记录。
+    // 正常今日态由下方点亮/待确认/熄灭计数说明一切，不再叠加「实时状态」
+    // 成功胶囊重复同一件事。
+    Widget? badge;
     if (isToday) {
       if (_cardsFailed) {
         badge = const PactaStatusBadge(
@@ -736,11 +737,6 @@ class _FocusNationalCalendarCardState extends State<FocusNationalCalendarCard> {
         badge = const PactaStatusBadge(
           label: '读取中',
           tone: PactaStatusBadgeTone.neutral,
-        );
-      } else {
-        badge = const PactaStatusBadge(
-          label: '实时状态',
-          tone: PactaStatusBadgeTone.success,
         );
       }
     } else if (isFuture) {
@@ -893,14 +889,14 @@ class _FocusNationalCalendarCardState extends State<FocusNationalCalendarCard> {
                   Expanded(
                     child: Text(title, style: theme.textTheme.titleSmall),
                   ),
-                  badge,
+                  ?badge,
                 ],
               ),
               const SizedBox(height: 10),
               ...body,
               const SizedBox(height: 8),
               Text(
-                '点击查看国策树及具体节点状态 →',
+                '查看国策树 →',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
@@ -1536,7 +1532,7 @@ class _FocusNationalCalendarCardState extends State<FocusNationalCalendarCard> {
         : _schedulesOn(date, zoneId);
     return [
       const SizedBox(height: PactaSpacing.md),
-      // 安排整块放进独立的柔和 tonal 容器：标题在上、列表/空态在下，
+      // 安排整块放进独立的柔和 tonal 容器：标题在上、列表/加载/失败在下，
       // 中间固定 8dp 呼吸，加载与失败分支也各占一行，绝不与上方挤成一段。
       _tonalPanel(
         key: const ValueKey('board-focus-schedule-panel'),
@@ -1549,15 +1545,18 @@ class _FocusNationalCalendarCardState extends State<FocusNationalCalendarCard> {
                   : '$scheduleTitle（${daySchedules.length} 项）',
               style: theme.textTheme.bodyMedium,
             ),
-            const SizedBox(height: PactaSpacing.sm),
-            if (_schedulesLoading)
+            // 加载、失败与有内容的分支各自保留标题到正文的 8dp 呼吸；0 项
+            // 时只留标题，不再复述空态正文，也不留额外间距。
+            if (_schedulesLoading) ...[
+              const SizedBox(height: PactaSpacing.sm),
               Text(
                 '正在读取安排…',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
-              )
-            else if (failed)
+              ),
+            ] else if (failed) ...[
+              const SizedBox(height: PactaSpacing.sm),
               Row(
                 children: [
                   Icon(
@@ -1574,15 +1573,9 @@ class _FocusNationalCalendarCardState extends State<FocusNationalCalendarCard> {
                     child: const Text('重试'),
                   ),
                 ],
-              )
-            else if (daySchedules.isEmpty)
-              Text(
-                isToday ? '今天还没有安排。' : '当天还没有安排。',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              )
-            else
+              ),
+            ] else if (daySchedules.isNotEmpty) ...[
+              const SizedBox(height: PactaSpacing.sm),
               for (final schedule in daySchedules)
                 Padding(
                   padding: const EdgeInsets.symmetric(
@@ -1631,6 +1624,7 @@ class _FocusNationalCalendarCardState extends State<FocusNationalCalendarCard> {
                     ),
                   ),
                 ),
+            ],
           ],
         ),
       ),

@@ -46,9 +46,10 @@ class _Harness {
     String? displayTimeZoneId = _zone,
     double width = 420,
     ScheduleRepository? schedules,
+    Brightness brightness = Brightness.light,
   }) {
     return MaterialApp(
-      theme: pactaTheme(Brightness.light),
+      theme: pactaTheme(brightness),
       home: Scaffold(
         body: SingleChildScrollView(
           child: SizedBox(
@@ -107,7 +108,7 @@ int _borderedLayerCount(WidgetTester tester, int day) => find
 void main() {
   final colors = PactaCalendarColors.light;
 
-  testWidgets('5 档热力按专注时长铺底色，表头、图例与今天角标齐全', (tester) async {
+  testWidgets('5 档热力按专注时长铺底色，表头、两行图例与今天角标齐全', (tester) async {
     final harness = _Harness(
       seconds: {1: 0, 2: 60, 3: 1800, 4: 5400, 5: 10800, 12: 780},
     );
@@ -129,7 +130,47 @@ void main() {
     for (var level = 0; level <= 4; level++) {
       expect(find.byKey(ValueKey('pacta-heat-legend-$level')), findsOneWidget);
     }
-    expect(find.text('专注时长：按颜色深浅区分'), findsOneWidget);
+    // 图例第一行：专注时长 + 五档色块；第二行：安排圆点与国策失败短杠。
+    expect(find.text('专注时长'), findsOneWidget);
+    final legendDot = tester.widget<Container>(
+      find.byKey(const ValueKey('pacta-heat-legend-schedule-dot')),
+    );
+    final dotDecoration = legendDot.decoration! as BoxDecoration;
+    expect(dotDecoration.shape, BoxShape.circle);
+    expect(
+      dotDecoration.color,
+      Theme.of(tester.element(find.text('有安排'))).colorScheme.onSurfaceVariant,
+    );
+    final legendBar = tester.widget<Container>(
+      find.byKey(const ValueKey('pacta-heat-legend-failure-bar')),
+    );
+    final barDecoration = legendBar.decoration! as BoxDecoration;
+    expect(barDecoration.color, colors.failureDotColor);
+    expect(
+      (barDecoration.borderRadius! as BorderRadius).topLeft.x,
+      greaterThan(3),
+      reason: '失败短杠两端必须是胶囊圆角',
+    );
+    expect(
+      tester.getSize(
+        find.byKey(const ValueKey('pacta-heat-legend-schedule-dot')),
+      ),
+      const Size(4, 4),
+    );
+    expect(
+      tester.getSize(
+        find.byKey(const ValueKey('pacta-heat-legend-failure-bar')),
+      ),
+      const Size(10, 3),
+    );
+    expect(find.text('有安排'), findsOneWidget);
+    expect(find.text('有国策失败'), findsOneWidget);
+    // 两种标记说明独占第二行，不再与专注时长挤在同一行。
+    expect(
+      tester.getRect(find.text('有安排')).top,
+      greaterThanOrEqualTo(tester.getRect(find.text('专注时长')).bottom),
+      reason: '图例必须两行：安排/失败说明在第二行',
+    );
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('board-focus-day-12')),
@@ -142,8 +183,13 @@ void main() {
     expect(find.text('13分钟'), findsOneWidget);
     // 今日汇总只属于卡片顶部的「今日国策状态」，日期详情不再复述一次。
     expect(find.text('国策记录'), findsNothing);
-    // 不传安排仓储就完全不渲染安排区块：不猜“有没有安排”。
-    expect(find.textContaining('安排'), findsNothing);
+    // 不传安排仓储就完全不渲染安排区块：不猜“有没有安排”。图例里的
+    // 「有安排」是格底标记说明，不属于安排区块。
+    expect(
+      find.byKey(const ValueKey('board-focus-schedule-panel')),
+      findsNothing,
+    );
+    expect(find.textContaining('今日安排'), findsNothing);
     await _unmount(tester);
   });
 
@@ -299,11 +345,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('今日国策状态'), findsOneWidget);
-    expect(find.text('实时状态'), findsOneWidget);
+    // 正常今日态不再重复一枚没有新增信息的成功胶囊。
+    expect(find.text('实时状态'), findsNothing);
     expect(find.text('点亮 1'), findsOneWidget);
     expect(find.text('待确认 1'), findsOneWidget);
     expect(find.text('熄灭 1'), findsOneWidget);
-    expect(find.text('点击查看国策树及具体节点状态 →'), findsOneWidget);
+    expect(find.text('查看国策树 →'), findsOneWidget);
     // 今日选中时数字只在顶部出现一次：日期详情既不重复胶囊，也不重复
     // 「点亮 X · 待确认 Y · 熄灭 Z」这一行。
     expect(find.text('存在已熄灭'), findsNothing);
@@ -316,6 +363,37 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('board-today-national-focus')));
     await tester.pumpAndSettle();
     expect(harness.openedTree, 1);
+    await _unmount(tester);
+  });
+
+  testWidgets('正常今日态不再显示成功胶囊，异常状态胶囊仍然保留', (tester) async {
+    final harness = _Harness(cards: [_card('lit', NationalFocusCardState.lit)]);
+    await tester.pumpWidget(harness.build());
+    await tester.pumpAndSettle();
+
+    final statusCard = find.byKey(const ValueKey('board-today-national-focus'));
+    // 正常今日态：实时计数已说明一切，不再叠加「实时状态」成功胶囊。
+    expect(
+      find.descendant(of: statusCard, matching: find.text('实时状态')),
+      findsNothing,
+    );
+    expect(find.text('点亮 1'), findsOneWidget);
+
+    // 历史无失败记录日：仍保留中性「未知」胶囊。
+    await tester.tap(find.byKey(const ValueKey('board-focus-day-9')));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: statusCard, matching: find.text('未知')),
+      findsOneWidget,
+    );
+
+    // 未来日：仍保留中性「未到结算」胶囊。
+    await tester.tap(find.byKey(const ValueKey('board-focus-day-20')));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: statusCard, matching: find.text('未到结算')),
+      findsOneWidget,
+    );
     await _unmount(tester);
   });
 
@@ -492,7 +570,7 @@ void main() {
     await _unmount(tester);
   });
 
-  testWidgets('加载中顶部胶囊是中性读取中，成功后才是绿色实时状态', (tester) async {
+  testWidgets('加载中顶部胶囊是中性读取中，成功后不再显示成功胶囊', (tester) async {
     final pendingCards = StreamController<List<NationalFocusCard>>();
     final pendingFailures = StreamController<List<NationalFocusFailure>>();
     addTearDown(pendingCards.close);
@@ -535,10 +613,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('读取中'), findsNothing);
-    final ready = tester.widget<PactaStatusBadge>(
-      find.widgetWithText(PactaStatusBadge, '实时状态'),
-    );
-    expect(ready.tone, PactaStatusBadgeTone.success);
+    // 正常态不再用成功色胶囊复述「实时状态」；计数本身就是状态。
+    expect(find.text('实时状态'), findsNothing);
     expect(find.text('点亮 1'), findsOneWidget);
     await _unmount(tester);
   });
@@ -733,7 +809,27 @@ void main() {
     expect(schedules.requests.length, greaterThan(calls));
     expect(find.text('暂时不能读取安排。'), findsNothing);
     expect(find.text('今日安排（0 项）'), findsOneWidget);
-    expect(find.text('今天还没有安排。'), findsOneWidget);
+    // 0 项时只保留标题：不再复述「今天还没有安排。」，也不留正文间距。
+    expect(find.text('今天还没有安排。'), findsNothing);
+    final schedulePanel = find.byKey(
+      const ValueKey('board-focus-schedule-panel'),
+    );
+    expect(
+      find.descendant(of: schedulePanel, matching: find.byType(Text)),
+      findsOneWidget,
+      reason: '0 项时安排容器里只剩标题一行',
+    );
+    final scheduleTitleRect = tester.getRect(find.text('今日安排（0 项）'));
+    expect(
+      tester.getRect(schedulePanel).bottom - scheduleTitleRect.bottom,
+      closeTo(PactaSpacing.md, 0.5),
+      reason: '0 项时标题下方只保留 tonal 容器自身内边距',
+    );
+    // 历史日同样只有「当日安排（0 项）」，不出现第二句空态文案。
+    await tester.tap(find.byKey(const ValueKey('board-focus-day-11')));
+    await tester.pumpAndSettle();
+    expect(find.text('当日安排（0 项）'), findsOneWidget);
+    expect(find.text('当天还没有安排。'), findsNothing);
     await _unmount(tester);
   });
 
@@ -940,6 +1036,44 @@ void main() {
       find.text('今日安排'),
       find.text('暂时不能读取安排。'),
       find.byKey(const ValueKey('board-focus-schedule-retry')),
+    ]) {
+      final rect = tester.getRect(finder);
+      expect(rect.left, greaterThanOrEqualTo(cardRect.left - 0.01));
+      expect(rect.right, lessThanOrEqualTo(cardRect.right + 0.01));
+    }
+    await _unmount(tester);
+  });
+
+  testWidgets('320 宽 2 倍字号暗色主题下图例与空安排仍完整落在卡片内', (tester) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final harness = _Harness(seconds: {12: 780});
+    await tester.pumpWidget(
+      harness.build(
+        width: 320,
+        brightness: Brightness.dark,
+        schedules: _FakeScheduleRepository(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('专注时长'), findsOneWidget);
+    expect(find.text('有安排'), findsOneWidget);
+    expect(find.text('有国策失败'), findsOneWidget);
+    expect(find.text('查看国策树 →'), findsOneWidget);
+    expect(find.text('今日安排（0 项）'), findsOneWidget);
+    final cardRect = tester.getRect(
+      find.byKey(const ValueKey('board-focus-national-card')),
+    );
+    for (final finder in <Finder>[
+      find.text('有国策失败'),
+      find.text('查看国策树 →'),
+      find.text('今日安排（0 项）'),
     ]) {
       final rect = tester.getRect(finder);
       expect(rect.left, greaterThanOrEqualTo(cardRect.left - 0.01));

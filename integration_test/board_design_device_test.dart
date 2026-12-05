@@ -224,7 +224,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('专注与国策'), findsOneWidget);
       expect(find.text('今日国策状态'), findsOneWidget);
-      expect(find.text('点击查看国策树及具体节点状态 →'), findsOneWidget);
+      expect(find.text('查看国策树 →'), findsOneWidget);
       expect(find.text('13分钟'), findsOneWidget);
       // 完整月历二级页已删除：日期详情不再有「完整月历 →」入口，年月仍
       // 只在热力月历的切换器里出现一次。
