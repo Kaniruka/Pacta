@@ -55,7 +55,7 @@ void main() {
       );
 
       expect(find.text('国策待确认提醒'), findsOneWidget);
-      expect(find.text('提醒时间（账号时区）'), findsOneWidget);
+      expect(find.text('国策提醒时间（账号时区）'), findsOneWidget);
       expect(find.text('22:00'), findsOneWidget);
       final switchTile = tester.widget<SwitchListTile>(
         find.ancestor(
@@ -81,6 +81,15 @@ void main() {
               ),
             )
             .value,
+        isFalse,
+      );
+      // 父开关关闭后时间行同步置灰不可点，不能绕过开关单独改时间。
+      expect(
+        tester
+            .widget<ListTile>(
+              find.byKey(const Key('national-focus-reminder-time')),
+            )
+            .enabled,
         isFalse,
       );
     },
