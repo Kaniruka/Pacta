@@ -25,9 +25,11 @@ void main() {
     await _pumpPage(tester, fixture.page());
 
     expect(find.text('每天打开 Pacta'), findsOneWidget);
-    expect(find.text('提醒时间（本机时间）'), findsOneWidget);
+    expect(find.text('每日提醒时间（本机时间）'), findsOneWidget);
     expect(find.text('09:00'), findsOneWidget);
     expect(fixture.switchValue(tester), isFalse);
+    // 父开关关闭时时间行不可点：时间归属由标题写明，但改时间要先把提醒打开。
+    expect(fixture.timeRowEnabled(tester), isFalse);
     // 每日提醒已迁入 Windows 通知中心：进程退出后仍会按时送达。
     expect(find.text('写入 Windows 系统通知中心；Pacta 完全退出后仍会按时送达。'), findsOneWidget);
   }, skip: !Platform.isWindows);
@@ -51,6 +53,7 @@ void main() {
     expect(preferences.dailyOpenReminderTimeChosen, isTrue);
     expect(find.text('07:40'), findsOneWidget);
     expect(fixture.switchValue(tester), isTrue);
+    expect(fixture.timeRowEnabled(tester), isTrue, reason: '父开关打开后时间行恢复可点');
   }, skip: !Platform.isWindows);
 
   testWidgets('cancelling the first time choice leaves the reminder off', (
@@ -148,6 +151,7 @@ void main() {
     );
     expect(fixture.timers.where((timer) => timer.timer.isActive), isEmpty);
     expect(fixture.switchValue(tester), isFalse);
+    expect(fixture.timeRowEnabled(tester), isFalse, reason: '父开关关闭后时间行置灰不可点');
   }, skip: !Platform.isWindows);
 }
 
@@ -182,6 +186,10 @@ class _Fixture {
         find.byKey(const Key('daily-open-reminder-enabled')),
       )
       .value;
+
+  bool timeRowEnabled(WidgetTester tester) => tester
+      .widget<ListTile>(find.byKey(const Key('daily-open-reminder-time')))
+      .enabled;
 
   Widget page() => MaterialApp(
     home: FocusNotificationSettingsPage(

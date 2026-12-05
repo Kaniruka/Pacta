@@ -764,7 +764,7 @@ class _FocusNotificationSettingsPageState
             value: preferences.scheduleRemindersEnabled,
             onChanged: _updating ? null : _setScheduleRemindersEnabled,
             title: const Text('日程提醒'),
-            subtitle: const Text('安排上设了提醒就到点提醒；不受专注流程通知开关影响。'),
+            subtitle: const Text('按日程中设置的提醒时间通知；不受专注流程通知开关影响。'),
           ),
           SwitchListTile.adaptive(
             key: const Key('national-focus-reminder-enabled'),
@@ -775,12 +775,15 @@ class _FocusNotificationSettingsPageState
           ),
           PactaSettingsTile(
             tileKey: const Key('national-focus-reminder-time'),
-            title: '提醒时间（账号时区）',
+            title: '国策提醒时间（账号时区）',
+            // 父开关关闭时整行置灰不可点：改时间的前提是提醒开着。
+            enabled: preferences.nationalFocusReminderEnabled,
             // 机制说明不是每次都要读：折进行内 ⓘ，需要时点开读全文，
             // 设置行本身保持一行高。
             trailing: _timeTrailing(
               preferences.nationalFocusReminderMinutesAfterMidnight,
               note: _nationalFocusReminderNote(),
+              enabled: preferences.nationalFocusReminderEnabled,
             ),
             onTap: _updating ? null : _setNationalFocusReminderTime,
           ),
@@ -793,14 +796,16 @@ class _FocusNotificationSettingsPageState
           ),
           PactaSettingsTile(
             tileKey: const Key('daily-open-reminder-time'),
-            title: '提醒时间（本机时间）',
+            title: '每日提醒时间（本机时间）',
             // 非桌面端的时间值本身就是答案；桌面端把提醒交给系统通知中心，
             // 因此这里要说明它不再依赖进程存活。
             subtitle: _isWindowsDesktop
                 ? '写入 Windows 系统通知中心；Pacta 完全退出后仍会按时送达。'
                 : null,
+            enabled: preferences.dailyOpenReminderEnabled,
             trailing: _timeTrailing(
               preferences.dailyOpenReminderMinutesAfterMidnight,
+              enabled: preferences.dailyOpenReminderEnabled,
             ),
             onTap: _updating ? null : _setDailyOpenReminderTime,
           ),
@@ -824,17 +829,23 @@ class _FocusNotificationSettingsPageState
   /// 行尾时间值 + 行内说明 + 箭头：整行仍是唯一命中区，时间只是它的右侧读数。
   ///
   /// [note] 非空时多一枚 [PactaIconSizes.micro] 的「ⓘ」：机制说明挂在
-  /// tooltip 里，不再常驻成副标题把设置行撑成两行。
-  Widget _timeTrailing(int minutesAfterMidnight, {String? note}) {
+  /// tooltip 里，不再常驻成副标题把设置行撑成两行。父开关关闭整行禁用时
+  /// [enabled] 为 false，时间值同样收起主色，不假装可以改。
+  Widget _timeTrailing(
+    int minutesAfterMidnight, {
+    String? note,
+    bool enabled = true,
+  }) {
     final theme = Theme.of(context);
+    final timeColor = enabled
+        ? theme.colorScheme.primary
+        : theme.colorScheme.onSurfaceVariant;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
           _formatTime(minutesAfterMidnight),
-          style: theme.textTheme.titleSmall?.copyWith(
-            color: theme.colorScheme.primary,
-          ),
+          style: theme.textTheme.titleSmall?.copyWith(color: timeColor),
         ),
         if (note != null) ...[
           const SizedBox(width: PactaSpacing.xs),

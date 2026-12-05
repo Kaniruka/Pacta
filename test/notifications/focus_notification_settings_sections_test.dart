@@ -111,6 +111,33 @@ void main() {
     expect(find.text('每天打开 Pacta'), findsOneWidget);
     expect(find.byKey(const Key('daily-open-reminder-time')), findsOneWidget);
 
+    // 日程提醒副标题说明提醒来自日程中的设置，不再同义反复。
+    expect(find.text('按日程中设置的提醒时间通知；不受专注流程通知开关影响。'), findsOneWidget);
+    expect(
+      find.text('安排上设了提醒就到点提醒；不受专注流程通知开关影响。'),
+      findsNothing,
+      reason: '同义反复的旧副标题必须删除',
+    );
+
+    // 5 行顺序保持不变：开关与各自时间行仍是平级分段，不缩进。
+    final orderedRows = <Finder>[
+      find.text('日程提醒'),
+      find.text('国策待确认提醒'),
+      find.byKey(const Key('national-focus-reminder-time')),
+      find.text('每天打开 Pacta'),
+      find.byKey(const Key('daily-open-reminder-time')),
+    ];
+    final orderedTops = [
+      for (final row in orderedRows) tester.getTopLeft(row).dy,
+    ];
+    for (var index = 1; index < orderedTops.length; index++) {
+      expect(
+        orderedTops[index],
+        greaterThan(orderedTops[index - 1]),
+        reason: '定时提醒分组保持现有 5 行顺序',
+      );
+    }
+
     // 分组之间必须留出至少 8dp，避免两块白卡粘连。
     final groups = find.byType(PactaGroupedList);
     final rects = [
@@ -279,7 +306,7 @@ void main() {
 
     // 文案整体改成账号时区口径：页面上不再出现固定「北京时间」的说法。
     expect(find.textContaining('北京时间'), findsNothing);
-    expect(find.text('提醒时间（账号时区）'), findsOneWidget);
+    expect(find.text('国策提醒时间（账号时区）'), findsOneWidget);
 
     final note = tester.widget<Tooltip>(
       find.byKey(const Key('national-focus-reminder-time-note')),
@@ -288,6 +315,131 @@ void main() {
     expect(note.message, contains('账号时区：北京'));
     expect(note.message, contains('每日结算'));
     expect(note.message, contains('04:00'));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('两个时间行分别跟随父开关启用/禁用，可点时打开时间选择器', (tester) async {
+    final service = _StubNotificationService(
+      const FocusDevicePreferences(
+        notificationsEnabled: false,
+        backgroundRunningEnabled: false,
+        nationalFocusReminderEnabled: false,
+        dailyOpenReminderEnabled: false,
+        dailyOpenReminderTimeChosen: true,
+      ),
+    );
+    final picks = <String>[];
+    await _pumpPage(
+      tester,
+      FocusNotificationSettingsPage(
+        service: service,
+        isAndroid: false,
+        timePicker: (minutes, helpText) async {
+          picks.add(helpText);
+          return null;
+        },
+      ),
+    );
+
+    // 时间行标题直接写明归属提醒。
+    expect(find.text('国策提醒时间（账号时区）'), findsOneWidget);
+    expect(find.text('每日提醒时间（本机时间）'), findsOneWidget);
+
+    // 两个父开关都关闭：时间行置灰不可点，点按不弹时间选择器。
+    expect(
+      tester
+          .widget<ListTile>(
+            find.byKey(const Key('national-focus-reminder-time')),
+          )
+          .enabled,
+      isFalse,
+      reason: '国策待确认提醒关闭时，时间行不可点',
+    );
+    expect(
+      tester
+          .widget<ListTile>(find.byKey(const Key('daily-open-reminder-time')))
+          .enabled,
+      isFalse,
+      reason: '每天打开 Pacta 关闭时，时间行不可点',
+    );
+    await tester.tap(find.byKey(const Key('national-focus-reminder-time')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('daily-open-reminder-time')));
+    await tester.pumpAndSettle();
+    expect(picks, isEmpty, reason: '禁用状态点按不得打开时间选择器');
+    expect(find.byType(TimePickerDialog), findsNothing);
+
+    // 打开国策待确认提醒：对应时间行恢复可点，点按仍打开时间选择器。
+    await tester.tap(find.byKey(const Key('national-focus-reminder-enabled')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<ListTile>(
+            find.byKey(const Key('national-focus-reminder-time')),
+          )
+          .enabled,
+      isTrue,
+    );
+    await tester.tap(find.byKey(const Key('national-focus-reminder-time')));
+    await tester.pumpAndSettle();
+    expect(picks, ['选择提醒时间（账号时区）']);
+
+    // 打开每天打开 Pacta：已选过时间，开启不再先弹选择器；时间行同样恢复可点。
+    await tester.tap(find.byKey(const Key('daily-open-reminder-enabled')));
+    await tester.pumpAndSettle();
+    expect(picks, hasLength(1), reason: '已选过时间时开启不再打扰用户');
+    expect(
+      tester
+          .widget<ListTile>(find.byKey(const Key('daily-open-reminder-time')))
+          .enabled,
+      isTrue,
+    );
+    await tester.tap(find.byKey(const Key('daily-open-reminder-time')));
+    await tester.pumpAndSettle();
+    expect(picks.last, '选择每日提醒时间（本机时间）');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('360dp 与 2.0 倍字号下定时提醒 5 行可读且不溢出', (tester) async {
+    final service = _StubNotificationService(
+      const FocusDevicePreferences(
+        notificationsEnabled: false,
+        backgroundRunningEnabled: false,
+        dailyOpenReminderTimeChosen: true,
+      ),
+    );
+    tester.view.physicalSize = const Size(360, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: FocusNotificationSettingsPage(
+          service: service,
+          isAndroid: true,
+          permissionGateway: _RecordingPermissionGateway(),
+          batteryOptimizationGateway: _RecordingBatteryGateway(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    for (final row in <String>[
+      '日程提醒',
+      '国策待确认提醒',
+      '国策提醒时间（账号时区）',
+      '每天打开 Pacta',
+      '每日提醒时间（本机时间）',
+    ]) {
+      expect(find.text(row), findsOneWidget, reason: row);
+    }
     expect(tester.takeException(), isNull);
   });
 
