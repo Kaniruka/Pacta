@@ -1,0 +1,28 @@
+# Store text files normalized to LF so Windows CRLF never produces whole-file
+# EOL-only diffs. Windows toolchain inputs stay CRLF on checkout.
+* text=auto eol=lf
+
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.rc text eol=crlf
+*.iss text eol=crlf
+*.sh text eol=lf
+
+# Binary assets must never be line-ending normalized.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary
+*.jks binary
+*.keystore binary
+*.p12 binary
+*.sqlite binary
+*.db binary
+*.pdf binary
