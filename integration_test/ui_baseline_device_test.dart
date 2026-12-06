@@ -38,7 +38,7 @@ const _dir = String.fromEnvironment(
   defaultValue: 'ui-baseline/current',
 );
 
-/// `matrix`：桌面端按 360/411/1280 × 亮暗 × 1.0/2.0 逐格截图；
+/// `matrix`：桌面端按 320/360/393/411/1280 × 亮暗 × 1.0/2.0 逐格截图；
 /// `device`：移动端只按设备自身窗口截亮暗与两种字号。
 const _mode = String.fromEnvironment(
   'UI_BASELINE_MODE',
@@ -55,6 +55,7 @@ const _pages = String.fromEnvironment(
 const _sizes = <Size>[
   Size(320, 568),
   Size(360, 800),
+  Size(393, 873),
   Size(411, 731),
   Size(1280, 800),
 ];
@@ -295,33 +296,39 @@ void main() {
     // 与 _failureFromRow 的读取顺序一致；reviewedAt 已回填，所以真实设备
     // 看板截图不会出现顶栏「待回顾」提醒。配合上面的 90 分钟会话，同一张
     // 月历上可以同时目检 5 种格态。
-    final childSnapshot = jsonEncode([
-      <String, Object?>{
-        'id': childNationalFocus.id,
-        'name': '开始前写第一步',
-        'triggerCondition': '每次开始专注之前',
-        'action': '先写下一句话的目标，再决定这件事是否值得 25 分钟。',
-        'effectiveTriggerCondition': '每次开始专注之前',
-        'effectiveAction': '先写下一句话的目标，再决定这件事是否值得 25 分钟。',
-        'activeStrengtheningLevel': 0,
-        'iconKey': null,
-        'scope': null,
-        'exceptionNotes': null,
-        'isInTree': true,
-        'parentId': rootNationalFocus.id,
-        'state': NationalFocusCardState.pendingTodayConfirmation.storageValue,
-        'successfulDays': 0,
-        'currentConsecutiveDays': 0,
-        'bestConsecutiveDays': 0,
-        'maintenanceCycleStarted': true,
-        'failureReason': null,
-        'cascadeSourceCardId': null,
-        'cascadePriorState': null,
-        'failureSourceCardId': null,
-        'createdAt': childNationalFocus.createdAt.toUtc().toIso8601String(),
-        'updatedAt': childNationalFocus.updatedAt.toUtc().toIso8601String(),
-      },
-    ]);
+    final childSnapshot = jsonEncode({
+      'cards': [
+        <String, Object?>{
+          'id': childNationalFocus.id,
+          'name': '开始前写第一步',
+          'triggerCondition': '每次开始专注之前',
+          'action': '先写下一句话的目标，再决定这件事是否值得 25 分钟。',
+          'effectiveTriggerCondition': '每次开始专注之前',
+          'effectiveAction': '先写下一句话的目标，再决定这件事是否值得 25 分钟。',
+          'activeStrengtheningLevel': 0,
+          'iconKey': null,
+          'scope': null,
+          'exceptionNotes': null,
+          'isInTree': true,
+          'parentId': rootNationalFocus.id,
+          'groupId': null,
+          'parentGroupId': null,
+          'state': NationalFocusCardState.pendingTodayConfirmation.storageValue,
+          'successfulDays': 0,
+          'currentConsecutiveDays': 0,
+          'bestConsecutiveDays': 0,
+          'maintenanceCycleStarted': true,
+          'failureReason': null,
+          'cascadeSourceCardId': null,
+          'cascadeSourceGroupId': null,
+          'cascadePriorState': null,
+          'failureSourceCardId': null,
+          'createdAt': childNationalFocus.createdAt.toUtc().toIso8601String(),
+          'updatedAt': childNationalFocus.updatedAt.toUtc().toIso8601String(),
+        },
+      ],
+      'groups': <Object?>[],
+    });
     for (final day in const [12, 14, 16]) {
       await database
           .into(database.localNationalFocusFailures)
@@ -332,6 +339,26 @@ void main() {
               batchId: 'ui-baseline-batch-202611$day',
               cardId: childNationalFocus.id,
               checkpointAt: DateTime.utc(2026, 11, day, 4),
+              cause: NationalFocusFailureCause.missedConfirmation.storageValue,
+              failureReason: const Value(null),
+              sharedExplanation: const Value(null),
+              treeSnapshot: childSnapshot,
+              reviewedAt: Value(now),
+            ),
+          );
+    }
+    // 同一检查点再加两条：11 月 12 日共有 3 条失败，用于目检精确条数
+    // 徽章、前两条直出与「展开其余 N 条」的折叠状态。
+    for (final variant in const [2, 3]) {
+      await database
+          .into(database.localNationalFocusFailures)
+          .insert(
+            LocalNationalFocusFailuresCompanion.insert(
+              userId: userId,
+              id: 'ui-baseline-failure-20261112-$variant',
+              batchId: 'ui-baseline-batch-20261112',
+              cardId: childNationalFocus.id,
+              checkpointAt: DateTime.utc(2026, 11, 12, 4),
               cause: NationalFocusFailureCause.missedConfirmation.storageValue,
               failureReason: const Value(null),
               sharedExplanation: const Value(null),
@@ -735,6 +762,9 @@ void main() {
             await tester.tap(statusPill);
             await settle();
             await waitFor(find.text('今日国策状态'), reason: '国策状态页签应展示今日国策状态');
+            // AnimatedSwitcher 退出后 AnimatedSize 还要单独收一轮，多等一帧
+            // 才能截到最终高度，而不是过渡中的中间态。
+            await settle();
             await shot('board-status-$suffix');
             await reveal(pinnedPill);
             await tester.tap(pinnedPill);
@@ -748,6 +778,7 @@ void main() {
               findsOneWidget,
               reason: '单栏顶槽只展示前两条置顶目标，第三条经出口进入',
             );
+            await settle();
             await shot('board-pinned-$suffix');
           }
           // 11 月 12 日：90 分钟专注 + 历史国策失败记录。点日期格后顶槽切到
@@ -760,10 +791,66 @@ void main() {
             find.text('11月12日国策记录'),
             reason: '点选 11 月 12 日后顶槽应显示当日国策记录',
           );
+          await waitFor(find.text('3 条失败'), reason: '3 条历史失败记录应加载完成');
           await reveal(
             find.byKey(const ValueKey('board-today-national-focus')),
           );
+          await settle();
           await shot('board-past-day-$suffix');
+          // 3 条失败：先目检前两条直出与「展开其余 1 条」，再展开收起各一张。
+          await tester.tap(
+            find.byKey(const ValueKey('board-failure-details-toggle')),
+          );
+          await settle();
+          await waitFor(find.text('收起'), reason: '展开后应出现「收起」入口');
+          await shot('board-past-day-expanded-$suffix');
+          await tester.tap(
+            find.byKey(const ValueKey('board-failure-details-toggle')),
+          );
+          await settle();
+          await waitFor(find.text('展开其余 1 条'), reason: '收起后应恢复折叠入口');
+
+          // 11 月 14 日：只有 1 条失败，用于目检单条直出精确徽章。
+          final oneFailureDay = find.byKey(
+            const ValueKey('board-focus-day-14'),
+          );
+          await reveal(oneFailureDay);
+          await tester.tap(oneFailureDay);
+          await settle();
+          await waitFor(
+            find.text('11月14日国策记录'),
+            reason: '点选 11 月 14 日后顶槽应显示当日国策记录',
+          );
+          await waitFor(find.text('1 条失败'), reason: '单条失败应显示精确徽章');
+          await reveal(
+            find.byKey(const ValueKey('board-today-national-focus')),
+          );
+          await settle();
+          await shot('board-past-day-one-failure-$suffix');
+
+          // 历史无失败日与未来日：两种诚实结论各留一张对照。
+          final emptyPastDay = find.byKey(const ValueKey('board-focus-day-9'));
+          await reveal(emptyPastDay);
+          await tester.tap(emptyPastDay);
+          await settle();
+          await waitFor(find.text('当天无失败记录，历史状态未知'), reason: '历史无失败日必须显式显示未知');
+          await reveal(
+            find.byKey(const ValueKey('board-today-national-focus')),
+          );
+          await settle();
+          await shot('board-history-none-$suffix');
+
+          final futureDay = find.byKey(const ValueKey('board-focus-day-20'));
+          await reveal(futureDay);
+          await tester.tap(futureDay);
+          await settle();
+          await waitFor(find.text('尚未到达结算时间'), reason: '未来日必须显示尚未到达结算时间');
+          await reveal(
+            find.byKey(const ValueKey('board-today-national-focus')),
+          );
+          await settle();
+          await shot('board-future-$suffix');
+
           // 复位到今天：顶槽标题、日期详情与日格选中态都回到默认。
           final todayCell = find.byKey(const ValueKey('board-focus-day-18'));
           await reveal(todayCell);

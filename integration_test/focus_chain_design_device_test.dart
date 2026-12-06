@@ -449,7 +449,7 @@ void main() {
       );
       await tester.tap(start);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('开始准备（15分钟）'));
+      await tester.tap(find.text('开始准备（15 分钟）'));
       await tester.pumpAndSettle();
       expect(await focus.getActiveAppointment(), isNotNull);
       expect(tester.takeException(), isNull);

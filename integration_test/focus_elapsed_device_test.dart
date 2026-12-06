@@ -95,7 +95,7 @@ void main() {
         find.byWidgetPredicate(
           (widget) =>
               widget is Text &&
-              (widget.data == '已专注 1分00秒' || widget.data == '已专注 0分59秒'),
+              (widget.data == '已专注 1 分 00 秒' || widget.data == '已专注 0 分 59 秒'),
         ),
         findsOneWidget,
       );

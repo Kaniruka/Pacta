@@ -635,11 +635,7 @@ Future<List<String>> _runScenario({
     await tester.ensureVisible(boardPinnedTab);
     await pumpUi();
     expectOnScreen(boardPinnedTab, reason: '看板顶槽切换胶囊应在视口内');
-    expect(
-      find.textContaining('置顶目标 ('),
-      findsOneWidget,
-      reason: '单栏页签文案带置顶条数',
-    );
+    expect(find.textContaining('置顶目标（'), findsOneWidget, reason: '单栏页签文案带置顶条数');
     await tester.tap(boardPinnedTab);
     await pumpUi();
     boardPinnedMarker = find

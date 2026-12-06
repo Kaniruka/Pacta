@@ -80,7 +80,7 @@ void main() {
       await _pumpUi(tester);
       expect(find.text('设备时间核对'), findsOneWidget);
       expect(find.text('设备时钟前跳'), findsOneWidget);
-      expect(find.text('跳变前已确认 2分'), findsOneWidget);
+      expect(find.text('跳变前已确认 2 分'), findsOneWidget);
       expect(find.text('稍后处理'), findsOneWidget);
 
       await tester.tap(find.text('稍后处理'));
@@ -131,7 +131,7 @@ void main() {
       await tester.tap(dashboardPrompt);
       await _pumpUi(tester);
       expect(find.text('设备时钟后跳'), findsOneWidget);
-      expect(find.text('跳变前已确认 3分1秒'), findsOneWidget);
+      expect(find.text('跳变前已确认 3 分 1 秒'), findsOneWidget);
       await tester.tap(find.text('排除这段不确定时间'));
       await _pumpUi(tester);
       expect(find.text('没有待核对的设备时间记录'), findsOneWidget);

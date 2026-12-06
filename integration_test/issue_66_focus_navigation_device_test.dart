@@ -124,7 +124,7 @@ void main() {
       expect(durationBounds.top, greaterThanOrEqualTo(contentBounds.top));
       expect(durationBounds.bottom, lessThanOrEqualTo(contentBounds.bottom));
       expect(find.text('开始倒计时').hitTestable(), findsOneWidget);
-      expect(find.text('开始准备（15分钟）').hitTestable(), findsOneWidget);
+      expect(find.text('开始准备（15 分钟）').hitTestable(), findsOneWidget);
       await tester.enterText(find.byType(TextField), '0');
       await tester.tap(find.text('开始倒计时'));
       await tester.pumpAndSettle();
@@ -162,7 +162,7 @@ void main() {
       expect(find.byType(BoardPage), findsOneWidget);
       await tester.tap(find.byTooltip('开始专注'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('开始准备（15分钟）'));
+      await tester.tap(find.text('开始准备（15 分钟）'));
       await tester.pumpAndSettle();
       final appointment = (await focus.getActiveAppointment())!;
       await tester.pageBack();

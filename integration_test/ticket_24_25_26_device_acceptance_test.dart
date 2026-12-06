@@ -120,7 +120,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('设备验收任务'), findsOneWidget);
-      expect(find.textContaining('已专注 13分00秒'), findsOneWidget);
+      expect(find.textContaining('已专注 13 分 00 秒'), findsOneWidget);
 
       await tester.ensureVisible(find.byTooltip('开始专注'));
       await tester.tap(find.byTooltip('开始专注'));
@@ -155,7 +155,7 @@ void main() {
         find.byKey(const ValueKey('board-today-national-focus')),
       );
       await tester.pumpAndSettle();
-      expect(find.text('全部确认 (1)'), findsOneWidget);
+      expect(find.text('全部确认（1）'), findsOneWidget);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       await database.close();
