@@ -95,7 +95,8 @@ void main() {
         expect(tester.getSize(swatch), const Size(12, 12));
       }
 
-      // 第二行解释格底标记：中性圆点 = 有安排，珊瑚短杠 = 有国策失败。
+      // 第二行以「日期标记」解释格底标记：中性圆点 = 有安排，珊瑚短杠 = 有国策失败。
+      expect(find.text('日期标记'), findsOneWidget);
       expect(find.text('有安排'), findsOneWidget);
       expect(find.text('有国策失败'), findsOneWidget);
       final legendDot = tester.widget<Container>(
@@ -134,7 +135,7 @@ void main() {
         semantics.properties.label,
         '专注热力图例：颜色越深表示当天有效专注时长越长'
         '（0 / 不足 30 分钟 / 30 到 90 分钟 / 90 分钟到 3 小时 / 3 小时以上）；'
-        '圆点表示有安排，短杠表示有国策失败。',
+        '日期标记中，圆点表示有安排，短杠表示有国策失败。',
       );
 
       // 色块下有一行可见分钟刻度，不再是无声的五块颜色。
@@ -206,7 +207,8 @@ void main() {
     for (var level = 0; level <= 4; level++) {
       expect(find.byKey(ValueKey('pacta-heat-legend-$level')), findsOneWidget);
     }
-    // 自定义前缀只替换第一行说明，第二行的两种格底标记说明保持不变。
+    // 自定义前缀只替换第一行说明，第二行的日期标记说明保持不变。
+    expect(find.text('日期标记'), findsOneWidget);
     expect(find.text('有安排'), findsOneWidget);
     expect(find.text('有国策失败'), findsOneWidget);
     final semantics = tester.widget<Semantics>(
@@ -221,8 +223,61 @@ void main() {
       semantics.properties.label,
       '专注热力图例：颜色越深表示当天有效专注时长越长'
       '（0 / 不足 30 分钟 / 30 到 90 分钟 / 90 分钟到 3 小时 / 3 小时以上）；'
-      '圆点表示有安排，短杠表示有国策失败。',
+      '日期标记中，圆点表示有安排，短杠表示有国策失败。',
       reason: '自定义前缀只改可见文案；读屏仍听到完整的两行标记说明',
     );
+  });
+
+  testWidgets('图例两行左右对齐，窄屏与 2.0x 字号自动折行不溢出', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    for (final (width, scale) in const <(double, double)>[
+      (360, 1),
+      (320, 1),
+      (360, 2),
+      (320, 2),
+    ]) {
+      tester.view.physicalSize = Size(width, 900);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: pactaTheme(Brightness.light),
+          home: const Scaffold(
+            body: Padding(
+              padding: EdgeInsets.all(16),
+              child: PactaFocusHeatLegend(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('日期标记'), findsOneWidget);
+      expect(find.text('有安排'), findsOneWidget);
+      expect(find.text('有国策失败'), findsOneWidget);
+      expect(tester.takeException(), isNull, reason: '$width × ${scale}x 不得溢出');
+
+      if (width == 360 && scale == 1) {
+        final labelRect = tester.getRect(find.text('专注时长'));
+        final dateLabelRect = tester.getRect(find.text('日期标记'));
+        expect(
+          dateLabelRect.left,
+          closeTo(labelRect.left, 0.5),
+          reason: '$width：日期标记与专注时长左缘严格对齐',
+        );
+        final lastTick = tester.getRect(
+          find.byKey(const ValueKey('pacta-heat-legend-tick-4')),
+        );
+        final failureLabel = tester.getRect(find.text('有国策失败'));
+        expect(
+          failureLabel.right,
+          closeTo(lastTick.right, 0.5),
+          reason: '$width：第二行标记说明与五档刻度右缘严格对齐',
+        );
+      }
+    }
   });
 }
