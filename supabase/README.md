@@ -199,11 +199,12 @@ Configuration:
   printed.
 - A secret key is never written to source, output, JSON, logs or files.
 
-Run without arguments to enter the numeric menu (0 exits, 1-11 are the
-capabilities below). Every subcommand also accepts `--json` and `--yes`; in
-JSON mode, commands that would otherwise prompt (suspend, restore,
-reset-password, delete-user, clear-cloud-data) require an explicit `--yes`
-so the output stays machine-readable:
+Run without arguments to enter the numeric menu (`0` exits, `1-11` are the
+interactive capabilities below). `inspect-snapshot` is an additional CLI-only
+subcommand for read-only snapshot structure inspection. Every subcommand also
+accepts `--json` and `--yes`; in JSON mode, commands that would otherwise prompt
+(suspend, restore, reset-password, delete-user, clear-cloud-data) require an
+explicit `--yes` so the output stays machine-readable:
 
 ```powershell
 python scripts/pacta_admin.py
@@ -217,6 +218,7 @@ python scripts/pacta_admin.py restore person@example.com [--yes]
 python scripts/pacta_admin.py reset-password person@example.com [--password ...] [--yes]
 python scripts/pacta_admin.py delete-user person@example.com [--yes]
 python scripts/pacta_admin.py cloud-data [person@example.com] [--json]
+python scripts/pacta_admin.py inspect-snapshot person@example.com [--json]
 python scripts/pacta_admin.py clear-cloud-data person@example.com [--yes]
 ```
 
@@ -236,6 +238,10 @@ GoTrue `ban_duration`; `restore` ends the active period and clears the ban.
 the account has none) in full, case-insensitively; `--yes` skips only that
 prompt. It performs the four-step purge documented above and works for every
 active account.
+
+`inspect-snapshot` performs a read-only structural check of one user's cloud
+business snapshot (schema version, revision, table keys and row counts) without
+printing business content.
 
 `clear-cloud-data` deletes only the snapshot, history and upload-ledger rows;
 the Auth identity, `profile_accounts` row and registration eligibility remain.
@@ -271,7 +277,7 @@ uploading hardware metadata requires the new RPC contract. When PostgREST return
 `PGRST202` and its hint explicitly names an older snapshot RPC signature, the
 client retries once with exactly that signature — dropping `p_request_id` first
 and the two optional hardware fields if that is still too new — preserving the
-payload, expected revision, and legacy token. Other errors do not trigger this
+payload and concurrency guards (expected revision). Other errors do not trigger this
 fallback.
 This is a deployment
 instruction, not evidence that the shared project has been migrated.
@@ -280,14 +286,6 @@ Run `supabase/tests/cloud_business_snapshots.sql` in an isolated test
 project after applying the migration. Client tests do not prove deployed RLS
 or a successful Android/Windows transfer. Migration preparation is distinct
 from applying it to a live project.
-
-If an existing User has legacy cloud records but no whole-data snapshot, the
-manual preview reads a single legacy-record RPC and converts those records in
-an isolated temporary local store. The UI marks original source/upload
-metadata as unknown. A content token prevents uploading over a legacy preview
-that changed. After the first whole-data snapshot exists, legacy business-table
-write guards reject older clients; upgrade all devices. Legacy rows are retained
-for historical conversion evidence and removed by explicit purge.
 
 The follow-up migration returns business-version conflicts as `PT409`
 (HTTP 409), and retired legacy writes as `PT410` (HTTP 410). Do not raise
@@ -447,3 +445,37 @@ migration, future-clock independence and app-level display; the real-service
 probe `integration_test/profile_time_zone_real_service_test.dart` covers
 cross-client initialization, revision conflicts, isolation and offline recovery
 against the isolated project, and is host-run.
+
+## Account personal signature — 2026-12-04
+
+Apply `202612040001_profile_personal_signature.sql` to add account-level
+`personal_signature` on `public.profile_accounts` (excluded from business
+snapshots like display name, avatar, and time zone):
+
+- Stored as normalized `NOT NULL text` defaulting to `''` (empty string means
+  no signature), bounded at 240 characters (60 client graphemes; over-long input
+  raises `22001`).
+- `read_profile_account()` now also returns `personalSignature`.
+- `save_profile_account(p_display_name, p_avatar_base64, p_clear_avatar,
+  p_time_zone_id, p_time_zone_revision, p_personal_signature)` replaces the
+  5-argument form (keeping 3- and 5-argument callers compatible via defaults).
+  Omitting `p_personal_signature` leaves the stored signature untouched, and an
+  account whose nickname is unset may perform a signature-only update.
+
+## Cloud snapshot schema evolution (v2–v6) & MCP migrations
+
+All current migrations live in `supabase/migrations/`. Beyond the initial
+snapshot and profile migrations documented above, apply them in timestamp order:
+
+| Migration | Scope |
+| --- | --- |
+| `202611150001_cloud_snapshot_schema_v2.sql` | Cloud Snapshot v2: adds `local_schedules` and `focus_appointments.preparation_seconds`; rejects v1 uploads with `PT426` while keeping v1 readable. |
+| `202611150003_cloud_snapshot_schema_v3.sql` | Cloud Snapshot v3: adds `local_schedule_recurrences`, goal `is_pinned` / `sort_order`, and failure `reviewed_at`; requires complete v3 on upload (`PT426` for v1–v2). |
+| `202611220001_remove_legacy_admin_schema.sql` | Removes the retired administrator table, `is_app_admin()`, and all `admin_*` RPCs. |
+| `202611250001_cloud_snapshot_schema_v4.sql` | Cloud Snapshot v4: adds `local_national_focus_cards.icon_key` and drops `local_national_focus_requirement_versions`; requires v4 on upload (`PT426` for v1–v3). |
+| `202611250002_national_focus_mcp_v2.sql` | National Focus MCP v2: replaces OAuth DCR with Scoped Bearer Tokens, audit logs, and constrained CAS writes. |
+| `202611260001_delete_revoked_mcp_grant.sql` | Allows owners to delete revoked/expired MCP grant rows while keeping audit logs intact (`ON DELETE SET NULL`). |
+| `202611260002_mcp_revoke_deletes_and_clear_expired.sql` | Makes revoking a grant delete it immediately and adds `clear_expired_national_focus_mcp_grants()`. |
+| `202612010001_cloud_snapshot_schema_v5_and_mcp_groups.sql` | Cloud Snapshot v5 (19 tables): adds `local_national_focus_groups`, card group links (`group_id`, `parent_group_id`, `cascade_source_group_id`), `{cards, groups}` frozen failure trees, and MCP v5 group writes. |
+| `202612040001_profile_personal_signature.sql` | Account personal signature column and 6-argument `save_profile_account` (detailed above). |
+| `202612040002_cloud_snapshot_schema_v6_and_mcp_card_edits.sql` | Cloud Snapshot v6 (20 tables): adds `local_national_focus_card_edits` (latest 50 per card) and schedule `national_focus_card_id` (mutually exclusive with `task_id`), enforces strict v6 uploads (`PT426` for v1–v5 while keeping v1–v6 readable), adds `read_national_focus_mcp_card_edits_snapshot`, upgrades `write_national_focus_mcp_snapshot` to 8 arguments (`p_card_edits`), supports single-batch `temp_id` creation/mounting, and adds the no-op revision guard. |

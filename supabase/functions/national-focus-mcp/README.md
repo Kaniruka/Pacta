@@ -1,19 +1,19 @@
-# National Focus MCP v5 (Scoped Bearer Tokens + Constrained Writes + Skills-over-MCP)
+# National Focus MCP v6 (Scoped Bearer Tokens + Constrained Writes + Card Edit History + Skills-over-MCP)
 
-This release exposes National Focus snapshot metadata, current tree/library/card details, read-only failure history with frozen trees, **National Focus groups (国策组)**, **Skills-over-MCP** (`initialize.instructions`, `list_skills` / `get_skill`, `resources/list` + `resources/read`, `prompts/list` + `prompts/get`), and constrained National Focus card/tree/group writes behind Scoped Bearer Tokens.
+This release exposes National Focus snapshot metadata, current tree/library/card details, read-only failure history with frozen trees, **National Focus groups (国策组)**, **hidden card edit history (`list_national_focus_card_edits`)**, **Skills-over-MCP** (`initialize.instructions`, `list_skills` / `get_skill`, `resources/list` + `resources/read`, `prompts/list` + `prompts/get`), and constrained National Focus card/tree/group writes (including single-batch `temp_id` creation/mounting) behind Scoped Bearer Tokens.
 
 ## Endpoints & Scopes
 
 | Endpoint | Required Token Scope | Capabilities |
 | --- | --- | --- |
-| `POST .../national-focus-mcp/mcp/readonly` (and `/mcp` alias) | `national_focus:read` or `national_focus:readwrite` | Read metadata, tree (cards + groups), library, card, failure summaries/frozen details, built-in icons (`list_national_focus_icons`), and built-in skills/resources/prompts |
+| `POST .../national-focus-mcp/mcp/readonly` (and `/mcp` alias) | `national_focus:read` or `national_focus:readwrite` | Read metadata, tree (cards + groups), library, card, failure summaries/frozen details, card edit history (`list_national_focus_card_edits`), built-in icons (`list_national_focus_icons`), and built-in skills/resources/prompts |
 | `POST .../national-focus-mcp/mcp/readwrite` | `national_focus:readwrite` | All read + skill tools, plus constrained card/tree/group write tools (`create`, `update`, `move`, `set_deleted`, `create_national_focus_group`, `update_national_focus_group`, `set_national_focus_group_members`, `disband_national_focus_group`, `batch_mutate_national_focus`) |
 
 Legacy OAuth DCR endpoints (`/register`, `/authorize`, `/token`, `/resource-metadata`, `/.well-known/openid-configuration`) are removed.
 
 ## Deploy
 
-Apply `supabase/migrations/202612010001_cloud_snapshot_schema_v5_and_mcp_groups.sql` after existing snapshot migrations, regenerate the bundled skill module when `skills/` changes, and deploy:
+Apply `supabase/migrations/202612040002_cloud_snapshot_schema_v6_and_mcp_card_edits.sql` after `202612010001_cloud_snapshot_schema_v5_and_mcp_groups.sql` and existing snapshot migrations, regenerate the bundled skill module when `skills/` changes, and deploy:
 
 ```powershell
 python scripts/sync_mcp_skills.py
@@ -31,7 +31,7 @@ supabase functions deploy national-focus-mcp --no-verify-jwt
 3. Copy the one-time generated Bearer token or ready-to-paste client configuration. Tokens are stored only as SHA-256 hashes and are never shown again.
 4. Review recent reads/writes in the audit log section, or revoke one / all active connections at any time. Revocation and user suspension take effect immediately on the next MCP call.
 
-## National Focus Group Model (Cloud Snapshot v5)
+## National Focus Group & Card Edit History Model (Cloud Snapshot v6)
 
 A group is a **pure container**: it stores structure and tolerance only, and every counter below is derived from its member cards on each projection.
 
@@ -40,23 +40,25 @@ A group is a **pure container**: it stores structure and tolerance only, and eve
 - **Derived three-state (Q4)**: `lit` when `lit_count >= min_required_count`; `pending_today_confirmation` when `lit_count + pending_count >= min_required_count`; `extinguished` otherwise. Exceeding tolerance cascades **downstream only** — sibling members never cascade each other, and surviving `lit` siblings still earn normal streaks.
 - **Q10 boundary**: an extinguished group (or extinguished parent card/group) may never end up with `lit` or `pending_today_confirmation` cards downstream, including the members of a downstream child group. MCP refuses such a write instead of producing a state the runtime cannot reach.
 - **Frozen history**: `local_national_focus_failures.tree_snapshot` is the JSON text `{"cards": [...], "groups": [...]}`; frozen groups carry structure and stored tolerance only, never derived counters.
+- **Card edit history**: `local_national_focus_card_edits` records substantive create/rename/edit/strengthening changes (`create_card`, `rename_card`, `edit_card`, `edit_strengthening_level`, `select_strengthening_level`), capped at the latest 50 rows per card. Icon-only changes are excluded, and MCP writes always record `source = 'mcp'`.
 
 Read surfaces:
 
-- `get_national_focus_tree` returns `cards` (with `group_id`, `parent_group_id`, `cascade_source_group_id`) plus `groups` (with `member_card_ids`, `lit_count`, `pending_count`, `extinguished_count`, `min_required_count`, `effective_allowed_failures`, `derived_state`).
+- `get_national_focus_tree` returns `cards` (with `group_id`, `parent_group_id`, `cascade_source_group_id`) plus `groups` (with `member_card_ids`, `lit_count`, `pending_count`, `extinguished_count`, `min_required_count`, `effective_allowed_failures`, `derived_state`). `read_national_focus_mcp_snapshot` remains strictly 4 tables (excluding edit history so tree reads stay compact).
 - `get_national_focus_failure` returns the frozen event with `cards` and `groups` (and keeps `tree_snapshot` as an alias of `cards`).
 - `list_national_focus_failures` stays compact: summaries add `frozen_tree_card_count`, `frozen_tree_group_count` and `cascaded_group_ids`, and only include frozen trees when `include_tree_snapshot: true` (`tree_snapshot` + `tree_groups`).
+- `list_national_focus_card_edits` (backed by `read_national_focus_mcp_card_edits_snapshot`) returns substantive card edit history newest-first with optional `card_id`, `since`, `until`, `limit` (`1`–`100`, default `20`), `cursor` (`edited_at|id`), and `expected_revision` (returns `unsupported_snapshot` on pre-v6 snapshots).
 - Pre-v5 bare-array frozen trees on historical backups still read as cards with no groups.
 
 ## Constrained Write Invariants
 
-Write tools (`create_national_focus_card`, `update_national_focus_card`, `move_national_focus_card`, `set_national_focus_card_deleted`, `create_national_focus_group`, `update_national_focus_group`, `set_national_focus_group_members`, `disband_national_focus_group`, `batch_mutate_national_focus`) require a v5 snapshot and a matching `expected_revision`:
+Write tools (`create_national_focus_card`, `update_national_focus_card`, `move_national_focus_card`, `set_national_focus_card_deleted`, `create_national_focus_group`, `update_national_focus_group`, `set_national_focus_group_members`, `disband_national_focus_group`, `batch_mutate_national_focus`) require a v6 snapshot and a matching `expected_revision`:
 
-- **CAS & Backup**: Every write runs under a per-user advisory lock, checks `expected_revision` (`PT409` -> `snapshot_changed` on mismatch), updates only `local_national_focus_cards`, `local_national_focus_groups` and `local_national_focus_strengthening_levels`, advances the cloud snapshot revision, and archives a version in `cloud_business_snapshot_history` (retaining the latest 15 snapshots). `write_national_focus_mcp_snapshot` takes `(p_token_hash, p_expected_revision, p_cards, p_groups, p_strengthening_levels, p_tool_name, p_summary)`; the legacy 6-argument signature is gone, so a payload without `p_groups` cannot silently drop the group structure.
+- **CAS, No-Op Guard & Backup**: Every write runs under a per-user advisory lock, checks `expected_revision` (`PT409` -> `snapshot_changed` on mismatch), enforces strict `schemaVersion = '6'` (`PT426` otherwise), and applies a **no-op revision guard**: when `p_cards`, `p_groups`, and `p_strengthening_levels` are identical to the stored snapshot and `p_card_edits` is null or empty, it returns the current revision with `no_op: true` without bumping revision, writing snapshot history, or logging an audit entry. Otherwise it updates only `local_national_focus_cards`, `local_national_focus_groups`, `local_national_focus_strengthening_levels`, and appends/trims `local_national_focus_card_edits` (top 50 per card, forcing `source = 'mcp'`), advances the cloud snapshot revision, and archives a version in `cloud_business_snapshot_history` (retaining the latest 15 snapshots). `write_national_focus_mcp_snapshot` takes **8 arguments**: `(p_token_hash, p_expected_revision, p_cards, p_groups, p_strengthening_levels, p_tool_name, p_summary, p_card_edits default null)`; the legacy 7-argument signature is removed.
 - **Card edits**: `createCard` always starts in the Library with `group_id`, `parent_group_id` and `cascade_source_group_id` set to `null`. `moveCard` accepts `parent_id` or `parent_group_id` (mutually exclusive), rejects a card that currently sits inside a group, rejects a parent card that is itself a group member, rejects cycles across the mixed card/group graph, and rejects moving a lit/pending branch under an extinguished parent card or group. Moving a branch to the Library takes any descendant groups with it: those group rows are removed and their members are unassigned cleanly.
 - **Group edits**: `createGroup` requires 1+ existing non-deleted cards with no children and no current membership; members enter the tree as flat cards and **keep their existing lighting state** (MCP never lights or extinguishes anything). `updateGroup` changes name/icon/tolerance/parent only, clamping tolerance to the member count and re-running the full invariant pass. `setGroupMembers` replaces the member set (at least 1 card), promoting removed members to the group's former parent and auto-clamping tolerance. `disbandGroup` promotes every member and every direct downstream child card and child group to the group's former parent, keeping all states and streaks.
 - **Icons**: group `icon_key` must be one of the curated keys from `list_national_focus_icons`; unknown keys are refused before any write.
-- **Batch Semantics**: `batch_mutate_national_focus` executes 1–40 `create` / `update` / `move` / `set_deleted` / `create_group` / `update_group` / `set_group_members` / `disband_group` operations in a single CAS write; newly created cards must still commit to the Library in batch 1 before moving or grouping them in batch 2 (enforced by PostgreSQL invariants).
+- **Batch Semantics**: `batch_mutate_national_focus` executes 1–40 `create` / `update` / `move` / `set_deleted` / `create_group` / `update_group` / `set_group_members` / `disband_group` operations in a single CAS write. `create` and `create_group` accept an optional `temp_id` that later operations in the same batch can reference directly, so creating cards and mounting them onto the tree or into a group succeeds in a single atomic batch (newly created cards must still satisfy initial invariants: `extinguished`, zeroed counters, non-deleted, and no cascade attribution).
 - **Hard Forbidden Mutations**: Enforced in both TypeScript (`mutations.ts`) and PostgreSQL (`write_national_focus_mcp_snapshot`):
   - Never hard-deletes existing cards.
   - Never alters `state` to `'lit'` or mutates `successful_days`, `current_consecutive_days`, `best_consecutive_days`, `maintenance_cycle_started`, `failure_reason`, `cascade_source_card_id`, `cascade_source_group_id`, `cascade_prior_state`, or `created_at`.
@@ -79,7 +81,7 @@ Allowlisted National Focus skills under [`skills/`](../../../skills/) (`better-n
 
 ```sh
 python scripts/sync_mcp_skills.py --check
-node --test supabase/functions/national-focus-mcp/handler.test.ts supabase/functions/national-focus-mcp/history.test.ts
+node --test supabase/functions/national-focus-mcp/handler.test.ts supabase/functions/national-focus-mcp/history.test.ts supabase/functions/national-focus-mcp/card_edits.test.ts
 python -m unittest discover -s scripts -p "test_*.py"
 python scripts/check_repository_hygiene.py
 ```

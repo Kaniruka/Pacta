@@ -46,16 +46,3 @@ and maintain a consistent portrait across platforms. The user's explicit
 lower-left alignment and acceptance of lost edge details override the generic
 recommendation to center the full portrait inside the safe zone.
 Apple-only rendering effects are not applied to Android or Windows.
-
-## Validation (2026-11-04)
-
-- `flutter analyze`: passed; `flutter test`: 329 passed (no Dart changes).
-- `flutter build windows --debug`: passed with the final lower-left icon.
-- Final lower-left PNG visually inspected; independent Standards and Spec
-  reviews reported no findings after the composition correction.
-- Android build-tools 36.1.0 `aapt2 compile` and `link` passed for the final
-  resources using a minimal validation manifest and Android 36 platform jar.
-  Full `flutter build apk --debug` encountered a Maven TLS/download failure
-  resolving `com.google.protobuf:protobuf-java:3.17.2`; APK build is unverified.
-- No Android device/AVD was available. Windows desktop visual verification
-  was stopped by the user; no real launcher/window visual pass is claimed.
