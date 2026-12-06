@@ -1,0 +1,13 @@
+#!/bin/sh
+# Managed by scripts/install_git_hooks.py; edit scripts/hooks/commit-msg instead.
+# Rejects AI co-author and generation attribution trailers.
+set -eu
+
+root=$(git rev-parse --show-toplevel)
+hook_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+
+checker="$root/scripts/check_commit_msg.py"
+if [ ! -f "$checker" ]; then
+  checker="$hook_dir/check_commit_msg.py"
+fi
+"${PYTHON:-python}" "$checker" "$1"

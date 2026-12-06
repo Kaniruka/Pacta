@@ -15,9 +15,33 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, Node 24
+        with:
+          # Commit-message validation walks the pushed range, so history must be present.
+          fetch-depth: 0
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0, Node 24
         with:
           python-version: '3.x'
+      # AI co-author/generation trailers must never reach history.
+      - name: Validate commit messages
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            range="${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+          else
+            before="${{ github.event.before }}"
+            if [ -z "$before" ] || [ "$before" = "0000000000000000000000000000000000000000" ]; then
+              sha="${{ github.sha }}"
+              if git rev-parse --verify --quiet "$sha~1" >/dev/null; then
+                range="$sha~1..$sha"
+              else
+                range="$sha"
+              fi
+            else
+              range="$before..${{ github.sha }}"
+            fi
+          fi
+          python scripts/check_commit_msg.py --range "$range"
       # Local-only AI artifacts must never reach the index; see scripts/check_repository_hygiene.py.
       - run: python scripts/check_repository_hygiene.py
       # Bundled MCP skills must stay synchronized with skills/ sources.

@@ -1,0 +1,45 @@
+#!/bin/sh
+# Managed by scripts/install_git_hooks.py; edit scripts/hooks/pre-commit instead.
+# Blocks commits that stage local-only AI artifacts, out-of-date MCP skill
+# bundles, or unformatted Dart files.
+set -eu
+
+root=$(git rev-parse --show-toplevel)
+hook_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+
+# Prefer the tracked checker so the hook and CI never drift; fall back to the
+# copy installed beside this hook when scripts/ is unavailable (exported
+# snapshot, sparse checkout).
+hygiene="$root/scripts/check_repository_hygiene.py"
+if [ ! -f "$hygiene" ]; then
+  hygiene="$hook_dir/check_repository_hygiene.py"
+fi
+"${PYTHON:-python}" "$hygiene" --repo "$root"
+
+cd "$root"
+
+# Bundled MCP skills are generated from skills/; a source edit without the
+# regenerated bundle must not land.
+staged_paths=$(git -c core.quotepath=off diff --cached --name-only --diff-filter=ACMR)
+if printf '%s\n' "$staged_paths" | grep -Eq '^(skills/|supabase/functions/national-focus-mcp/)'; then
+  if ! "${PYTHON:-python}" scripts/sync_mcp_skills.py --check; then
+    printf '%s\n' 'pre-commit: bundled MCP skills are out of date.' >&2
+    printf '%s\n' 'Run: python scripts/sync_mcp_skills.py' >&2
+    exit 1
+  fi
+fi
+
+# Formatting is part of review: an unformatted staged Dart file never lands.
+# A NUL-separated listing keeps paths with spaces or newlines intact for xargs.
+staged_dart=$(git diff --cached --name-only --diff-filter=ACM -- '*.dart')
+if [ -n "$staged_dart" ]; then
+  listing=$(mktemp)
+  trap 'rm -f "$listing"' EXIT HUP INT TERM
+  git -c core.quotepath=off diff --cached --name-only -z --diff-filter=ACM -- '*.dart' >"$listing"
+  # The shell resolves `dart` (a .bat wrapper on Windows); xargs cannot exec it.
+  if ! xargs -0 sh -c 'dart format --output=none --set-exit-if-changed "$@"' dart <"$listing"; then
+    printf '%s\n' 'pre-commit: staged Dart files are not formatted.' >&2
+    printf '%s\n' 'Run `dart format` on the files above, stage them and commit again.' >&2
+    exit 1
+  fi
+fi
