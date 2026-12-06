@@ -139,9 +139,8 @@ void main() {
         estimatedMinutes: 30,
       ),
     );
-    // Phase 5：第三个目标补齐「3 个置顶目标」样本——单栏顶槽只展示前两条并
-    // 给出「查看全部 3 个 →」出口，宽屏左栏则完整列出三条置顶摘要。三个目标
-    // 都各有未完成任务，顶槽里的「下一项」因此都是真实任务而不是占位文案。
+    // Phase 5：两个置顶目标样本——单栏顶槽显示「置顶目标（2）」并完整展示
+    // 两条置顶摘要，用于目检全角括号胶囊的光学居中；宽屏左栏同样列出两条。
     final reviewGoal = await tasks.createGoal(
       const GoalDraft(
         title: '每周复盘与下一步',
@@ -157,8 +156,8 @@ void main() {
         estimatedMinutes: 20,
       ),
     );
-    // 置顶顺序就是顶槽展示顺序：主目标第一、周目标第二，复盘目标只在出口里。
-    for (final pinnedGoal in [goal, weeklyGoal, reviewGoal]) {
+    // 置顶顺序就是顶槽展示顺序：主目标第一、周目标第二；复盘目标保持未置顶。
+    for (final pinnedGoal in [goal, weeklyGoal]) {
       await tasks.setGoalPinned(pinnedGoal.id, isPinned: true);
     }
     // Phase 4：11 月 12 日的一条 90 分钟已完成专注，正好落在 heat3 深绿档。
@@ -770,13 +769,18 @@ void main() {
             await tester.tap(pinnedPill);
             await settle();
             await waitFor(
-              find.byKey(const ValueKey('board-top-slot-pinned-all')),
-              reason: '3 个置顶目标应给出「查看全部 3 个 →」出口',
+              find.byKey(ValueKey('board-pinned-goal-${weeklyGoal.id}')),
+              reason: '两条置顶目标都应完整展示',
+            );
+            expect(
+              find.text('置顶目标（2）'),
+              findsOneWidget,
+              reason: '顶槽胶囊使用两条置顶目标的全角计数',
             );
             expect(
               find.text('查看全部 3 个 →'),
-              findsOneWidget,
-              reason: '单栏顶槽只展示前两条置顶目标，第三条经出口进入',
+              findsNothing,
+              reason: '两条置顶目标不出现第三条出口',
             );
             await settle();
             await shot('board-pinned-$suffix');
@@ -840,6 +844,16 @@ void main() {
           await settle();
           await shot('board-history-none-$suffix');
 
+          // 图例 + 日期详情：把日期详情顶到视口约三分之一处，热力图例仍
+          // 留在同一张截图里，用于目检两行图例的左右对齐与箭头居中。
+          await Scrollable.ensureVisible(
+            tester.element(find.text('日期详情')),
+            alignment: 0.35,
+            duration: Duration.zero,
+          );
+          await settle();
+          await shot('board-legend-detail-$suffix');
+
           final futureDay = find.byKey(const ValueKey('board-focus-day-20'));
           await reveal(futureDay);
           await tester.tap(futureDay);
@@ -862,7 +876,7 @@ void main() {
             await tester.tap(pinnedPill);
             await settle();
             await waitFor(
-              find.byKey(const ValueKey('board-top-slot-pinned-all')),
+              find.byKey(ValueKey('board-pinned-goal-${weeklyGoal.id}')),
               reason: '复位到默认的置顶目标页签',
             );
           }
