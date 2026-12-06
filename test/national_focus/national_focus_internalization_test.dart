@@ -22,7 +22,7 @@ void main() {
     expect(cardWithSuccessfulDays(365).isInternalized, isTrue);
   });
 
-  test('累计成功180天达到内化终点，熄灭及入库不改变判定', () {
+  test('累计成功180 天达到内化终点，熄灭及入库不改变判定', () {
     expect(cardWithSuccessfulDays(0).internalizationProgress, 0);
     expect(
       cardWithSuccessfulDays(60).internalizationProgress,

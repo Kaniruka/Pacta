@@ -125,10 +125,10 @@ void main() {
         ),
         size: const Size(360, 800),
       );
-      // 融合卡片把 11 月 12 日的 13 分钟落在日期详情里；完整月历页
+      // 融合卡片把 11月12日的 13 分钟落在日期详情里；完整月历页
       // 已删除，同一条事实直接在看板卡内可见。
-      expect(find.text('11 月 12 日（今日）'), findsOneWidget);
-      expect(find.text('13分钟'), findsOneWidget);
+      expect(find.text('11月12日（今日）'), findsOneWidget);
+      expect(find.text('13 分钟'), findsOneWidget);
       expect(find.text('2026年11月'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('board-focus-open-month')),
@@ -266,7 +266,7 @@ void main() {
       // 完成计划页的独立安排不会写入专注：当天详情仍是 0 分钟，也没有
       // 任何失败状态或失败记录语言（热力图例的静态说明除外）。
       expect(find.text('2026年11月'), findsOneWidget);
-      expect(find.text('0分钟'), findsOneWidget);
+      expect(find.text('0 分钟'), findsOneWidget);
       expect(find.text('有失败记录'), findsNothing);
       expect(find.textContaining('条国策失败记录'), findsNothing);
     } finally {
@@ -397,7 +397,7 @@ void main() {
         ),
         size: const Size(360, 800),
       );
-      expect(find.text('13分钟'), findsOneWidget);
+      expect(find.text('13 分钟'), findsOneWidget);
 
       await tester.pumpWidget(
         appHost(
@@ -410,7 +410,7 @@ void main() {
       );
       await tester.pump();
       expect(
-        find.text('13分钟'),
+        find.text('13 分钟'),
         findsNothing,
         reason: '切账号后等待新投影时，不能继续显示上一账号的数字',
       );
@@ -430,18 +430,18 @@ void main() {
       await tester.pump();
       profile.emit('Asia/Shanghai');
       await tester.pumpAndSettle();
-      expect(find.text('13分钟'), findsOneWidget);
+      expect(find.text('13 分钟'), findsOneWidget);
 
       profile.emit('America/New_York');
       for (var frame = 0; frame < 10; frame++) {
         await tester.pump();
         final switched =
             zoneFocus.requestedTimeZoneIds.contains('America/New_York') &&
-            find.text('13分钟').evaluate().isEmpty;
+            find.text('13 分钟').evaluate().isEmpty;
         if (switched) break;
       }
       expect(zoneFocus.requestedTimeZoneIds, contains('America/New_York'));
-      expect(find.text('13分钟'), findsNothing);
+      expect(find.text('13 分钟'), findsNothing);
       expect(tester.takeException(), isNull);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());

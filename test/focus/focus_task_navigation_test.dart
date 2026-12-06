@@ -91,7 +91,7 @@ void main() {
     // 无预计时长的任务只写「尚未专注」，不再出现「预计时长：未设置」占位。
     expect(find.text('尚未专注'), findsNWidgets(2));
     expect(find.textContaining('未设置'), findsNothing);
-    expect(find.text('已专注 0分 / 40分钟'), findsOneWidget);
+    expect(find.text('已专注 0 分 / 40 分钟'), findsOneWidget);
     await tester.tap(find.text('精锐').first);
     await tester.pumpAndSettle();
     expect(find.text('普通任务'), findsNothing);
@@ -209,7 +209,7 @@ void main() {
     await tester.pumpAndSettle();
     // 双分类任务沿用上次模式；筛选不再替代本次明确的模式选择。
     await _selectMode(tester, '精锐链');
-    await tester.tap(find.text('开始准备（15分钟）'));
+    await tester.tap(find.text('开始准备（15 分钟）'));
     await tester.pumpAndSettle();
     final appointment = (await h.focus.getActiveAppointment())!;
     expect(appointment.mode, FocusChainMode.elite);

@@ -187,7 +187,7 @@ void main() {
       final match = RegExp(r'(\d{4})年(\d{1,2})月').firstMatch(monthLabel)!;
       final ymd = '${match[1]}-${match[2]!.padLeft(2, '0')}-16';
       final cell = find.byKey(ValueKey('plan-day-$ymd'));
-      expect(cell, findsOneWidget, reason: '当月 16 日必须在网格里（$monthLabel）');
+      expect(cell, findsOneWidget, reason: '当月16日必须在网格里（$monthLabel）');
       await tester.tap(cell);
       await tester.pumpAndSettle();
 

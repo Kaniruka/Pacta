@@ -182,8 +182,8 @@ void main() {
 
       await tester.tap(find.text('国策树'));
       await settleUi(tester);
-      expect(find.text('全部确认 (1)'), findsOneWidget);
-      await tester.tap(find.text('全部确认 (1)'));
+      expect(find.text('全部确认（1）'), findsOneWidget);
+      await tester.tap(find.text('全部确认（1）'));
       await settleUi(tester);
       expect(remote.uploadCalls, 0);
 
@@ -191,7 +191,7 @@ void main() {
       await addLitCard(database, '第二次复盘');
       await advanceToNextCheckpoint(database);
       await settleUi(tester);
-      expect(find.text('全部确认 (2)'), findsOneWidget);
+      expect(find.text('全部确认（2）'), findsOneWidget);
       await tester.tap(find.text('我的'));
       await settleUi(tester);
       await tester.tap(find.byTooltip('查看云同步'));
@@ -208,7 +208,7 @@ void main() {
 
       await tester.tap(find.text('国策树'));
       await settleUi(tester);
-      await tester.tap(find.text('全部确认 (2)'));
+      await tester.tap(find.text('全部确认（2）'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 10));
       await settleUi(tester);
@@ -277,7 +277,7 @@ void main() {
 
       await tester.tap(find.text('国策树'));
       await settleUi(tester);
-      await tester.tap(find.text('全部确认 (1)'));
+      await tester.tap(find.text('全部确认（1）'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 10));
       await settleUi(tester);
@@ -326,7 +326,7 @@ void main() {
 
       await tester.tap(find.text('国策树'));
       await settleUi(tester);
-      await tester.tap(find.text('全部确认 (1)'));
+      await tester.tap(find.text('全部确认（1）'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 10));
       await settleUi(tester);
@@ -383,7 +383,7 @@ void main() {
 
       await tester.tap(find.text('国策树'));
       await settleUi(tester);
-      await tester.tap(find.text('全部确认 (1)'));
+      await tester.tap(find.text('全部确认（1）'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 10));
       await settleUi(tester);

@@ -158,6 +158,27 @@ void main() {
     });
   });
 
+  group('PlanTarget 请求序号', () {
+    test('同一天再次跳转递增序号，相等判断不会吞掉新请求', () {
+      final day = DateTime(2026, 12, 3);
+      final first = PlanTarget(day: day).withRequestId(1);
+      final second = first.withRequestId(2);
+      expect(first, PlanTarget(day: day, requestId: 1));
+      expect(second, PlanTarget(day: day, requestId: 2));
+      expect(first, isNot(second), reason: '序号不同就是两次独立定位');
+      expect(first.day, day);
+      expect(first.withRequestId(1), first, reason: '同一序号维持原值');
+      expect(
+        PlanTarget(day: day, scheduleId: 's').withRequestId(3),
+        PlanTarget(day: day, scheduleId: 's', requestId: 3),
+      );
+      expect(
+        PlanTarget(day: day, scheduleId: 's').withRequestId(3).hashCode,
+        PlanTarget(day: day, scheduleId: 's', requestId: 3).hashCode,
+      );
+    });
+  });
+
   testWidgets('带 Plan 目标打开日历时直接选中那一天', (tester) async {
     tester.view.physicalSize = const Size(1000, 1400);
     tester.view.devicePixelRatio = 1;
@@ -186,6 +207,49 @@ void main() {
 
     expect(find.text('2026年12月'), findsOneWidget);
     expect(find.textContaining('12月3日（0 项安排）'), findsOneWidget);
+  });
+
+  testWidgets('同一天的新请求序号更换日历 key 后重新定位，不沿用旧选中日', (tester) async {
+    tester.view.physicalSize = const Size(1000, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final database = openTestDatabase();
+    final repository = _scheduleRepositoryFor(database);
+    addTearDown(() => _disposeCalendar(tester, repository, database));
+    final today = DateTime(2026, 12, 3);
+
+    Widget build(int requestId) => MaterialApp(
+      theme: pactaTheme(Brightness.light),
+      home: Scaffold(
+        body: PlanCalendarView(
+          key: ValueKey<Object?>(requestId),
+          repository: repository,
+          goals: const [],
+          displayTimeZoneId: 'Etc/UTC',
+          now: () => DateTime.utc(2026, 11, 15, 9),
+          initialDay: today,
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(build(1));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('12月3日（0 项安排）'), findsOneWidget);
+
+    // 用户在日历里自己换到别的日期。
+    await tester.tap(find.text('15'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('12月15日（0 项安排）'), findsOneWidget);
+
+    // 再次点按同一天的入口：序号变化必须强制重置日历，而不是被
+    // PlanPage.didUpdateWidget 的相等判断忽略。
+    await tester.pumpWidget(build(2));
+    await tester.pumpAndSettle();
+    expect(find.text('2026年12月'), findsOneWidget);
+    expect(find.textContaining('12月3日（0 项安排）'), findsOneWidget);
+    expect(find.textContaining('12月15日（0 项安排）'), findsNothing);
   });
 
   testWidgets('通知定位的安排被强调；改期后跟它当前所在的账号时区日', (tester) async {
@@ -346,7 +410,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('11月16日（1 项安排）'), findsOneWidget);
 
-    // 换成另一个账号的同 id 数据源：应立刻按新源改到 12 月 20 日。
+    // 换成另一个账号的同 id 数据源：应立刻按新源改到 12月20日。
     await tester.pumpWidget(build(viewFor(newRepository)));
     await tester.pumpAndSettle();
     expect(find.text('2026年12月'), findsOneWidget);

@@ -108,7 +108,7 @@ void main() {
 
     await tester.tap(find.byType(PactaCheckCircle).first);
     await tester.pumpAndSettle();
-    // 卡片底部同时出现“隐藏已完成 (1)”入口，这里锁定统计摘要本身。
+    // 卡片底部同时出现“隐藏已完成（1）”入口，这里锁定统计摘要本身。
     expect(find.text('1 项任务，已完成'), findsOneWidget);
   });
 
@@ -329,7 +329,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('打开预约设置'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('开始准备（15分钟）'));
+    await tester.tap(find.text('开始准备（15 分钟）'));
     await tester.pumpAndSettle();
 
     final appointment = await focusRepository.getActiveAppointment();

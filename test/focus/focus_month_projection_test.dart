@@ -136,7 +136,7 @@ void main() {
 
   test('跨月区间按账号时区午夜拆分，每个月只算自己那段', () async {
     final task = await createTask();
-    // 2026-09-30T15:00Z 是上海 9 月 30 日 23:00，两小时后进入 10 月 1 日 01:00。
+    // 2026-09-30T15:00Z 是上海 9月30日 23:00，两小时后进入 10月1日 01:00。
     await seedFocusSessions(
       database,
       userId: 'user-a',
@@ -297,7 +297,7 @@ void main() {
         _settledSession(
           id: 'boundary',
           taskId: task.id,
-          // 上海 9 月 30 日 23:00 开始，两小时里各月各占一半。
+          // 上海 9月30日 23:00 开始，两小时里各月各占一半。
           startedAt: DateTime.utc(2026, 9, 30, 15),
           seconds: 2 * 60 * 60,
         ),

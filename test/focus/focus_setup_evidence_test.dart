@@ -78,7 +78,7 @@ void main() {
           );
           expect(find.text('25'), findsOneWidget);
           expect(find.text('开始倒计时').hitTestable(), findsOneWidget);
-          expect(find.text('开始准备（15分钟）').hitTestable(), findsOneWidget);
+          expect(find.text('开始准备（15 分钟）').hitTestable(), findsOneWidget);
           if (size.width <= 411) {
             // 预约准备时长输入框始终可见，这里聚焦的是正式时长输入框。
             await tester.showKeyboard(find.byType(TextField).first);
@@ -98,7 +98,7 @@ void main() {
             expect(inputBounds.top, greaterThanOrEqualTo(viewport.top));
             expect(inputBounds.bottom, lessThanOrEqualTo(viewport.bottom));
             expect(find.text('开始倒计时').hitTestable(), findsOneWidget);
-            expect(find.text('开始准备（15分钟）').hitTestable(), findsOneWidget);
+            expect(find.text('开始准备（15 分钟）').hitTestable(), findsOneWidget);
           }
           await tester.enterText(find.byType(TextField).first, '0');
           await tester.tap(find.text('开始倒计时'));
@@ -120,7 +120,7 @@ void main() {
           expect(find.text('请输入大于 0 的分钟数。').hitTestable(), findsOneWidget);
           expect(await h.focus.getSessions(), isEmpty);
           expect(await h.focus.getAppointments(), isEmpty);
-          await tester.tap(find.text('开始准备（15分钟）'));
+          await tester.tap(find.text('开始准备（15 分钟）'));
           await tester.pumpAndSettle();
           expect(find.byType(AlertDialog), findsOneWidget);
           expect(find.text('请输入大于 0 的分钟数。').hitTestable(), findsOneWidget);
@@ -193,7 +193,7 @@ void main() {
     await h.mount(tester, plan: true);
     await tester.tap(find.byTooltip('开始专注'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('开始准备（15分钟）'));
+    await tester.tap(find.text('开始准备（15 分钟）'));
     await tester.pumpAndSettle();
     expect(find.text('预约准备'), findsOneWidget);
     final appointment = (await h.focus.getActiveAppointment())!;

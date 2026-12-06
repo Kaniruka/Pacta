@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/src/board/focus_national_calendar_card.dart';
+import 'package:pacta/src/focus/focus_chain_page.dart' show FocusHistoryPage;
 import 'package:pacta/src/focus/focus_models.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_models.dart';
@@ -41,15 +42,18 @@ class _Harness {
 
   var openedTree = 0;
   var retries = 0;
+  DateTime? openedPlanDay;
 
   Widget build({
     String? displayTimeZoneId = _zone,
     double width = 420,
     ScheduleRepository? schedules,
     Brightness brightness = Brightness.light,
+    NavigatorObserver? observer,
   }) {
     return MaterialApp(
       theme: pactaTheme(brightness),
+      navigatorObservers: [?observer],
       home: Scaffold(
         body: SingleChildScrollView(
           child: SizedBox(
@@ -62,11 +66,24 @@ class _Harness {
               now: () => _now,
               onOpenNationalFocus: () => openedTree += 1,
               onRetryProjection: () => retries += 1,
+              onOpenPlanDay: (day) => openedPlanDay = day,
             ),
           ),
         ),
       ),
     );
+  }
+}
+
+/// 只记录路由入栈，不构建目标页：专注历史依赖完整 ProviderScope，
+/// 这里锁定的是「有效专注」子卡的入口去向，而不是历史页自身的内容。
+class _RecordingNavigatorObserver extends NavigatorObserver {
+  final pushed = <Route<dynamic>>[];
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    pushed.add(route);
+    super.didPush(route, previousRoute);
   }
 }
 
@@ -179,8 +196,8 @@ void main() {
       findsOneWidget,
     );
     // 默认选中本月今天，详情给出真实时长。
-    expect(find.text('11 月 12 日（今日）'), findsOneWidget);
-    expect(find.text('13分钟'), findsOneWidget);
+    expect(find.text('11月12日（今日）'), findsOneWidget);
+    expect(find.text('13 分钟'), findsOneWidget);
     // 今日汇总只属于卡片顶部的「今日国策状态」，日期详情不再复述一次。
     expect(find.text('国策记录'), findsNothing);
     // 不传安排仓储就完全不渲染安排区块：不猜“有没有安排”。图例里的
@@ -215,7 +232,7 @@ void main() {
     final todayBorder = _cellBorder(tester, 12)!;
     expect(todayBorder.top.width, 1.5);
     expect(todayBorder.top.color, colors.todayBorder);
-    expect(find.text('11 月 10 日'), findsOneWidget);
+    expect(find.text('11月10日'), findsOneWidget);
     await _unmount(tester);
   });
 
@@ -228,11 +245,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('未知'), findsOneWidget);
-    expect(find.text('有失败记录'), findsNothing);
+    expect(find.textContaining('条失败'), findsNothing);
     expect(find.text('全点亮'), findsNothing);
     expect(find.text('存在已确认'), findsNothing);
-    expect(find.text('历史日期只显示实际有数据支持的记录；没有记录时明确标记为未知。'), findsOneWidget);
-    expect(find.text('15分钟'), findsOneWidget);
+    expect(find.text('当天无失败记录，历史状态未知'), findsOneWidget);
+    expect(find.text('15 分钟'), findsOneWidget);
     await _unmount(tester);
   });
 
@@ -246,7 +263,7 @@ void main() {
 
     expect(find.text('未到结算'), findsOneWidget);
     expect(find.text('未知'), findsNothing);
-    expect(find.text('未来日期还没有结算数据，不预先推断结果。'), findsOneWidget);
+    expect(find.text('尚未到达结算时间'), findsOneWidget);
     await _unmount(tester);
   });
 
@@ -268,7 +285,7 @@ void main() {
     expect(
       find.byKey(const ValueKey('board-focus-failure-dot-6')),
       findsOneWidget,
-      reason: '20:00Z 在上海是 11 月 6 日，失败细短杠落在 6 日',
+      reason: '20:00Z 在上海是 11月6日，失败细短杠落在 6 日',
     );
     expect(
       find.byKey(const ValueKey('board-focus-failure-dot-7')),
@@ -327,18 +344,13 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('board-focus-day-6')));
     await tester.pumpAndSettle();
 
-    expect(find.text('有失败记录'), findsOneWidget);
-    // 历史日期用过去时措辞，不再复用带「今日」的枚举标签；失败明细默认
-    // 折叠成一行摘要，不把顶槽撑高。
     expect(find.text('1 条失败'), findsOneWidget);
-    expect(find.text('先写第一步（漏确认）'), findsNothing);
-    // 点选后详情被滚进视口，顶槽可能已在折叠线以上：先滚回摘要再展开。
-    final toggle = find.byKey(const ValueKey('board-failure-details-toggle'));
-    await tester.ensureVisible(toggle);
-    await tester.pumpAndSettle();
-    await tester.tap(toggle);
-    await tester.pumpAndSettle();
+    // 1 条失败直接展示，不再先折叠成摘要再要求用户展开。
     expect(find.text('先写第一步（漏确认）'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('board-failure-details-toggle')),
+      findsNothing,
+    );
     expect(find.text('先写第一步（未完成今日确认）'), findsNothing);
     expect(find.text('未知'), findsNothing);
     await _unmount(tester);
@@ -453,7 +465,7 @@ void main() {
     expect(find.text('2026年12月'), findsOneWidget);
     expect(harness.focus.requests.last.$2, DateTime.utc(2026, 12));
     expect(harness.focus.requests.last.$1, _zone);
-    expect(find.text('12 月 1 日'), findsOneWidget);
+    expect(find.text('12月1日'), findsOneWidget);
 
     await tester.tap(find.byTooltip('上个月'));
     await tester.pumpAndSettle();
@@ -712,14 +724,14 @@ void main() {
     await tester.pumpWidget(harness.build());
     await tester.pumpAndSettle();
 
-    // 今日失败摘要默认折叠，日期详情不再单开「今日失败记录」区块。
+    // 今日失败直接展示，不再先折叠成摘要；日期详情不再单开失败记录区块。
     expect(find.text('今日失败记录'), findsNothing);
     expect(find.text('1 条失败'), findsOneWidget);
-    await tester.tap(
-      find.byKey(const ValueKey('board-failure-details-toggle')),
-    );
-    await tester.pumpAndSettle();
     expect(find.text('先写第一步（未完成今日确认）'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('board-failure-details-toggle')),
+      findsNothing,
+    );
     // 顶部「今日国策状态」仍负责实时计数；详情只补失败追溯，不复述数字。
     expect(find.text('熄灭 1'), findsOneWidget);
     expect(find.text('存在已熄灭'), findsNothing);
@@ -874,11 +886,11 @@ void main() {
     final colors = Theme.of(tester.element(title)).colorScheme;
     expect(
       tester.widget<Text>(title).style?.color,
-      colors.primary,
-      reason: '「日期详情」是谷歌蓝分组标题，不再用灰色 titleSmall 裸文字',
+      colors.onSurface,
+      reason: '融合卡内部的「日期详情」用中性标题，不抢顶栏蓝色动作',
     );
     // 日期作为 header 的右侧副文本，与标题同一行。
-    final date = find.text('11 月 12 日（今日）');
+    final date = find.text('11月12日（今日）');
     expect(date, findsOneWidget);
     final titleRect = tester.getRect(title);
     final dateRect = tester.getRect(date);
@@ -895,11 +907,10 @@ void main() {
       find.descendant(of: durationPanel, matching: duration),
       findsOneWidget,
     );
-    final durationDecoration =
-        tester.widget<Container>(durationPanel).decoration! as BoxDecoration;
-    expect(durationDecoration.color, colors.surfaceContainerLow);
+    final durationMaterial = tester.widget<Material>(durationPanel);
+    expect(durationMaterial.color, colors.surfaceContainerLow);
     expect(
-      durationDecoration.borderRadius,
+      durationMaterial.borderRadius,
       BorderRadius.circular(PactaSpacing.md),
     );
     final durationLabel = find.descendant(
@@ -915,7 +926,7 @@ void main() {
       reason: '标签与时长各自成行，不挤成一团',
     );
     expect(durationRect.left, closeTo(durationLabelRect.left, 0.01));
-    expect(tester.widget<Text>(duration).data, '13分钟');
+    expect(tester.widget<Text>(duration).data, '13 分钟');
 
     // 安排同样在独立 tonal 容器里，标题与列表之间留出 8dp。
     final schedulePanel = find.byKey(
@@ -923,8 +934,7 @@ void main() {
     );
     expect(schedulePanel, findsOneWidget);
     expect(
-      (tester.widget<Container>(schedulePanel).decoration! as BoxDecoration)
-          .color,
+      tester.widget<Material>(schedulePanel).color,
       colors.surfaceContainerLow,
     );
     expect(
@@ -945,6 +955,183 @@ void main() {
       reason: 'tonal 容器与分区标题左缘对齐',
     );
     expect(tester.getRect(schedulePanel).left, closeTo(titleRect.left, 0.01));
+    await _unmount(tester);
+  });
+
+  testWidgets('点按有效专注子卡进入专注历史，不误触计划日历', (tester) async {
+    final harness = _Harness(seconds: {12: 780});
+    final observer = _RecordingNavigatorObserver();
+    await tester.pumpWidget(harness.build(observer: observer));
+    await tester.pumpAndSettle();
+    // MaterialApp 初始 home 也会入栈一次；只统计用户动作新增的路由。
+    observer.pushed.clear();
+
+    final durationPanel = find.byKey(
+      const ValueKey('board-focus-day-duration-panel'),
+    );
+    expect(
+      find.descendant(
+        of: durationPanel,
+        matching: find.byIcon(Icons.chevron_right),
+      ),
+      findsOneWidget,
+      reason: '有效专注块带下钻箭头，整块可点',
+    );
+    await tester.ensureVisible(durationPanel);
+    await tester.pumpAndSettle();
+    final context = tester.element(durationPanel);
+    await tester.tap(durationPanel);
+
+    expect(observer.pushed, hasLength(1), reason: '点按后只压入一个路由');
+    final route = observer.pushed.single;
+    expect(route, isA<MaterialPageRoute<void>>());
+    expect(
+      (route as MaterialPageRoute<void>).builder(context),
+      isA<FocusHistoryPage>(),
+      reason: '有效专注下钻到专注历史，而不是计划日历',
+    );
+    expect(harness.openedPlanDay, isNull);
+    await _unmount(tester);
+  });
+
+  testWidgets('点按当日安排子卡把选中日期交给计划日历', (tester) async {
+    final schedules = _FakeScheduleRepository(
+      rows: [
+        _schedule(
+          'schedule-day',
+          '取快递',
+          startsAt: DateTime.utc(2026, 11, 12, 4),
+          duration: const Duration(hours: 1),
+        ),
+      ],
+    );
+    final harness = _Harness();
+    await tester.pumpWidget(harness.build(schedules: schedules));
+    await tester.pumpAndSettle();
+
+    final schedulePanel = find.byKey(
+      const ValueKey('board-focus-schedule-panel'),
+    );
+    expect(
+      find.descendant(
+        of: schedulePanel,
+        matching: find.byIcon(Icons.chevron_right),
+      ),
+      findsOneWidget,
+      reason: '安排块带下钻箭头，整块可点',
+    );
+
+    await tester.ensureVisible(schedulePanel);
+    await tester.pumpAndSettle();
+    await tester.tap(schedulePanel);
+    await tester.pump();
+    final opened = harness.openedPlanDay;
+    expect(opened, isNotNull);
+    expect(
+      DateTime(opened!.year, opened.month, opened.day),
+      DateTime(2026, 11, 12),
+      reason: '今天进入计划日历时带上今天的公民日',
+    );
+    expect(find.byType(FocusHistoryPage), findsNothing);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('board-focus-day-9')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('board-focus-day-9')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(schedulePanel);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('board-focus-schedule-panel')));
+    await tester.pump();
+    final historyDay = harness.openedPlanDay!;
+    expect(
+      DateTime(historyDay.year, historyDay.month, historyDay.day),
+      DateTime(2026, 11, 9),
+      reason: '历史日同样带着所选日期下钻',
+    );
+    await _unmount(tester);
+  });
+
+  testWidgets('状态卡上下内边距对称，今日/历史未知/历史失败三态一致', (tester) async {
+    final harness = _Harness(
+      failures: [
+        _failure(
+          id: 'failure-1',
+          cardId: 'card-1',
+          cardName: '先写第一步',
+          checkpointAt: DateTime.utc(2026, 11, 5, 20),
+          cause: NationalFocusFailureCause.missedConfirmation,
+        ),
+      ],
+    );
+    await tester.pumpWidget(harness.build());
+    await tester.pumpAndSettle();
+
+    void expectSymmetric(String state) {
+      final panel = tester.getRect(
+        find.byKey(const ValueKey('board-today-national-focus')),
+      );
+      final header = tester.getRect(
+        find.byKey(const ValueKey('board-status-header')),
+      );
+      final footer = tester.getRect(
+        find.byKey(const ValueKey('board-status-footer')),
+      );
+      expect(
+        header.top - panel.top,
+        closeTo(12, 0.01),
+        reason: '$state：顶部留白固定 12dp',
+      );
+      expect(
+        panel.bottom - footer.bottom,
+        closeTo(12, 0.01),
+        reason: '$state：底部留白与顶部对称，不再被最小高度撑出死白',
+      );
+      expect(
+        header.top - panel.top,
+        closeTo(panel.bottom - footer.bottom, 0.01),
+        reason: '$state：上下内边距严格相等',
+      );
+    }
+
+    expectSymmetric('今日');
+    await tester.tap(find.byKey(const ValueKey('board-focus-day-9')));
+    await tester.pumpAndSettle();
+    expectSymmetric('历史无失败');
+    await tester.tap(find.byKey(const ValueKey('board-focus-day-6')));
+    await tester.pumpAndSettle();
+    expectSymmetric('历史有失败');
+    await tester.tap(find.byKey(const ValueKey('board-focus-day-20')));
+    await tester.pumpAndSettle();
+    expectSymmetric('未来');
+    await _unmount(tester);
+  });
+
+  testWidgets('状态卡 200ms 平滑增缩，历史口径 ⓘ 保持 48dp 命中区', (tester) async {
+    final harness = _Harness();
+    await tester.pumpWidget(harness.build());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('board-focus-day-9')));
+    await tester.pumpAndSettle();
+
+    final animated = tester.widget<AnimatedSize>(
+      find
+          .ancestor(
+            of: find.byKey(const ValueKey('board-today-national-focus')),
+            matching: find.byType(AnimatedSize),
+          )
+          .first,
+    );
+    expect(animated.duration, const Duration(milliseconds: 200));
+    expect(animated.curve, Curves.easeOutCubic);
+    expect(animated.alignment, Alignment.topCenter);
+
+    final info = find.byKey(const ValueKey('board-status-history-info'));
+    expect(info, findsOneWidget);
+    expect(
+      tester.widget<Tooltip>(info).message,
+      '历史日期只认真实失败记录；每日按账号时区 04:00 结算。',
+    );
+    expect(tester.getSize(info), const Size(48, 48));
     await _unmount(tester);
   });
 
@@ -978,7 +1165,7 @@ void main() {
     );
     for (final finder in <Finder>[
       find.text('日期详情'),
-      find.text('11 月 12 日（今日）'),
+      find.text('11月12日（今日）'),
       find.byKey(const ValueKey('board-focus-day-duration')),
       find.text('今日安排（1 项）'),
       find.byKey(const ValueKey('board-focus-schedule-panel')),

@@ -240,6 +240,35 @@ void main() {
     await pumpNationalFocusUi(tester);
     expect(find.text('简洁视图'), findsOneWidget);
     expect(find.byType(SegmentedButton<bool>), findsNothing);
+    final viewMenu = tester.widget<PactaPopupMenuButton<bool>>(
+      find.byType(PactaPopupMenuButton<bool>),
+    );
+    expect(viewMenu.showDropdownIcon, isTrue);
+    final trigger = tester.widget<TextButton>(
+      find.ancestor(of: find.text('简洁视图'), matching: find.byType(TextButton)),
+    );
+    final scheme = Theme.of(tester.element(find.text('简洁视图'))).colorScheme;
+    expect(
+      trigger.style?.backgroundColor?.resolve(<WidgetState>{}),
+      scheme.surfaceContainerHigh,
+      reason: '文字视图切换器使用轻 tonal 胶囊底',
+    );
+    expect(
+      trigger.style?.side?.resolve(<WidgetState>{})?.color,
+      scheme.outlineVariant,
+      reason: '胶囊带 1dp outlineVariant 描边',
+    );
+    expect(
+      find.descendant(
+        of: find.ancestor(
+          of: find.text('简洁视图'),
+          matching: find.byType(TextButton),
+        ),
+        matching: find.byIcon(Icons.arrow_drop_down),
+      ),
+      findsOneWidget,
+      reason: '文字触发器尾部必须有下拉箭头',
+    );
     await tester.tap(find.text('简洁视图'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('详细视图').last);
@@ -527,7 +556,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
-  testWidgets('360dp 详细视图初始按可读比例取景、视口贴合树高且从第一棵根开始', (tester) async {
+  testWidgets('360dp 详细视图初始按可读比例取景、画布填满剩余视口并从第一棵根开始', (tester) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -546,6 +575,7 @@ void main() {
         .ancestor(of: canvas, matching: find.byType(RawGestureDetector))
         .first;
     final canvasRect = tester.getRect(surface);
+    final scrollRect = tester.getRect(find.byType(CustomScrollView).first);
     final scale = tester.widget<Transform>(canvas).transform.entry(0, 0).abs();
     expect(
       scale,
@@ -553,14 +583,14 @@ void main() {
       reason: '360dp 详细视图初始缩放不应低于可读下限 0.85×',
     );
     expect(scale, lessThanOrEqualTo(1.0));
-    // 两行详细卡 128 + 36 + 128 = 292dp；视口按初始 0.85× 的渲染高度
-    // 贴合内容，而不是按未缩放树高留出 316dp 的空白带。
+    // 实时树画布填满页头与工具栏下方的剩余视口，底缘贴近页面底边留白，
+    // 不再按渲染内容收紧后留下 35%–40% 的背景空带。
+    expect(canvasRect.height, greaterThanOrEqualTo(360));
     expect(
-      canvasRect.height,
-      closeTo(292 * scale + 24, 1),
-      reason: '详细视图视口应贴合渲染后的树内容高度，而不是固定占整屏约 65%',
+      scrollRect.bottom - canvasRect.bottom,
+      closeTo(16, 1),
+      reason: '底部保留 16dp 统一留白',
     );
-    expect(canvasRect.height, lessThan(0.65 * 800 - 1));
 
     final firstNode = tester.getRect(
       find.byKey(ValueKey('national-focus-node-${roots.first.id}')),
@@ -631,6 +661,9 @@ void main() {
               .ancestor(of: canvas, matching: find.byType(RawGestureDetector))
               .first;
           final canvasRect = tester.getRect(surface);
+          final scrollRect = tester.getRect(
+            find.byType(CustomScrollView).first,
+          );
           final scale = tester
               .widget<Transform>(canvas)
               .transform
@@ -642,13 +675,13 @@ void main() {
             reason: '${brightness.name} 下详细视图初始缩放不应低于可读下限',
           );
           expect(scale, lessThanOrEqualTo(1.0));
-          // 两行详细卡 128 + 36 + 128 = 292dp；视口按初始渲染比例贴合实际
-          // 内容高度，不再按未缩放树高在内容上下留出空白带。
+          // 画布填满剩余视口，底缘贴近页面底边；不再按渲染内容高度收紧。
           expect(
-            canvasRect.height,
-            closeTo(292 * scale + 24, 1),
-            reason: '详细视图视口应贴合渲染后的树内容高度',
+            scrollRect.bottom - canvasRect.bottom,
+            closeTo(16, 1),
+            reason: '${brightness.name} 下画布应延展贴近可用视口底缘',
           );
+          expect(canvasRect.height, greaterThanOrEqualTo(360));
           final rootRects = rootRectsFor(tester, roots);
           final leftmost = leftmostRootRect(rootRects);
           final rightmost = rightmostRootRect(rootRects);
@@ -703,14 +736,15 @@ void main() {
         reason: '2.0× 字号的可读下限应按文本缩放换算为默认字号 0.85×',
       );
       expect(scale, lessThanOrEqualTo(1.0));
-      // 两倍字号两行详细卡 192 + 36 + 192 = 420dp；0.425× 初始比例下
-      // 实际渲染高度约 179dp，视口贴合它并加 24dp 内缘，而不是旧版
-      // 按未缩放树高保留的 444dp 空白带。
+      // 画布填满剩余视口；两倍字号只影响初始取景比例，不再把视口压成
+      // 内容高度。
+      final scrollRect = tester.getRect(find.byType(CustomScrollView).first);
       expect(
-        canvasRect.height,
-        closeTo(420 * scale + 24, 1),
-        reason: '详细视图视口应贴合两倍字号下渲染后的树内容高度',
+        scrollRect.bottom - canvasRect.bottom,
+        closeTo(16, 1),
+        reason: '两倍字号下画布仍应延展贴近可用视口底缘',
       );
+      expect(canvasRect.height, greaterThanOrEqualTo(360));
       final rootRects = rootRectsFor(tester, roots);
       final leftmost = leftmostRootRect(rootRects);
       final rightmost = rightmostRootRect(rootRects);
@@ -723,7 +757,7 @@ void main() {
     });
   }
 
-  testWidgets('简洁视图按可读比例取景、视口贴合树高并从第一棵根开始', (tester) async {
+  testWidgets('简洁视图按可读比例取景、画布填满剩余视口并从第一棵根开始', (tester) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -741,16 +775,17 @@ void main() {
         .ancestor(of: canvas, matching: find.byType(RawGestureDetector))
         .first;
     final canvasRect = tester.getRect(surface);
+    final scrollRect = tester.getRect(find.byType(CustomScrollView).first);
     final scale = tester.widget<Transform>(canvas).transform.entry(0, 0).abs();
     expect(scale, greaterThanOrEqualTo(0.8), reason: '简洁视图同样套用可读下限，首屏不再是极小缩略图');
     expect(scale, lessThanOrEqualTo(1.0));
-    // 两行简洁节点 100 + 36 + 100 = 236dp；视口按初始比例的渲染高度
-    // 贴合内容，而不是固定占整屏约 65% 留下大片空白。
+    // 简洁视图同样填满剩余视口，底缘贴近页面底边。
     expect(
-      canvasRect.height,
-      closeTo(236 * scale + 24, 1),
-      reason: '简洁视图视口应贴合渲染后的树内容高度',
+      scrollRect.bottom - canvasRect.bottom,
+      closeTo(16, 1),
+      reason: '简洁视图画布应延展贴近可用视口底缘',
     );
+    expect(canvasRect.height, greaterThanOrEqualTo(360));
     final rootRects = rootRectsFor(tester, roots);
     final leftmost = leftmostRootRect(rootRects);
     final rightmost = rightmostRootRect(rootRects);
@@ -806,15 +841,12 @@ void main() {
     final canvasRect = tester.getRect(surface);
     final scale = tester.widget<Transform>(canvas).transform.entry(0, 0).abs();
     expect(scale, closeTo(1.0, 0.001), reason: '小树不放大也不缩小');
-    expect(
-      canvasRect.height,
-      closeTo(200, 1),
-      reason: '小树视口取内容高度 + 24dp，并保留 200dp 最小高度',
-    );
+    expect(canvasRect.height, greaterThanOrEqualTo(360));
     final nodeRect = tester.getRect(
       find.byKey(ValueKey('national-focus-node-${card.id}')),
     );
     expect(nodeRect.center.dx, closeTo(canvasRect.center.dx, 1));
+    expect(nodeRect.center.dy, closeTo(canvasRect.center.dy, 6));
     expect(nodeRect.top, greaterThanOrEqualTo(canvasRect.top - 0.5));
     expect(nodeRect.bottom, lessThanOrEqualTo(canvasRect.bottom + 0.5));
     await tester.pumpWidget(const SizedBox.shrink());
@@ -859,13 +891,15 @@ void main() {
         .ancestor(of: canvas, matching: find.byType(RawGestureDetector))
         .first;
     final canvasRect = tester.getRect(surface);
+    final scrollRect = tester.getRect(find.byType(CustomScrollView).first);
     final scale = tester.widget<Transform>(canvas).transform.entry(0, 0).abs();
     expect(scale, greaterThanOrEqualTo(0.85));
     expect(
-      canvasRect.height,
-      closeTo(0.65 * 800, 1),
-      reason: '树高超过可用高度时视口封顶为既有可用高度',
+      scrollRect.bottom - canvasRect.bottom,
+      closeTo(16, 1),
+      reason: '树高超出可用高度时画布仍延展贴近视口底缘',
     );
+    expect(canvasRect.height, greaterThanOrEqualTo(360));
     final rootRect = tester.getRect(
       find.byKey(ValueKey('national-focus-node-${root.id}')),
     );
@@ -976,8 +1010,8 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    // 简洁视图的视口高度现在贴合内容：单卡小树整页不再可滚，滚轮分流
-    // 就无从验证。这里用一条超屏高链，让页面确实存在滚动余量。
+    // 实时树画布填满剩余视口：单卡小树整页不可滚，滚轮分流就无从验证。
+    // 这里用一条超屏高链，让页面确实存在滚动余量。
     var parent = await createPlacedCard();
     for (var index = 0; index < 8; index++) {
       final child = await repository.createCard(
@@ -1403,7 +1437,7 @@ void main() {
       ),
     );
     await pumpNationalFocusUi(tester);
-    expect(find.text('全部确认 (0)'), findsOneWidget);
+    expect(find.text('全部确认（0）'), findsOneWidget);
     await openRecords(tester);
     expect(find.text('国策失败记录'), findsOneWidget);
     expect(find.text('下次检查点：2026-09-26 05:00 · Asia/Tokyo'), findsNothing);
@@ -1434,8 +1468,8 @@ void main() {
     now = DateTime.utc(2026, 9, 25, 20);
     await repository.settleDueCheckpoints();
     await pumpNationalFocusUi(tester);
-    expect(find.text('全部确认 (1)'), findsOneWidget);
-    await tester.tap(find.text('全部确认 (1)'));
+    expect(find.text('全部确认（1）'), findsOneWidget);
+    await tester.tap(find.text('全部确认（1）'));
     await pumpNationalFocusUi(tester);
     expect(
       (await repository.getCard(card.id)).state,
@@ -2195,18 +2229,24 @@ void main() {
       final canvas = find.byType(NationalFocusTreeCanvas);
       expect(canvas, findsOneWidget);
 
-      // 每日结算与工具栏同排并贴右缘，不另起一行独占高度。
-      expect(
-        (summaryRect.center.dy - viewMenu.center.dy).abs(),
-        lessThanOrEqualTo(2.0),
-        reason: '摘要与工具栏同行对齐',
-      );
-      expect(
-        summaryRect.bottom,
-        lessThanOrEqualTo(viewMenu.bottom + 0.01),
-        reason: '摘要与工具栏同排',
-      );
-      expect(summaryRect.right, closeTo(header.right, 0.01));
+      // 每日结算与工具栏共享同一个 Wrap：空间足够时同排贴右，窄屏下
+      // 整段齐左折到下一行（不再为塞进单行而删掉视图切换器的下拉箭头）。
+      final sameRow = (summaryRect.center.dy - viewMenu.center.dy).abs() <= 2.0;
+      if (sameRow) {
+        expect(
+          summaryRect.bottom,
+          lessThanOrEqualTo(viewMenu.bottom + 0.01),
+          reason: '摘要与工具栏同排',
+        );
+        expect(summaryRect.right, closeTo(header.right, 0.01));
+      } else {
+        expect(
+          summaryRect.top,
+          greaterThan(viewMenu.bottom),
+          reason: '窄屏摘要应折到工具栏下一行',
+        );
+        expect(summaryRect.left, closeTo(header.left, 0.01));
+      }
 
       if (size.width <= PactaSpacing.maxContentWidth) {
         // 窄屏共用同一条左缘纵轴：页头与画布左缘完全重合。

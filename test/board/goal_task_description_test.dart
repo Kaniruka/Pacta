@@ -70,7 +70,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1));
   });
 
-  testWidgets('目标描述可新增、编辑、清空并限制为200个用户可见字符', (tester) async {
+  testWidgets('目标描述可新增、编辑、清空并限制为200 个用户可见字符', (tester) async {
     tester.view.physicalSize = const Size(320, 800);
     tester.view.devicePixelRatio = 1;
     tester.platformDispatcher.textScaleFactorTestValue = 2;

@@ -801,7 +801,7 @@ Future<void> runPreparationScenario(
   await tester.enterText(planFormField('预约准备时长（分钟）'), '7');
   await tester.pump();
   await fixture.capture(tester, 'preparation-custom-light-wide');
-  await tester.tap(find.text('开始准备（7分钟）'));
+  await tester.tap(find.text('开始准备（7 分钟）'));
   await fixture.settle(tester);
   final custom = (await fixture.focus.getActiveAppointment())!;
   expect(custom.preparationSeconds, 420);
@@ -823,7 +823,7 @@ Future<void> runPreparationScenario(
     await fixture.settle(tester);
     await tester.tap(find.text(preset.$1));
     await fixture.settle(tester);
-    await tester.tap(find.text('开始准备（${preset.$2 ~/ 60}分钟）'));
+    await tester.tap(find.text('开始准备（${preset.$2 ~/ 60} 分钟）'));
     await fixture.settle(tester);
     final appointment = (await fixture.focus.getActiveAppointment())!;
     expect(
@@ -847,7 +847,7 @@ Future<void> runPreparationScenario(
   await fixture.settle(tester);
   await tester.tap(find.text('5 分钟'));
   await fixture.settle(tester);
-  await tester.tap(find.text('开始准备（5分钟）'));
+  await tester.tap(find.text('开始准备（5 分钟）'));
   await fixture.settle(tester);
 
   final appointment = (await fixture.focus.getActiveAppointment())!;

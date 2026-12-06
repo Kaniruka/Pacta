@@ -14,32 +14,32 @@ import 'package:pacta/src/theme/pacta_theme.dart';
 /// 工单 06：《选择任务》副标题简写 + 三档筛选左右滑动。
 void main() {
   group('紧凑时长文案', () {
-    test('专注进度整分时省掉末尾的 00秒 噪音', () {
-      expect(formatCompactFocusDuration(1500), '25分');
-      expect(formatCompactFocusDuration(900), '15分');
-      expect(formatCompactFocusDuration(3600), '1小时');
+    test('专注进度整分时省掉末尾的 00 秒 噪音', () {
+      expect(formatCompactFocusDuration(1500), '25 分');
+      expect(formatCompactFocusDuration(900), '15 分');
+      expect(formatCompactFocusDuration(3600), '1 小时');
     });
 
     test('满 10 分钟省掉秒，不足 10 分钟保留非零秒，小时位只在非零时出现', () {
-      expect(formatCompactFocusDuration(185), '3分5秒');
-      expect(formatCompactFocusDuration(4498), '1小时14分');
-      expect(formatCompactFocusDuration(3605), '1小时');
-      expect(formatCompactFocusDuration(3661), '1小时1分');
+      expect(formatCompactFocusDuration(185), '3 分 5 秒');
+      expect(formatCompactFocusDuration(4498), '1 小时 14 分');
+      expect(formatCompactFocusDuration(3605), '1 小时');
+      expect(formatCompactFocusDuration(3661), '1 小时 1 分');
     });
 
-    test('不足一分钟按秒读，零值写 0分', () {
-      expect(formatCompactFocusDuration(45), '45秒');
-      expect(formatCompactFocusDuration(1), '1秒');
-      expect(formatCompactFocusDuration(0), '0分');
-      expect(formatCompactFocusDuration(-10), '0分');
+    test('不足一分钟按秒读，零值写 0 分', () {
+      expect(formatCompactFocusDuration(45), '45 秒');
+      expect(formatCompactFocusDuration(1), '1 秒');
+      expect(formatCompactFocusDuration(0), '0 分');
+      expect(formatCompactFocusDuration(-10), '0 分');
     });
 
     test('预计时长满 60 分钟自动换算为小时与分', () {
-      expect(formatCompactEstimateMinutes(2880), '48小时');
-      expect(formatCompactEstimateMinutes(60), '1小时');
-      expect(formatCompactEstimateMinutes(90), '1小时30分');
-      expect(formatCompactEstimateMinutes(25), '25分钟');
-      expect(formatCompactEstimateMinutes(0), '0分钟');
+      expect(formatCompactEstimateMinutes(2880), '48 小时');
+      expect(formatCompactEstimateMinutes(60), '1 小时');
+      expect(formatCompactEstimateMinutes(90), '1 小时 30 分');
+      expect(formatCompactEstimateMinutes(25), '25 分钟');
+      expect(formatCompactEstimateMinutes(0), '0 分钟');
     });
   });
 
@@ -49,12 +49,12 @@ void main() {
 
       // 「全部」页已按目标分组：目标名只在折叠头上出现一次，
       // 组内副标题只留预计时长与已专注进度。
-      expect(_subtitleOf(tester, '精读一章'), '已专注 0分 / 48小时');
-      expect(_subtitleOf(tester, '整理笔记'), '已专注 25分 / 1小时30分');
-      expect(_subtitleOf(tester, '写摘要'), '已专注 0分 / 25分钟');
+      expect(_subtitleOf(tester, '精读一章'), '已专注 0 分 / 48 小时');
+      expect(_subtitleOf(tester, '整理笔记'), '已专注 25 分 / 1 小时 30 分');
+      expect(_subtitleOf(tester, '写摘要'), '已专注 0 分 / 25 分钟');
       expect(_subtitleOf(tester, '复盘'), '尚未专注');
-      expect(_subtitleOf(tester, '晨间冥想'), '已专注 45秒');
-      expect(_subtitleOf(tester, '双模式任务'), '已专注 1小时 / 1小时');
+      expect(_subtitleOf(tester, '晨间冥想'), '已专注 45 秒');
+      expect(_subtitleOf(tester, '双模式任务'), '已专注 1 小时 / 1 小时');
 
       // 不再回显左侧图标已经表达的分类，也不再写无意义的未设置占位。
       expect(find.textContaining('目标：'), findsNothing);

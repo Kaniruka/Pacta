@@ -901,7 +901,7 @@ void main() {
   group('国策组 UI 打磨回归', () {
     for (final size in const [Size(360, 780), Size(390, 844), Size(411, 891)]) {
       for (final brightness in Brightness.values) {
-        treeTest('顶部工具栏在 $size $brightness 下单行对齐不折行', (tester) async {
+        treeTest('顶部工具栏在 $size $brightness 下单行对齐，窄屏摘要齐左折行', (tester) async {
           await placedCard('占位卡片');
 
           await pumpTree(tester, size: size, brightness: brightness);
@@ -945,11 +945,22 @@ void main() {
             (moreRect.center.dy - createRect.center.dy).abs(),
             lessThanOrEqualTo(2.0),
           );
-          expect(
-            (summaryRect.center.dy - createRect.center.dy).abs(),
-            lessThanOrEqualTo(2.0),
-          );
-          expect(summaryRect.left, greaterThanOrEqualTo(moreRect.right - 1.0));
+          final summaryWrapped =
+              (summaryRect.center.dy - createRect.center.dy).abs() > 2.0;
+          if (size.width >= 411) {
+            expect(summaryWrapped, isFalse, reason: '411dp 及以上工具栏与每日结算摘要保持同行');
+            expect(
+              summaryRect.left,
+              greaterThanOrEqualTo(moreRect.right - 1.0),
+            );
+          } else {
+            expect(summaryWrapped, isTrue, reason: '窄屏下「每日结算」摘要齐左折行，不挤压视图切换器');
+            expect(
+              summaryRect.top,
+              greaterThanOrEqualTo(createRect.bottom - 1.0),
+            );
+            expect(summaryRect.left, lessThanOrEqualTo(viewRect.left + 1.0));
+          }
           expect(summaryRect.right, lessThanOrEqualTo(size.width));
           expect(
             tester.widget<Text>(summaryFinder).data,
@@ -1030,9 +1041,9 @@ void main() {
         find.byKey(const ValueKey('national-focus-group-members-field')),
       );
       expect(find.text('选择国策组成员'), findsOneWidget);
-      expect(find.text('全部 (2)'), findsOneWidget);
-      expect(find.text('卡片库 (1)'), findsOneWidget);
-      expect(find.text('国策树 (1)'), findsOneWidget);
+      expect(find.text('全部（2）'), findsOneWidget);
+      expect(find.text('卡片库（1）'), findsOneWidget);
+      expect(find.text('国策树（1）'), findsOneWidget);
 
       await tapAndSettle(
         tester,

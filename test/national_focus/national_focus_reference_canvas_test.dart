@@ -114,9 +114,9 @@ void main() {
     }
 
     await capture('small-320-pending');
-    await tester.tap(find.text('全部确认 (1)'));
+    await tester.tap(find.text('全部确认（1）'));
     await tester.pumpAndSettle();
-    expect(find.text('全部确认 (0)'), findsOneWidget);
+    expect(find.text('全部确认（0）'), findsOneWidget);
     await tester.tap(
       find.byKey(const ValueKey('national-focus-library-entry')),
     );
@@ -137,9 +137,12 @@ void main() {
     tester.view.physicalSize = const Size(546, 400);
     await tester.pumpAndSettle();
     await capture('small-short');
+    await tester.ensureVisible(find.byTooltip('适应屏幕'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('适应屏幕'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byTooltip('更多'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('更多'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('失败记录'));
@@ -236,7 +239,10 @@ void main() {
       }
 
       final fitButton = find.byTooltip('适应屏幕');
+      // 实时主树按剩余视口定高后，矮窗里按钮会落到首屏之外；先滚到按钮
+      // 再让布局完成一帧，命中测试才不会落在旧位置。
       await tester.ensureVisible(fitButton);
+      await tester.pumpAndSettle();
       await tester.tap(fitButton);
       await tester.pumpAndSettle();
       final canvasWidget = tester.widget<Transform>(canvas);
@@ -282,6 +288,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('切换不同的国策树分支'), findsOneWidget);
       await tester.ensureVisible(find.byTooltip('适应屏幕'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('适应屏幕'));
       await tester.pumpAndSettle();
       await captureScreenshot(
@@ -290,6 +297,7 @@ void main() {
       final firstCard = seed.cardId(seed.cardIdsBySourceId.keys.first);
       final firstNode = find.byKey(ValueKey('national-focus-node-$firstCard'));
       await tester.ensureVisible(firstNode);
+      await tester.pumpAndSettle();
       await tester.tap(firstNode);
       await tester.pumpAndSettle();
       expect(find.text('查看详情'), findsOneWidget);

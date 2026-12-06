@@ -133,7 +133,7 @@ void main() {
     await _boundedSettle(tester);
     await tester.tap(find.text('10 分钟'));
     await _boundedSettle(tester);
-    await tester.tap(find.text('开始准备（10分钟）'));
+    await tester.tap(find.text('开始准备（10 分钟）'));
     await _boundedSettle(tester);
     expect(find.byType(AppointmentPreparationPage), findsOneWidget);
 

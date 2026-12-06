@@ -88,7 +88,7 @@ void main() {
     expect(find.text('预约准备时长（分钟）'), findsOneWidget);
     expect(find.text('1–60 分钟；超出范围或非整数不会开始预约。'), findsOneWidget);
     expect(_preparationText(tester), '15');
-    expect(find.text('开始准备（15分钟）'), findsOneWidget);
+    expect(find.text('开始准备（15 分钟）'), findsOneWidget);
 
     // 规则说明收进浅色信息卡：默认不占正文高度，点 ⓘ 才展开原句。
     expect(
@@ -107,7 +107,7 @@ void main() {
     // 三个操作各占一行且等宽：右下角不再折行成阶梯。
     final start = tester.getRect(find.widgetWithText(FilledButton, '开始倒计时'));
     final prepare = tester.getRect(
-      find.widgetWithText(OutlinedButton, '开始准备（15分钟）'),
+      find.widgetWithText(OutlinedButton, '开始准备（15 分钟）'),
     );
     final cancel = tester.getRect(find.widgetWithText(TextButton, '取消'));
     expect(start.bottom, lessThanOrEqualTo(prepare.top));

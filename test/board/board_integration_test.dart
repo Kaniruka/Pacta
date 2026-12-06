@@ -201,9 +201,9 @@ void main() {
             findsOneWidget,
           );
           // 底部日期详情：今天与真实专注时长。
-          expect(find.text('11 月 12 日（今日）'), findsOneWidget);
+          expect(find.text('11月12日（今日）'), findsOneWidget);
           // 详情按“选中的这一天”给时长，不是整月或近 7 天汇总。
-          expect(find.text(activeDays == 0 ? '0分钟' : '13分钟'), findsOneWidget);
+          expect(find.text(activeDays == 0 ? '0 分钟' : '13 分钟'), findsOneWidget);
           expect(tester.takeException(), isNull, reason: 'width=$width');
           // 今天没有安排时只保留「今日安排（0 项）」标题，空态正文已删除。
           await tester.scrollUntilVisible(
@@ -245,7 +245,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(NationalFocusTreePage), findsOneWidget);
         if (activeDays > 0) {
-          expect(find.text('全部确认 (1)'), findsOneWidget);
+          expect(find.text('全部确认（1）'), findsOneWidget);
         }
         expect(find.byTooltip('更多'), findsOneWidget);
         await tester.tap(
@@ -352,7 +352,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       await openPlan(tester);
-      for (final fact in ['120 分钟', '已专注 13分钟', '截止 2026-11-15 18:30']) {
+      for (final fact in ['120 分钟', '已专注 13 分钟', '截止 2026-11-15 18:30']) {
         final text = find.textContaining(fact);
         expect(text, findsOneWidget);
         final paragraph = tester.renderObject<RenderParagraph>(text);
@@ -451,9 +451,9 @@ void main() {
     expect(find.text('日历来源'), findsNothing);
     expect(find.text('待确认 1'), findsOneWidget);
     await tester.ensureVisible(find.text('专注热力月历'));
-    // 9 月 22 日的 13 分钟专注落在日期详情里，不是“近期 7 天”汇总。
-    expect(find.text('9 月 22 日（今日）'), findsOneWidget);
-    expect(find.text('13分钟'), findsOneWidget);
+    // 9月22日的 13 分钟专注落在日期详情里，不是“近期 7 天”汇总。
+    expect(find.text('9月22日（今日）'), findsOneWidget);
+    expect(find.text('13 分钟'), findsOneWidget);
     // 今天选中时不在日期详情重复国策汇总，只由顶部「今日国策状态」说一次。
     expect(find.textContaining('国策记录'), findsNothing);
     // 完整任务列表与开始入口迁到计划：看板不再展开全部任务。
@@ -461,7 +461,7 @@ void main() {
 
     await openPlan(tester);
     expect(find.text('整理发布材料'), findsOneWidget);
-    expect(find.textContaining('已专注 13分钟'), findsOneWidget);
+    expect(find.textContaining('已专注 13 分钟'), findsOneWidget);
     await tester.ensureVisible(find.byTooltip('开始专注'));
     await tester.tap(find.byTooltip('开始专注'));
     await tester.pumpAndSettle();
@@ -484,7 +484,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('board-today-national-focus')));
     await tester.pumpAndSettle();
-    expect(find.text('全部确认 (1)'), findsOneWidget);
+    expect(find.text('全部确认（1）'), findsOneWidget);
     expect(find.byTooltip('更多'), findsOneWidget);
     expect(find.text('失败记录'), findsNothing);
     expect(find.text('整理发布材料'), findsNothing);

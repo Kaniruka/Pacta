@@ -94,8 +94,8 @@ void main() {
     await moveToPending();
     await pumpPage(tester);
 
-    expect(find.text('全部确认 (2)'), findsOneWidget);
-    await tester.tap(find.text('全部确认 (2)'));
+    expect(find.text('全部确认（2）'), findsOneWidget);
+    await tester.tap(find.text('全部确认（2）'));
     await settleUi(tester);
 
     expect(find.text('确认今日继续有效？'), findsOneWidget);
@@ -115,7 +115,7 @@ void main() {
       (await repository.getCard(withNotes.id)).state,
       NationalFocusCardState.lit,
     );
-    expect(find.text('全部确认 (0)'), findsOneWidget);
+    expect(find.text('全部确认（0）'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
   });
@@ -134,7 +134,7 @@ void main() {
     await moveToPending();
     await pumpPage(tester);
 
-    await tester.tap(find.text('全部确认 (1)'));
+    await tester.tap(find.text('全部确认（1）'));
     await settleUi(tester);
     expect(find.text('确认今日继续有效？'), findsOneWidget);
     await tester.tap(find.text('关闭'));
@@ -145,7 +145,7 @@ void main() {
       (await repository.getCard(card.id)).state,
       NationalFocusCardState.pendingTodayConfirmation,
     );
-    expect(find.text('全部确认 (1)'), findsOneWidget);
+    expect(find.text('全部确认（1）'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
   });
@@ -171,7 +171,7 @@ void main() {
     await moveToPending();
     await pumpPage(tester);
 
-    await tester.tap(find.text('全部确认 (2)'));
+    await tester.tap(find.text('全部确认（2）'));
     await settleUi(tester);
     expect(find.text('第一条规则'), findsOneWidget);
     expect(find.text('还有 2 个例外节点待逐项确认'), findsOneWidget);
@@ -185,7 +185,7 @@ void main() {
         NationalFocusCardState.pendingTodayConfirmation,
       );
     }
-    expect(find.text('全部确认 (2)'), findsOneWidget);
+    expect(find.text('全部确认（2）'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
   });
@@ -245,7 +245,7 @@ void main() {
     await moveToPending();
     await pumpPage(tester);
 
-    await tester.tap(find.text('全部确认 (2)'));
+    await tester.tap(find.text('全部确认（2）'));
     await settleUi(tester);
     expect(find.text('父规则'), findsOneWidget);
     await tester.tap(find.text('熄灭'));
@@ -263,7 +263,7 @@ void main() {
       (await repository.getCard(child.id)).state,
       NationalFocusCardState.extinguished,
     );
-    expect(find.text('全部确认 (0)'), findsOneWidget);
+    expect(find.text('全部确认（0）'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
   });
@@ -282,7 +282,7 @@ void main() {
     await moveToPending();
     await pumpPage(tester);
 
-    await tester.tap(find.text('全部确认 (1)'));
+    await tester.tap(find.text('全部确认（1）'));
     await settleUi(tester);
     await tester.tap(find.text('熄灭'));
     await settleUi(tester);
@@ -296,7 +296,7 @@ void main() {
       (await repository.getCard(card.id)).state,
       NationalFocusCardState.pendingTodayConfirmation,
     );
-    expect(find.text('全部确认 (1)'), findsOneWidget);
+    expect(find.text('全部确认（1）'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
   });
@@ -342,7 +342,7 @@ void main() {
     await moveToPending();
     await pumpPage(tester);
 
-    await tester.tap(find.text('全部确认 (1)'));
+    await tester.tap(find.text('全部确认（1）'));
     await settleUi(tester);
     await tester.tap(find.text('熄灭'));
     await settleUi(tester);
@@ -374,7 +374,7 @@ void main() {
     await moveToPending();
     await pumpPage(tester);
 
-    await tester.tap(find.text('全部确认 (1)'));
+    await tester.tap(find.text('全部确认（1）'));
     await settleUi(tester);
     expect(find.text('确认今日继续有效？'), findsOneWidget);
 
@@ -451,7 +451,7 @@ void main() {
     await moveToPending();
     await pumpPage(tester);
 
-    await tester.tap(find.text('全部确认 (3)'));
+    await tester.tap(find.text('全部确认（3）'));
     await settleUi(tester);
     // 先呈现祖先父规则，而不是跨过父节点直接弹出下游例外卡。
     expect(find.text('父规则'), findsOneWidget);
@@ -472,7 +472,7 @@ void main() {
     );
 
     // 确认无例外的组成员后，再点「全部确认」即可逐项确认下游例外卡。
-    await tester.tap(find.text('全部确认 (2)'));
+    await tester.tap(find.text('全部确认（2）'));
     await settleUi(tester);
     expect(
       (await repository.getCard(member.id)).state,

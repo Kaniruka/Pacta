@@ -155,7 +155,7 @@ void main() {
     await tester.pumpWidget(harness.build());
     await tester.pumpAndSettle();
 
-    expect(find.text('置顶目标 (2)'), findsOneWidget);
+    expect(find.text('置顶目标（2）'), findsOneWidget);
     expect(find.byKey(_pinnedTab), findsOneWidget);
     // Q8 #1：待确认数为 0 → 默认置顶目标，两条都在。
     expect(
@@ -202,7 +202,7 @@ void main() {
       find.byKey(const ValueKey('board-pinned-goal-goal-a')),
       findsNothing,
     );
-    expect(find.text('置顶目标 (1)'), findsOneWidget);
+    expect(find.text('置顶目标（1）'), findsOneWidget);
     await _unmount(tester);
   });
 
@@ -259,7 +259,7 @@ void main() {
     await tester.pumpWidget(harness.build());
     await tester.pumpAndSettle();
 
-    expect(find.text('置顶目标 (5)'), findsOneWidget);
+    expect(find.text('置顶目标（5）'), findsOneWidget);
     expect(find.text('甲目标'), findsOneWidget);
     expect(find.text('乙目标'), findsOneWidget);
     expect(find.text('丙目标'), findsNothing);
@@ -376,9 +376,9 @@ void main() {
     await tester.pumpWidget(harness.build());
     await tester.pumpAndSettle();
 
-    // 失败时不能写成「置顶目标 (0)」：条数未知。
+    // 失败时不能写成「置顶目标（0）」：条数未知。
     expect(find.text('置顶目标'), findsOneWidget);
-    expect(find.text('置顶目标 (0)'), findsNothing);
+    expect(find.text('置顶目标（0）'), findsNothing);
     await tester.tap(find.byKey(_pinnedTab));
     await tester.pumpAndSettle();
     expect(find.text('暂时不能读取目标列表。'), findsOneWidget);
@@ -390,7 +390,7 @@ void main() {
     await _unmount(tester);
   });
 
-  testWidgets('历史日有失败记录给 warning 胶囊与最多三行明细，未来日未到结算', (tester) async {
+  testWidgets('历史日失败给精确条数胶囊、前两条直出与其余展开，未来日未到结算', (tester) async {
     _useTallView(tester);
     final harness = _Harness(
       failures: [
@@ -408,32 +408,72 @@ void main() {
 
     await _tapDay(tester, 9);
     expect(find.text('11月9日国策记录'), findsOneWidget);
-    expect(_badge(tester, '有失败记录').tone, PactaStatusBadgeTone.warning);
+    expect(_badge(tester, '4 条失败').tone, PactaStatusBadgeTone.warning);
     expect(find.text('4 条失败'), findsOneWidget);
     expect(find.text('未知'), findsNothing);
+    // ≥ 3 条先展示前两条，并给出清晰的展开入口。
+    expect(find.text('节点0（漏确认）'), findsOneWidget);
+    expect(find.text('节点1（漏确认）'), findsOneWidget);
+    expect(find.text('节点2（漏确认）'), findsNothing);
+    expect(find.text('展开其余 2 条'), findsOneWidget);
+    final failureToggle = find.byKey(
+      const ValueKey('board-failure-details-toggle'),
+    );
+    expect(
+      tester.getSize(failureToggle).height,
+      greaterThanOrEqualTo(48),
+      reason: '行内展开入口同样保留 48dp 命中高度',
+    );
 
+    await tester.tap(failureToggle);
+    await tester.pumpAndSettle();
+    expect(find.text('节点2（漏确认）'), findsOneWidget);
+    expect(find.text('节点3（漏确认）'), findsOneWidget);
+    expect(find.text('节点3（未完成今日确认）'), findsNothing);
+    expect(find.text('收起'), findsOneWidget);
+    expect(find.text('等 4 个节点'), findsNothing);
+    expect(find.text('未知'), findsNothing);
     await tester.tap(
       find.byKey(const ValueKey('board-failure-details-toggle')),
     );
     await tester.pumpAndSettle();
     expect(find.text('节点0（漏确认）'), findsOneWidget);
-    expect(find.text('节点1（漏确认）'), findsOneWidget);
-    expect(find.text('节点2（漏确认）'), findsOneWidget);
-    expect(find.text('节点3（未完成今日确认）'), findsNothing);
-    expect(find.text('节点3（漏确认）'), findsNothing);
-    expect(find.text('等 4 个节点'), findsOneWidget);
-    expect(find.text('未知'), findsNothing);
-    await tester.tap(
-      find.byKey(const ValueKey('board-failure-details-toggle')),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('节点0（漏确认）'), findsNothing);
+    expect(find.text('节点2（漏确认）'), findsNothing);
 
     await _tapDay(tester, 20);
     expect(find.text('11月20日国策状态'), findsOneWidget);
     expect(_badge(tester, '未到结算').tone, PactaStatusBadgeTone.neutral);
-    expect(find.text('未来日期还没有结算数据，不预先推断结果。'), findsOneWidget);
-    expect(find.text('有失败记录'), findsNothing);
+    expect(find.text('尚未到达结算时间'), findsOneWidget);
+    expect(find.textContaining('条失败'), findsNothing);
+    await _unmount(tester);
+  });
+
+  testWidgets('主动熄灭的失败徽章用错误色，普通漏确认用警告色', (tester) async {
+    _useTallView(tester);
+    final harness = _Harness(
+      failures: [
+        _failure(
+          id: 'failure-extinguish',
+          cardId: 'card-extinguish',
+          cardName: '主动熄灭节点',
+          checkpointAt: DateTime.utc(2026, 11, 9, 4),
+          cause: NationalFocusFailureCause.activeExtinguish,
+        ),
+        _failure(
+          id: 'failure-missed',
+          cardId: 'card-missed',
+          cardName: '漏确认节点',
+          checkpointAt: DateTime.utc(2026, 11, 10, 4),
+        ),
+      ],
+    );
+    await tester.pumpWidget(harness.build());
+    await tester.pumpAndSettle();
+
+    await _tapDay(tester, 9);
+    expect(_badge(tester, '1 条失败').tone, PactaStatusBadgeTone.error);
+    await _tapDay(tester, 10);
+    expect(_badge(tester, '1 条失败').tone, PactaStatusBadgeTone.warning);
     await _unmount(tester);
   });
 
@@ -706,15 +746,13 @@ void main() {
     await tester.pumpAndSettle();
 
     await _tapDay(tester, 9);
-    final removedToggle = find.byKey(
-      const ValueKey('board-failure-details-toggle'),
-    );
-    await tester.ensureVisible(removedToggle);
-    await tester.pumpAndSettle();
-    await tester.tap(removedToggle);
-    await tester.pumpAndSettle();
+    // 1 条失败直接展示，不设折叠入口。
     expect(find.textContaining('已移除的国策卡'), findsOneWidget);
     expect(find.textContaining('card-uuid-removed'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('board-failure-details-toggle')),
+      findsNothing,
+    );
     expect(tester.takeException(), isNull);
     await _unmount(tester);
   });
@@ -1142,12 +1180,14 @@ NationalFocusFailure _failure({
   required String cardId,
   required String cardName,
   required DateTime checkpointAt,
+  NationalFocusFailureCause cause =
+      NationalFocusFailureCause.missedConfirmation,
 }) => NationalFocusFailure(
   id: id,
   batchId: 'batch-$id',
   cardId: cardId,
   checkpointAt: checkpointAt,
-  cause: NationalFocusFailureCause.missedConfirmation,
+  cause: cause,
   failureReason: null,
   sharedExplanation: null,
   treeSnapshot: [

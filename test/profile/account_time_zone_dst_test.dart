@@ -49,7 +49,7 @@ void main() {
     await database.close();
   });
 
-  test('3 月 8 日美国夏令时开始：洛杉矶仍在 3/7，纽约已到 3/8', () async {
+  test('3月8日美国夏令时开始：洛杉矶仍在 3/7，纽约已到 3/8', () async {
     // 07:30Z–08:00Z：纽约 03:30 EDT（切换发生在 07:00Z），
     // 洛杉矶 23:30 PST（切换要到 10:00Z），因此两地日期不同。
     await seedFocusSessions(
@@ -85,7 +85,7 @@ void main() {
     }
   });
 
-  test('11 月 1 日美国夏令时结束：洛杉矶回到 10/31，纽约已到 11/1', () async {
+  test('11月1日美国夏令时结束：洛杉矶回到 10/31，纽约已到 11/1', () async {
     // 06:30Z–07:00Z：纽约 01:30 EST（06:00Z 回落），洛杉矶 23:30 PDT。
     await seedFocusSessions(
       database,

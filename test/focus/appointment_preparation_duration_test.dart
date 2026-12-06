@@ -47,7 +47,7 @@ void main() {
     expect(find.text('自定义'), findsNothing);
     expect(find.text('预约准备时长（分钟）'), findsOneWidget);
     expect(find.text('1–60 分钟；超出范围或非整数不会开始预约。'), findsOneWidget);
-    expect(find.text('开始准备（15分钟）'), findsOneWidget);
+    expect(find.text('开始准备（15 分钟）'), findsOneWidget);
     expect(_preparationText(tester), '15');
 
     expect(find.text('25'), findsOneWidget);
@@ -59,7 +59,7 @@ void main() {
     expect(_preparationChip(tester, '10 分钟').selected, isTrue);
     expect(_preparationChip(tester, '5 分钟').selected, isFalse);
     expect(_preparationChip(tester, '15 分钟').selected, isFalse);
-    expect(find.text('开始准备（10分钟）'), findsOneWidget);
+    expect(find.text('开始准备（10 分钟）'), findsOneWidget);
 
     // 手动输入非预设值时三个 chip 全部回到未选中态。
     await tester.enterText(_preparationField(), '7');
@@ -72,20 +72,20 @@ void main() {
         reason: '输入 7 时 $minutes 分钟不应选中',
       );
     }
-    expect(find.text('开始准备（7分钟）'), findsOneWidget);
+    expect(find.text('开始准备（7 分钟）'), findsOneWidget);
 
     // 输入恰好等于预设值时，对应 chip 立刻回到选中态。
     await tester.enterText(_preparationField(), '10');
     await tester.pump();
     expect(_preparationChip(tester, '10 分钟').selected, isTrue);
-    expect(find.text('开始准备（10分钟）'), findsOneWidget);
+    expect(find.text('开始准备（10 分钟）'), findsOneWidget);
 
     // 本场正式专注时长仍在同一处展示与修改（回归项）。
     await tester.enterText(_durationField(), '40');
     await tester.pump();
     expect(find.text('40'), findsOneWidget);
 
-    await tester.tap(find.text('开始准备（10分钟）'));
+    await tester.tap(find.text('开始准备（10 分钟）'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
@@ -217,8 +217,8 @@ void main() {
     // 7 分钟是自填边界：不是预设档，但仍在 1–60 内，照常落库。
     await tester.enterText(_preparationField(), '7');
     await tester.pump();
-    expect(find.text('开始准备（7分钟）'), findsOneWidget);
-    await tester.tap(find.text('开始准备（7分钟）'));
+    expect(find.text('开始准备（7 分钟）'), findsOneWidget);
+    await tester.tap(find.text('开始准备（7 分钟）'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 

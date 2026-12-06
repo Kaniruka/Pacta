@@ -79,7 +79,7 @@ void main() {
 
       await tester.tap(find.byTooltip('开始专注'));
       await _boundedSettle(tester);
-      await tester.tap(find.text('开始准备（15分钟）'));
+      await tester.tap(find.text('开始准备（15 分钟）'));
       await _boundedSettle(tester);
 
       final appointment = (await h.focus.getActiveAppointment())!;
@@ -120,11 +120,11 @@ void main() {
       await tester.tap(find.text('返回上一页'));
       await _boundedSettle(tester);
 
-      expect(find.text('已专注 25分钟'), findsOneWidget);
+      expect(find.text('已专注 25 分钟'), findsOneWidget);
       await h.openTab(tester, '专注链');
       expect(find.text('#1'), findsOneWidget, reason: '专注链次数应加 1');
       expect(
-        find.descendant(of: _metric('精锐链', '累计'), matching: find.text('25分钟')),
+        find.descendant(of: _metric('精锐链', '累计'), matching: find.text('25 分钟')),
         findsOneWidget,
         reason: '专注链卡片的累计应为 25 分钟',
       );
@@ -142,7 +142,7 @@ void main() {
       await tester.tap(find.byTooltip('开始专注'));
       await _boundedSettle(tester);
       await _selectMode(tester, '精锐链');
-      await tester.tap(find.text('开始准备（15分钟）'));
+      await tester.tap(find.text('开始准备（15 分钟）'));
       await _boundedSettle(tester);
 
       h.advance(const Duration(minutes: 15));
@@ -160,11 +160,11 @@ void main() {
 
       await tester.tap(find.text('返回上一页'));
       await _boundedSettle(tester);
-      expect(find.text('已专注 25分钟'), findsOneWidget);
+      expect(find.text('已专注 25 分钟'), findsOneWidget);
 
       await h.openTab(tester, '专注链');
       expect(
-        find.descendant(of: _metric('精锐链', '累计'), matching: find.text('25分钟')),
+        find.descendant(of: _metric('精锐链', '累计'), matching: find.text('25 分钟')),
         findsOneWidget,
       );
     } finally {
@@ -198,11 +198,11 @@ void main() {
 
       await tester.tap(find.text('返回上一页'));
       await _boundedSettle(tester);
-      expect(find.text('已专注 25分钟'), findsOneWidget);
+      expect(find.text('已专注 25 分钟'), findsOneWidget);
 
       await h.openTab(tester, '专注链');
       expect(
-        find.descendant(of: _metric('精锐链', '累计'), matching: find.text('25分钟')),
+        find.descendant(of: _metric('精锐链', '累计'), matching: find.text('25 分钟')),
         findsOneWidget,
         reason: '后台恢复结算后累计应为 25 分钟',
       );
@@ -259,11 +259,11 @@ void main() {
 
       await tester.tap(find.text('返回上一页'));
       await _boundedSettle(tester);
-      expect(find.text('已专注 20分钟'), findsOneWidget);
+      expect(find.text('已专注 20 分钟'), findsOneWidget);
 
       await h.openTab(tester, '专注链');
       expect(
-        find.descendant(of: _metric('精锐链', '累计'), matching: find.text('20分钟')),
+        find.descendant(of: _metric('精锐链', '累计'), matching: find.text('20 分钟')),
         findsOneWidget,
       );
       expect(find.text('#1'), findsOneWidget);
@@ -299,14 +299,14 @@ void main() {
       await _boundedSettle(tester);
 
       expect(
-        find.text('已专注 35分钟'),
+        find.text('已专注 35 分钟'),
         findsOneWidget,
         reason: '已有 10 分钟后完成 25 分钟应显示 35 分钟',
       );
 
       await h.openTab(tester, '专注链');
       expect(
-        find.descendant(of: _metric('精锐链', '累计'), matching: find.text('35分钟')),
+        find.descendant(of: _metric('精锐链', '累计'), matching: find.text('35 分钟')),
         findsOneWidget,
         reason: '专注链卡片累计应为 35 分钟',
       );

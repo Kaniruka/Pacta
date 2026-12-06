@@ -53,7 +53,7 @@ void main() {
       ),
       DateTime.utc(2026, 3, 9, 8),
     );
-    // 11 月 1 日纽约回落到 EST 后，当地 04:00 是 09:00Z。
+    // 11月1日纽约回落到 EST 后，当地 04:00 是 09:00Z。
     expect(
       nationalFocusCheckpointAtOrBefore(
         DateTime.utc(2026, 11, 1, 12),

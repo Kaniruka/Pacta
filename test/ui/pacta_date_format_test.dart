@@ -90,26 +90,26 @@ void main() {
 
   group('formatEffectiveDuration & formatExactEffectiveDuration', () {
     test('omits seconds at 10 minutes or above while exact keeps seconds', () {
-      expect(formatEffectiveDuration(0), '0分钟');
-      expect(formatEffectiveDuration(45), '45秒');
-      expect(formatEffectiveDuration(185), '3分5秒');
-      expect(formatEffectiveDuration(300), '5分钟');
-      expect(formatEffectiveDuration(599), '9分59秒');
-      expect(formatEffectiveDuration(600), '10分钟');
-      expect(formatEffectiveDuration(645), '10分钟');
-      expect(formatEffectiveDuration(3903), '1小时5分');
-      expect(formatEffectiveDuration(7200), '2小时');
+      expect(formatEffectiveDuration(0), '0 分钟');
+      expect(formatEffectiveDuration(45), '45 秒');
+      expect(formatEffectiveDuration(185), '3 分 5 秒');
+      expect(formatEffectiveDuration(300), '5 分钟');
+      expect(formatEffectiveDuration(599), '9 分 59 秒');
+      expect(formatEffectiveDuration(600), '10 分钟');
+      expect(formatEffectiveDuration(645), '10 分钟');
+      expect(formatEffectiveDuration(3903), '1 小时 5 分');
+      expect(formatEffectiveDuration(7200), '2 小时');
 
-      expect(formatExactEffectiveDuration(600), '10分00秒');
-      expect(formatExactEffectiveDuration(3903), '1小时05分03秒');
+      expect(formatExactEffectiveDuration(600), '10 分 00 秒');
+      expect(formatExactEffectiveDuration(3903), '1 小时 05 分 03 秒');
     });
 
     test('compact focus duration omits seconds at 10 minutes or above', () {
-      expect(formatCompactFocusDuration(0), '0分');
-      expect(formatCompactFocusDuration(45), '45秒');
-      expect(formatCompactFocusDuration(185), '3分5秒');
-      expect(formatCompactFocusDuration(645), '10分');
-      expect(formatCompactFocusDuration(4498), '1小时14分');
+      expect(formatCompactFocusDuration(0), '0 分');
+      expect(formatCompactFocusDuration(45), '45 秒');
+      expect(formatCompactFocusDuration(185), '3 分 5 秒');
+      expect(formatCompactFocusDuration(645), '10 分');
+      expect(formatCompactFocusDuration(4498), '1 小时 14 分');
     });
   });
 
