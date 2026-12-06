@@ -27,6 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NODE_MCP_TESTS = (
     'supabase/functions/national-focus-mcp/handler.test.ts',
     'supabase/functions/national-focus-mcp/history.test.ts',
+    'supabase/functions/national-focus-mcp/personal_memory.test.ts',
 )
 DART_FORMAT_PATHS = ('lib', 'test', 'integration_test', 'test_driver')
 

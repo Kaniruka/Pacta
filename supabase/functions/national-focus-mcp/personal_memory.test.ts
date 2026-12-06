@@ -1,0 +1,384 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHandler, hash, StoreError, type Store } from './handler.ts';
+
+const issuer = 'https://example.supabase.co/functions/v1/national-focus-mcp';
+const readonlyUrl = `${issuer}/mcp/readonly`;
+const readwriteUrl = `${issuer}/mcp/readwrite`;
+const noneToken = `pacta_mcp_${'c'.repeat(64)}`;
+const readToken = `pacta_mcp_${'d'.repeat(64)}`;
+const readwriteNoneToken = `pacta_mcp_${'f'.repeat(64)}`;
+const readwriteToken = `pacta_mcp_${'e'.repeat(64)}`;
+const ownerId = '22222222-2222-2222-2222-222222222222';
+const entryOneId = '11111111-1111-4111-8111-111111111111';
+const entryTwoId = '22222222-2222-4222-8222-222222222222';
+
+const INDEX_TOOL = 'get_personal_memory_index';
+const ENTRIES_TOOL = 'get_personal_memory_entries';
+
+function memoryPayload() {
+  return {
+    contract_version: 1,
+    status: 'available',
+    memory_revision: 3,
+    updated_at: '2026-12-06T01:00:00Z',
+    core_summary: 'CORE_SUMMARY_SECRET：作息容易被信息流拖垮。',
+    entries: [
+      {
+        id: entryOneId,
+        title: '作息边界',
+        kind: 'constraint',
+        when_to_read: '设计或调整晨间卡片时',
+        char_count: 14,
+        updated_at: '2026-12-05T01:00:00Z',
+      },
+      {
+        id: entryTwoId,
+        title: '精力低谷',
+        kind: 'phase',
+        when_to_read: '用户提到最近状态变差时',
+        char_count: 18,
+        updated_at: '2026-10-01T01:00:00Z',
+      },
+    ],
+    health_hints: [
+      {
+        code: 'stale_phase_entry',
+        message: '存在超过 30 天未更新的阶段条目（phase）：精力低谷。',
+      },
+    ],
+    skill_guidance: {
+      recommended_skill: 'personal-memory',
+      guidance: '先读索引与 when_to_read 指针，只按需拉取相关条目正文。',
+    },
+  };
+}
+
+function fullEntries() {
+  return [
+    {
+      id: entryOneId,
+      title: '作息边界',
+      kind: 'constraint',
+      when_to_read: '设计或调整晨间卡片时',
+      content: 'BODY_SECRET_ONE：23:00 后禁用限制组 App。',
+      created_at: '2026-11-01T01:00:00Z',
+      updated_at: '2026-12-05T01:00:00Z',
+    },
+    {
+      id: entryTwoId,
+      title: '精力低谷',
+      kind: 'phase',
+      when_to_read: '用户提到最近状态变差时',
+      content: 'BODY_SECRET_TWO：最近两周下午精力明显下降。',
+      created_at: '2026-10-01T01:00:00Z',
+      updated_at: '2026-10-01T01:00:00Z',
+    },
+  ];
+}
+
+function fixture() {
+  let denied = false;
+  const auditLogs: Array<Record<string, unknown>> = [];
+  const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
+  let nextRpcFailure: StoreError | null = null;
+
+  const grantFor = async (tokenHash: unknown, requiredScope: unknown) => {
+    if (denied) throw new StoreError('28000');
+    const noneHash = await hash(noneToken);
+    const readHash = await hash(readToken);
+    const readwriteNoneHash = await hash(readwriteNoneToken);
+    const readwriteHash = await hash(readwriteToken);
+    if (tokenHash === readwriteHash) {
+      return {
+        grant_id: 'grant-rw',
+        user_id: ownerId,
+        label: 'Antigravity RW',
+        scope: 'national_focus:readwrite',
+        memory_access: 'readwrite',
+      };
+    }
+    if (tokenHash === readwriteNoneHash) {
+      return {
+        grant_id: 'grant-rw-none',
+        user_id: ownerId,
+        label: 'Antigravity RW without memory',
+        scope: 'national_focus:readwrite',
+        memory_access: 'none',
+      };
+    }
+    if (tokenHash === readHash) {
+      return {
+        grant_id: 'grant-read',
+        user_id: ownerId,
+        label: 'Claude Read',
+        scope: 'national_focus:read',
+        memory_access: 'read',
+      };
+    }
+    if (tokenHash === noneHash) {
+      if (requiredScope === 'national_focus:readwrite') throw new StoreError('42501');
+      return {
+        grant_id: 'grant-none',
+        user_id: ownerId,
+        label: 'Codex No Memory',
+        scope: 'national_focus:read',
+        memory_access: 'none',
+      };
+    }
+    throw new StoreError('28000');
+  };
+
+  const store: Store = {
+    async rpc(name, args) {
+      calls.push({ name, args });
+      if (nextRpcFailure) {
+        const failure = nextRpcFailure;
+        nextRpcFailure = null;
+        throw failure;
+      }
+      if (name === 'verify_national_focus_mcp_grant') {
+        return grantFor(args.p_token_hash, args.p_required_scope);
+      }
+      if (name === 'read_national_focus_mcp_metadata') {
+        const grant = await grantFor(args.p_token_hash, args.p_required_scope);
+        return {
+          contract_version: 1,
+          status: 'available',
+          revision: 2,
+          source_device: { id: 'phone', name: 'Android' },
+          uploaded_at: '2026-10-21T01:00:00Z',
+          data_updated_at: '2026-10-20T23:00:00Z',
+          freshness: 'latest_manual_upload',
+          memory_access: grant.memory_access,
+        };
+      }
+      if (name === 'get_personal_memory_index') {
+        const grant = await grantFor(args.p_token_hash, 'national_focus:read');
+        if (grant.memory_access === 'none') throw new StoreError('PT403');
+        auditLogs.push({
+          p_tool_name: args.p_tool_name,
+          p_action_kind: 'read',
+          p_summary: '读取个人记忆索引（2 条主题）',
+        });
+        return memoryPayload();
+      }
+      if (name === 'get_personal_memory_entries') {
+        const grant = await grantFor(args.p_token_hash, 'national_focus:read');
+        if (grant.memory_access === 'none') throw new StoreError('PT403');
+        const requested = args.p_entry_ids;
+        const entries = fullEntries();
+        if (requested !== undefined) {
+          if (!Array.isArray(requested)) throw new StoreError('22023');
+          const wanted = new Set(requested as string[]);
+          return {
+            contract_version: 1,
+            status: 'available',
+            memory_revision: 3,
+            updated_at: '2026-12-06T01:00:00Z',
+            entries: entries.filter((entry) => wanted.has(entry.id)),
+            missing_entry_ids: entries
+              .filter((entry) => !wanted.has(entry.id))
+              .map((entry) => entry.id)
+              .concat((requested as string[]).filter((id) => !entries.some((entry) => entry.id === id))),
+          };
+        }
+        return {
+          contract_version: 1,
+          status: 'available',
+          memory_revision: 3,
+          updated_at: '2026-12-06T01:00:00Z',
+          entries,
+          missing_entry_ids: [],
+        };
+      }
+      throw new Error(`Unexpected RPC ${name}`);
+    },
+  };
+
+  const handle = createHandler({ issuer, store, now: () => new Date('2026-12-06T02:00:00Z') });
+
+  const post = (endpoint: string, body: unknown, token = readToken) =>
+    handle(
+      new Request(endpoint, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    );
+
+  return {
+    post,
+    calls,
+    auditLogs,
+    setDenied: () => {
+      denied = true;
+    },
+    failNextRpc: (error: StoreError) => {
+      nextRpcFailure = error;
+    },
+  };
+}
+
+const rpc = (method: string, params?: unknown) => ({ jsonrpc: '2.0', id: 1, method, params });
+
+const toolNames = (response: { result?: { tools?: Array<{ name: string }> } }) =>
+  (response.result?.tools ?? []).map((tool) => tool.name);
+
+test('tools/list hides Personal Memory tools when memory_access is none', async () => {
+  const f = fixture();
+
+  const noneReadonly = await (await f.post(readonlyUrl, rpc('tools/list'), noneToken)).json();
+  assert.ok(!toolNames(noneReadonly).includes(INDEX_TOOL));
+  assert.ok(!toolNames(noneReadonly).includes(ENTRIES_TOOL));
+  assert.ok(toolNames(noneReadonly).includes('get_national_focus_tree'));
+
+  // Memory gating is orthogonal to endpoint mode: a readwrite token without
+  // memory access still exposes every National Focus write tool.
+  const noneReadwrite = await (await f.post(readwriteUrl, rpc('tools/list'), readwriteNoneToken)).json();
+  assert.ok(!toolNames(noneReadwrite).includes(INDEX_TOOL));
+  assert.ok(!toolNames(noneReadwrite).includes(ENTRIES_TOOL));
+  assert.ok(toolNames(noneReadwrite).includes('create_national_focus_card'));
+
+  const readList = await (await f.post(readonlyUrl, rpc('tools/list'), readToken)).json();
+  assert.ok(toolNames(readList).includes(INDEX_TOOL));
+  assert.ok(toolNames(readList).includes(ENTRIES_TOOL));
+  assert.ok(!toolNames(readList).includes('create_national_focus_card'));
+
+  const readwriteList = await (await f.post(readwriteUrl, rpc('tools/list'), readwriteToken)).json();
+  assert.ok(toolNames(readwriteList).includes(INDEX_TOOL));
+  assert.ok(toolNames(readwriteList).includes(ENTRIES_TOOL));
+  assert.ok(toolNames(readwriteList).includes('create_national_focus_card'));
+});
+
+test('initialize instructions mention Personal Memory only when the grant allows it', async () => {
+  const f = fixture();
+
+  const noneInit = await (await f.post(readonlyUrl, rpc('initialize'), noneToken)).json();
+  assert.doesNotMatch(noneInit.result.instructions, /Personal Memory/);
+
+  const readInit = await (await f.post(readonlyUrl, rpc('initialize'), readToken)).json();
+  assert.match(readInit.result.instructions, /Personal Memory/);
+  assert.match(readInit.result.instructions, /get_personal_memory_index/);
+});
+
+test('calling a Personal Memory tool without access returns HTTP 403 insufficient_scope', async () => {
+  const f = fixture();
+
+  for (const name of [INDEX_TOOL, ENTRIES_TOOL]) {
+    const response = await f.post(readonlyUrl, rpc('tools/call', { name, arguments: {} }), noneToken);
+    assert.equal(response.status, 403);
+    const body = await response.json();
+    assert.equal(body.error, 'insufficient_scope');
+    assert.match(body.recovery, /Personal Memory/);
+  }
+
+  // A grant revoked between the request-level check and the SQL read surfaces
+  // the same contract instead of a generic 503.
+  f.failNextRpc(new StoreError('PT403'));
+  const raced = await f.post(
+    readonlyUrl,
+    rpc('tools/call', { name: INDEX_TOOL, arguments: {} }),
+    readToken,
+  );
+  assert.equal(raced.status, 403);
+  assert.equal((await raced.json()).error, 'insufficient_scope');
+});
+
+test('get_personal_memory_index returns the summary, a body-free directory, health hints and guidance', async () => {
+  const f = fixture();
+
+  const response = await (
+    await f.post(readonlyUrl, rpc('tools/call', { name: INDEX_TOOL, arguments: {} }), readToken)
+  ).json();
+  assert.equal(response.result.isError, false);
+  const index = response.result.structuredContent;
+  assert.equal(index.memory_revision, 3);
+  assert.equal(index.core_summary, memoryPayload().core_summary);
+  assert.equal(index.entries.length, 2);
+  assert.equal('content' in index.entries[0], false);
+  assert.equal(index.entries[0].title, '作息边界');
+  assert.equal(index.entries[0].char_count, 14);
+  assert.deepEqual(index.health_hints, memoryPayload().health_hints);
+  assert.equal(index.skill_guidance.recommended_skill, 'personal-memory');
+
+  // The SQL read receives only the token hash and the tool name.
+  const call = f.calls.find((item) => item.name === 'get_personal_memory_index');
+  assert.deepEqual(Object.keys(call!.args).sort(), ['p_token_hash', 'p_tool_name']);
+  assert.equal(call!.args.p_tool_name, INDEX_TOOL);
+});
+
+test('get_personal_memory_entries fetches by entry_ids and fetches all when omitted', async () => {
+  const f = fixture();
+
+  const selected = await (
+    await f.post(
+      readonlyUrl,
+      rpc('tools/call', { name: ENTRIES_TOOL, arguments: { entry_ids: [entryTwoId] } }),
+      readToken,
+    )
+  ).json();
+  assert.equal(selected.result.isError, false);
+  assert.equal(selected.result.structuredContent.entries.length, 1);
+  assert.equal(selected.result.structuredContent.entries[0].id, entryTwoId);
+  assert.match(selected.result.structuredContent.entries[0].content, /BODY_SECRET_TWO/);
+
+  const all = await (
+    await f.post(readonlyUrl, rpc('tools/call', { name: ENTRIES_TOOL, arguments: {} }), readToken)
+  ).json();
+  assert.equal(all.result.structuredContent.entries.length, 2);
+
+  const forwarded = f.calls.filter((item) => item.name === 'get_personal_memory_entries');
+  assert.deepEqual(forwarded[0].args.p_entry_ids, [entryTwoId]);
+  assert.equal('p_entry_ids' in forwarded[1].args, false);
+});
+
+test('get_personal_memory_entries rejects malformed entry_ids', async () => {
+  const f = fixture();
+  const tooMany = Array.from({ length: 31 }, (_, index) => `entry-${index}`);
+
+  for (const entryIds of [[], tooMany, 'not-an-array', [42]]) {
+    const response = await (
+      await f.post(
+        readonlyUrl,
+        rpc('tools/call', { name: ENTRIES_TOOL, arguments: { entry_ids: entryIds } }),
+        readToken,
+      )
+    ).json();
+    assert.equal(response.error.code, -32602);
+  }
+});
+
+test('Personal Memory never appears in MCP resources', async () => {
+  const f = fixture();
+
+  const list = await (await f.post(readonlyUrl, rpc('resources/list'), readToken)).json();
+  assert.ok(
+    list.result.resources.every(
+      (resource: { uri: string; name: string }) =>
+        !resource.uri.includes('personal-memory') && !resource.name.includes('Personal Memory'),
+    ),
+  );
+
+  const read = await (
+    await f.post(
+      readonlyUrl,
+      rpc('resources/read', { uri: 'pacta://personal-memory/index' }),
+      readToken,
+    )
+  ).json();
+  assert.equal(read.error.code, -32602);
+});
+
+test('a suspended or revoked token cannot read Personal Memory', async () => {
+  const f = fixture();
+  f.setDenied();
+
+  const response = await f.post(
+    readonlyUrl,
+    rpc('tools/call', { name: INDEX_TOOL, arguments: {} }),
+    readToken,
+  );
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, 'invalid_token');
+});

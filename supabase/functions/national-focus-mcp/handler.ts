@@ -27,6 +27,7 @@ export const READONLY_SCOPE = 'national_focus:read';
 export const READWRITE_SCOPE = 'national_focus:readwrite';
 
 export type McpEndpointMode = 'readonly' | 'readwrite';
+export type MemoryAccess = 'none' | 'read' | 'readwrite';
 
 export interface Store {
   rpc(name: string, args: Record<string, unknown>): Promise<unknown>;
@@ -490,6 +491,35 @@ const READWRITE_TOOLS = [
   batchMutateTool,
 ];
 
+const memoryIndexTool = {
+  name: 'get_personal_memory_index',
+  description:
+    'Read the user\'s account-level Personal Memory index: memory_revision, updated_at, the full core summary, a directory of topic entries (id, title, kind, when_to_read, char_count, updated_at — never content), deterministic health_hints and skill guidance. Read this at session start, then fetch only the entries whose when_to_read matches the task via get_personal_memory_entries.',
+  inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+};
+
+const memoryEntriesTool = {
+  name: 'get_personal_memory_entries',
+  description:
+    'Read full Personal Memory topic entries. Pass entry_ids (1–30 UUIDs) to batch-fetch only the entries relevant to this task, or omit entry_ids to fetch all entries for review or pruning. Unknown ids are reported in missing_entry_ids. Use the index directory (when_to_read pointers) to choose ids instead of loading everything.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      entry_ids: {
+        type: 'array',
+        minItems: 1,
+        maxItems: 30,
+        items: { type: 'string', format: 'uuid' },
+      },
+    },
+    additionalProperties: false,
+  },
+  annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+};
+
+const MEMORY_TOOLS = [memoryIndexTool, memoryEntriesTool];
+
 const WRITE_TOOL_NAMES = new Set([
   createCardTool.name,
   updateCardTool.name,
@@ -597,6 +627,65 @@ const SKILL_GUIDANCE = {
   resources: BUNDLED_SKILLS.flatMap((s) => [s.uri, ...s.references.map((r) => r.uri)]),
 };
 
+// Personal Memory projections: the SQL functions return the authoritative
+// payload; the handler only narrows it to the documented contract so an
+// unexpected extra key from the database never reaches a client.
+function projectPersonalMemoryIndex(value: unknown): Record<string, unknown> {
+  if (!object(value)) throw new StoreError('unavailable');
+  const entries = Array.isArray(value.entries) ? value.entries : [];
+  return {
+    contract_version: 1,
+    status: typeof value.status === 'string' ? value.status : 'available',
+    memory_revision: Number.isSafeInteger(value.memory_revision) ? value.memory_revision : 0,
+    updated_at: typeof value.updated_at === 'string' ? value.updated_at : null,
+    core_summary: typeof value.core_summary === 'string' ? value.core_summary : '',
+    entries: entries.filter(object).map((entry) => ({
+      id: String(entry.id ?? ''),
+      title: String(entry.title ?? ''),
+      kind: String(entry.kind ?? ''),
+      when_to_read: String(entry.when_to_read ?? ''),
+      char_count: Number.isSafeInteger(entry.char_count) ? entry.char_count : 0,
+      updated_at: typeof entry.updated_at === 'string' ? entry.updated_at : null,
+    })),
+    health_hints: Array.isArray(value.health_hints)
+      ? value.health_hints.filter(object).map((hint) => ({
+          code: String(hint.code ?? ''),
+          message: String(hint.message ?? ''),
+        }))
+      : [],
+    skill_guidance: object(value.skill_guidance)
+      ? {
+          recommended_skill: String(value.skill_guidance.recommended_skill ?? ''),
+          guidance: String(value.skill_guidance.guidance ?? ''),
+        }
+      : null,
+  };
+}
+
+function projectPersonalMemoryEntries(value: unknown): Record<string, unknown> {
+  if (!object(value)) throw new StoreError('unavailable');
+  const entries = Array.isArray(value.entries) ? value.entries : [];
+  return {
+    contract_version: 1,
+    status: typeof value.status === 'string' ? value.status : 'available',
+    memory_revision: Number.isSafeInteger(value.memory_revision) ? value.memory_revision : 0,
+    updated_at: typeof value.updated_at === 'string' ? value.updated_at : null,
+    entries: entries.filter(object).map((entry) => ({
+      id: String(entry.id ?? ''),
+      title: String(entry.title ?? ''),
+      kind: String(entry.kind ?? ''),
+      when_to_read: String(entry.when_to_read ?? ''),
+      content: String(entry.content ?? ''),
+      char_count: Number.isSafeInteger(entry.char_count) ? entry.char_count : 0,
+      created_at: typeof entry.created_at === 'string' ? entry.created_at : null,
+      updated_at: typeof entry.updated_at === 'string' ? entry.updated_at : null,
+    })),
+    missing_entry_ids: Array.isArray(value.missing_entry_ids)
+      ? value.missing_entry_ids.map((id) => String(id))
+      : [],
+  };
+}
+
 function buildPromptSkillMessages(referencePath: string) {
   const skill = BUNDLED_SKILLS.find((s) => s.name === 'better-national-focus') ?? BUNDLED_SKILLS[0];
   if (!skill) return [];
@@ -625,7 +714,7 @@ function buildPromptSkillMessages(referencePath: string) {
   return messages;
 }
 
-function buildInstructions(mode: McpEndpointMode): string {
+function buildInstructions(mode: McpEndpointMode, memoryAccess: MemoryAccess): string {
   const skillsSummary = BUNDLED_SKILLS.map((s) => {
     const refs = s.references.map((r) => r.path).join(', ');
     return `${s.name} (${s.uri}${refs ? `; references: ${refs}` : ''}): ${s.description}`;
@@ -638,6 +727,11 @@ function buildInstructions(mode: McpEndpointMode): string {
     `Built-in skills (${skillsSummary}): read SKILL.md first via get_skill({ "name": "better-national-focus" }) and load only the needed reference file(s) via get_skill({ "name": "better-national-focus", "reference": "references/..." }).`,
     'list_national_focus_failures returns compact summaries by default; call get_national_focus_failure(event_id, expected_revision) for frozen tree details (frozen cards and frozen groups). Call list_national_focus_icons to pick semantic icon_key values.',
     'National Focus groups (国策组) are N-of-M fault-tolerant containers: members are flat atomic cards, the derived state is lit when lit_count >= min_required_count, pending_today_confirmation when lit + pending reaches it, and extinguished otherwise. Exceeding tolerance cascades to downstream nodes only, never to sibling members.',
+    ...(memoryAccess === 'none'
+      ? []
+      : [
+          'Personal Memory is enabled for this connection: call get_personal_memory_index at session start, then get_personal_memory_entries with only the entry_ids whose when_to_read matches the task. Personal Memory lives in the user\'s Pacta cloud account and reaches this agent only through this explicitly granted connection; never repeat its content unprompted.',
+        ]),
     mode === 'readwrite'
       ? 'Pre-write gate: align card drafts and verify snapshot freshness (source_device/uploaded_at) with the user before calling any write tool. Prefer batch_mutate_national_focus for multi-card edits (commit new cards to Library in batch 1 before moving or grouping them in batch 2); it also accepts create_group / update_group / set_group_members / disband_group so a structure and its members land in one atomic revision. Writes require expected_revision, create cloud backups, never alter lighting state/streaks/successful_days/failure history — group membership changes keep every card state exactly as it was — and require manual download in Pacta App.'
       : 'This endpoint is strictly read-only; propose edits as card drafts for the user to apply manually.',
@@ -675,6 +769,13 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
       recovery: 'This token is read-only. Create a read-write token in Pacta App or connect to /mcp/readonly.',
     });
 
+  const forbiddenMemoryScope = () =>
+    reply(403, {
+      error: 'insufficient_scope',
+      recovery:
+        'This connection has no Personal Memory access. Enable memory access (read or readwrite) for it in Pacta App: Open Capabilities.',
+    });
+
   return async (request) => {
     const url = new URL(request.url);
     const origin = request.headers.get('Origin');
@@ -707,6 +808,14 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
         p_token_hash: tokenHash,
         p_required_scope: requiredScope,
       });
+      // Personal Memory access is orthogonal to the National Focus endpoint
+      // mode: it is read from the grant row on every request, so an in-place
+      // memory_access change takes effect on the next call.
+      const memoryAccessValue = object(metadata) ? metadata.memory_access : undefined;
+      const memoryAccess: MemoryAccess =
+        memoryAccessValue === 'read' || memoryAccessValue === 'readwrite'
+          ? memoryAccessValue
+          : 'none';
 
       if (request.method === 'GET' || request.method === 'DELETE') {
         return reply(405, { error: 'method_not_allowed' }, { Allow: 'POST' });
@@ -751,13 +860,15 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
           protocolVersion: version,
           serverInfo: { name: 'pacta-national-focus', version: '5.0.0' },
           capabilities: { tools: {}, resources: {}, prompts: {} },
-          instructions: buildInstructions(mode),
+          instructions: buildInstructions(mode, memoryAccess),
         });
       }
 
       if (b.method === 'ping') return result({});
 
-      const activeTools = mode === 'readwrite' ? READWRITE_TOOLS : READONLY_TOOLS;
+      const endpointTools = mode === 'readwrite' ? READWRITE_TOOLS : READONLY_TOOLS;
+      const activeTools =
+        memoryAccess === 'none' ? endpointTools : [...endpointTools, ...MEMORY_TOOLS];
       const activeToolNames = new Set(activeTools.map((item) => item.name));
 
       if (b.method === 'tools/list') return result({ tools: activeTools });
@@ -850,6 +961,17 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
       }
 
       if (b.method !== 'tools/call') return failure(-32601, 'Method not found');
+      const memoryToolNames = new Set(MEMORY_TOOLS.map((item) => item.name));
+      if (
+        object(b.params)
+        && typeof b.params.name === 'string'
+        && memoryToolNames.has(b.params.name)
+        && memoryAccess === 'none'
+      ) {
+        // Hidden from tools/list, and rejected server-side even when a client
+        // remembers the name from an earlier grant.
+        return forbiddenMemoryScope();
+      }
       if (
         !object(b.params)
         || typeof b.params.name !== 'string'
@@ -882,6 +1004,37 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
           // Best-effort read audit never masks successful reads.
         }
       };
+
+      if (name === memoryIndexTool.name) {
+        if (Object.keys(args).length > 0) return failure(-32602, 'Invalid tool arguments');
+        const raw = await store.rpc('get_personal_memory_index', {
+          p_token_hash: tokenHash,
+          p_tool_name: name,
+        });
+        return toolResult(projectPersonalMemoryIndex(raw));
+      }
+
+      if (name === memoryEntriesTool.name) {
+        const allowed = new Set(['entry_ids']);
+        const entryIds = args.entry_ids;
+        const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        if (
+          Object.keys(args).some((k) => !allowed.has(k))
+          || (entryIds !== undefined
+            && (!Array.isArray(entryIds)
+              || entryIds.length < 1
+              || entryIds.length > 30
+              || entryIds.some((id) => typeof id !== 'string' || !uuidPattern.test(id))))
+        ) {
+          return failure(-32602, 'Invalid tool arguments');
+        }
+        const raw = await store.rpc('get_personal_memory_entries', {
+          p_token_hash: tokenHash,
+          ...(entryIds === undefined ? {} : { p_entry_ids: entryIds }),
+          p_tool_name: name,
+        });
+        return toolResult(projectPersonalMemoryEntries(raw));
+      }
 
       if (name === listIconsTool.name) {
         const allowed = new Set(['category']);
@@ -1546,6 +1699,7 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
       if (e instanceof StoreError) {
         if (e.code === 'PT429') return reply(429, { error: 'temporarily_unavailable' });
         if (e.code === '28000') return unauthorized();
+        if (e.code === 'PT403') return forbiddenMemoryScope();
         if (e.code === '42501') return forbiddenScope();
         if (e.code === 'PT426') {
           return reply(409, {
