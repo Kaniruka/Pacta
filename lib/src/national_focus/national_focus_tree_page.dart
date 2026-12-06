@@ -45,6 +45,7 @@ class NationalFocusTreePage extends StatefulWidget {
     this.onNotificationCapabilityUse,
     this.displayTimeZoneLoader,
     this.now,
+    this.deviceOffsetOverride,
     this.scheduleRepository,
     this.scheduleGoalsLoader,
   });
@@ -62,6 +63,9 @@ class NationalFocusTreePage extends StatefulWidget {
   final VoidCallback? onNotificationCapabilityUse;
   final Future<String?> Function()? displayTimeZoneLoader;
   final DateTime Function()? now;
+
+  /// 测试用设备时区偏移覆盖；生产环境为 null，沿用本机时区偏移。
+  final Duration? deviceOffsetOverride;
 
   /// 日程仓储；为空时卡片详情页不显示「点亮计划」区。
   final ScheduleRepository? scheduleRepository;
@@ -456,6 +460,7 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
   String get _checkpointSummary => AccountTimeZones.formatCheckpointComparison(
     accountTimeZoneId: _checkpointTimeZoneId,
     referenceUtc: _now,
+    deviceOffsetOverride: widget.deviceOffsetOverride,
   );
 
   Future<void> _refreshCheckpointState() async {

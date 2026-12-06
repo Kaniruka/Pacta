@@ -79,6 +79,7 @@ void main() {
     Size size = const Size(390, 900),
     Brightness brightness = Brightness.light,
     double textScale = 1,
+    Duration? deviceOffsetOverride,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -92,7 +93,12 @@ void main() {
               .copyWith(textScaler: TextScaler.linear(textScale)),
           child: child!,
         ),
-        home: Scaffold(body: NationalFocusTreePage(repository: repository)),
+        home: Scaffold(
+          body: NationalFocusTreePage(
+            repository: repository,
+            deviceOffsetOverride: deviceOffsetOverride,
+          ),
+        ),
       ),
     );
     await settle(tester);
@@ -904,7 +910,14 @@ void main() {
         treeTest('顶部工具栏在 $size $brightness 下单行对齐，窄屏摘要齐左折行', (tester) async {
           await placedCard('占位卡片');
 
-          await pumpTree(tester, size: size, brightness: brightness);
+          // 固定设备偏移与默认账号时区（Asia/Shanghai, UTC+8）一致，确保在 UTC
+          // 等任意宿主时区下稳定验证同偏移工具栏布局。
+          await pumpTree(
+            tester,
+            size: size,
+            brightness: brightness,
+            deviceOffsetOverride: const Duration(hours: 8),
+          );
 
           final viewRect = tester.getRect(find.text('简洁视图').first);
           final libraryFinder = find.byKey(
@@ -970,6 +983,39 @@ void main() {
         });
       }
     }
+
+    treeTest('跨时区设备（UTC 宿主 + 默认东八区账号）下每日结算对照文案齐左折行且无溢出', (tester) async {
+      await placedCard('占位卡片');
+
+      await pumpTree(
+        tester,
+        size: const Size(411, 891),
+        brightness: Brightness.dark,
+        deviceOffsetOverride: Duration.zero,
+      );
+
+      final viewRect = tester.getRect(find.text('简洁视图').first);
+      final createRect = tester.getRect(
+        find.byKey(const ValueKey('national-focus-create-menu')),
+      );
+      final summaryFinder = find.byKey(
+        const ValueKey('national-focus-checkpoint-summary'),
+      );
+      final summaryRect = tester.getRect(summaryFinder);
+
+      expect(
+        tester.widget<Text>(summaryFinder).data,
+        '每日结算：账号时区 04:00（当前设备时间 前日 20:00）',
+      );
+      expect(
+        summaryRect.top,
+        greaterThanOrEqualTo(createRect.bottom - 1.0),
+        reason: '跨时区超长对照文案在 411dp 下应整段齐左折到工具栏下方',
+      );
+      expect(summaryRect.left, lessThanOrEqualTo(viewRect.left + 1.0));
+      expect(summaryRect.right, lessThanOrEqualTo(411.0));
+      expect(tester.takeException(), isNull);
+    });
 
     treeTest('点击统一 + 入口可选择新建卡片并进入卡片编辑器', (tester) async {
       await placedCard('占位卡片');
