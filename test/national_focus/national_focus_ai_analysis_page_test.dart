@@ -102,6 +102,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('读写'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.widgetWithText(ChoiceChip, '永不过期'));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ChoiceChip, '永不过期'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(submitButton);
@@ -143,8 +145,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ChoiceChip, 'DSH').last);
     await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('national-focus-ai-ttl-custom')),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(
       find.byKey(const ValueKey('national-focus-ai-ttl-custom')),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('national-focus-ai-ttl-custom-value')),
     );
     await tester.pumpAndSettle();
     await tester.enterText(
@@ -174,6 +184,158 @@ void main() {
     await tester.pumpAndSettle();
     expect(grants.revokeAllCalls, 1);
     expect(find.text('尚未创建连接'), findsOneWidget);
+  });
+
+  testWidgets('创建连接默认不可访问个人记忆，只读主权限不能选择可读写记忆', (tester) async {
+    final grants = _FakeNationalFocusAiGrantRepository();
+
+    await tester.pumpWidget(
+      PactaApp(
+        authRepository: FakeAuthRepository()..signedInUser = 'user@example.com',
+        nationalFocusMcpUrl: mcpUrl,
+        nationalFocusAiGrantRepositoryFactory: (_) => grants,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _openMyAiPage(tester);
+
+    await tester.tap(find.byKey(const ValueKey('national-focus-ai-create')));
+    await tester.pumpAndSettle();
+    final memorySelector = find.byKey(
+      const ValueKey('national-focus-ai-memory-access'),
+    );
+    await tester.ensureVisible(memorySelector);
+    await tester.pumpAndSettle();
+
+    // 默认主权限为只读：记忆权限默认不可访问，可读写段不可选。
+    final initial = tester.widget<SegmentedButton<GrantMemoryAccess>>(
+      memorySelector,
+    );
+    expect(initial.selected, {GrantMemoryAccess.none});
+    final readWriteSegment = initial.segments
+        .where((segment) => segment.value == GrantMemoryAccess.readWrite)
+        .single;
+    expect(readWriteSegment.enabled, isFalse);
+
+    await tester.tap(find.text('可读写记忆'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<SegmentedButton<GrantMemoryAccess>>(memorySelector)
+          .selected,
+      {GrantMemoryAccess.none},
+    );
+
+    // 切到可读写主权限后可以选可读写记忆；再切回只读时收敛为仅读。
+    await tester.tap(find.text('读写'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('可读写记忆'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<SegmentedButton<GrantMemoryAccess>>(memorySelector)
+          .selected,
+      {GrantMemoryAccess.readWrite},
+    );
+    await tester.tap(find.text('只读'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<SegmentedButton<GrantMemoryAccess>>(memorySelector)
+          .selected,
+      {GrantMemoryAccess.read},
+    );
+
+    final submitButton = find.byKey(
+      const ValueKey('national-focus-ai-submit-create'),
+    );
+    await tester.ensureVisible(submitButton);
+    await tester.pumpAndSettle();
+    await tester.tap(submitButton);
+    await tester.pumpAndSettle();
+
+    expect(grants.createdCalls.length, 1);
+    expect(grants.createdCalls.first.scope, NationalFocusAiScope.read);
+    expect(grants.createdCalls.first.memoryAccess, GrantMemoryAccess.read);
+  });
+
+  testWidgets('生效中连接就地调整记忆权限并提示外部客户端可能需要重连', (tester) async {
+    final now = DateTime.now().toUtc();
+    final grants = _FakeNationalFocusAiGrantRepository()
+      ..grants.addAll([
+        NationalFocusAiGrant(
+          id: 'memory-none',
+          label: '只读连接',
+          agentPreset: 'codex',
+          scope: NationalFocusAiScope.read,
+          tokenPrefix: 'pacta_mcp_mn...',
+          createdAt: now.subtract(const Duration(days: 1)),
+          memoryAccess: GrantMemoryAccess.none,
+        ),
+        NationalFocusAiGrant(
+          id: 'memory-read',
+          label: '读写连接',
+          agentPreset: 'dsh',
+          scope: NationalFocusAiScope.readWrite,
+          tokenPrefix: 'pacta_mcp_mr...',
+          createdAt: now.subtract(const Duration(days: 2)),
+          memoryAccess: GrantMemoryAccess.none,
+        ),
+      ]);
+
+    await tester.pumpWidget(
+      PactaApp(
+        authRepository: FakeAuthRepository()..signedInUser = 'user@example.com',
+        nationalFocusMcpUrl: mcpUrl,
+        nationalFocusAiGrantRepositoryFactory: (_) => grants,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final page = await _openMyAiPage(tester);
+
+    expect(find.text('不可访问'), findsNWidgets(2));
+
+    // 只读连接只能提升到仅读记忆：菜单里的可读写项被禁用。
+    await _scrollUntilVisible(
+      tester,
+      page,
+      find.byKey(const ValueKey('national-focus-ai-memory-access-memory-none')),
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('national-focus-ai-memory-access-memory-none')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('仅读记忆'));
+    await tester.pumpAndSettle();
+    expect(grants.setMemoryAccessCalls, [
+      ('memory-none', GrantMemoryAccess.read),
+    ]);
+    expect(find.text('仅读记忆'), findsOneWidget);
+    expect(find.text('已连接的外部客户端可能需要重连或刷新工具列表才能看到新工具'), findsOneWidget);
+
+    // 读写连接可以提升到可读写记忆。
+    await tester.tap(
+      find.byKey(const ValueKey('national-focus-ai-memory-access-memory-read')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('可读写记忆'));
+    await tester.pumpAndSettle();
+    expect(grants.setMemoryAccessCalls.last, (
+      'memory-read',
+      GrantMemoryAccess.readWrite,
+    ));
+    expect(find.text('可读写记忆'), findsOneWidget);
+
+    // 失败时不破坏当前行。
+    grants.setMemoryAccessError = NationalFocusAiAccessError('42501');
+    await tester.tap(
+      find.byKey(const ValueKey('national-focus-ai-memory-access-memory-read')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('不可访问').last);
+    await tester.pumpAndSettle();
+    expect(find.text('可读写记忆'), findsOneWidget);
+    expect(find.text('当前账号状态不允许执行此操作，请重新登录后重试。'), findsOneWidget);
   });
 
   testWidgets('自然过期的连接默认折叠在底部，支持单条删除与一键清空', (tester) async {
@@ -402,11 +564,18 @@ void main() {
 }
 
 class _CreatedArgs {
-  const _CreatedArgs(this.label, this.scope, this.ttl, this.agentPreset);
+  const _CreatedArgs(
+    this.label,
+    this.scope,
+    this.ttl,
+    this.agentPreset,
+    this.memoryAccess,
+  );
   final String label;
   final NationalFocusAiScope scope;
   final Duration? ttl;
   final String? agentPreset;
+  final GrantMemoryAccess memoryAccess;
 }
 
 class _FakeNationalFocusAiGrantRepository
@@ -416,9 +585,11 @@ class _FakeNationalFocusAiGrantRepository
   final createdCalls = <_CreatedArgs>[];
   final revokeCalls = <String>[];
   final deleteCalls = <String>[];
+  final setMemoryAccessCalls = <(String, GrantMemoryAccess)>[];
   int revokeAllCalls = 0;
   int clearExpiredCalls = 0;
   Object? listError;
+  Object? setMemoryAccessError;
   int listCalls = 0;
 
   @override
@@ -435,8 +606,11 @@ class _FakeNationalFocusAiGrantRepository
     required NationalFocusAiScope scope,
     Duration? ttl,
     String? agentPreset,
+    GrantMemoryAccess memoryAccess = GrantMemoryAccess.none,
   }) async {
-    createdCalls.add(_CreatedArgs(label, scope, ttl, agentPreset));
+    createdCalls.add(
+      _CreatedArgs(label, scope, ttl, agentPreset, memoryAccess),
+    );
     final now = DateTime.now().toUtc();
     final id = 'grant-${grants.length + 1}';
     final token = 'pacta_mcp_${id.padRight(64, 'a').substring(0, 64)}';
@@ -448,9 +622,24 @@ class _FakeNationalFocusAiGrantRepository
       tokenPrefix: '${token.substring(0, 14)}...',
       createdAt: now,
       expiresAt: ttl == null ? null : now.add(ttl),
+      memoryAccess: memoryAccess,
     );
     grants.insert(0, grant);
     return CreatedNationalFocusAiGrant(grant: grant, token: token);
+  }
+
+  @override
+  Future<NationalFocusAiGrant> setMemoryAccess(
+    String grantId,
+    GrantMemoryAccess access,
+  ) async {
+    setMemoryAccessCalls.add((grantId, access));
+    final error = setMemoryAccessError;
+    if (error != null) throw error;
+    final index = grants.indexWhere((grant) => grant.id == grantId);
+    if (index < 0) throw StateError('grant unavailable');
+    grants[index] = grants[index].copyWith(memoryAccess: access);
+    return grants[index];
   }
 
   @override

@@ -187,6 +187,7 @@ class _DeviceNationalFocusAiGrantRepository
     required NationalFocusAiScope scope,
     Duration? ttl,
     String? agentPreset,
+    GrantMemoryAccess memoryAccess = GrantMemoryAccess.none,
   }) async {
     final now = DateTime.now().toUtc();
     final token = 'pacta_mcp_${'d'.padRight(64, 'd')}';
@@ -195,12 +196,25 @@ class _DeviceNationalFocusAiGrantRepository
       label: label,
       agentPreset: agentPreset,
       scope: scope,
+      memoryAccess: memoryAccess,
       tokenPrefix: '${token.substring(0, 14)}...',
       createdAt: now,
       expiresAt: ttl == null ? null : now.add(ttl),
     );
     _grants.add(grant);
     return CreatedNationalFocusAiGrant(grant: grant, token: token);
+  }
+
+  @override
+  Future<NationalFocusAiGrant> setMemoryAccess(
+    String grantId,
+    GrantMemoryAccess access,
+  ) async {
+    final index = _grants.indexWhere((grant) => grant.id == grantId);
+    if (index == -1) throw StateError('grant not found');
+    final updated = _grants[index].copyWith(memoryAccess: access);
+    _grants[index] = updated;
+    return updated;
   }
 
   @override

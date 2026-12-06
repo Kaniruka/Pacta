@@ -20,6 +20,7 @@ import 'src/national_focus/national_focus_ai_access.dart';
 import 'src/national_focus/national_focus_repository.dart';
 import 'src/notifications/focus_notification_service.dart';
 import 'src/notifications/schedule_reminder_plan.dart';
+import 'src/personal_memory/personal_memory_repository.dart';
 import 'src/profile/profile_remote.dart';
 import 'src/profile/profile_repository.dart';
 import 'src/schedules/schedule_repository.dart';
@@ -69,6 +70,8 @@ Future<void> main() async {
   ProfileRemote profileRemote = const UnavailableProfileRemote();
   NationalFocusAiGrantRepository Function(String userId)?
   nationalFocusAiGrantRepositoryFactory;
+  PersonalMemoryRepository Function(String userId)?
+  personalMemoryRepositoryFactory;
   if (url.isNotEmpty && key.isNotEmpty) {
     await Supabase.initialize(url: url, publishableKey: key);
     repository = SupabaseAuthRepository(Supabase.instance.client);
@@ -79,6 +82,14 @@ Future<void> main() async {
           client: Supabase.instance.client,
           userId: userId,
         );
+    personalMemoryRepositoryFactory = (userId) => LocalPersonalMemoryRepository(
+      userId: userId,
+      remote: SupabasePersonalMemoryRemote(
+        client: Supabase.instance.client,
+        userId: userId,
+      ),
+      cacheStore: const SharedPreferencesPersonalMemoryCacheStore(),
+    );
   }
   final purgeCleanupRepository = UserPurgeCleanupRepository(
     authRepository: repository,
@@ -90,6 +101,7 @@ Future<void> main() async {
       nationalFocusMcpUrl: _nationalFocusMcpUrl(url),
       nationalFocusAiGrantRepositoryFactory:
           nationalFocusAiGrantRepositoryFactory,
+      personalMemoryRepositoryFactory: personalMemoryRepositoryFactory,
       userPurgeCleanupRepository: purgeCleanupRepository,
       focusNotificationService: focusNotificationService,
       taskRepositoryFactory: (userId) => LocalTaskRepository(
@@ -190,6 +202,7 @@ class PactaApp extends StatelessWidget {
     required this.authRepository,
     this.nationalFocusMcpUrl,
     this.nationalFocusAiGrantRepositoryFactory,
+    this.personalMemoryRepositoryFactory,
     this.userPurgeCleanupRepository,
     this.focusNotificationService,
     this.taskRepositoryFactory,
@@ -236,6 +249,8 @@ class PactaApp extends StatelessWidget {
   final String? nationalFocusMcpUrl;
   final NationalFocusAiGrantRepository Function(String userId)?
   nationalFocusAiGrantRepositoryFactory;
+  final PersonalMemoryRepository Function(String userId)?
+  personalMemoryRepositoryFactory;
   final UserPurgeCleanupRepository? userPurgeCleanupRepository;
   final FocusNotificationService? focusNotificationService;
   final TaskRepository Function(String userId)? taskRepositoryFactory;
@@ -273,6 +288,9 @@ class PactaApp extends StatelessWidget {
         nationalFocusMcpUrlProvider.overrideWithValue(nationalFocusMcpUrl),
         nationalFocusAiGrantRepositoryFactoryProvider.overrideWithValue(
           nationalFocusAiGrantRepositoryFactory,
+        ),
+        personalMemoryRepositoryFactoryProvider.overrideWithValue(
+          personalMemoryRepositoryFactory,
         ),
         userPurgeCleanupRepositoryProvider.overrideWithValue(
           userPurgeCleanupRepository,

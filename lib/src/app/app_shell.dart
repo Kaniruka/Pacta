@@ -376,6 +376,7 @@ class _AppShellState extends ConsumerState<AppShell>
           onOpenSync: () => openAiManualSync(context, ref),
           mcpUrl: ref.read(nationalFocusMcpUrlProvider),
           repository: ref.read(nationalFocusAiGrantRepositoryProvider),
+          personalMemoryRepository: ref.read(personalMemoryRepositoryProvider),
           accountTimeZoneIdLoader: () async =>
               (await ref.read(profileRepositoryProvider).getProfile())
                   .displayTimeZoneId,

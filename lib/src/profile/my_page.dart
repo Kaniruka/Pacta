@@ -77,6 +77,7 @@ class MyPage extends ConsumerWidget {
           onOpenSync: () => openAiManualSync(context, ref),
           mcpUrl: ref.watch(nationalFocusMcpUrlProvider),
           repository: ref.watch(nationalFocusAiGrantRepositoryProvider),
+          personalMemoryRepository: ref.watch(personalMemoryRepositoryProvider),
           accountTimeZoneIdLoader: () async =>
               (await ref.read(profileRepositoryProvider).getProfile())
                   .displayTimeZoneId,

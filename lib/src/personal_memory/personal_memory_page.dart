@@ -1,0 +1,1191 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../national_focus/national_focus_shared_widgets.dart';
+import '../theme/pacta_fonts.dart';
+import '../theme/pacta_icon_sizes.dart';
+import '../theme/pacta_spacing.dart';
+import '../theme/pacta_surfaces.dart';
+import '../ui/pacta_date_format.dart';
+import '../ui/pacta_error_text.dart';
+import '../ui/pacta_grouped_list.dart';
+import 'personal_memory_repository.dart';
+
+/// 空态主引导语：让用户先为连接开启「可读写记忆」，再粘贴给 AI 启动
+/// `grill-me` 深度梳理。一键复制是空态的主操作。
+const String personalMemoryGrillPrompt =
+    '请先为我在 Pacta 开放能力里连接的这个 AI 开启「可读写记忆」权限，然后使用 personal-memory 技能，'
+    '用 grill-me 的方式和我做一次深度梳理访谈：帮我把长期、可复用的个人背景（作息与精力节律、'
+    '环境干扰、信息流灰区边界、反复踩过的坑、需要避开的约束）逐条问透，'
+    '先达成一致理解再整理成核心摘要与主题记忆条目，并逐条和我确认后再写入个人记忆。';
+
+/// 「开放能力」内的独立入口卡：摘要状态 + 条目数，整行进入《个人记忆》。
+class PersonalMemoryEntryCard extends StatelessWidget {
+  const PersonalMemoryEntryCard({
+    super.key,
+    required this.repository,
+    this.accountTimeZoneIdLoader,
+  });
+
+  final PersonalMemoryRepository? repository;
+  final Future<String?> Function()? accountTimeZoneIdLoader;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const PactaSectionHeader(title: '个人记忆'),
+      PactaGroupedList(
+        children: [
+          _PersonalMemoryEntryTile(
+            repository: repository,
+            accountTimeZoneIdLoader: accountTimeZoneIdLoader,
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+class _PersonalMemoryEntryTile extends StatefulWidget {
+  const _PersonalMemoryEntryTile({
+    required this.repository,
+    this.accountTimeZoneIdLoader,
+  });
+
+  final PersonalMemoryRepository? repository;
+  final Future<String?> Function()? accountTimeZoneIdLoader;
+
+  @override
+  State<_PersonalMemoryEntryTile> createState() =>
+      _PersonalMemoryEntryTileState();
+}
+
+class _PersonalMemoryEntryTileState extends State<_PersonalMemoryEntryTile> {
+  PersonalMemorySnapshot? _snapshot;
+  bool _loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadSummary());
+  }
+
+  Future<void> _loadSummary() async {
+    final repository = widget.repository;
+    if (repository == null || _loading) return;
+    setState(() => _loading = true);
+    try {
+      final snapshot = await repository.load();
+      if (!mounted) return;
+      setState(() => _snapshot = snapshot);
+    } catch (_) {
+      // 入口卡只做摘要：读取失败保持中性副标题，进入页面后再完整报错。
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  String get _subtitle {
+    final snapshot = _snapshot;
+    if (snapshot == null) return '核心摘要与主题记忆，按连接授权给外部 AI';
+    final memory = snapshot.memory;
+    if (memory.isEmpty) return '尚无内容，可从 AI 对话梳理建立';
+    final entryText = '${memory.entries.length} 条主题';
+    final stateText = memory.coreSummary.trim().isEmpty ? '未设置核心摘要' : '已设置核心摘要';
+    return '$stateText，$entryText';
+  }
+
+  @override
+  Widget build(BuildContext context) => PactaSettingsTile(
+    tileKey: const ValueKey('personal-memory-entry'),
+    leadingIcon: Icons.psychology_outlined,
+    title: '个人记忆',
+    subtitle: _subtitle,
+    subtitleMaxLines: 1,
+    onTap: () async {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => PersonalMemoryPage(
+            repository: widget.repository,
+            accountTimeZoneIdLoader: widget.accountTimeZoneIdLoader,
+          ),
+        ),
+      );
+      if (mounted) unawaited(_loadSummary());
+    },
+  );
+}
+
+/// 《个人记忆》主页面：核心摘要 + 主题条目，离线只读、联网 CAS 写入。
+///
+/// 空态主推一键复制 AI 梳理引导语；有内容态提供摘要编辑页与条目增删改，
+/// 顶栏 `ⓘ` 说明云端直存与第三方 AI 数据流向，刷新随时拉取最新版本。
+class PersonalMemoryPage extends StatefulWidget {
+  const PersonalMemoryPage({
+    super.key,
+    required this.repository,
+    this.accountTimeZoneIdLoader,
+  });
+
+  final PersonalMemoryRepository? repository;
+  final Future<String?> Function()? accountTimeZoneIdLoader;
+
+  @override
+  State<PersonalMemoryPage> createState() => _PersonalMemoryPageState();
+}
+
+class _PersonalMemoryPageState extends State<PersonalMemoryPage> {
+  final GlobalKey<TooltipState> _infoTooltipKey = GlobalKey<TooltipState>();
+  PersonalMemorySnapshot? _snapshot;
+  String? _loadError;
+  String? _actionMessage;
+  bool _loading = true;
+  bool _working = false;
+  String? _displayTimeZoneId;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadTimeZone());
+    unawaited(_reload());
+  }
+
+  Future<void> _loadTimeZone() async {
+    final loader = widget.accountTimeZoneIdLoader;
+    if (loader == null) return;
+    try {
+      final zone = await loader();
+      if (!mounted) return;
+      setState(() => _displayTimeZoneId = zone);
+    } catch (_) {
+      // 时区读取失败时回退到本机时区。
+    }
+  }
+
+  Future<void> _reload() async {
+    final repository = widget.repository;
+    if (repository == null) {
+      setState(() {
+        _loading = false;
+        _loadError = '云端服务尚未配置，个人记忆暂时无法读取。';
+      });
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _loadError = null;
+    });
+    try {
+      final snapshot = await repository.load();
+      if (!mounted) return;
+      setState(() {
+        _snapshot = snapshot;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _loadError = _friendlyError(error);
+      });
+    }
+  }
+
+  Future<void> _save({
+    required String coreSummary,
+    required List<PersonalMemoryEntry> entries,
+  }) async {
+    final repository = widget.repository;
+    final snapshot = _snapshot;
+    if (repository == null || snapshot == null || _working) return;
+    setState(() {
+      _working = true;
+      _actionMessage = null;
+    });
+    try {
+      final saved = await repository.save(
+        expectedRevision: snapshot.memory.revision,
+        coreSummary: coreSummary,
+        entries: entries,
+      );
+      if (!mounted) return;
+      setState(() {
+        _snapshot = saved;
+        _working = false;
+        _actionMessage = '个人记忆已保存。';
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _working = false;
+        _actionMessage = _friendlyError(error);
+      });
+      rethrow;
+    }
+  }
+
+  Future<void> _openCoreSummaryEditor() async {
+    final snapshot = _snapshot;
+    if (snapshot == null) return;
+    await Navigator.of(context).push<String>(
+      MaterialPageRoute<String>(
+        builder: (_) => _CoreSummaryEditorPage(
+          initialText: snapshot.memory.coreSummary,
+          onSave: (text) =>
+              _save(coreSummary: text, entries: snapshot.memory.entries),
+          onConflictReload: _reload,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openEntryEditor({PersonalMemoryEntry? entry}) async {
+    final snapshot = _snapshot;
+    if (snapshot == null || _working) return;
+    final entries = snapshot.memory.entries;
+    if (entry == null && entries.length >= personalMemoryMaxEntries) return;
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => _EntryEditorPage(
+          initialEntry: entry,
+          onSave: (draft) {
+            final next = <PersonalMemoryEntry>[];
+            var inserted = false;
+            for (final existing in entries) {
+              if (entry != null && existing.id == entry.id) {
+                next.add(draft);
+                inserted = true;
+              } else {
+                next.add(existing);
+              }
+            }
+            if (!inserted) next.add(draft);
+            return _save(
+              coreSummary: snapshot.memory.coreSummary,
+              entries: next,
+            );
+          },
+          onDelete: entry == null ? null : () => _deleteEntry(entry),
+          onConflictReload: _reload,
+        ),
+      ),
+    );
+    if (!mounted || saved != true) return;
+    setState(() {
+      _actionMessage ??= '个人记忆已更新。';
+    });
+  }
+
+  /// 删除确认在条目编辑器内发起，这里负责确认、整批保存与错误处理。
+  Future<bool> _deleteEntry(PersonalMemoryEntry entry) async {
+    final snapshot = _snapshot;
+    if (snapshot == null || _working || entry.id == null) return false;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('删除「${entry.title}」？'),
+        content: const Text('删除后该主题条目会从个人记忆移除；最近 15 版历史里仍可找回。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('确认删除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return false;
+    try {
+      await _save(
+        coreSummary: snapshot.memory.coreSummary,
+        entries: [
+          for (final existing in snapshot.memory.entries)
+            if (existing.id != entry.id) existing,
+        ],
+      );
+      if (mounted) setState(() => _actionMessage = '已删除「${entry.title}」。');
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  String _friendlyError(Object error) {
+    if (error is PersonalMemoryConflict) {
+      return '内容已在别处更新，请刷新后重试。';
+    }
+    if (error is PersonalMemoryOfflineError) {
+      return '当前处于离线状态，个人记忆只能查看本机缓存；联网后才能保存。';
+    }
+    if (error is PersonalMemoryAccessError) {
+      switch (error.code) {
+        case '42501':
+          return '当前账号状态不允许修改个人记忆，请重新登录后重试。';
+        case 'PT403':
+          return '该操作的记忆权限不足，请检查连接设置后重试。';
+        case '22023':
+          return '内容不符合个人记忆的格式要求，请检查长度与必填项。';
+      }
+    }
+    return formatUserError(error, fallback: '个人记忆操作未完成，请检查网络后重试。');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final snapshot = _snapshot;
+    return PactaSurfaces.wrapIfMissing(
+      context,
+      Scaffold(
+        appBar: AppBar(
+          title: const Text('个人记忆'),
+          actions: [
+            IconButton(
+              key: const ValueKey('personal-memory-refresh'),
+              onPressed: (_loading || _working || widget.repository == null)
+                  ? null
+                  : _reload,
+              tooltip: '刷新个人记忆',
+              icon: const Icon(Icons.refresh, size: PactaIconSizes.md),
+            ),
+            Tooltip(
+              key: _infoTooltipKey,
+              message:
+                  '个人记忆保存在你的 Pacta 云端账号，独立于业务快照与「重置所有记录」；'
+                  '只有你在「开放能力」显式授权记忆权限的连接才能读取，'
+                  '内容会按你的授权发送给你选择的第三方 AI 服务商。'
+                  '记录什么、保留什么完全由你决定。',
+              child: IconButton(
+                onPressed: () =>
+                    _infoTooltipKey.currentState?.ensureTooltipVisible(),
+                icon: const Icon(Icons.info_outline, size: PactaIconSizes.md),
+              ),
+            ),
+          ],
+        ),
+        body: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 800),
+            child: ListView(
+              key: const ValueKey('personal-memory-page'),
+              padding: PactaSpacing.pageInsets(context),
+              children: [
+                if (_loading)
+                  _buildLoading(context)
+                else if (_loadError != null)
+                  _buildLoadError(context, colors)
+                else if (snapshot != null)
+                  if (snapshot.memory.isEmpty)
+                    _buildEmptyState(context, colors)
+                  else
+                    _buildPopulatedState(context, colors, snapshot),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLoading(BuildContext context) => Padding(
+    padding: PactaSpacing.cardInsets,
+    child: Row(
+      children: [
+        const SizedBox(
+          width: PactaIconSizes.compact,
+          height: PactaIconSizes.compact,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+        const SizedBox(width: PactaSpacing.md),
+        Text('正在读取个人记忆…', style: Theme.of(context).textTheme.bodyMedium),
+      ],
+    ),
+  );
+
+  Widget _buildLoadError(BuildContext context, ColorScheme colors) => Card(
+    child: Padding(
+      padding: PactaSpacing.cardInsets,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          NationalFocusInlineError(_loadError!),
+          const SizedBox(height: PactaSpacing.md),
+          OutlinedButton.icon(
+            onPressed: _reload,
+            icon: const Icon(Icons.refresh, size: PactaIconSizes.sm),
+            label: const Text('重试'),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _buildEmptyState(BuildContext context, ColorScheme colors) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Card(
+          child: Padding(
+            padding: PactaSpacing.cardInsets,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colors.primaryContainer,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(PactaSpacing.sm),
+                        child: Icon(
+                          Icons.psychology_outlined,
+                          size: PactaIconSizes.md,
+                          color: colors.onPrimaryContainer,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: PactaSpacing.md),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '还没有个人记忆',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: PactaFonts.semibold,
+                            ),
+                          ),
+                          const SizedBox(height: PactaSpacing.xxs),
+                          Text(
+                            '先从一段 AI 对话里把你的长期背景梳理出来，再逐条确认写入。',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: PactaSpacing.lg),
+                FilledButton.icon(
+                  key: const ValueKey('personal-memory-copy-prompt'),
+                  onPressed: _copyGrillPrompt,
+                  icon: const Icon(
+                    Icons.copy_outlined,
+                    size: PactaIconSizes.sm,
+                  ),
+                  label: const Text('复制 AI 梳理引导语'),
+                ),
+                const SizedBox(height: PactaSpacing.xs),
+                Text(
+                  '复制后粘贴给你选择的 AI 客户端；请先在「开放能力」里为它开启「可读写记忆」权限。',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: PactaSpacing.md),
+                OutlinedButton.icon(
+                  key: const ValueKey('personal-memory-manual-create'),
+                  onPressed: _working ? null : () => _openEntryEditor(),
+                  icon: const Icon(
+                    Icons.edit_outlined,
+                    size: PactaIconSizes.sm,
+                  ),
+                  label: const Text('手动新建'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (_actionMessage != null) ...[
+          const SizedBox(height: PactaSpacing.md),
+          NationalFocusInfoCallout(message: _actionMessage!),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildPopulatedState(
+    BuildContext context,
+    ColorScheme colors,
+    PersonalMemorySnapshot snapshot,
+  ) {
+    final theme = Theme.of(context);
+    final memory = snapshot.memory;
+    final atCapacity = memory.entries.length >= personalMemoryMaxEntries;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (snapshot.isCached) ...[
+          const _OfflineBadge(),
+          const SizedBox(height: PactaSpacing.md),
+        ],
+        if (_actionMessage != null) ...[
+          NationalFocusInfoCallout(message: _actionMessage!),
+          const SizedBox(height: PactaSpacing.md),
+        ],
+        Card(
+          child: InkWell(
+            key: const ValueKey('personal-memory-core-summary'),
+            borderRadius: BorderRadius.circular(PactaSpacing.cardRadius),
+            onTap: _working ? null : _openCoreSummaryEditor,
+            child: Padding(
+              padding: PactaSpacing.cardInsets,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '核心摘要',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: colors.primary,
+                            fontWeight: PactaFonts.medium,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '${memory.coreSummary.trim().length} 字',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(width: PactaSpacing.xs),
+                      Icon(
+                        Icons.chevron_right,
+                        size: PactaIconSizes.compact,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: PactaSpacing.sm),
+                  Text(
+                    memory.coreSummary.trim().isEmpty
+                        ? '尚未填写核心摘要'
+                        : memory.coreSummary,
+                    maxLines: 4,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyLarge,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        PactaSectionHeader(
+          title: '主题记忆',
+          trailing: atCapacity
+              ? Text(
+                  '已达到 30 条上限',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                )
+              : TextButton.icon(
+                  key: const ValueKey('personal-memory-add-entry'),
+                  onPressed: _working ? null : () => _openEntryEditor(),
+                  icon: const Icon(Icons.add, size: PactaIconSizes.sm),
+                  label: const Text('新建条目'),
+                ),
+        ),
+        PactaGroupedList(
+          children: [
+            for (final entry in memory.entries)
+              _buildEntryRow(context, colors, entry),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildEntryRow(
+    BuildContext context,
+    ColorScheme colors,
+    PersonalMemoryEntry entry,
+  ) {
+    final theme = Theme.of(context);
+    final updated = entry.updatedAt;
+    return InkWell(
+      key: ValueKey('personal-memory-entry-row-${entry.id ?? entry.title}'),
+      onTap: _working ? null : () => _openEntryEditor(entry: entry),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: PactaSpacing.lg,
+          vertical: PactaSpacing.md,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Text(
+                    entry.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: PactaFonts.semibold,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: PactaSpacing.sm),
+                PactaStatusBadge(
+                  label: entry.kind.label,
+                  tone: PactaStatusBadgeTone.neutral,
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              entry.whenToRead,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            if (updated != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                '更新于 ${formatPactaRelativePast(updated, timeZoneId: _displayTimeZoneId)}',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _copyGrillPrompt() async {
+    await Clipboard.setData(
+      const ClipboardData(text: personalMemoryGrillPrompt),
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('已复制引导语')));
+  }
+}
+
+class _OfflineBadge extends StatelessWidget {
+  const _OfflineBadge();
+
+  @override
+  Widget build(BuildContext context) => const PactaStatusBadge(
+    label: '离线只读',
+    icon: Icons.cloud_off_outlined,
+    tone: PactaStatusBadgeTone.warning,
+  );
+}
+
+/// 核心摘要的独立编辑页：字数计数 + 软/硬上限提示，保存失败保留草稿。
+class _CoreSummaryEditorPage extends StatefulWidget {
+  const _CoreSummaryEditorPage({
+    required this.initialText,
+    required this.onSave,
+    required this.onConflictReload,
+  });
+
+  final String initialText;
+  final Future<void> Function(String text) onSave;
+  final Future<void> Function() onConflictReload;
+
+  @override
+  State<_CoreSummaryEditorPage> createState() => _CoreSummaryEditorPageState();
+}
+
+class _CoreSummaryEditorPageState extends State<_CoreSummaryEditorPage> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialText,
+  );
+  bool _saving = false;
+  bool _conflict = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final text = _controller.text;
+    if (text.trim().length > personalMemoryCoreSummaryHardLimit) {
+      setState(
+        () => _error = '核心摘要不能超过 $personalMemoryCoreSummaryHardLimit 字。',
+      );
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _conflict = false;
+      _error = null;
+    });
+    try {
+      await widget.onSave(text);
+      if (!mounted) return;
+      Navigator.of(context).pop(text);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _conflict = error is PersonalMemoryConflict;
+        _error = _saveErrorText(error);
+      });
+    }
+  }
+
+  /// CAS 冲突的唯一正确恢复路径：拉取最新内容并关闭编辑页，绝不覆盖。
+  Future<void> _reloadAfterConflict() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      await widget.onConflictReload();
+    } catch (_) {
+      // 刷新失败时保留页面与错误提示，用户可再次尝试。
+    }
+    if (!mounted) return;
+    setState(() => _saving = false);
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = PactaSurfaces.of(context);
+    final length = _controller.text.trim().length;
+    return PactaSurfaces.wrapIfMissing(
+      context,
+      Scaffold(
+        appBar: AppBar(
+          title: const Text('编辑核心摘要'),
+          actions: [
+            IconButton(
+              key: const ValueKey('personal-memory-save'),
+              onPressed: _saving ? null : _save,
+              tooltip: '保存核心摘要',
+              icon: _saving
+                  ? const SizedBox.square(
+                      dimension: PactaIconSizes.sm,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.check, size: PactaIconSizes.md),
+            ),
+          ],
+        ),
+        body: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 800),
+            child: ListView(
+              padding: PactaSpacing.pageInsets(context),
+              children: [
+                TextField(
+                  key: const ValueKey('personal-memory-core-summary-field'),
+                  controller: _controller,
+                  enabled: !_saving,
+                  maxLines: null,
+                  minLines: 8,
+                  maxLength: personalMemoryCoreSummaryHardLimit,
+                  onChanged: (_) => setState(() {}),
+                  decoration: pactaCardInputDecoration(
+                    context,
+                    hintText: '用简短的长期事实描述你的背景，例如作息、精力节律与必须避开的约束。',
+                    alignLabelWithHint: true,
+                  ),
+                ),
+                const SizedBox(height: PactaSpacing.sm),
+                Text(
+                  '$length / $personalMemoryCoreSummaryHardLimit',
+                  key: const ValueKey('personal-memory-core-summary-count'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const SizedBox(height: PactaSpacing.md),
+                NationalFocusInfoCallout(
+                  message: length > personalMemoryCoreSummaryWarnLimit
+                      ? '已超过 $personalMemoryCoreSummaryWarnLimit 字：摘要过长会稀释 AI 的注意力，'
+                            '建议压缩为高杠杆的长期事实，其余细节拆成主题条目。'
+                      : '建议控制在 $personalMemoryCoreSummarySoftLimit 字以内；'
+                            '超过 $personalMemoryCoreSummaryWarnLimit 字会提醒压缩，'
+                            '硬上限 $personalMemoryCoreSummaryHardLimit 字。',
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: PactaSpacing.md),
+                  NationalFocusInlineError(_error!),
+                  if (_conflict) ...[
+                    const SizedBox(height: PactaSpacing.sm),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        key: const ValueKey('personal-memory-reload'),
+                        onPressed: _saving ? null : _reloadAfterConflict,
+                        icon: const Icon(
+                          Icons.refresh,
+                          size: PactaIconSizes.sm,
+                        ),
+                        label: const Text('刷新最新内容'),
+                      ),
+                    ),
+                  ],
+                ],
+              ],
+            ),
+          ),
+        ),
+        bottomNavigationBar: DecoratedBox(
+          decoration: BoxDecoration(
+            color: surfaces.actionBar,
+            border: Border(top: BorderSide(color: surfaces.hairline)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Center(
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 760),
+                child: Padding(
+                  padding: PactaSpacing.pageInsets(
+                    context,
+                    top: PactaSpacing.md,
+                    bottom: PactaSpacing.md,
+                  ),
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: FilledButton.icon(
+                      onPressed: _saving ? null : _save,
+                      icon: const Icon(
+                        Icons.save_outlined,
+                        size: PactaIconSizes.sm,
+                      ),
+                      label: Text(_saving ? '保存中' : '保存摘要'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _saveErrorText(Object error) {
+  if (error is PersonalMemoryConflict) {
+    return '内容已在别处更新，请刷新后重试。';
+  }
+  if (error is PersonalMemoryOfflineError) {
+    return '当前处于离线状态，联网后才能保存；你的编辑内容仍保留在表单里。';
+  }
+  if (error is PersonalMemoryAccessError) {
+    switch (error.code) {
+      case '42501':
+        return '当前账号状态不允许修改个人记忆，请重新登录后重试。';
+      case 'PT403':
+        return '该操作的记忆权限不足，请检查连接设置后重试。';
+      case '22023':
+        return '内容不符合个人记忆的格式要求，请检查长度与必填项。';
+    }
+  }
+  return formatUserError(error, fallback: '保存未完成，请检查网络后重试。');
+}
+
+/// 主题条目的新建 / 编辑页：标题、`kind` 选择、阅读触发场景与正文。
+class _EntryEditorPage extends StatefulWidget {
+  const _EntryEditorPage({
+    required this.onSave,
+    required this.onConflictReload,
+    this.initialEntry,
+    this.onDelete,
+  });
+
+  final PersonalMemoryEntry? initialEntry;
+
+  /// 成功时返回 null 表示已由调用方处理；抛错表示保存失败。
+  final Future<void> Function(PersonalMemoryEntry draft) onSave;
+
+  /// 删除确认与整批保存由调用方完成；抛错表示删除失败。
+  final Future<bool> Function()? onDelete;
+
+  /// CAS 冲突后刷新主页面内容。
+  final Future<void> Function() onConflictReload;
+
+  @override
+  State<_EntryEditorPage> createState() => _EntryEditorPageState();
+}
+
+class _EntryEditorPageState extends State<_EntryEditorPage> {
+  late final _titleController = TextEditingController(
+    text: widget.initialEntry?.title ?? '',
+  );
+  late final _whenController = TextEditingController(
+    text: widget.initialEntry?.whenToRead ?? '',
+  );
+  late final _contentController = TextEditingController(
+    text: widget.initialEntry?.content ?? '',
+  );
+  late PersonalMemoryKind _kind =
+      widget.initialEntry?.kind ?? PersonalMemoryKind.pattern;
+  bool _saving = false;
+  bool _conflict = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _whenController.dispose();
+    _contentController.dispose();
+    super.dispose();
+  }
+
+  PersonalMemoryEntry get _draft => PersonalMemoryEntry(
+    id: widget.initialEntry?.id,
+    title: _titleController.text.trim(),
+    kind: _kind,
+    whenToRead: _whenController.text.trim(),
+    content: _contentController.text.trim(),
+  );
+
+  Future<void> _save() async {
+    final draft = _draft;
+    final validation = draft.validate();
+    if (validation != null) {
+      setState(() => _error = validation);
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _conflict = false;
+      _error = null;
+    });
+    try {
+      await widget.onSave(draft);
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _conflict = error is PersonalMemoryConflict;
+        _error = _saveErrorText(error);
+      });
+    }
+  }
+
+  Future<void> _reloadAfterConflict() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      await widget.onConflictReload();
+    } catch (_) {
+      // 刷新失败时保留页面与错误提示，用户可再次尝试。
+    }
+    if (!mounted) return;
+    setState(() => _saving = false);
+    Navigator.of(context).pop();
+  }
+
+  Future<void> _delete() async {
+    final entry = widget.initialEntry;
+    final onDelete = widget.onDelete;
+    if (entry == null || entry.id == null || onDelete == null || _saving) {
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _conflict = false;
+      _error = null;
+    });
+    try {
+      final deleted = await onDelete();
+      if (!mounted) return;
+      if (deleted) {
+        Navigator.of(context).pop(true);
+        return;
+      }
+      setState(() => _saving = false);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _conflict = error is PersonalMemoryConflict;
+        _error = _saveErrorText(error);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = PactaSurfaces.of(context);
+    final editing = widget.initialEntry != null;
+    return PactaSurfaces.wrapIfMissing(
+      context,
+      Scaffold(
+        appBar: AppBar(
+          title: Text(editing ? '编辑记忆条目' : '新建记忆条目'),
+          actions: [
+            if (editing && widget.onDelete != null)
+              IconButton(
+                key: const ValueKey('personal-memory-entry-delete'),
+                onPressed: _saving ? null : _delete,
+                tooltip: '删除此条目',
+                icon: Icon(
+                  Icons.delete_outline,
+                  size: PactaIconSizes.md,
+                  color: colors.error,
+                ),
+              ),
+          ],
+        ),
+        body: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 800),
+            child: ListView(
+              key: const ValueKey('personal-memory-entry-editor'),
+              padding: PactaSpacing.pageInsets(context),
+              children: [
+                TextField(
+                  key: const ValueKey('personal-memory-entry-title'),
+                  controller: _titleController,
+                  enabled: !_saving,
+                  maxLength: personalMemoryEntryTitleMaxLength,
+                  decoration: pactaCardInputDecoration(
+                    context,
+                    labelText: '标题',
+                    hintText: '例如：低能量日',
+                  ),
+                ),
+                const SizedBox(height: PactaSpacing.md),
+                Text('类型', style: theme.textTheme.labelLarge),
+                const SizedBox(height: PactaSpacing.xs),
+                SegmentedButton<PersonalMemoryKind>(
+                  segments: [
+                    for (final kind in PersonalMemoryKind.values)
+                      ButtonSegment<PersonalMemoryKind>(
+                        value: kind,
+                        label: Text(kind.label),
+                      ),
+                  ],
+                  selected: {_kind},
+                  onSelectionChanged: _saving
+                      ? null
+                      : (selection) => setState(() => _kind = selection.first),
+                ),
+                const SizedBox(height: PactaSpacing.md),
+                TextField(
+                  key: const ValueKey('personal-memory-entry-when'),
+                  controller: _whenController,
+                  enabled: !_saving,
+                  maxLength: personalMemoryWhenToReadMaxLength,
+                  decoration: pactaCardInputDecoration(
+                    context,
+                    labelText: '何时读取',
+                    hintText: '例如：为低谷日排计划时',
+                  ),
+                ),
+                const SizedBox(height: PactaSpacing.md),
+                TextField(
+                  key: const ValueKey('personal-memory-entry-content'),
+                  controller: _contentController,
+                  enabled: !_saving,
+                  maxLines: null,
+                  minLines: 6,
+                  maxLength: personalMemoryEntryContentMaxLength,
+                  decoration: pactaCardInputDecoration(
+                    context,
+                    labelText: '正文',
+                    hintText: '写清这一条对 AI 的具体约束或可操作事实。',
+                    alignLabelWithHint: true,
+                  ),
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: PactaSpacing.md),
+                  NationalFocusInlineError(_error!),
+                  if (_conflict) ...[
+                    const SizedBox(height: PactaSpacing.sm),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        key: const ValueKey('personal-memory-reload'),
+                        onPressed: _saving ? null : _reloadAfterConflict,
+                        icon: const Icon(
+                          Icons.refresh,
+                          size: PactaIconSizes.sm,
+                        ),
+                        label: const Text('刷新最新内容'),
+                      ),
+                    ),
+                  ],
+                ],
+              ],
+            ),
+          ),
+        ),
+        bottomNavigationBar: DecoratedBox(
+          decoration: BoxDecoration(
+            color: surfaces.actionBar,
+            border: Border(top: BorderSide(color: surfaces.hairline)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Center(
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 760),
+                child: Padding(
+                  padding: PactaSpacing.pageInsets(
+                    context,
+                    top: PactaSpacing.md,
+                    bottom: PactaSpacing.md,
+                  ),
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: FilledButton.icon(
+                      key: const ValueKey('personal-memory-entry-save'),
+                      onPressed: _saving ? null : _save,
+                      icon: const Icon(
+                        Icons.save_outlined,
+                        size: PactaIconSizes.sm,
+                      ),
+                      label: Text(_saving ? '保存中' : '保存条目'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
