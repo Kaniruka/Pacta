@@ -5,6 +5,8 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'source_scan.dart';
+
 /// 源码级 UI 机械守卫：读真实 lib/src 与 Android 原生源码，锁定主题、
 /// 组件契约与死页删除，不渲染任何控件。
 ///
@@ -16,7 +18,7 @@ void main() {
     test('lib/src 里显式 Icon 尺寸只取 PactaIconSizes 常量', () {
       final violations = <String>[];
       for (final file in _libSources()) {
-        final path = _relativePath(file);
+        final path = relativePath(file);
         final source = file.readAsStringSync();
         for (final entry in _iconSizeEntries(source)) {
           final location = '$path:${_lineOf(source, entry.offset)}';
@@ -70,7 +72,7 @@ void main() {
     test('lib/src 不再引入裸 fontSize（今微字是唯一白名单）', () {
       final violations = <String>[];
       for (final file in _libSources()) {
-        final path = _relativePath(file);
+        final path = relativePath(file);
         final source = file.readAsStringSync();
         for (final entry in _fontSizeEntries(source)) {
           final literal = entry.value;
@@ -105,7 +107,7 @@ void main() {
       ];
       final violations = <String>[];
       for (final file in _libSources()) {
-        final path = _relativePath(file);
+        final path = relativePath(file);
         final source = file.readAsStringSync();
         for (final token in removed) {
           var index = source.indexOf(token);
@@ -194,7 +196,7 @@ void main() {
       ];
       final violations = <String>[];
       for (final file in _libSources()) {
-        final path = _relativePath(file);
+        final path = relativePath(file);
         final source = file.readAsStringSync();
         for (final token in removed) {
           if (path.contains(token)) violations.add('$path -> 路径包含 $token');
@@ -230,7 +232,7 @@ void main() {
       for (final file in _libSources()) {
         final lines = _centeredScrollViewLines(file.readAsStringSync());
         if (lines.isEmpty) continue;
-        offenders[_relativePath(file)] = lines;
+        offenders[relativePath(file)] = lines;
       }
       // 白名单只有一个：登录卡片是明确垂直居中的单屏卡片，不是滚动正文页。
       expect(
@@ -308,7 +310,7 @@ class Demo extends StatelessWidget {
       final offenders = <String>[];
       for (final file in _libSources()) {
         for (final line in _popupMenuTextThemeLines(file.readAsStringSync())) {
-          offenders.add('${_relativePath(file)}:$line');
+          offenders.add('${relativePath(file)}:$line');
         }
       }
       expect(
@@ -350,7 +352,7 @@ Widget demo(BuildContext context) => MenuItemButton(
         for (var index = 0; index < lines.length; index++) {
           // 匹配裸构造函数；`PactaPopupMenuButton(` 前缀不是词边界。
           if (RegExp(r'\bPopupMenuButton\s*\(').hasMatch(lines[index])) {
-            offenders.add('${_relativePath(file)}:${index + 1}');
+            offenders.add('${relativePath(file)}:${index + 1}');
           }
         }
       }
@@ -374,10 +376,10 @@ Widget demo(BuildContext context) => MenuItemButton(
           throwIfDiagnostics: false,
         ).unit.accept(visitor);
         for (final offset in visitor.duplicates) {
-          duplicates.add('${_relativePath(file)}:${_lineOf(source, offset)}');
+          duplicates.add('${relativePath(file)}:${_lineOf(source, offset)}');
         }
         for (final offset in visitor.nested) {
-          nested.add('${_relativePath(file)}:${_lineOf(source, offset)}');
+          nested.add('${relativePath(file)}:${_lineOf(source, offset)}');
         }
       }
       expect(
@@ -406,7 +408,7 @@ Widget demo(BuildContext context) => MenuItemButton(
           throwIfDiagnostics: false,
         ).unit.accept(visitor);
         for (final offset in visitor.offsets) {
-          offenders.add('${_relativePath(file)}:${_lineOf(source, offset)}');
+          offenders.add('${relativePath(file)}:${_lineOf(source, offset)}');
         }
       }
       expect(
@@ -423,7 +425,7 @@ Widget demo(BuildContext context) => MenuItemButton(
           in dir
               .listSync(recursive: true)
               .whereType<File>()
-              .where((file) => _relativePath(file).endsWith('.kt'))) {
+              .where((file) => relativePath(file).endsWith('.kt'))) {
         final lines = file.readAsLinesSync();
         for (var i = 0; i < lines.length; i++) {
           final line = lines[i];
@@ -432,7 +434,7 @@ Widget demo(BuildContext context) => MenuItemButton(
             continue;
           }
           if (line.contains('·')) {
-            offenders.add('${_relativePath(file)}:${i + 1}');
+            offenders.add('${relativePath(file)}:${i + 1}');
           }
         }
       }
@@ -447,7 +449,7 @@ Widget demo(BuildContext context) => MenuItemButton(
       final offenders = <String>[];
       for (final file in _libSources()) {
         for (final line in _bareShowTimePickerLines(file.readAsStringSync())) {
-          offenders.add('${_relativePath(file)}:$line');
+          offenders.add('${relativePath(file)}:$line');
         }
       }
       expect(
@@ -468,7 +470,7 @@ Widget demo(BuildContext context) => MenuItemButton(
         for (final match in bare.allMatches(source)) {
           final line =
               '\n'.allMatches(source.substring(0, match.start)).length + 1;
-          offenders.add('${_relativePath(file)}:$line');
+          offenders.add('${relativePath(file)}:$line');
         }
       }
       expect(
@@ -486,7 +488,7 @@ Widget demo(BuildContext context) => MenuItemButton(
           for (final line in _scrollControlledSheetWithoutSafeAreaLines(
             file.readAsStringSync(),
           )) {
-            offenders.add('${_relativePath(file)}:$line');
+            offenders.add('${relativePath(file)}:$line');
           }
         }
         expect(
@@ -568,10 +570,8 @@ List<File> _libSources() =>
     Directory('lib/src')
         .listSync(recursive: true)
         .whereType<File>()
-        .where((file) => _relativePath(file).endsWith('.dart'))
+        .where((file) => relativePath(file).endsWith('.dart'))
         .toList(growable: false);
-
-String _relativePath(File file) => file.path.replaceAll('\\', '/');
 
 /// 解析出源码里每一处显式 Icon(..., size: ...)。
 List<_IconSize> _iconSizeEntries(String source) {

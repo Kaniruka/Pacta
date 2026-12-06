@@ -7,6 +7,8 @@ import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/source/line_info.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'source_scan.dart';
+
 /// 测试完整性机械守卫：把「用 ignore 压掉静态检查」与「用 skip 让测试假装
 /// 通过」两类弱化，从评审口径变成每次 flutter test 都会执行的判定。
 ///
@@ -179,7 +181,7 @@ void main() {}
 
   group('全仓真实文件不变式', () {
     test('扫描集合来自真实源码，排除生成代码与守卫自身', () {
-      final scanned = _dartFilesUnder(_scanRoots).map(_relativePath).toSet();
+      final scanned = _dartFilesUnder(_scanRoots).map(relativePath).toSet();
       expect(scanned, contains('lib/main.dart'));
       expect(scanned, contains('test/ui/ui_polish_guardrails_test.dart'));
       expect(scanned, contains('test/quality/ui_static_guardrails_test.dart'));
@@ -404,7 +406,7 @@ List<File> _dartFilesUnder(Iterable<String> roots) {
     if (!directory.existsSync()) continue;
     for (final entity in directory.listSync(recursive: true)) {
       if (entity is! File) continue;
-      final path = _relativePath(entity);
+      final path = relativePath(entity);
       if (!path.endsWith('.dart')) continue;
       if (path.endsWith('.g.dart') || path == _guardPath) continue;
       files.add(entity);
@@ -412,8 +414,6 @@ List<File> _dartFilesUnder(Iterable<String> roots) {
   }
   return files;
 }
-
-String _relativePath(File file) => file.path.replaceAll('\\', '/');
 
 List<String> _ignoreViolations(
   Iterable<File> files, {
@@ -424,7 +424,7 @@ List<String> _ignoreViolations(
       file.readAsStringSync(),
       allowedRules: allowedRules,
     ))
-      '${_relativePath(file)}:${violation.line} ${violation.detail}',
+      '${relativePath(file)}:${violation.line} ${violation.detail}',
 ];
 
 List<String> _skipViolations(
@@ -436,7 +436,7 @@ List<String> _skipViolations(
       file.readAsStringSync(),
       allowedSkipExpressions: allowedSkipExpressions,
     ))
-      '${_relativePath(file)}:${violation.line} ${violation.detail}',
+      '${relativePath(file)}:${violation.line} ${violation.detail}',
 ];
 
 List<String> _render(Iterable<IntegrityViolation> violations) => violations
