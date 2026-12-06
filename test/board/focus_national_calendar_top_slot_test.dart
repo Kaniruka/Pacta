@@ -157,6 +157,18 @@ void main() {
 
     expect(find.text('置顶目标（2）'), findsOneWidget);
     expect(find.byKey(_pinnedTab), findsOneWidget);
+    final pillRect = tester.getRect(find.byKey(_pinnedTab));
+    final pillTextRect = tester.getRect(find.text('置顶目标（2）'));
+    expect(
+      pillTextRect.left - pillRect.left,
+      closeTo(12, 0.5),
+      reason: '全角括号胶囊左侧保持 12dp',
+    );
+    expect(
+      pillRect.right - pillTextRect.right,
+      closeTo(8, 0.5),
+      reason: '全角右括号的光学补偿：右侧收紧到 8dp',
+    );
     // Q8 #1：待确认数为 0 → 默认置顶目标，两条都在。
     expect(
       find.byKey(const ValueKey('board-pinned-goal-goal-a')),
@@ -421,8 +433,18 @@ void main() {
     );
     expect(
       tester.getSize(failureToggle).height,
-      greaterThanOrEqualTo(48),
-      reason: '行内展开入口同样保留 48dp 命中高度',
+      lessThan(40),
+      reason: '底行展开入口使用紧凑视觉高度',
+    );
+    expect(
+      tester.getRect(failureToggle).left,
+      lessThan(tester.getRect(find.text('查看国策树 →')).left),
+      reason: '展开入口在底行左侧',
+    );
+    expect(
+      tester.getRect(find.text('查看国策树 →')).right,
+      greaterThan(tester.getRect(failureToggle).right),
+      reason: '国策树入口在底行右侧',
     );
 
     await tester.tap(failureToggle);

@@ -871,18 +871,13 @@ class _FocusNationalCalendarCardState extends State<FocusNationalCalendarCard> {
               children: [
                 Row(
                   key: const ValueKey('board-status-header'),
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Expanded(
-                      child: Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              title,
-                              style: theme.textTheme.titleSmall,
-                            ),
-                          ),
-                          if (showHistoryInfo) _historyInfoTooltip(scheme),
-                        ],
+                      child: _buildStatusTitle(
+                        context,
+                        title,
+                        showHistoryInfo: showHistoryInfo,
                       ),
                     ),
                     ?badge,
@@ -891,7 +886,7 @@ class _FocusNationalCalendarCardState extends State<FocusNationalCalendarCard> {
                 const SizedBox(height: 10),
                 ...body,
                 const SizedBox(height: 8),
-                _buildStatusFooter(context),
+                _buildStatusFooter(context, failures.length),
               ],
             ),
           ),
@@ -922,25 +917,39 @@ class _FocusNationalCalendarCardState extends State<FocusNationalCalendarCard> {
     );
   }
 
-  /// 历史日期口径说明：标题旁的轻量 ⓘ，48dp 命中区，点击/悬停展开。
-  Widget _historyInfoTooltip(ColorScheme scheme) => Tooltip(
-    key: const ValueKey('board-status-history-info'),
-    message: '历史日期只认真实失败记录；每日按账号时区 04:00 结算。',
-    triggerMode: TooltipTriggerMode.tap,
-    child: Semantics(
-      button: true,
-      label: '历史日期口径说明',
-      child: SizedBox(
-        width: 48,
-        height: 48,
-        child: Icon(
-          Icons.info_outline,
-          size: PactaIconSizes.sm,
-          color: scheme.onSurfaceVariant,
+  /// 历史日期口径说明：标题文字与紧凑 ⓘ 共用一个 Tooltip，整段可点可悬停；
+  /// 命中区随标题内容自然高度，不再用 48×48 容器把标题行撑高。
+  Widget _buildStatusTitle(
+    BuildContext context,
+    String title, {
+    required bool showHistoryInfo,
+  }) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final text = Text(title, style: theme.textTheme.titleSmall);
+    if (!showHistoryInfo) return text;
+    return Tooltip(
+      key: const ValueKey('board-status-history-info'),
+      message: '历史日期只认真实失败记录；每日按账号时区 04:00 结算。',
+      triggerMode: TooltipTriggerMode.tap,
+      child: Semantics(
+        button: true,
+        label: '历史日期口径说明',
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(child: text),
+            const SizedBox(width: 4),
+            Icon(
+              Icons.info_outline,
+              size: PactaIconSizes.micro,
+              color: scheme.onSurfaceVariant,
+            ),
+          ],
         ),
       ),
-    ),
-  );
+    );
+  }
 
   /// 顶槽置顶视图：最多两条，保留按住拖动排序与长按操作菜单。
   Widget _buildPinnedSlot(BuildContext context) {
@@ -1553,34 +1562,39 @@ class _FocusNationalCalendarCardState extends State<FocusNationalCalendarCard> {
     return _tonalPanel(
       key: const ValueKey('board-focus-day-duration-panel'),
       onTap: _openFocusHistory,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
                   '有效专注',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
                 ),
-              ),
-              Icon(
-                Icons.chevron_right,
-                size: PactaIconSizes.compact,
-                color: scheme.onSurfaceVariant,
-              ),
-            ],
-          ),
-          const SizedBox(height: PactaSpacing.xxs),
-          Text(
-            formatEffectiveDuration(seconds),
-            key: const ValueKey('board-focus-day-duration'),
-            style: theme.textTheme.headlineSmall?.copyWith(
-              fontWeight: PactaFonts.semibold,
-              color: seconds > 0 ? scheme.primary : scheme.onSurfaceVariant,
+                const SizedBox(height: PactaSpacing.xxs),
+                Text(
+                  formatEffectiveDuration(seconds),
+                  key: const ValueKey('board-focus-day-duration'),
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: PactaFonts.semibold,
+                    color: seconds > 0
+                        ? scheme.primary
+                        : scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ),
+          ),
+          const SizedBox(width: PactaSpacing.sm),
+          Icon(
+            Icons.chevron_right,
+            size: PactaIconSizes.compact,
+            color: scheme.onSurfaceVariant,
           ),
         ],
       ),
@@ -1782,8 +1796,7 @@ class _FocusNationalCalendarCardState extends State<FocusNationalCalendarCard> {
   }) {
     if (failures.isEmpty) return const [];
     final theme = Theme.of(context);
-    final first = failures.take(2);
-    final remaining = failures.skip(2);
+    final visible = _failureDetailsExpanded ? failures : failures.take(2);
     Widget line(NationalFocusFailure failure) => Padding(
       padding: const EdgeInsets.only(top: 4),
       child: Text(
@@ -1792,53 +1805,41 @@ class _FocusNationalCalendarCardState extends State<FocusNationalCalendarCard> {
       ),
     );
 
-    return [
-      for (final failure in first) line(failure),
-      if (failures.length >= 3) _failureToggle(context, failures.length),
-      if (_failureDetailsExpanded)
-        for (final failure in remaining) line(failure),
-    ];
+    // 列表永远连续：展开时第 3 条紧接第 2 条，中间不插按钮或留白。
+    return [for (final failure in visible) line(failure)];
   }
 
-  /// ≥ 3 条失败时的就地展开/收起行，接在前两条明细下方。
+  /// ≥ 3 条失败时的展开/收起入口，收进底行左侧，保持紧凑视觉高度。
   Widget _failureToggle(BuildContext context, int total) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final expanded = _failureDetailsExpanded;
     final label = expanded ? '收起' : '展开其余 ${total - 2} 条';
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Semantics(
-        button: true,
-        label: expanded ? '收起失败明细' : '展开其余 ${total - 2} 条失败明细',
-        child: InkWell(
-          key: const ValueKey('board-failure-details-toggle'),
-          borderRadius: BorderRadius.circular(8),
-          onTap: () => setState(
-            () => _failureDetailsExpanded = !_failureDetailsExpanded,
-          ),
-          child: ConstrainedBox(
-            // 行内展开入口仍须满足 48dp 触控命中区；文字保持紧凑视觉高度。
-            constraints: const BoxConstraints(minHeight: 48),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    label,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                  Icon(
-                    expanded ? Icons.expand_less : Icons.expand_more,
-                    size: PactaIconSizes.sm,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ],
+    return Semantics(
+      button: true,
+      label: expanded ? '收起失败明细' : '展开其余 ${total - 2} 条失败明细',
+      child: InkWell(
+        key: const ValueKey('board-failure-details-toggle'),
+        borderRadius: BorderRadius.circular(8),
+        onTap: () =>
+            setState(() => _failureDetailsExpanded = !_failureDetailsExpanded),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
               ),
-            ),
+              Icon(
+                expanded ? Icons.expand_less : Icons.expand_more,
+                size: PactaIconSizes.sm,
+                color: scheme.onSurfaceVariant,
+              ),
+            ],
           ),
         ),
       ),
@@ -1855,18 +1856,19 @@ class _FocusNationalCalendarCardState extends State<FocusNationalCalendarCard> {
     return cause.label;
   }
 
-  /// 卡片底行：失败条数已收到右上角徽章，这里只保留国策树入口提示。
-  Widget _buildStatusFooter(BuildContext context) {
+  /// 卡片底行：左侧展开/收起（≥3 条时），右侧国策树入口始终贴右缘。
+  Widget _buildStatusFooter(BuildContext context, int failureCount) {
     final theme = Theme.of(context);
     return Row(
       key: const ValueKey('board-status-footer'),
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Expanded(
-          child: Text(
-            '查看国策树 →',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+        if (failureCount >= 3) _failureToggle(context, failureCount),
+        const Spacer(),
+        Text(
+          '查看国策树 →',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
       ],
@@ -1917,7 +1919,11 @@ class _TopSlotPill extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 34),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              // 全角右括号自带半格右侧字宽：仅收紧右内边距做光学居中，
+              // 其余标签保持左右对称。
+              padding: label.endsWith('）')
+                  ? const EdgeInsets.fromLTRB(12, 6, 8, 6)
+                  : const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               child: Center(
                 widthFactor: 1,
                 child: Text(

@@ -374,6 +374,14 @@ void main() {
     expect(find.text('待确认 1'), findsOneWidget);
     expect(find.text('熄灭 1'), findsOneWidget);
     expect(find.text('查看国策树 →'), findsOneWidget);
+    expect(
+      tester
+              .getRect(find.byKey(const ValueKey('board-today-national-focus')))
+              .right -
+          tester.getRect(find.text('查看国策树 →')).right,
+      closeTo(14, 0.5),
+      reason: '无失败时底行树入口同样贴内容右缘',
+    );
     // 今日选中时数字只在顶部出现一次：日期详情既不重复胶囊，也不重复
     // 「点亮 X · 待确认 Y · 熄灭 Z」这一行。
     expect(find.text('存在已熄灭'), findsNothing);
@@ -927,6 +935,18 @@ void main() {
     );
     expect(durationRect.left, closeTo(durationLabelRect.left, 0.01));
     expect(tester.widget<Text>(duration).data, '13 分钟');
+    final durationChevron = find.descendant(
+      of: durationPanel,
+      matching: find.byIcon(Icons.chevron_right),
+    );
+    expect(durationChevron, findsOneWidget);
+    expect(
+      (tester.getRect(durationChevron).center.dy -
+              tester.getRect(durationPanel).center.dy)
+          .abs(),
+      lessThanOrEqualTo(1.0),
+      reason: '有效专注卡的下钻箭头相对整张两行卡片垂直居中',
+    );
 
     // 安排同样在独立 tonal 容器里，标题与列表之间留出 8dp。
     final schedulePanel = find.byKey(
@@ -1066,47 +1086,60 @@ void main() {
     await tester.pumpWidget(harness.build());
     await tester.pumpAndSettle();
 
-    void expectSymmetric(String state) {
+    final headerHeights = <String, double>{};
+
+    void expectSymmetric(String state, String title) {
       final panel = tester.getRect(
         find.byKey(const ValueKey('board-today-national-focus')),
       );
       final header = tester.getRect(
         find.byKey(const ValueKey('board-status-header')),
       );
+      final titleRect = tester.getRect(find.text(title));
       final footer = tester.getRect(
         find.byKey(const ValueKey('board-status-footer')),
       );
+      headerHeights[state] = header.height;
       expect(
-        header.top - panel.top,
-        closeTo(12, 0.01),
-        reason: '$state：顶部留白固定 12dp',
+        titleRect.top - panel.top,
+        closeTo(12, 0.5),
+        reason: '$state：标题文字顶边距卡片顶 12dp，而不是外壳顶边',
       );
       expect(
         panel.bottom - footer.bottom,
-        closeTo(12, 0.01),
-        reason: '$state：底部留白与顶部对称，不再被最小高度撑出死白',
-      );
-      expect(
-        header.top - panel.top,
-        closeTo(panel.bottom - footer.bottom, 0.01),
-        reason: '$state：上下内边距严格相等',
+        closeTo(titleRect.top - panel.top, 0.5),
+        reason: '$state：底行留白与标题文字实际顶边留白对称',
       );
     }
 
-    expectSymmetric('今日');
+    expectSymmetric('今日', '今日国策状态');
     await tester.tap(find.byKey(const ValueKey('board-focus-day-9')));
     await tester.pumpAndSettle();
-    expectSymmetric('历史无失败');
+    expectSymmetric('历史无失败', '11月9日国策记录');
     await tester.tap(find.byKey(const ValueKey('board-focus-day-6')));
     await tester.pumpAndSettle();
-    expectSymmetric('历史有失败');
+    expectSymmetric('历史有失败', '11月6日国策记录');
     await tester.tap(find.byKey(const ValueKey('board-focus-day-20')));
     await tester.pumpAndSettle();
-    expectSymmetric('未来');
+    expectSymmetric('未来', '11月20日国策状态');
+    for (final state in ['历史无失败', '历史有失败', '未来']) {
+      expect(
+        (headerHeights[state]! - headerHeights['今日']!).abs(),
+        lessThanOrEqualTo(4),
+        reason: '$state：标题行高度与今日差不超过 4dp',
+      );
+    }
+    for (final entry in headerHeights.entries) {
+      expect(
+        entry.value,
+        lessThanOrEqualTo(26),
+        reason: '${entry.key}：标题行保持 22–26dp，不被 ⓘ 撑高',
+      );
+    }
     await _unmount(tester);
   });
 
-  testWidgets('状态卡 200ms 平滑增缩，历史口径 ⓘ 保持 48dp 命中区', (tester) async {
+  testWidgets('状态卡 200ms 平滑增缩，历史口径标题与 ⓘ 同一 Tooltip', (tester) async {
     final harness = _Harness();
     await tester.pumpWidget(harness.build());
     await tester.pumpAndSettle();
@@ -1131,7 +1164,111 @@ void main() {
       tester.widget<Tooltip>(info).message,
       '历史日期只认真实失败记录；每日按账号时区 04:00 结算。',
     );
-    expect(tester.getSize(info), const Size(48, 48));
+    expect(tester.widget<Tooltip>(info).triggerMode, TooltipTriggerMode.tap);
+    expect(
+      tester.getSize(info).height,
+      lessThanOrEqualTo(26),
+      reason: '标题 + ⓘ 的 Tooltip 命中区随标题行自然收紧',
+    );
+    expect(
+      find.descendant(of: info, matching: find.text('11月9日国策记录')),
+      findsOneWidget,
+      reason: '标题文字与 ⓘ 共用一个 Tooltip',
+    );
+    final infoIcon = find.descendant(
+      of: info,
+      matching: find.byIcon(Icons.info_outline),
+    );
+    expect(infoIcon, findsOneWidget);
+    final titleRect = tester.getRect(find.text('11月9日国策记录'));
+    final iconRect = tester.getRect(infoIcon);
+    expect(
+      iconRect.left - titleRect.right,
+      closeTo(4, 0.5),
+      reason: '标题与紧凑 ⓘ 间距 4dp',
+    );
+    expect(iconRect.height, lessThanOrEqualTo(16));
+    await _unmount(tester);
+  });
+
+  testWidgets('三条失败展开后列表连续，底行左侧收起右侧树入口', (tester) async {
+    final harness = _Harness(
+      failures: [
+        for (var index = 0; index < 3; index++)
+          _failure(
+            id: 'failure-$index',
+            cardId: 'card-$index',
+            cardName: '节点$index',
+            checkpointAt: DateTime.utc(2026, 11, 9, 4 + index),
+            cause: NationalFocusFailureCause.missedConfirmation,
+          ),
+      ],
+    );
+    await tester.pumpWidget(harness.build());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('board-focus-day-9')));
+    await tester.pumpAndSettle();
+
+    final toggle = find.byKey(const ValueKey('board-failure-details-toggle'));
+    final link = find.text('查看国策树 →');
+    expect(toggle, findsOneWidget);
+    expect(link, findsOneWidget);
+    expect(find.text('节点0（漏确认）'), findsOneWidget);
+    expect(find.text('节点1（漏确认）'), findsOneWidget);
+    expect(find.text('节点2（漏确认）'), findsNothing);
+
+    final cardRect = tester.getRect(
+      find.byKey(const ValueKey('board-today-national-focus')),
+    );
+    final footer = tester.getRect(
+      find.byKey(const ValueKey('board-status-footer')),
+    );
+    final toggleRect = tester.getRect(toggle);
+    final linkRect = tester.getRect(link);
+    expect(
+      toggleRect.left,
+      closeTo(cardRect.left + 14, 0.5),
+      reason: '收起入口贴着底行左缘',
+    );
+    expect(
+      cardRect.right - linkRect.right,
+      closeTo(14, 0.5),
+      reason: '查看国策树 → 贴着内容右缘',
+    );
+    expect(
+      linkRect.center.dy,
+      closeTo(footer.center.dy, 0.5),
+      reason: '左右入口共用底行中线',
+    );
+    expect(toggleRect.height, lessThan(40), reason: '底行入口用紧凑视觉高度，不再独占 48dp 行');
+
+    await tester.ensureVisible(toggle);
+    await tester.pumpAndSettle();
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.text('节点2（漏确认）'), findsOneWidget);
+    expect(find.text('收起'), findsOneWidget);
+    final second = tester.getRect(find.text('节点1（漏确认）'));
+    final third = tester.getRect(find.text('节点2（漏确认）'));
+    final expandedToggle = tester.getRect(toggle);
+    expect(
+      third.top,
+      lessThan(expandedToggle.top),
+      reason: '展开后第 3 条位于底行上方，不被按钮拦腰打断',
+    );
+    expect(
+      third.top - second.bottom,
+      lessThanOrEqualTo(6),
+      reason: '第 3 条紧接第 2 条之后',
+    );
+    final expandedCard = tester.getRect(
+      find.byKey(const ValueKey('board-today-national-focus')),
+    );
+    expect(
+      expandedCard.right - tester.getRect(link).right,
+      closeTo(14, 0.5),
+      reason: '展开后树入口仍贴右缘',
+    );
     await _unmount(tester);
   });
 
