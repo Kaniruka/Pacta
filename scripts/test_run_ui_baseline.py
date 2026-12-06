@@ -42,6 +42,30 @@ class SourceSnapshotTests(unittest.TestCase):
             'lib/src/profile/change_password_page.dart', subject.SOURCE_FILES
         )
 
+    def test_tracks_personal_memory_pages(self):
+        # 个人记忆的查看/编辑页与 15 版历史页是本阶段新增界面：基线清单
+        # 必须覆盖两者，否则渲染输入快照会漏掉新增状态。
+        self.assertIn(
+            'lib/src/personal_memory/personal_memory_page.dart',
+            subject.SOURCE_FILES,
+        )
+        self.assertIn(
+            'lib/src/personal_memory/personal_memory_history_page.dart',
+            subject.SOURCE_FILES,
+        )
+
+    def test_tracks_personal_memory_rendering_inputs(self):
+        # 仓储类型决定页面状态分支，错误文案决定离线提示；两者都是新增
+        # 个人记忆截图的渲染输入，必须进入快照。
+        self.assertIn(
+            'lib/src/personal_memory/personal_memory_repository.dart',
+            subject.SOURCE_FILES,
+        )
+        self.assertIn(
+            'lib/src/personal_memory/personal_memory_error_text.dart',
+            subject.SOURCE_FILES,
+        )
+
     def test_sha256_missing_path_raises(self):
         with tempfile.TemporaryDirectory() as directory:
             missing = Path(directory) / 'missing.dart'

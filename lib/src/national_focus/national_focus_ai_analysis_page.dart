@@ -3,16 +3,24 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../personal_memory/personal_memory_page.dart';
+import '../personal_memory/personal_memory_repository.dart';
 import '../theme/pacta_fonts.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
+import '../theme/pacta_status_colors.dart';
 import '../theme/pacta_surfaces.dart';
 import '../ui/pacta_date_format.dart';
 import '../ui/pacta_disclosure_section.dart';
 import '../ui/pacta_error_text.dart';
 import '../ui/pacta_grouped_list.dart';
+import '../ui/pacta_popup_menu_button.dart';
 import 'national_focus_ai_access.dart';
 import 'national_focus_shared_widgets.dart';
+
+/// 从「不可访问」开启记忆权限后给用户的轻提示：MCP 客户端只在连接时读取
+/// 工具清单，已连接的会话需要重连或刷新才能看到新增工具。
+const String grantMemoryAccessEnabledHint = '已连接的外部客户端可能需要重连或刷新工具列表才能看到新工具';
 
 class NationalFocusAiAnalysisEntry extends StatelessWidget {
   const NationalFocusAiAnalysisEntry({
@@ -21,12 +29,14 @@ class NationalFocusAiAnalysisEntry extends StatelessWidget {
     required this.repository,
     this.onOpenSync,
     this.accountTimeZoneIdLoader,
+    this.personalMemoryRepository,
   });
 
   final String? mcpUrl;
   final NationalFocusAiGrantRepository? repository;
   final VoidCallback? onOpenSync;
   final Future<String?> Function()? accountTimeZoneIdLoader;
+  final PersonalMemoryRepository? personalMemoryRepository;
 
   @override
   Widget build(BuildContext context) => PactaGroupedList(
@@ -43,6 +53,7 @@ class NationalFocusAiAnalysisEntry extends StatelessWidget {
               repository: repository,
               onOpenSync: onOpenSync,
               accountTimeZoneIdLoader: accountTimeZoneIdLoader,
+              personalMemoryRepository: personalMemoryRepository,
             ),
           ),
         ),
@@ -58,12 +69,14 @@ class NationalFocusAiAnalysisPage extends StatefulWidget {
     required this.repository,
     this.onOpenSync,
     this.accountTimeZoneIdLoader,
+    this.personalMemoryRepository,
   });
 
   final String? mcpUrl;
   final NationalFocusAiGrantRepository? repository;
   final VoidCallback? onOpenSync;
   final Future<String?> Function()? accountTimeZoneIdLoader;
+  final PersonalMemoryRepository? personalMemoryRepository;
 
   @override
   State<NationalFocusAiAnalysisPage> createState() =>
@@ -152,17 +165,48 @@ class _NationalFocusAiAnalysisPageState
               required NationalFocusAiScope scope,
               Duration? ttl,
               String? agentPreset,
+              GrantMemoryAccess memoryAccess = GrantMemoryAccess.none,
             }) => repository.createGrant(
               label: label,
               scope: scope,
               ttl: ttl,
               agentPreset: agentPreset,
+              memoryAccess: memoryAccess,
             ),
       ),
     );
     if (!mounted || created == null) return;
     setState(() => _actionMessage = '已创建连接「${created.grant.label}」。');
     await _loadData();
+  }
+
+  Future<void> _setMemoryAccess(
+    NationalFocusAiGrant grant,
+    GrantMemoryAccess access,
+  ) async {
+    final repository = widget.repository;
+    if (repository == null || _working) return;
+    if (!access.allowedFor(grant.scope)) return;
+    setState(() {
+      _working = true;
+      _actionMessage = null;
+    });
+    try {
+      await repository.setMemoryAccess(grant.id, access);
+      if (!mounted) return;
+      setState(() {
+        _actionMessage =
+            grant.memoryAccess == GrantMemoryAccess.none &&
+                access != GrantMemoryAccess.none
+            ? grantMemoryAccessEnabledHint
+            : '已更新「${grant.label}」的记忆权限。';
+      });
+      await _loadData();
+    } catch (error) {
+      if (mounted) setState(() => _actionMessage = _friendlyError(error));
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
   }
 
   Future<void> _revokeGrant(NationalFocusAiGrant grant) async {
@@ -365,6 +409,19 @@ class _NationalFocusAiAnalysisPageState
                   activeGrants: activeGrants,
                   expiredGrants: expiredGrants,
                 ),
+                const SizedBox(height: PactaSpacing.md),
+                PersonalMemoryEntryCard(
+                  repository: widget.personalMemoryRepository,
+                  accountTimeZoneIdLoader: widget.accountTimeZoneIdLoader,
+                  writableMemoryGrantLabels: (!_loading && _loadError == null)
+                      ? [
+                          for (final grant in activeGrants)
+                            if (grant.memoryAccess ==
+                                GrantMemoryAccess.readWrite)
+                              grant.label,
+                        ]
+                      : null,
+                ),
                 const PactaSectionHeader(title: '最近调用与写入记录'),
                 _buildAuditSection(context, colors),
               ],
@@ -434,10 +491,45 @@ class _NationalFocusAiAnalysisPageState
                   ),
                 ),
                 const SizedBox(width: PactaSpacing.sm),
-                const PactaStatusBadge(
-                  label: '内置技能',
-                  icon: Icons.auto_awesome_outlined,
-                  tone: PactaStatusBadgeTone.primary,
+                OutlinedButton(
+                  key: const ValueKey('national-focus-ai-builtin-skills'),
+                  onPressed: () => _showBuiltInSkillsDialog(context),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: colors.primary,
+                    side: BorderSide(color: colors.outlineVariant),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    minimumSize: const Size(48, 34),
+                    tapTargetSize: MaterialTapTargetSize.padded,
+                    visualDensity: VisualDensity.compact,
+                    shape: const StadiumBorder(),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.auto_awesome_outlined,
+                        size: PactaIconSizes.micro,
+                        color: colors.primary,
+                      ),
+                      const SizedBox(width: PactaSpacing.xs),
+                      Text(
+                        '内置技能',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.primary,
+                          fontWeight: PactaFonts.medium,
+                        ),
+                      ),
+                      const SizedBox(width: PactaSpacing.xxs),
+                      Icon(
+                        Icons.chevron_right,
+                        size: PactaIconSizes.micro,
+                        color: colors.primary,
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -624,17 +716,14 @@ class _NationalFocusAiAnalysisPageState
   ) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final statusColors = PactaStatusColors.of(context);
     final active = grant.isActiveAt(now);
     final expired = grant.revokedAt == null && grant.isExpiredAt(now);
-    final statusLabel = active
-        ? '生效中'
-        : expired
-        ? '已过期'
-        : '已撤销';
-    final statusTone = active
-        ? PactaStatusBadgeTone.success
-        : PactaStatusBadgeTone.neutral;
+    final inactiveLabel = expired ? '已过期' : '已撤销';
     final preset = NationalFocusAgentPreset.fromStorage(grant.agentPreset);
+    final showPresetHint =
+        preset != null &&
+        grant.label.trim().toLowerCase() != preset.label.trim().toLowerCase();
     final String timeMetaText;
     if (grant.revokedAt != null) {
       timeMetaText =
@@ -652,6 +741,32 @@ class _NationalFocusAiAnalysisPageState
         ? '尚未使用'
         : '最近调用 ${formatPactaRelativePast(grant.lastUsedAt!, now: now, timeZoneId: _displayTimeZoneId)}';
 
+    final (
+      Color memBg,
+      Color memFg,
+      IconData memIcon,
+      String memShortLabel,
+    ) = switch (grant.memoryAccess) {
+      GrantMemoryAccess.none => (
+        colors.surfaceContainerHighest,
+        colors.onSurfaceVariant,
+        Icons.psychology_outlined,
+        '未开记忆',
+      ),
+      GrantMemoryAccess.read => (
+        colors.primaryContainer,
+        colors.onPrimaryContainer,
+        Icons.psychology_outlined,
+        '仅读',
+      ),
+      GrantMemoryAccess.readWrite => (
+        colors.tertiaryContainer,
+        colors.onTertiaryContainer,
+        Icons.psychology,
+        '读写',
+      ),
+    };
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
       child: Row(
@@ -662,33 +777,40 @@ class _NationalFocusAiAnalysisPageState
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  grant.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: PactaFonts.semibold,
-                  ),
-                ),
-                const SizedBox(height: 6),
                 Wrap(
                   spacing: 6,
                   runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    if (preset != null)
+                    if (active)
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: statusColors.onSuccessContainer,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    Text(
+                      grant.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: PactaFonts.semibold,
+                      ),
+                    ),
+                    if (showPresetHint)
+                      Text(
+                        '(${preset.label})',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    if (!active)
                       PactaStatusBadge(
-                        label: preset.label,
-                        icon: Icons.smart_toy_outlined,
+                        label: inactiveLabel,
                         tone: PactaStatusBadgeTone.neutral,
                       ),
-                    PactaStatusBadge(
-                      label: grant.scope.label,
-                      tone: grant.scope == NationalFocusAiScope.readWrite
-                          ? PactaStatusBadgeTone.primary
-                          : PactaStatusBadgeTone.neutral,
-                    ),
-                    PactaStatusBadge(label: statusLabel, tone: statusTone),
                   ],
                 ),
                 const SizedBox(height: 8),
@@ -711,6 +833,29 @@ class _NationalFocusAiAnalysisPageState
             ),
           ),
           if (active)
+            PactaPopupMenuButton<GrantMemoryAccess>(
+              key: ValueKey('national-focus-ai-memory-access-${grant.id}'),
+              enabled: !_working,
+              label: memShortLabel,
+              labelLeading: Icon(memIcon, size: PactaIconSizes.micro),
+              labelTrailing: const Icon(
+                Icons.expand_more,
+                size: PactaIconSizes.micro,
+              ),
+              labelBackgroundColor: memBg,
+              labelForegroundColor: memFg,
+              items: [
+                for (final access in GrantMemoryAccess.values)
+                  PactaMenuItem(
+                    value: access,
+                    label: access.label,
+                    enabled: access.allowedFor(grant.scope),
+                    selected: access == grant.memoryAccess,
+                  ),
+              ],
+              onSelected: (access) => _setMemoryAccess(grant, access),
+            ),
+          if (active)
             IconButton(
               key: ValueKey('national-focus-ai-revoke-${grant.id}'),
               onPressed: _working ? null : () => _revokeGrant(grant),
@@ -732,6 +877,54 @@ class _NationalFocusAiAnalysisPageState
                 color: colors.onSurfaceVariant,
               ),
             ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showBuiltInSkillsDialog(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const ValueKey('national-focus-ai-builtin-skills-dialog'),
+        title: const Text('MCP 内置技能'),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '连接 MCP 后自动随服务端下发，无需在外部客户端额外安装。',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: PactaSpacing.md),
+              _BuiltInSkillItem(
+                name: 'better-national-focus',
+                tag: '国策设计',
+                tone: PactaStatusBadgeTone.primary,
+                description: '指导 AI 遵循低谷存活、三行卡面契约与国策组容错模型设计、复盘或受限修改国策树。',
+              ),
+              const SizedBox(height: PactaSpacing.sm),
+              _BuiltInSkillItem(
+                name: 'personal-memory',
+                tag: '个人记忆',
+                tone: PactaStatusBadgeTone.warning,
+                description:
+                    '内置深度梳理与去沉积写作规则，帮助获权 AI 先理解你的长期背景，再按需补充与修剪。仅对已开启记忆权限的连接生效。',
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('知道了'),
+          ),
         ],
       ),
     );
@@ -774,6 +967,18 @@ class _NationalFocusAiAnalysisPageState
     );
   }
 
+  static final RegExp _legacyFailureRangePattern = RegExp(
+    r'^查询失败记录\s+(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$',
+  );
+
+  String _formatAuditSummary(String raw) {
+    final match = _legacyFailureRangePattern.firstMatch(raw.trim());
+    if (match != null) {
+      return '查询失败记录（${match.group(1)} 至 ${match.group(2)}）';
+    }
+    return raw;
+  }
+
   Widget _buildAuditRow(BuildContext context, NationalFocusAiAuditLog log) {
     final theme = Theme.of(context);
     final timeLabel = formatPactaRelativePast(
@@ -787,7 +992,7 @@ class _NationalFocusAiAnalysisPageState
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            log.summary,
+            _formatAuditSummary(log.summary),
             style: theme.textTheme.bodyMedium?.copyWith(
               fontWeight: PactaFonts.medium,
             ),
@@ -804,9 +1009,9 @@ class _NationalFocusAiAnalysisPageState
                     ? PactaStatusBadgeTone.primary
                     : PactaStatusBadgeTone.neutral,
               ),
-              if (log.snapshotRevision != null)
+              if (log.isWrite && log.snapshotRevision != null)
                 PactaStatusBadge(
-                  label: 'r${log.snapshotRevision}',
+                  label: '第 ${log.snapshotRevision} 版',
                   tone: PactaStatusBadgeTone.neutral,
                 ),
               _GrantMetaItem(icon: Icons.link_outlined, text: log.grantLabel),
@@ -830,6 +1035,62 @@ class _NationalFocusAiAnalysisPageState
       }
     }
     return formatUserError(error, fallback: '无法完成 AI 连接操作，请检查网络后重试。');
+  }
+}
+
+class _BuiltInSkillItem extends StatelessWidget {
+  const _BuiltInSkillItem({
+    required this.name,
+    required this.tag,
+    required this.tone,
+    required this.description,
+  });
+
+  final String name;
+  final String tag;
+  final PactaStatusBadgeTone tone;
+  final String description;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  name,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: PactaFonts.semibold,
+                  ),
+                ),
+                PactaStatusBadge(label: tag, tone: tone),
+              ],
+            ),
+            const SizedBox(height: PactaSpacing.xs),
+            Text(
+              description,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -869,6 +1130,7 @@ class _CreateConnectionSheet extends StatefulWidget {
     required NationalFocusAiScope scope,
     Duration? ttl,
     String? agentPreset,
+    GrantMemoryAccess memoryAccess,
   })
   onCreate;
 
@@ -883,6 +1145,7 @@ class _CreateConnectionSheetState extends State<_CreateConnectionSheet> {
   final _customTtlController = TextEditingController(text: '14');
   NationalFocusAgentPreset _preset = NationalFocusAgentPreset.antigravity;
   NationalFocusAiScope _scope = NationalFocusAiScope.read;
+  GrantMemoryAccess _memoryAccess = GrantMemoryAccess.none;
   NationalFocusAiTtlPreset _ttlPreset = NationalFocusAiTtlPreset.sevenDays;
   bool _customTtlSelected = false;
   NationalFocusAiCustomTtlUnit _customTtlUnit =
@@ -904,6 +1167,16 @@ class _CreateConnectionSheetState extends State<_CreateConnectionSheet> {
       _preset = preset;
       if (!_labelEditedManually && _created == null) {
         _labelController.text = preset.defaultConnectionName;
+      }
+    });
+  }
+
+  /// 主权限变化时收敛记忆权限：只读连接不能携带「可读写记忆」。
+  void _selectScope(NationalFocusAiScope scope) {
+    setState(() {
+      _scope = scope;
+      if (!_memoryAccess.allowedFor(scope)) {
+        _memoryAccess = GrantMemoryAccess.read;
       }
     });
   }
@@ -937,6 +1210,7 @@ class _CreateConnectionSheetState extends State<_CreateConnectionSheet> {
         scope: _scope,
         ttl: ttl,
         agentPreset: _preset.storageValue,
+        memoryAccess: _memoryAccess,
       );
       if (!mounted) return;
       setState(() {
@@ -1030,13 +1304,42 @@ class _CreateConnectionSheetState extends State<_CreateConnectionSheet> {
           selected: {_scope},
           onSelectionChanged: _submitting
               ? null
-              : (selection) => setState(() => _scope = selection.first),
+              : (selection) => _selectScope(selection.first),
         ),
         const SizedBox(height: PactaSpacing.xs),
         Text(
           _scope == NationalFocusAiScope.readWrite
               ? '允许 AI 创建/修改卡片、调整强化与树结构并自动备份云端快照；禁止修改点亮状态、连胜与失败记录。'
               : '仅允许读取最近一次上传的云端快照与失败历史，不提供写入工具。',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: PactaSpacing.md),
+        Text('个人记忆权限', style: theme.textTheme.labelLarge),
+        const SizedBox(height: PactaSpacing.xs),
+        SegmentedButton<GrantMemoryAccess>(
+          key: const ValueKey('national-focus-ai-memory-access'),
+          segments: [
+            for (final access in GrantMemoryAccess.values)
+              ButtonSegment<GrantMemoryAccess>(
+                value: access,
+                label: Text(access.label),
+                enabled: access.allowedFor(_scope),
+              ),
+          ],
+          selected: {_memoryAccess},
+          onSelectionChanged: _submitting
+              ? null
+              : (selection) => setState(() => _memoryAccess = selection.first),
+        ),
+        const SizedBox(height: PactaSpacing.xs),
+        Text(
+          _memoryAccess == GrantMemoryAccess.none
+              ? '默认不可访问：该连接看不到也读不到你的个人记忆。'
+              : _scope == NationalFocusAiScope.read
+              ? '只读主权限最高仅可读记忆；外部客户端可能需要重连后才能看到记忆工具。'
+              : '可读并可请求修改个人记忆；每次改动仍需你在对话中确认，且外部客户端可能需要重连后才能看到记忆工具。',
           style: theme.textTheme.bodySmall?.copyWith(
             color: colors.onSurfaceVariant,
           ),

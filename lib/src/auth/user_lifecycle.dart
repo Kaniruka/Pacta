@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 
+import '../personal_memory/personal_memory_repository.dart';
 import '../sync/cloud_auto_upload_preference.dart';
 import '../sync/cloud_auto_upload_queue.dart';
 import '../tasks/task_database.dart';
@@ -129,6 +130,8 @@ class UserPurgeCleanupRepository {
     required this.database,
     this.queueStore = const SharedPreferencesCloudAutoUploadQueueStore(),
     this.autoUploadPreference = const CloudAutoUploadPreference(),
+    this.personalMemoryStore =
+        const SharedPreferencesPersonalMemoryCacheStore(),
   });
 
   final AuthRepository authRepository;
@@ -138,6 +141,10 @@ class UserPurgeCleanupRepository {
   /// 否则已清除用户的业务数据还会留在本机偏好里。
   final CloudAutoUploadQueueStore queueStore;
   final CloudAutoUploadPreference autoUploadPreference;
+
+  /// 个人记忆的只读缓存同样按账号隔离、同样不进业务表；清除账号时一并
+  /// 删除，并参与枚举，避免只剩缓存的旧 UUID 被漏掉。
+  final PersonalMemoryCacheStore personalMemoryStore;
   Future<int>? _inFlight;
 
   Future<int> purgeLocallyConfirmedUsers() async {
@@ -153,9 +160,9 @@ class UserPurgeCleanupRepository {
     }
   }
 
-  /// 只有 receipt 确认已清除时才动手；先删本机自动上传状态（含冻结载荷），
-  /// 再删业务表。任一步失败都会抛出，receipt 仍在，下次运行继续重试；
-  /// 全程只处理 [oldUserId]，不跨用户清理。
+  /// 只有 receipt 确认已清除时才动手；先删本机自动上传状态（含冻结载荷）
+  /// 与个人记忆缓存，再删业务表。任一步失败都会抛出，receipt 仍在，下次
+  /// 运行继续重试；全程只处理 [oldUserId]，不跨用户清理。
   Future<bool> purgeUserIfConfirmed(String oldUserId) async {
     if (oldUserId.isEmpty) return false;
     final receipt = await authRepository.lookupPurgeReceipt(oldUserId);
@@ -163,21 +170,25 @@ class UserPurgeCleanupRepository {
     final queueBefore = await queueStore.load(oldUserId);
     await queueStore.clear(oldUserId);
     await autoUploadPreference.clear(oldUserId);
+    final hadCachedMemory = await personalMemoryStore.load(oldUserId) != null;
+    await personalMemoryStore.clear(oldUserId);
     final purgedRows = await database.purgeUserDataForReceipt(
       userId: oldUserId,
       receipt: receipt,
     );
     return purgedRows ||
         queueBefore.hasWork ||
-        queueBefore.blockedReason != null;
+        queueBefore.blockedReason != null ||
+        hadCachedMemory;
   }
 
   Future<int> _purgeLocallyConfirmedUsers() async {
-    // 业务表可能已被清除，但队列里还留着该用户的冻结载荷；
-    // 只按数据库枚举会漏掉这种只剩队列的旧 UUID。
+    // 业务表可能已被清除，但队列或个人记忆缓存里还留着该用户的数据；
+    // 只按数据库枚举会漏掉这种只剩本机偏好的旧 UUID。
     final userIds = {
       ...await database.localUserIdsWithData(),
       ...await queueStore.userIds(),
+      ...await personalMemoryStore.userIds(),
     };
     var purgedCount = 0;
     for (final userId in userIds) {

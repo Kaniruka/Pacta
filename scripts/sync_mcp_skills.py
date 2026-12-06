@@ -11,9 +11,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS_DIR = ROOT / 'skills'
 TARGET = ROOT / 'supabase' / 'functions' / 'national-focus-mcp' / 'skills_bundle.ts'
-# Only National Focus skills are bundled into national-focus-mcp to preserve
-# MCP initialize/instructions token budget; general Pacta skills stay in skills/.
-MCP_BUNDLED_SLUGS = ('better-national-focus',)
+# Only the skills that the MCP server needs to serve over Skills-over-MCP are
+# bundled into national-focus-mcp (keeping the initialize/instructions token
+# budget bounded); general Pacta skills stay in skills/.
+MCP_BUNDLED_SLUGS = ('better-national-focus', 'personal-memory')
 
 
 def parse_frontmatter(text: str, path: Path) -> tuple[str, str]:

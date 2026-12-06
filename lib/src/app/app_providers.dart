@@ -12,6 +12,7 @@ import '../national_focus/national_focus_ai_access.dart';
 import '../national_focus/national_focus_repository.dart';
 import '../notifications/focus_notification_service.dart';
 import '../notifications/schedule_reminder_plan.dart';
+import '../personal_memory/personal_memory_repository.dart';
 import '../profile/account_time_zone.dart';
 import '../profile/avatar_picker.dart';
 import '../profile/profile_overview.dart';
@@ -189,6 +190,16 @@ final nationalFocusAiGrantRepositoryProvider =
     Provider.autoDispose<NationalFocusAiGrantRepository?>((ref) {
       final userId = ref.watch(authUserIdProvider);
       final factory = ref.watch(nationalFocusAiGrantRepositoryFactoryProvider);
+      return userId == null || factory == null ? null : factory(userId);
+    });
+
+final personalMemoryRepositoryFactoryProvider =
+    Provider<PersonalMemoryRepository Function(String userId)?>((ref) => null);
+
+final personalMemoryRepositoryProvider =
+    Provider.autoDispose<PersonalMemoryRepository?>((ref) {
+      final userId = ref.watch(authUserIdProvider);
+      final factory = ref.watch(personalMemoryRepositoryFactoryProvider);
       return userId == null || factory == null ? null : factory(userId);
     });
 

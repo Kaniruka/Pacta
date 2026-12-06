@@ -1,3 +1,5 @@
+import contextlib
+import io
 import re
 import sys
 import tempfile
@@ -22,19 +24,53 @@ def _dart_lucide_keys() -> set[str]:
 class McpSkillsScriptsTest(unittest.TestCase):
     def test_sync_mcp_skills_only_bundles_allowlisted_skills(self):
         skills = sync_mcp_skills.collect_skills()
-        self.assertEqual([s['slug'] for s in skills], ['better-national-focus'])
-        refs = [ref['path'] for ref in skills[0]['references']]
         self.assertEqual(
-            refs,
+            [s['slug'] for s in skills],
+            ['better-national-focus', 'personal-memory'],
+        )
+        national_focus, personal_memory = skills
+        self.assertEqual(
+            [ref['path'] for ref in national_focus['references']],
             [
                 'references/card-design.md',
                 'references/card-patterns.md',
                 'references/tree-and-recovery.md',
             ],
         )
+        self.assertEqual(
+            [ref['path'] for ref in personal_memory['references']],
+            [
+                'references/anti-sediment.md',
+                'references/cold-start-grill.md',
+                'references/writing-examples.md',
+            ],
+        )
+
+    def test_sync_mcp_skills_uri_shape_for_every_bundled_skill(self):
+        for skill in sync_mcp_skills.collect_skills():
+            slug = skill['slug']
+            self.assertEqual(skill['uri'], f'pacta://skills/{slug}/SKILL.md')
+            self.assertTrue(skill['skill_md'].startswith('---\n'), f'{slug} frontmatter')
+            self.assertIn('\nname: ' + slug, skill['skill_md'])
+            for ref in skill['references']:
+                self.assertEqual(ref['uri'], f"pacta://skills/{slug}/{ref['path']}")
+                self.assertTrue(ref['path'].startswith('references/'))
+                self.assertTrue(ref['path'].endswith('.md'))
 
     def test_sync_mcp_skills_check_succeeds(self):
         self.assertEqual(sync_mcp_skills.main(['--check']), 0)
+
+    def test_sync_mcp_skills_check_detects_drift(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            stale = Path(tmp) / 'skills_bundle.ts'
+            stale.write_text('// stale bundle\n', encoding='utf-8')
+            original = sync_mcp_skills.TARGET
+            sync_mcp_skills.TARGET = stale
+            try:
+                with contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(sync_mcp_skills.main(['--check']), 1)
+            finally:
+                sync_mcp_skills.TARGET = original
 
     def test_package_national_focus_skill_includes_all_references(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -132,6 +168,54 @@ class McpSkillsScriptsTest(unittest.TestCase):
         bundle = (ROOT / 'supabase/functions/national-focus-mcp/skills_bundle.ts').read_text(encoding='utf-8')
         self.assertIn('list_national_focus_card_edits', bundle)
         self.assertIn('temp_id', bundle)
+
+    def test_personal_memory_skill_documents_modes_contracts_and_limits(self):
+        """The bundled personal-memory skill must carry all three modes and five writing rules."""
+        skill_root = ROOT / 'skills/personal-memory'
+        skill = (skill_root / 'SKILL.md').read_text(encoding='utf-8')
+
+        # Tool surface the skill coordinates with.
+        for tool in (
+            'get_personal_memory_index',
+            'get_personal_memory_entries',
+            'mutate_personal_memory',
+            'memory_changed',
+        ):
+            self.assertIn(tool, skill, f'SKILL.md must document {tool}')
+        # Confirmation gate and CAS recovery.
+        self.assertIn('expected_memory_revision', skill)
+        # Three modes.
+        for mode in ('深度梳理', '轻量增量', '修剪'):
+            self.assertIn(mode, skill, f'SKILL.md must name the {mode} mode')
+        # Five writing rules.
+        for rule in (
+            'when_to_read',
+            'core_summary',
+            'constraint',
+            'pattern',
+            'phase',
+            'preference',
+        ):
+            self.assertIn(rule, skill, f'SKILL.md must document {rule}')
+        # Sensitive-content sovereignty and the default clinical/medication ban.
+        self.assertIn('临床诊断', skill)
+        self.assertIn('用药', skill)
+        self.assertIn('云端', skill)
+        self.assertIn('第三方', skill)
+        # No live snapshot state caching.
+        self.assertIn('国策树', skill)
+
+        cold_start = (skill_root / 'references/cold-start-grill.md').read_text(encoding='utf-8')
+        for phrase in ('frontier', '推荐答案', '共同理解', 'design tree'):
+            self.assertIn(phrase, cold_start, f'cold-start-grill.md must cover {phrase}')
+
+        anti_sediment = (skill_root / 'references/anti-sediment.md').read_text(encoding='utf-8')
+        for phrase in ('health_hints', 'phase', '合并', '删除'):
+            self.assertIn(phrase, anti_sediment, f'anti-sediment.md must cover {phrase}')
+
+        bundle = (ROOT / 'supabase/functions/national-focus-mcp/skills_bundle.ts').read_text(encoding='utf-8')
+        self.assertIn('personal-memory', bundle)
+        self.assertIn('get_personal_memory_index', bundle)
 
 
 if __name__ == '__main__':

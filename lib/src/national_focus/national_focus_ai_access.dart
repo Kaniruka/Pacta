@@ -141,6 +141,39 @@ Duration? parseCustomNationalFocusTtl(
   return Duration(seconds: seconds);
 }
 
+/// 连接级的个人记忆授权，与主权限正交。
+///
+/// 默认 `none`；主权限为只读时最高只能到 `read`（数据库 CHECK 与 RPC 双重
+/// 拦截）。就地调整只影响下一次 MCP 请求，不吊销令牌、不触碰记忆数据。
+enum GrantMemoryAccess {
+  none,
+  read,
+  readWrite;
+
+  String get storageValue => switch (this) {
+    GrantMemoryAccess.none => 'none',
+    GrantMemoryAccess.read => 'read',
+    GrantMemoryAccess.readWrite => 'readwrite',
+  };
+
+  String get label => switch (this) {
+    GrantMemoryAccess.none => '不可访问',
+    GrantMemoryAccess.read => '仅读记忆',
+    GrantMemoryAccess.readWrite => '可读写记忆',
+  };
+
+  /// 只读主权限连接的记忆权限上限。
+  bool allowedFor(NationalFocusAiScope scope) =>
+      this != GrantMemoryAccess.readWrite ||
+      scope == NationalFocusAiScope.readWrite;
+
+  static GrantMemoryAccess fromStorage(String? value) => switch (value) {
+    'read' => GrantMemoryAccess.read,
+    'readwrite' => GrantMemoryAccess.readWrite,
+    _ => GrantMemoryAccess.none,
+  };
+}
+
 class NationalFocusAiGrant {
   const NationalFocusAiGrant({
     required this.id,
@@ -152,6 +185,7 @@ class NationalFocusAiGrant {
     this.expiresAt,
     this.lastUsedAt,
     this.revokedAt,
+    this.memoryAccess = GrantMemoryAccess.none,
   });
 
   final String id;
@@ -163,6 +197,7 @@ class NationalFocusAiGrant {
   final DateTime? expiresAt;
   final DateTime? lastUsedAt;
   final DateTime? revokedAt;
+  final GrantMemoryAccess memoryAccess;
 
   bool isExpiredAt(DateTime now) {
     final expiry = expiresAt;
@@ -171,7 +206,10 @@ class NationalFocusAiGrant {
 
   bool isActiveAt(DateTime now) => revokedAt == null && !isExpiredAt(now);
 
-  NationalFocusAiGrant copyWith({DateTime? revokedAt}) => NationalFocusAiGrant(
+  NationalFocusAiGrant copyWith({
+    DateTime? revokedAt,
+    GrantMemoryAccess? memoryAccess,
+  }) => NationalFocusAiGrant(
     id: id,
     label: label,
     agentPreset: agentPreset,
@@ -181,6 +219,7 @@ class NationalFocusAiGrant {
     expiresAt: expiresAt,
     lastUsedAt: lastUsedAt,
     revokedAt: revokedAt ?? this.revokedAt,
+    memoryAccess: memoryAccess ?? this.memoryAccess,
   );
 
   factory NationalFocusAiGrant.fromJson(Map<String, dynamic> json) {
@@ -199,6 +238,9 @@ class NationalFocusAiGrant {
       expiresAt: optionalDate('expires_at'),
       lastUsedAt: optionalDate('last_used_at'),
       revokedAt: optionalDate('revoked_at'),
+      memoryAccess: GrantMemoryAccess.fromStorage(
+        json['memory_access'] as String?,
+      ),
     );
   }
 }
@@ -318,7 +360,14 @@ abstract interface class NationalFocusAiGrantRepository {
     required NationalFocusAiScope scope,
     Duration? ttl,
     String? agentPreset,
+    GrantMemoryAccess memoryAccess = GrantMemoryAccess.none,
   });
+
+  /// 就地调整生效中连接的个人记忆权限；下一次 MCP 请求即时生效。
+  Future<NationalFocusAiGrant> setMemoryAccess(
+    String grantId,
+    GrantMemoryAccess access,
+  );
 
   Future<void> revokeGrant(String grantId);
 
@@ -368,6 +417,7 @@ class SupabaseNationalFocusAiGrantRepository
     required NationalFocusAiScope scope,
     Duration? ttl,
     String? agentPreset,
+    GrantMemoryAccess memoryAccess = GrantMemoryAccess.none,
   }) async {
     _assertCurrentUser();
     try {
@@ -378,12 +428,31 @@ class SupabaseNationalFocusAiGrantRepository
           'p_scope': scope.storageValue,
           'p_ttl_seconds': ttl?.inSeconds,
           'p_agent_preset': agentPreset,
+          'p_memory_access': memoryAccess.storageValue,
         },
       );
       if (result is! Map) throw const FormatException();
       return CreatedNationalFocusAiGrant.fromJson(
         Map<String, dynamic>.from(result),
       );
+    } on PostgrestException catch (error) {
+      throw NationalFocusAiAccessError(error.code);
+    }
+  }
+
+  @override
+  Future<NationalFocusAiGrant> setMemoryAccess(
+    String grantId,
+    GrantMemoryAccess access,
+  ) async {
+    _assertCurrentUser();
+    try {
+      final result = await client.rpc(
+        'update_national_focus_mcp_grant_memory_access',
+        params: {'p_grant_id': grantId, 'p_memory_access': access.storageValue},
+      );
+      if (result is! Map) throw const FormatException();
+      return NationalFocusAiGrant.fromJson(Map<String, dynamic>.from(result));
     } on PostgrestException catch (error) {
       throw NationalFocusAiAccessError(error.code);
     }
