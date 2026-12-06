@@ -284,10 +284,66 @@ test('initialize instructions mention Personal Memory only when the grant allows
 
   const noneInit = await (await f.post(readonlyUrl, rpc('initialize'), noneToken)).json();
   assert.doesNotMatch(noneInit.result.instructions, /Personal Memory/);
+  assert.doesNotMatch(noneInit.result.instructions, /personal-memory/);
 
   const readInit = await (await f.post(readonlyUrl, rpc('initialize'), readToken)).json();
   assert.match(readInit.result.instructions, /Personal Memory/);
   assert.match(readInit.result.instructions, /get_personal_memory_index/);
+  assert.match(readInit.result.instructions, /get_skill\(\{ "name": "personal-memory" \}\)/);
+  // Read-only memory guidance stops at index-first loading; it never offers writes.
+  assert.doesNotMatch(readInit.result.instructions, /mutate_personal_memory/);
+  assert.doesNotMatch(readInit.result.instructions, /writable/i);
+
+  const readwriteInit = await (await f.post(readwriteUrl, rpc('initialize'), readwriteToken)).json();
+  assert.match(readwriteInit.result.instructions, /mutate_personal_memory/);
+  assert.match(readwriteInit.result.instructions, /confirm|确认/);
+  assert.match(readwriteInit.result.instructions, /memory_changed/);
+
+  // The memory prompt adapts to each access level instead of offering writes blindly.
+  const promptFor = async (token: string) =>
+    (await (await f.post(readonlyUrl, rpc('prompts/get', { name: 'refine_personal_memory' }), token)).json())
+      .result.messages.at(-1).content.text as string;
+  assert.match(await promptFor(readToken), /只读权限/);
+  assert.match(await promptFor(readwriteToken), /mutate_personal_memory/);
+  assert.match(await promptFor(noneToken), /尚未开启|开启/);
+});
+
+test('get_skill serves the bundled personal-memory skill and its references', async () => {
+  const f = fixture();
+
+  const skill = await (
+    await f.post(
+      readonlyUrl,
+      rpc('tools/call', { name: 'get_skill', arguments: { name: 'personal-memory' } }),
+      readToken,
+    )
+  ).json();
+  assert.equal(skill.result.isError, false);
+  assert.equal(skill.result.structuredContent.uri, 'pacta://skills/personal-memory/SKILL.md');
+  assert.match(skill.result.structuredContent.content, /个人记忆/);
+  assert.equal(skill.result.structuredContent.references.length, 3);
+
+  const reference = await (
+    await f.post(
+      readonlyUrl,
+      rpc('tools/call', {
+        name: 'get_skill',
+        arguments: { name: 'personal-memory', reference: 'references/cold-start-grill.md' },
+      }),
+      readToken,
+    )
+  ).json();
+  assert.equal(reference.result.isError, false);
+  assert.match(reference.result.structuredContent.content, /frontier/);
+
+  const listed = await (await f.post(readonlyUrl, rpc('tools/call', { name: 'list_skills', arguments: {} }), readToken)).json();
+  assert.ok(
+    listed.result.structuredContent.skills.some(
+      (s: { name: string; references: Array<{ path: string }> }) =>
+        s.name === 'personal-memory'
+        && s.references.some((r) => r.path === 'references/anti-sediment.md'),
+    ),
+  );
 });
 
 test('calling a Personal Memory tool without access returns HTTP 403 insufficient_scope', async () => {
@@ -329,6 +385,10 @@ test('get_personal_memory_index returns the summary, a body-free directory, heal
   assert.equal(index.entries[0].char_count, 14);
   assert.deepEqual(index.health_hints, memoryPayload().health_hints);
   assert.equal(index.skill_guidance.recommended_skill, 'personal-memory');
+  // The guidance points at the bundled skill and its URI so a client can load it directly.
+  assert.equal(index.skill_guidance.skill_uri, 'pacta://skills/personal-memory/SKILL.md');
+  assert.match(index.skill_guidance.load_via_tool, /get_skill/);
+  assert.match(index.skill_guidance.load_via_tool, /personal-memory/);
 
   // The SQL read receives only the token hash and the tool name.
   const call = f.calls.find((item) => item.name === 'get_personal_memory_index');
@@ -377,16 +437,25 @@ test('get_personal_memory_entries rejects malformed entry_ids', async () => {
   }
 });
 
-test('Personal Memory never appears in MCP resources', async () => {
+test('MCP resources serve the personal-memory skill files but never memory content', async () => {
   const f = fixture();
 
   const list = await (await f.post(readonlyUrl, rpc('resources/list'), readToken)).json();
-  assert.ok(
-    list.result.resources.every(
-      (resource: { uri: string; name: string }) =>
-        !resource.uri.includes('personal-memory') && !resource.name.includes('Personal Memory'),
-    ),
-  );
+  const uris = list.result.resources.map((resource: { uri: string }) => resource.uri);
+  assert.ok(uris.includes('pacta://skills/personal-memory/SKILL.md'));
+  assert.ok(uris.includes('pacta://skills/personal-memory/references/anti-sediment.md'));
+  assert.ok(uris.every((uri: string) => !uri.startsWith('pacta://personal-memory/')));
+
+  const skillRead = await (
+    await f.post(
+      readonlyUrl,
+      rpc('resources/read', { uri: 'pacta://skills/personal-memory/SKILL.md' }),
+      readToken,
+    )
+  ).json();
+  assert.match(skillRead.result.contents[0].text, /个人记忆/);
+  // Skill files are static; the user's stored memory never rides along.
+  assert.doesNotMatch(skillRead.result.contents[0].text, /BODY_SECRET|CORE_SUMMARY_SECRET|作息边界/);
 
   const read = await (
     await f.post(

@@ -662,14 +662,15 @@ test('readonly token works on /mcp and /mcp/readonly, and is rejected with 403 o
 
 test('exposes bundled skills and built-in icons via tools, resources, and prompts', async () => {
   const f = fixture();
-  assert.equal(BUNDLED_SKILLS.length, 1);
-  assert.ok(BUNDLED_SKILLS.some((s) => s.name === 'better-national-focus'));
+  assert.equal(BUNDLED_SKILLS.length, 2);
+  assert.deepEqual(BUNDLED_SKILLS.map((s) => s.name), ['better-national-focus', 'personal-memory']);
   assert.ok(!BUNDLED_SKILLS.some((s) => s.name === 'better-focus-chain' || s.name === 'pacta-workflow'));
 
   const listSkills = await (await f.post(readonlyUrl, rpc('tools/call', { name: 'list_skills', arguments: {} }))).json();
   assert.equal(listSkills.result.isError, false);
-  assert.equal(listSkills.result.structuredContent.skills.length, 1);
+  assert.equal(listSkills.result.structuredContent.skills.length, 2);
   assert.equal(listSkills.result.structuredContent.skills[0].name, 'better-national-focus');
+  assert.equal(listSkills.result.structuredContent.skills[1].name, 'personal-memory');
 
   const getRef = await (
     await f.post(
@@ -743,7 +744,8 @@ test('exposes bundled skills and built-in icons via tools, resources, and prompt
   assert.match(iconsResource.result.contents[0].text, /lucide:sunrise/);
 
   const promptList = await (await f.post(readonlyUrl, rpc('prompts/list'))).json();
-  assert.equal(promptList.result.prompts.length, 3);
+  assert.equal(promptList.result.prompts.length, 4);
+  assert.ok(promptList.result.prompts.some((p: { name: string }) => p.name === 'refine_personal_memory'));
 
   const promptGet = await (
     await f.post(readonlyUrl, rpc('prompts/get', { name: 'design_or_optimize_national_focus', arguments: { goal: '早睡' } }))
@@ -753,6 +755,39 @@ test('exposes bundled skills and built-in icons via tools, resources, and prompt
   assert.equal(promptGet.result.messages[1].content.type, 'resource');
   assert.match(promptGet.result.messages[1].content.resource.text, /国策卡设计法/);
   assert.match(promptGet.result.messages[2].content.text, /早睡/);
+});
+
+test('refine_personal_memory embeds the whole personal-memory skill for cold start and cleanup', async () => {
+  const f = fixture();
+
+  const coldStart = await (
+    await f.post(
+      readonlyUrl,
+      rpc('prompts/get', { name: 'refine_personal_memory', arguments: { focus: 'cold_start' } }),
+    )
+  ).json();
+  assert.match(coldStart.result.description, /个人记忆|personal-memory/);
+  assert.equal(coldStart.result.messages[0].content.type, 'resource');
+  assert.equal(coldStart.result.messages[0].content.resource.uri, 'pacta://skills/personal-memory/SKILL.md');
+  assert.match(coldStart.result.messages[0].content.resource.text, /个人记忆/);
+  const coldText = coldStart.result.messages.at(-1).content.text;
+  assert.match(coldText, /get_personal_memory_index/);
+  assert.match(coldText, /grill|分叉|共同理解/);
+
+  const cleanup = await (
+    await f.post(
+      readonlyUrl,
+      rpc('prompts/get', { name: 'refine_personal_memory', arguments: { focus: 'cleanup' } }),
+    )
+  ).json();
+  assert.match(cleanup.result.messages.at(-1).content.text, /health_hints|修剪|合并/);
+
+  // The optional focus argument defaults to the cold-start emphasis.
+  const omitted = await (
+    await f.post(readonlyUrl, rpc('prompts/get', { name: 'refine_personal_memory' }))
+  ).json();
+  assert.equal(omitted.result.messages[0].content.resource.uri, 'pacta://skills/personal-memory/SKILL.md');
+  assert.match(omitted.result.messages.at(-1).content.text, /get_personal_memory_index/);
 });
 
 test('readwrite creates, updates, moves, soft-deletes and restores cards with CAS and audit logs', async () => {

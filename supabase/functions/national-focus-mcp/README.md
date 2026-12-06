@@ -1,19 +1,21 @@
 # National Focus MCP v5 (Scoped Bearer Tokens + Constrained Writes + Skills-over-MCP)
 
-This release exposes National Focus snapshot metadata, current tree/library/card details, read-only failure history with frozen trees, **National Focus groups (国策组)**, **Skills-over-MCP** (`initialize.instructions`, `list_skills` / `get_skill`, `resources/list` + `resources/read`, `prompts/list` + `prompts/get`), and constrained National Focus card/tree/group writes behind Scoped Bearer Tokens.
+This release exposes National Focus snapshot metadata, current tree/library/card details, read-only failure history with frozen trees, **National Focus groups (国策组)**, **Personal Memory (个人记忆)** guarded by an orthogonal per-connection `memory_access` grant, **Skills-over-MCP** (`initialize.instructions`, `list_skills` / `get_skill`, `resources/list` + `resources/read`, `prompts/list` + `prompts/get`), and constrained National Focus card/tree/group writes behind Scoped Bearer Tokens.
 
 ## Endpoints & Scopes
 
 | Endpoint | Required Token Scope | Capabilities |
 | --- | --- | --- |
-| `POST .../national-focus-mcp/mcp/readonly` (and `/mcp` alias) | `national_focus:read` or `national_focus:readwrite` | Read metadata, tree (cards + groups), library, card, failure summaries/frozen details, built-in icons (`list_national_focus_icons`), and built-in skills/resources/prompts |
-| `POST .../national-focus-mcp/mcp/readwrite` | `national_focus:readwrite` | All read + skill tools, plus constrained card/tree/group write tools (`create`, `update`, `move`, `set_deleted`, `create_national_focus_group`, `update_national_focus_group`, `set_national_focus_group_members`, `disband_national_focus_group`, `batch_mutate_national_focus`) |
+| `POST .../national-focus-mcp/mcp/readonly` (and `/mcp` alias) | `national_focus:read` or `national_focus:readwrite` | Read metadata, tree (cards + groups), library, card, failure summaries/frozen details, built-in icons (`list_national_focus_icons`), built-in skills/resources/prompts, and — only with `memory_access` `read`/`readwrite` — Personal Memory read tools |
+| `POST .../national-focus-mcp/mcp/readwrite` | `national_focus:readwrite` | All read + skill tools, plus constrained card/tree/group write tools (`create`, `update`, `move`, `set_deleted`, `create_national_focus_group`, `update_national_focus_group`, `set_national_focus_group_members`, `disband_national_focus_group`, `batch_mutate_national_focus`), plus `mutate_personal_memory` when the grant's `memory_access` is `readwrite` |
+
+Personal Memory access is orthogonal to the endpoint mode: it comes from the grant's `memory_access` (`none` / `read` / `readwrite`, default `none`, capped at `read` for `national_focus:read` tokens) and is re-read on every request.
 
 Legacy OAuth DCR endpoints (`/register`, `/authorize`, `/token`, `/resource-metadata`, `/.well-known/openid-configuration`) are removed.
 
 ## Deploy
 
-Apply `supabase/migrations/202612010001_cloud_snapshot_schema_v5_and_mcp_groups.sql` after existing snapshot migrations, regenerate the bundled skill module when `skills/` changes, and deploy:
+Apply the snapshot and Personal Memory migrations (`cloud_snapshot_schema_v5_and_mcp_groups`, `personal_memory`, `personal_memory_writes`) after existing snapshot migrations, regenerate the bundled skill module when `skills/` changes, and deploy:
 
 ```powershell
 python scripts/sync_mcp_skills.py
@@ -66,14 +68,19 @@ Write tools (`create_national_focus_card`, `update_national_focus_card`, `move_n
 
 ## Skills-over-MCP & Tool Economy
 
-Allowlisted National Focus skills under [`skills/`](../../../skills/) (`better-national-focus`; other general skills in `skills/` stay excluded from the MCP bundle) are synced into `skills_bundle.ts` via `python scripts/sync_mcp_skills.py` (`--check` is enforced in CI).
+Allowlisted skills under [`skills/`](../../../skills/) — `better-national-focus` and `personal-memory` (other general skills in `skills/` stay excluded from the MCP bundle) — are synced into `skills_bundle.ts` via `python scripts/sync_mcp_skills.py` (`--check` is enforced in CI).
 
-- `initialize.instructions` summarizes snapshot freshness, revision coherence, pre-write confirmation gates, compact failure queries, `list_national_focus_icons`, the group derived-state model, and progressive skill loading (`get_skill({ "name": "better-national-focus" })` first, then individual `references/*.md` on demand).
-- `list_skills` / `get_skill` (with optional `reference` or `include_references: true`) and `resources/list` / `resources/read` (`pacta://skills/<slug>/...`, `pacta://national-focus/icons`) serve skills and built-in icon keys directly from the MCP server.
+- `initialize.instructions` summarizes snapshot freshness, revision coherence, pre-write confirmation gates, compact failure queries, `list_national_focus_icons`, the group derived-state model, and progressive skill loading (`get_skill({ "name": "<skill>" })` first, then individual `references/*.md` on demand). Personal Memory guidance is appended only when the connection's `memory_access` is `read` or `readwrite`: read mode points to the bundled skill and index-first loading; `readwrite` mode additionally names the confirmation gate and `mutate_personal_memory` / `memory_changed` recovery. Connections without memory access see neither the tools nor the guidance.
+- `list_skills` / `get_skill` (with optional `reference` or `include_references: true`) and `resources/list` / `resources/read` (`pacta://skills/<slug>/...`, `pacta://national-focus/icons`) serve skills and built-in icon keys directly from the MCP server. `personal-memory` is served the same way; its static skill files never carry the user's memory content, and memory data is never exposed as a resource.
+- `get_personal_memory_index` returns `memory_revision`, the core summary, a body-free entry directory, deterministic `health_hints`, and `skill_guidance` pointing at the bundled `personal-memory` skill (`skill_uri` + `load_via_tool`).
 - `get_national_focus_tree` / `get_national_focus_library` omit redundant `effective_requirements` when `active_strengthening_level` is `null` and return `skill_guidance` pointing to `better-national-focus`.
 - `list_national_focus_failures` returns compact summaries by default (without frozen trees; pass `include_tree_snapshot: true` or call `get_national_focus_failure` for frozen cards and groups).
-- `prompts/list` / `prompts/get` expose `analyze_national_focus_tree`, `review_national_focus_failures`, and `design_or_optimize_national_focus` with embedded `SKILL.md` and relevant reference resources directly in prompt messages.
+- `prompts/list` / `prompts/get` expose `analyze_national_focus_tree`, `review_national_focus_failures`, `design_or_optimize_national_focus`, and `refine_personal_memory` with embedded `SKILL.md` and relevant reference resources directly in prompt messages. `refine_personal_memory` embeds the whole `personal-memory` skill and takes an optional `focus` argument (`cold_start` default, or `cleanup`) to emphasize a deep grill-me exploration or anti-sediment pruning.
 - The standalone skill ZIP remains reproducible via `python scripts/package_national_focus_skill.py` (automatically packaging `SKILL.md` and all `references/*.md`).
+
+### Personal Memory tools
+
+`get_personal_memory_index`, `get_personal_memory_entries` and `mutate_personal_memory` follow the grant's `memory_access`: memory tools are omitted from `tools/list` at `none` and rejected with HTTP `403 insufficient_scope` server-side; `read` sees both read tools; `readwrite` also sees `mutate_personal_memory`. Writes require `expected_memory_revision` (CAS, `409 memory_changed` on conflict) and send the full desired entry set; the audit log stores only redacted action/title/count summaries, never body text.
 
 ## Verify
 
