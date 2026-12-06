@@ -38,6 +38,13 @@ class _AppShellState extends ConsumerState<AppShell>
     with WidgetsBindingObserver {
   int _index = 0;
   PlanTarget? _planTarget;
+
+  /// 每次主动跳转计划页都递增的请求序号。
+  ///
+  /// 同一天重复点「当日安排」、或从通知再次打开同一条安排时，仅比较日期与
+  /// scheduleId 会被判重忽略；序号随 PlanTarget 一起传入，保证每次点击都
+  /// 真正切回日历并定位到目标日期。
+  int _planNavigationRequest = 0;
   late final FocusNotificationService _focusNotificationService;
   late final String? _reminderOwnerUserId;
   late final StreamSubscription<List<ConnectivityResult>>
@@ -298,10 +305,20 @@ class _AppShellState extends ConsumerState<AppShell>
     }
     // 计划目的地已集成：按真正的日历日与已拥有安排定位，不进入专注流程。
     final day = DateTime(date.year, date.month, date.day);
+    _openPlanTarget(PlanTarget(day: day, scheduleId: request.scheduleId));
+  }
+
+  /// 打开计划目的地并带上本次跳转请求序号（每次点击都生效）。
+  void _openPlanTarget(PlanTarget target) {
+    if (!mounted) return;
     setState(() {
       _index = _planIndex;
-      _planTarget = PlanTarget(day: day, scheduleId: request.scheduleId);
+      _planTarget = target.withRequestId(++_planNavigationRequest);
     });
+  }
+
+  void _openPlanDay(DateTime day) {
+    _openPlanTarget(PlanTarget(day: DateTime(day.year, day.month, day.day)));
   }
 
   Future<void> _openFocusFlow(String payload) async {
@@ -309,10 +326,7 @@ class _AppShellState extends ConsumerState<AppShell>
     // 普通安排提醒只打开计划页的日历日/安排，不进入专注流程。
     final planTarget = PlanTarget.tryParse(payload);
     if (planTarget != null) {
-      setState(() {
-        _index = _planIndex;
-        _planTarget = planTarget;
-      });
+      _openPlanTarget(planTarget);
       return;
     }
     if (payload.startsWith('daily-open-reminder:')) {
@@ -437,6 +451,7 @@ class _AppShellState extends ConsumerState<AppShell>
       BoardPage(
         onOpenNationalFocus: () => setState(() => _index = _nationalFocusIndex),
         onOpenPlan: () => setState(() => _index = _planIndex),
+        onOpenPlanDay: _openPlanDay,
       ),
       PlanPage(
         displayTimeZoneLoader: () => resolveAccountDisplayTimeZoneId(

@@ -140,10 +140,14 @@ class BoardPage extends ConsumerStatefulWidget {
     super.key,
     required this.onOpenNationalFocus,
     required this.onOpenPlan,
+    this.onOpenPlanDay,
   });
 
   final VoidCallback onOpenNationalFocus;
   final VoidCallback onOpenPlan;
+
+  /// 「有效专注 / 当日安排」下钻：带所选日期直达计划日历。
+  final ValueChanged<DateTime>? onOpenPlanDay;
 
   @override
   ConsumerState<BoardPage> createState() => _BoardPageState();
@@ -190,6 +194,7 @@ class _BoardPageState extends ConsumerState<BoardPage> {
         scheduleRepository: scheduleRepository,
         onOpenNationalFocus: widget.onOpenNationalFocus,
         onOpenPlan: widget.onOpenPlan,
+        onOpenPlanDay: widget.onOpenPlanDay,
         goals: projection.goals,
         accountFailed: projection.accountFailed,
         goalsFailed: projection.goalsFailed,
@@ -367,6 +372,7 @@ class _BoardContent extends StatelessWidget {
     required this.scheduleRepository,
     required this.onOpenNationalFocus,
     required this.onOpenPlan,
+    required this.onOpenPlanDay,
     required this.goals,
     required this.accountFailed,
     required this.goalsFailed,
@@ -388,6 +394,7 @@ class _BoardContent extends StatelessWidget {
   final ScheduleRepository scheduleRepository;
   final VoidCallback onOpenNationalFocus;
   final VoidCallback onOpenPlan;
+  final ValueChanged<DateTime>? onOpenPlanDay;
   final List<Goal> goals;
 
   /// 账号资料读取失败：时区退回统一兜底值，卡片里要说明这一点。
@@ -467,6 +474,7 @@ class _BoardContent extends StatelessWidget {
           pinnedGoalsFailed: !twoColumn && goalsFailed,
           goalRepository: twoColumn ? null : repository,
           onOpenPlan: onOpenPlan,
+          onOpenPlanDay: onOpenPlanDay,
         );
         return ListView(
           padding: EdgeInsets.fromLTRB(gutter, PactaSpacing.lg, gutter, 28),

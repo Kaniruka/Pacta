@@ -18,13 +18,23 @@ import '../schedules/schedule_repeat.dart';
 /// 误解成别的转义序列。日期是账号显示时区的日历日，由通知侧按账号时区计算
 /// 后写入；这里不再读设备时区，也不做第二个时区分支。
 class PlanTarget {
-  const PlanTarget({required this.day, this.scheduleId});
+  const PlanTarget({required this.day, this.scheduleId, this.requestId = 0});
 
   /// 账号显示时区的日历日（只比较年月日）。
   final DateTime day;
 
   /// 要定位的已拥有安排；null 表示只打开这一天。
   final String? scheduleId;
+
+  /// 每次主动跳转递增的请求序号。
+  ///
+  /// 同一天/同一条安排的再次点击必须重新定位，不能因为值相等被
+  /// [PlanPage.didUpdateWidget] 判重忽略；序号参与相等比较。
+  final int requestId;
+
+  /// 为一次主动跳转打上新的请求序号。
+  PlanTarget withRequestId(int requestId) =>
+      PlanTarget(day: day, scheduleId: scheduleId, requestId: requestId);
 
   static const String dayPrefix = 'plan-day:';
   static const String itemPrefix = 'plan-item:';
@@ -91,8 +101,10 @@ class PlanTarget {
       other.day.year == day.year &&
       other.day.month == day.month &&
       other.day.day == day.day &&
-      other.scheduleId == scheduleId;
+      other.scheduleId == scheduleId &&
+      other.requestId == requestId;
 
   @override
-  int get hashCode => Object.hash(day.year, day.month, day.day, scheduleId);
+  int get hashCode =>
+      Object.hash(day.year, day.month, day.day, scheduleId, requestId);
 }

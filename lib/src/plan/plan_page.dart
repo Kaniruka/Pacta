@@ -874,6 +874,9 @@ class _PlanPageState extends ConsumerState<PlanPage> {
       builder: (context, cardSnapshot) => FutureBuilder<List<Goal>>(
         future: _calendarGoals(taskRepository, goals),
         builder: (context, goalSnapshot) => PlanCalendarView(
+          // 每次主动跳转（含重复点同一天）都用新请求序号重建日历状态，
+          // 保证 didUpdateWidget 判重不会吞掉这次定位。
+          key: ValueKey<Object?>(widget.navigationTarget?.requestId ?? 0),
           repository: scheduleRepository,
           goals: goalSnapshot.data ?? goals,
           nationalFocusCards: cardSnapshot.data ?? const [],
