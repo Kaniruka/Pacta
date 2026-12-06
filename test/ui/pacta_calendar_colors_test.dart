@@ -86,6 +86,24 @@ void main() {
     }
   });
 
+  test('暗色 0 档热力与卡片面保持可辨认明度差', () {
+    final dark = PactaCalendarColors.dark;
+    final card = PactaSurfaces.dark.card;
+    final ratio = _contrast(dark.heat0Background, card);
+    expect(
+      ratio,
+      greaterThanOrEqualTo(1.2),
+      reason: 'heat0 不能和暗色卡片面融成一块；实际对比度 $ratio',
+    );
+    expect(
+      (dark.heat0Background.computeLuminance() - card.computeLuminance()).abs(),
+      greaterThanOrEqualTo(0.012),
+      reason: '零档格底必须比卡片面亮一个可感知档位',
+    );
+    // 旧值 #232730 与卡片面几乎同色，是这次提亮的直接回归锚点。
+    expect(dark.heat0Background, isNot(const Color(0xff232730)));
+  });
+
   test('失败标记是温和珊瑚红，不再使用刺眼纯红', () {
     expect(PactaCalendarColors.light.failureDotColor, const Color(0xFFD94B43));
     expect(PactaCalendarColors.dark.failureDotColor, const Color(0xFFF28B82));
@@ -284,6 +302,51 @@ void main() {
     expect(todayLabel.style?.color, colors.todayLabelColor);
     expect(todayLabel.style?.fontSize, 10);
     expect(todayLabel.style?.height, 1.0);
+  });
+
+  testWidgets('「今」置顶，与日期数字在 2.0 倍字号下仍保留 ≥1.5dp 净距', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final colors = PactaCalendarColors.light;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: pactaTheme(Brightness.light),
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 80,
+              child: PactaCalendarDayBox(
+                dayNumber: '21',
+                today: true,
+                centerTodayLabel: true,
+                reserveBottomSlot: true,
+                minHeight: 0,
+                foregroundColor: colors.heat0Foreground,
+                backgroundColor: colors.heat0Background,
+                cellKey: const ValueKey('today-spacing-cell'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final cellRect = tester.getRect(
+      find.byKey(const ValueKey('today-spacing-cell')),
+    );
+    final todayRect = tester.getRect(find.text('今'));
+    final numberRect = tester.getRect(find.text('21'));
+    expect(
+      todayRect.top - cellRect.top,
+      lessThanOrEqualTo(4.0),
+      reason: '「今」在独立顶栏内向上贴，不沉到数字同一行',
+    );
+    expect(
+      numberRect.top - todayRect.bottom,
+      greaterThanOrEqualTo(1.5),
+      reason: '「今」与数字之间必须留出可感知呼吸，放大字号也不挤在一起',
+    );
   });
 
   testWidgets('仅选中：不显示今标识；都未设置时不画边框', (tester) async {

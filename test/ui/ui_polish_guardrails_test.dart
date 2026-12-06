@@ -29,7 +29,9 @@ import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
 import 'package:pacta/src/theme/pacta_calendar_colors.dart';
 import 'package:pacta/src/theme/pacta_spacing.dart';
+import 'package:pacta/src/theme/pacta_surfaces.dart';
 import 'package:pacta/src/ui/pacta_calendar_day_cell.dart';
+import 'package:pacta/src/ui/pacta_focus_heat_legend.dart';
 import 'package:pacta/src/ui/pacta_grouped_list.dart';
 import 'package:pacta/src/ui/pacta_page_header.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -668,8 +670,9 @@ void main() {
       WidgetTester tester,
       NationalFocusRepository repository, {
       Brightness brightness = Brightness.light,
+      Size size = const Size(1000, 1400),
     }) async {
-      tester.view.physicalSize = const Size(1000, 1400);
+      tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -687,6 +690,9 @@ void main() {
     }
 
     Future<void> switchToDetailed(WidgetTester tester) async {
+      // 视图偏好会持久化到 SharedPreferences，上一轮切到详细后，下一轮
+      // 重新挂载会直接以详细视图开始；这里只在确实处于简洁视图时才切换。
+      if (find.text('简洁视图').evaluate().isEmpty) return;
       final entry = find.text('简洁视图');
       await tester.ensureVisible(entry);
       await tester.pumpAndSettle();
@@ -942,6 +948,75 @@ void main() {
         await repository.dispose();
       }
     });
+    testWidgets('主树画布填满剩余视口，悬浮「适应屏幕」在三种宽度都不压住节点', (tester) async {
+      final lit = card('lit', '点亮卡', state: NationalFocusCardState.lit);
+      final pending = card(
+        'pending',
+        '待确认卡',
+        state: NationalFocusCardState.pendingTodayConfirmation,
+      );
+      final out = card(
+        'out',
+        '熄灭卡',
+        state: NationalFocusCardState.extinguished,
+      );
+      final repository = _FocusTreeFixtureRepository([lit, pending, out]);
+      addTearDown(repository.dispose);
+      try {
+        for (final size in const <Size>[
+          Size(360, 800),
+          Size(393, 873),
+          Size(1280, 800),
+        ]) {
+          await pumpTree(tester, repository, size: size);
+          await switchToDetailed(tester);
+
+          final canvas = find.byType(NationalFocusTreeCanvas);
+          final canvasRect = tester.getRect(canvas);
+          expect(
+            canvasRect.height,
+            greaterThanOrEqualTo(360),
+            reason: '${size.width}：画布不得低于 360dp',
+          );
+          final bottomGap = size.height - canvasRect.bottom;
+          expect(
+            bottomGap,
+            closeTo(16, 1),
+            reason: '${size.width}：底部保留 16dp 页边距，画布填满剩余视口',
+          );
+
+          final fit = find.byTooltip('适应屏幕');
+          expect(fit, findsOneWidget);
+          final fitRect = tester.getRect(fit);
+          expect(
+            fitRect.width,
+            greaterThanOrEqualTo(48),
+            reason: '悬浮控件保持 48dp 命中区',
+          );
+          expect(fitRect.height, greaterThanOrEqualTo(48));
+          final rightInset = canvasRect.right - fitRect.right;
+          final bottomInset = canvasRect.bottom - fitRect.bottom;
+          expect(rightInset, closeTo(8, 0.5), reason: '贴右下 8dp');
+          expect(bottomInset, closeTo(8, 0.5), reason: '贴右下 8dp');
+
+          for (final entry in [lit, pending, out]) {
+            final node = find.byKey(
+              ValueKey('national-focus-card-${entry.id}'),
+            );
+            expect(node, findsOneWidget, reason: '${size.width}：详细视图节点可见');
+            expect(
+              fitRect.overlaps(tester.getRect(node)),
+              isFalse,
+              reason: '${size.width}：悬浮按钮不得压住 ${entry.name}',
+            );
+          }
+          expect(tester.takeException(), isNull);
+        }
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 1));
+      }
+    });
   });
 
   // ---------------------------------------------------------------------------
@@ -1193,7 +1268,7 @@ void main() {
         // 历史日期没有失败记录时必须显示未知，不推断为已完成。
         await tester.tap(find.byKey(const ValueKey('board-focus-day-9')));
         await tester.pumpAndSettle();
-        expect(find.text('11 月 9 日'), findsOneWidget);
+        expect(find.text('11月9日'), findsOneWidget);
         expect(find.text('未知'), findsOneWidget);
         expect(find.text('全点亮'), findsNothing);
         expect(find.text('有失败记录'), findsNothing);
@@ -1498,6 +1573,39 @@ void main() {
       expect(label.overlaps(marker), isFalse, reason: '今字与圆点不得重叠');
       expect(label.right, lessThanOrEqualTo(marker.left + 0.01));
     });
+
+    testWidgets('暗色 0 档图例与卡片面可辨识，五档色块带 1dp 细描边', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: pactaTheme(Brightness.dark),
+          home: const Scaffold(body: Center(child: PactaFocusHeatLegend())),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final theme = Theme.of(tester.element(find.byType(PactaFocusHeatLegend)));
+      final dark = PactaCalendarColors.dark;
+      expect(
+        (dark.heat0Background.computeLuminance() -
+                PactaSurfaces.dark.card.computeLuminance())
+            .abs(),
+        greaterThanOrEqualTo(0.012),
+        reason: '暗色 0 档格底必须比卡片面亮一个可感知档位',
+      );
+      for (var level = 0; level <= 4; level++) {
+        final swatch = tester.widget<Container>(
+          find.byKey(ValueKey('pacta-heat-legend-$level')),
+        );
+        final decoration = swatch.decoration! as BoxDecoration;
+        final border = decoration.border! as Border;
+        expect(border.top.width, 1);
+        expect(
+          border.top.color,
+          theme.colorScheme.outlineVariant.withValues(alpha: 0.7),
+          reason: '第 $level 档色块靠细描边从图例底色上分离',
+        );
+      }
+    });
   });
 
   // ---------------------------------------------------------------------------
@@ -1751,8 +1859,8 @@ void main() {
         expect(find.textContaining('待确认 1 · 熄灭 1'), findsNothing);
 
         // 今天与今天的热力、安排都直接长在融合卡里。
-        expect(find.text('11 月 18 日（今日）'), findsOneWidget);
-        expect(find.text('13分钟'), findsOneWidget);
+        expect(find.text('11月18日（今日）'), findsOneWidget);
+        expect(find.text('13 分钟'), findsOneWidget);
         expect(find.text('今日安排（1 项）'), findsOneWidget);
         expect(
           find.descendant(of: cardFinder, matching: find.text('与设计评审对齐专注链层级')),
@@ -1787,7 +1895,7 @@ void main() {
           of: cardFinder,
           matching: find.byType(PactaSectionHeader),
         );
-        expect(header, findsOneWidget, reason: '日期详情使用谷歌蓝分组标题');
+        expect(header, findsOneWidget, reason: '日期详情使用共享分区标题组件');
         final headerTitle = find.descendant(
           of: header,
           matching: find.text('日期详情'),
@@ -1796,14 +1904,14 @@ void main() {
         final colors = Theme.of(tester.element(headerTitle)).colorScheme;
         expect(
           tester.widget<Text>(headerTitle).style?.color,
-          colors.primary,
-          reason: '分区标题取主蓝，而不是灰色小字',
+          colors.onSurface,
+          reason: '融合卡内部标题取中性 onSurface，不与顶栏蓝色动作争抢',
         );
 
         // 日期副文本在标题右侧同一行，贴右缘但不越过卡片。
         final cardRect = tester.getRect(cardFinder);
         final titleRect = tester.getRect(headerTitle);
-        final dateRect = tester.getRect(find.text('11 月 18 日（今日）'));
+        final dateRect = tester.getRect(find.text('11月18日（今日）'));
         expect(dateRect.left, greaterThanOrEqualTo(titleRect.right));
         expect(dateRect.right, lessThanOrEqualTo(cardRect.right));
         expect(dateRect.top, lessThan(titleRect.bottom), reason: '日期与标题同一行');
@@ -1818,13 +1926,9 @@ void main() {
         );
         for (final panel in [durationPanel, schedulePanel]) {
           expect(panel, findsOneWidget);
-          final decoration =
-              tester.widget<Container>(panel).decoration! as BoxDecoration;
-          expect(decoration.color, colors.surfaceContainerLow);
-          expect(
-            decoration.borderRadius,
-            BorderRadius.circular(PactaSpacing.md),
-          );
+          final material = tester.widget<Material>(panel);
+          expect(material.color, colors.surfaceContainerLow);
+          expect(material.borderRadius, BorderRadius.circular(PactaSpacing.md));
         }
         final durationLabel = find.descendant(
           of: durationPanel,
@@ -1879,7 +1983,7 @@ void main() {
         // 今天仍有待确认节点 → 默认页签是国策状态；置顶目标在那枚紧凑
         // 胶囊后面，不再是压在月历上方的独立超高区块。
         expect(find.text('还没有置顶目标'), findsNothing);
-        expect(find.text('置顶目标 (1)'), findsOneWidget);
+        expect(find.text('置顶目标（1）'), findsOneWidget);
         expect(
           find.byKey(ValueKey('board-pinned-goal-${fixture.goalId}')),
           findsNothing,
@@ -2981,7 +3085,7 @@ void _useView(WidgetTester tester, Size size) {
 
 /// Phase 3 看板夹具：真实本地仓储 + 固定上海账号时区 + 三张国策卡。
 ///
-/// 时钟固定为 2026-11-18 02:00Z（上海 10:00），11 月 1 日是周日，因此
+/// 时钟固定为 2026-11-18 02:00Z（上海 10:00），11月1日是周日，因此
 /// 1..30 日全部落在同一屏月历内，今天与有安排的周日同时存在。
 class _BoardPhase3Fixture {
   _BoardPhase3Fixture._({

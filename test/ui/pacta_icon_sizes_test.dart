@@ -85,6 +85,13 @@ void main() {
           reason: '${brightness.name}：第 $level 档取当前主题的热力底色',
         );
         expect(decoration.borderRadius, BorderRadius.circular(3));
+        // 0 档格底与卡片面接近，色块必须靠一层细描边从图例底色上分离。
+        final border = decoration.border! as Border;
+        expect(border.top.width, 1);
+        expect(
+          border.top.color,
+          theme.colorScheme.outlineVariant.withValues(alpha: 0.7),
+        );
         expect(tester.getSize(swatch), const Size(12, 12));
       }
 
@@ -144,6 +151,7 @@ void main() {
         );
       }
       expect(find.text('0'), findsOneWidget);
+      // 极窄刻度是显式白名单：保留 `<30分` 这类无空格写法，避免图例挤行。
       expect(find.text('<30分'), findsOneWidget);
       expect(find.text('<90分'), findsOneWidget);
       expect(find.text('<180分'), findsOneWidget);

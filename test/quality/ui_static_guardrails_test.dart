@@ -548,6 +548,145 @@ Future<void> demo(BuildContext context) => showModalBottomSheet<void>(
       },
     );
   });
+
+  group('Phase 8 中文排版守卫', () {
+    test('中文日期不带空格、纯中文计数括号全角、数字与中文单位留盘古空格', () {
+      final dateOffenders = <String>[];
+      final countParenOffenders = <String>[];
+      final unitOffenders = <String>[];
+      for (final file in _libSources()) {
+        final path = relativePath(file);
+        final source = file.readAsStringSync();
+        final visitor = _ChineseTypographyVisitor();
+        parseString(
+          content: source,
+          throwIfDiagnostics: false,
+        ).unit.accept(visitor);
+        for (final offset in visitor.dateOffsets) {
+          dateOffenders.add('$path:${_lineOf(source, offset)}');
+        }
+        for (final offset in visitor.countParenOffsets) {
+          countParenOffenders.add('$path:${_lineOf(source, offset)}');
+        }
+        // 专注热力图例的极窄刻度是唯一白名单：`0 / <30分 / <90分 /
+        // <180分 / ≥3小时`，空间不足不能再塞盘古空格。
+        if (file.uri.pathSegments.last != 'pacta_focus_heat_legend.dart') {
+          for (final offset in visitor.unitOffsets) {
+            unitOffenders.add('$path:${_lineOf(source, offset)}');
+          }
+        }
+      }
+      expect(
+        dateOffenders,
+        isEmpty,
+        reason:
+            '中文日期统一写成 `12月2日`，数字与「月 / 日」之间不留空格：'
+            '违规：$dateOffenders',
+      );
+      expect(
+        countParenOffenders,
+        isEmpty,
+        reason:
+            '纯中文语境的计数统一用全角括号且无前导空格，如 `置顶目标（2）`、'
+            '`全部确认（1）`：违规：$countParenOffenders',
+      );
+      expect(
+        unitOffenders,
+        isEmpty,
+        reason:
+            '数字与中文单位之间统一留盘古空格，如 `0 分钟`、`1 小时 30 分`、'
+            '`2 项`；只有热力图例极窄刻度例外：违规：$unitOffenders',
+      );
+    });
+
+    test('中文排版守卫正则本身正反例均有效', () {
+      final offending = _ChineseTypographyVisitor();
+      parseString(
+        content:
+            "const a = '12 月 2 日'; "
+            "const b = '置顶目标 (2)'; "
+            "const c = '25分钟';",
+        throwIfDiagnostics: false,
+      ).unit.accept(offending);
+      expect(offending.dateOffsets, hasLength(1));
+      expect(offending.countParenOffsets, hasLength(1));
+      expect(offending.unitOffsets, hasLength(1));
+
+      final clean = _ChineseTypographyVisitor();
+      parseString(
+        content:
+            "const a = '12月2日'; "
+            "const b = '置顶目标（2）'; "
+            "const c = '25 分钟';",
+        throwIfDiagnostics: false,
+      ).unit.accept(clean);
+      expect(clean.dateOffsets, isEmpty);
+      expect(clean.countParenOffsets, isEmpty);
+      expect(clean.unitOffsets, isEmpty);
+    });
+
+    test('看板状态卡不回流规则说教句、重复失败徽章与固定最小高度', () {
+      final board = File(_boardCardSource).readAsStringSync();
+      const banned = <String>[
+        '有失败记录',
+        '历史日期只显示实际有数据支持的记录',
+        '没有记录时明确标记为未知',
+        '未来日期还没有结算数据',
+        '按账号时区归到这一天',
+        '_statusCardMinHeight',
+      ];
+      for (final phrase in banned) {
+        expect(
+          board.contains(phrase),
+          isFalse,
+          reason: '看板状态卡不得回流旧文案或固定高度：$phrase',
+        );
+      }
+      const required = <String>[
+        '当天无失败记录，历史状态未知',
+        '尚未到达结算时间',
+        'AnimatedSize(',
+        '展开其余 ',
+        'board-status-history-info',
+      ];
+      for (final phrase in required) {
+        expect(
+          board.contains(phrase),
+          isTrue,
+          reason: '看板状态卡必须保留精简后的新契约：$phrase',
+        );
+      }
+      expect(
+        board.contains(r"'${failures.length} 条失败'"),
+        isTrue,
+        reason: '右上角徽章必须直接显示精确失败条数',
+      );
+    });
+
+    test('主树填满视口、历史冻结树保持内容自适应', () {
+      final treePage = File(
+        'lib/src/national_focus/national_focus_tree_page.dart',
+      ).readAsStringSync();
+      for (final phrase in const <String>[
+        'SliverLayoutBuilder(',
+        'viewportMainAxisExtent',
+        'fillViewport: true',
+      ]) {
+        expect(
+          treePage.contains(phrase),
+          isTrue,
+          reason: '主树画布必须按剩余视口定高：$phrase',
+        );
+      }
+      expect(
+        File('lib/src/national_focus/national_focus_failure_pages.dart')
+            .readAsStringSync()
+            .contains('fitViewportToContent: true'),
+        isTrue,
+        reason: '历史只读冻结树必须继续按内容紧凑展示',
+      );
+    });
+  });
 }
 
 // -----------------------------------------------------------------------------
@@ -703,6 +842,45 @@ class _StringLiteralVisitor extends RecursiveAstVisitor<void> {
   void visitSimpleStringLiteral(SimpleStringLiteral node) {
     values.add(node.value);
     super.visitSimpleStringLiteral(node);
+  }
+}
+
+/// 中文日期里数字与「月 / 日」之间出现空格（含 `${x} 月 $y 日` 这类插值）。
+final RegExp _spacedChineseDate = RegExp(r'(\d|})\s+月|月\s+(\d|\$)|(\d|})\s+日');
+
+/// 中文词后紧跟半角计数括号（如 `置顶目标 (1)`）。
+final RegExp _chineseHalfWidthCount = RegExp(r'[一-鿿]\s*\(');
+
+/// 数字或插值后直接贴中文单位（如 `25分钟`），漏掉盘古空格。
+final RegExp _unspacedChineseUnit = RegExp(
+  r'([0-9]|\})(分钟|小时|分|秒|项|个|天|次|条|张|级|份)',
+);
+
+/// 收集带空格的中文日期、半角计数括号与未盘古空格的数字单位。
+class _ChineseTypographyVisitor extends RecursiveAstVisitor<void> {
+  final dateOffsets = <int>[];
+  final countParenOffsets = <int>[];
+  final unitOffsets = <int>[];
+
+  void _check(AstNode node) {
+    final source = node.toSource();
+    if (_spacedChineseDate.hasMatch(source)) dateOffsets.add(node.offset);
+    if (_chineseHalfWidthCount.hasMatch(source)) {
+      countParenOffsets.add(node.offset);
+    }
+    if (_unspacedChineseUnit.hasMatch(source)) unitOffsets.add(node.offset);
+  }
+
+  @override
+  void visitSimpleStringLiteral(SimpleStringLiteral node) {
+    _check(node);
+    super.visitSimpleStringLiteral(node);
+  }
+
+  @override
+  void visitStringInterpolation(StringInterpolation node) {
+    _check(node);
+    super.visitStringInterpolation(node);
   }
 }
 
