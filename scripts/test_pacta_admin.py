@@ -10,6 +10,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -2099,6 +2100,123 @@ class CloudDataTest(Harness):
         self.assertFalse(
             [call for call in self.transport.calls if call.method == 'DELETE']
         )
+
+
+# --------------------------------------------------------------------------
+# Snapshot inspection
+# --------------------------------------------------------------------------
+
+
+class InspectSnapshotTest(Harness):
+    def client(self):
+        return MODULE.SupabaseAdminClient(
+            MODULE.SupabaseConfig(url=PROJECT_URL, secret_key=SECRET_KEY),
+            self.transport,
+        )
+
+    def console(self):
+        return MODULE.ConsoleIO(self.out, self.err)
+
+    def install_inspect_row(self, tables, *, revision=12, schema_version='v6'):
+        # Register the specific inspect route before the aggregate snapshot
+        # route below; RouteTransport matches in insertion order.
+        self.transport.add(
+            'GET',
+            'tables:payload->tables',
+            ok(
+                [
+                    {
+                        'revision': revision,
+                        'schema_version': schema_version,
+                        'device_name': 'Pixel',
+                        'data_updated_at': '2026-12-01T00:00:00+00:00',
+                        'uploaded_at': '2026-12-01T01:00:00+00:00',
+                        'row_count': 321,
+                        'tables': tables,
+                    }
+                ]
+            ),
+            repeat=True,
+        )
+        install_user_data(
+            self.transport,
+            [user_row()],
+            snapshots=[snapshot_row()],
+        )
+
+    def test_inspect_snapshot_reports_table_drift_without_user_text(self):
+        tables = {key: [] for key in MODULE.EXPECTED_V6_TABLE_KEYS}
+        tables.pop('local_calendar_blocks')
+        tables['legacy_table'] = [{'text': 'SENSITIVE-USER-TEXT'}]
+        self.install_inspect_row(tables)
+
+        outcome = MODULE.command_inspect_snapshot(
+            self.client(), self.console(), TARGET_EMAIL
+        )
+        text = '\n'.join(outcome.lines)
+
+        self.assertIn('Schema v6', text)
+        self.assertIn('r12', text)
+        self.assertIn('321', text)
+        self.assertIn('local_calendar_blocks', text)
+        self.assertIn('legacy_table', text)
+        self.assertNotIn('SENSITIVE-USER-TEXT', text)
+        self.assertEqual(
+            outcome.data['missing_table_keys'], ['local_calendar_blocks']
+        )
+        self.assertEqual(outcome.data['extra_table_keys'], ['legacy_table'])
+        self.assertEqual(outcome.data['expected_table_count'], 20)
+
+    def test_inspect_snapshot_without_a_snapshot(self):
+        self.transport.add(
+            'GET', 'tables:payload->tables', ok([]), repeat=True
+        )
+        install_user_data(self.transport, [user_row()], snapshots=[])
+
+        outcome = MODULE.command_inspect_snapshot(
+            self.client(), self.console(), TARGET_EMAIL
+        )
+        text = '\n'.join(outcome.lines)
+
+        self.assertFalse(outcome.data['has_snapshot'])
+        self.assertIn('当前云快照：无', text)
+        self.assertEqual(
+            outcome.data['missing_table_keys'],
+            sorted(MODULE.EXPECTED_V6_TABLE_KEYS),
+        )
+
+    def test_inspect_snapshot_json_mode(self):
+        tables = {key: [] for key in MODULE.EXPECTED_V6_TABLE_KEYS}
+        self.install_inspect_row(tables)
+
+        code, _ = self.run_main(
+            ['inspect-snapshot', TARGET_EMAIL, '--json']
+        )
+        self.assertEqual(code, 0, self.error)
+        payload = json.loads(self.output)
+        self.assertEqual(payload['command'], 'inspect-snapshot')
+        self.assertEqual(payload['data']['revision'], 12)
+        self.assertEqual(payload['data']['missing_table_keys'], [])
+        self.assertEqual(payload['data']['extra_table_keys'], [])
+
+    def test_expected_table_keys_match_client_business_tables(self):
+        source = (
+            Path(__file__).resolve().parent.parent
+            / 'lib'
+            / 'src'
+            / 'sync'
+            / 'cloud_snapshot_repository.dart'
+        ).read_text(encoding='utf-8')
+        block = re.search(
+            r'static const _businessTables = <String>\[(.*?)\];',
+            source,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(block, 'client business table list not found')
+        keys = re.findall(r"'([^']+)'", block.group(1))
+        self.assertEqual(len(keys), 20)
+        self.assertEqual(len(set(keys)), 20, 'duplicate table keys in client list')
+        self.assertEqual(set(keys), set(MODULE.EXPECTED_V6_TABLE_KEYS))
 
 
 # --------------------------------------------------------------------------

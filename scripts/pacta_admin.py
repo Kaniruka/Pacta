@@ -657,6 +657,33 @@ class Suspension:
         return f'已停用（剩 {days} 天可清除）'
 
 
+# Cloud Snapshot v6 business table keys. Keep this list in sync with the
+# client's `_businessTables` in lib/src/sync/cloud_snapshot_repository.dart;
+# the admin tests compare both directions so a schema bump cannot drift.
+EXPECTED_V6_TABLE_KEYS = (
+    'local_goals',
+    'local_tasks',
+    'local_national_focus_groups',
+    'local_national_focus_cards',
+    'local_national_focus_strengthening_levels',
+    'local_national_focus_card_edits',
+    'local_national_focus_maintenance',
+    'local_national_focus_failures',
+    'focus_precedent_rules',
+    'focus_appointments',
+    'focus_sessions',
+    'focus_nodes',
+    'focus_chain_records',
+    'appointment_chain_records',
+    'chain_signals',
+    'focus_sync_sources',
+    'local_calendar_sources',
+    'local_calendar_blocks',
+    'local_schedules',
+    'local_schedule_recurrences',
+)
+
+
 @dataclass(frozen=True)
 class CloudSnapshot:
     user_id: str = ''
@@ -1054,6 +1081,56 @@ class SupabaseAdminClient:
             if record.email.lower() == wanted:
                 return record
         raise UserNotFoundError(f'用户列表中找不到邮箱 {text} 对应的账号。')
+
+    def inspect_snapshot(self, target: str) -> dict[str, Any]:
+        """Return read-only cloud snapshot structure for one user.
+
+        Only table keys are derived from the payload; row contents never leave
+        this method, so user text cannot leak into CLI output or logs.
+        """
+        user = self.resolve_user(target)
+        row = self._rest_single(
+            '/rest/v1/cloud_business_snapshots'
+            '?select=revision,schema_version:payload->>schemaVersion,device_name,'
+            'data_updated_at,uploaded_at,row_count,tables:payload->tables'
+            f'&user_id=eq.{user.user_id}'
+            '&order=revision.desc&limit=1',
+            '读取云端业务快照失败',
+        )
+        expected = set(EXPECTED_V6_TABLE_KEYS)
+        if row is None:
+            return {
+                'user_id': user.user_id,
+                'email': user.email,
+                'has_snapshot': False,
+                'revision': None,
+                'schema_version': '',
+                'row_count': None,
+                'updated_at': None,
+                'uploaded_at': None,
+                'table_keys': [],
+                'missing_table_keys': sorted(expected),
+                'extra_table_keys': [],
+                'expected_table_count': len(expected),
+            }
+
+        tables = row.get('tables')
+        keys = sorted(tables) if isinstance(tables, dict) else []
+        actual = set(keys)
+        return {
+            'user_id': user.user_id,
+            'email': user.email,
+            'has_snapshot': True,
+            'revision': _as_int(row.get('revision')),
+            'schema_version': str(row.get('schema_version') or ''),
+            'row_count': _as_int(row.get('row_count')),
+            'updated_at': parse_timestamp(row.get('data_updated_at')),
+            'uploaded_at': parse_timestamp(row.get('uploaded_at')),
+            'table_keys': keys,
+            'missing_table_keys': sorted(expected - actual),
+            'extra_table_keys': sorted(actual - expected),
+            'expected_table_count': len(expected),
+        }
 
     # -- users -------------------------------------------------------------
 
@@ -1965,6 +2042,46 @@ def command_delete_user(
     )
 
 
+def command_inspect_snapshot(
+    client: SupabaseAdminClient,
+    io: ConsoleIO,
+    target: str,
+) -> CommandOutcome:
+    inspection = client.inspect_snapshot(target)
+    label = inspection['email'] or inspection['user_id']
+    lines = [f'云端快照检查：{label}（UUID {inspection["user_id"]}）']
+    if not inspection['has_snapshot']:
+        lines.append('当前云快照：无')
+    else:
+        revision = (
+            inspection['revision']
+            if inspection['revision'] is not None
+            else '—'
+        )
+        schema = inspection['schema_version'] or '未知'
+        rows = (
+            inspection['row_count']
+            if inspection['row_count'] is not None
+            else '未知'
+        )
+        missing = '、'.join(inspection['missing_table_keys']) or '无'
+        extra = '、'.join(inspection['extra_table_keys']) or '无'
+        lines.extend(
+            [
+                f'当前云快照：r{revision}（Schema {schema}，{rows} 行）',
+                f'更新时间：{format_timestamp(inspection["updated_at"])}',
+                f'上传时间：{format_timestamp(inspection["uploaded_at"])}',
+                (
+                    f'表键：{len(inspection["table_keys"])} / '
+                    f'期望 {inspection["expected_table_count"]}'
+                ),
+                f'缺失表键：{missing}',
+                f'多余表键：{extra}',
+            ]
+        )
+    return CommandOutcome('inspect-snapshot', inspection, lines)
+
+
 def command_cloud_data(
     client: SupabaseAdminClient,
     io: ConsoleIO,
@@ -2175,6 +2292,7 @@ def build_parser() -> argparse.ArgumentParser:
             '  python scripts/pacta_admin.py create-user person@example.com --nickname 小明\n'
             '  python scripts/pacta_admin.py delete-user person@example.com --yes\n'
             '  python scripts/pacta_admin.py cloud-data person@example.com --json\n'
+            '  python scripts/pacta_admin.py inspect-snapshot person@example.com\n'
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -2308,6 +2426,20 @@ def build_parser() -> argparse.ArgumentParser:
     )
     cloud.add_argument('--email', dest='email_option', default=None, help='目标用户邮箱（与位置参数等价）')
 
+    inspect = subparsers.add_parser(
+        'inspect-snapshot',
+        parents=[common],
+        help='只读检查指定用户的云端业务快照结构（不输出业务内容）',
+    )
+    inspect.add_argument(
+        'target',
+        nargs='?',
+        default=None,
+        metavar='TARGET',
+        help='目标用户邮箱或 UUID（也可用 --email）',
+    )
+    inspect.add_argument('--email', dest='email_option', default=None, help='目标用户邮箱（与位置参数等价）')
+
     clear = subparsers.add_parser(
         'clear-cloud-data',
         parents=[common],
@@ -2415,6 +2547,8 @@ def run_command(
         )
     if command == 'cloud-data':
         return command_cloud_data(client, io, _target_argument(args))
+    if command == 'inspect-snapshot':
+        return command_inspect_snapshot(client, io, _target_argument(args))
     if command == 'clear-cloud-data':
         return command_clear_cloud_data(
             client, io, _target_argument(args), assume_yes=assume_yes
