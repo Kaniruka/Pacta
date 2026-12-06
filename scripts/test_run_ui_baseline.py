@@ -1,9 +1,12 @@
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-import run_ui_baseline as subject
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import run_ui_baseline as subject  # noqa: E402
 
 
 class SourceSnapshotTests(unittest.TestCase):

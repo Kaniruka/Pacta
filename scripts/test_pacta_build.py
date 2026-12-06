@@ -10,12 +10,15 @@ import io
 import json
 import os
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 import unittest.mock
 import urllib.error
 
-import pacta_build as subject
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import pacta_build as subject  # noqa: E402
 
 SECRET_URL = 'https://project-ref.supabase.co'
 SECRET_KEY = 'sb_publishable_value_for_tests'
