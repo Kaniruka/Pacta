@@ -551,7 +551,7 @@ begin
   if jsonb_array_length(index_payload -> 'entries') <> 0 then
     raise exception 'uninitialized_mcp_has_entries';
   end if;
-  if index_payload -> 'core_summary' <> '' then
+  if index_payload ->> 'core_summary' <> '' then
     raise exception 'uninitialized_mcp_core_summary_not_empty';
   end if;
   if jsonb_array_length(index_payload -> 'health_hints') <> 0 then

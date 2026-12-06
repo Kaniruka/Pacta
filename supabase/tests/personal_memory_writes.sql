@@ -444,7 +444,7 @@ begin
       and source = 'mcp'
       and change_summary = '更新摘要并新增条目'
       and core_summary = 'WRITE_CORE_SECRET：改写。'
-      and jsonb_array_length(entries) = 2
+      and jsonb_array_length(public.personal_memory_history.entries) = 2
   ) then
     raise exception 'mcp_write_history_not_archived';
   end if;
