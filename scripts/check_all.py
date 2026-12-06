@@ -5,9 +5,9 @@ PowerShell 5.1 and Git Bash disagree about `&&`, `head`, `rg`, here-docs and
 quoting. This script owns the sequence instead: every step is a plain argument
 list, so `python scripts/check_all.py --fast` works unchanged in any shell.
 
-`--fast` runs the cheap static layers first (hygiene, generated skill bundle,
-Python tooling tests, Node MCP tests, formatting, analyzer, static Dart
-guardrails under `test/quality/`, which includes the source-level UI AST
+`--fast` runs the cheap static layers first (hygiene, version sync, generated
+skill bundle, Python tooling tests, Node MCP tests, formatting, analyzer, static
+Dart guardrails under `test/quality/`, which includes the source-level UI AST
 guards). `--full` adds the complete `flutter test --no-pub` suite.
 
 Exit codes
@@ -27,6 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NODE_MCP_TESTS = (
     'supabase/functions/national-focus-mcp/handler.test.ts',
     'supabase/functions/national-focus-mcp/history.test.ts',
+    'supabase/functions/national-focus-mcp/card_edits.test.ts',
 )
 DART_FORMAT_PATHS = ('lib', 'test', 'integration_test', 'test_driver')
 
@@ -62,6 +63,63 @@ def ensure_flutter_dependencies(flutter):
     return run('flutter pub get', [flutter, 'pub', 'get'])
 
 
+def build_steps(
+    *,
+    full=False,
+    python_executable=sys.executable,
+    node='node',
+    dart='dart',
+    flutter='flutter',
+):
+    """Build the ordered check command list for `--fast` or `--full`."""
+    steps = [
+        (
+            'repository hygiene',
+            [python_executable, 'scripts/check_repository_hygiene.py'],
+        ),
+        (
+            'version sync',
+            [python_executable, 'scripts/check_version_sync.py'],
+        ),
+        (
+            'MCP skill bundle',
+            [python_executable, 'scripts/sync_mcp_skills.py', '--check'],
+        ),
+        (
+            'Python tooling tests',
+            [
+                python_executable,
+                '-m',
+                'unittest',
+                'discover',
+                '-s',
+                'scripts',
+                '-p',
+                'test_*.py',
+            ],
+        ),
+        ('Node MCP tests', [node, '--test', *NODE_MCP_TESTS]),
+        (
+            'Dart formatting',
+            [
+                dart,
+                'format',
+                '--output=none',
+                '--set-exit-if-changed',
+                *DART_FORMAT_PATHS,
+            ],
+        ),
+        ('Dart analyzer', [flutter, 'analyze', '--no-pub']),
+        (
+            'static Dart guardrails',
+            [flutter, 'test', '--no-pub', 'test/quality'],
+        ),
+    ]
+    if full:
+        steps.append(('full Flutter tests', [flutter, 'test', '--no-pub']))
+    return steps
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description='Run Pacta checks without shell-specific syntax.',
@@ -82,55 +140,22 @@ def main(argv=None):
     started = time.monotonic()
     print('Pacta checks: {}'.format('full' if arguments.full else 'fast'))
 
-    steps = [
-        (
-            'repository hygiene',
-            [sys.executable, 'scripts/check_repository_hygiene.py'],
-        ),
-        (
-            'MCP skill bundle',
-            [sys.executable, 'scripts/sync_mcp_skills.py', '--check'],
-        ),
-        (
-            'Python tooling tests',
-            [sys.executable, '-m', 'unittest', 'discover', '-s', 'scripts', '-p', 'test_*.py'],
-        ),
-    ]
-
     node = find_tool('node')
-    if node is None:
-        return 2
-    steps.append(('Node MCP tests', [node, '--test', *NODE_MCP_TESTS]))
-
     dart = find_tool('dart')
     flutter = find_tool('flutter')
-    if dart is None or flutter is None:
+    if node is None or dart is None or flutter is None:
         return 2
     pub = ensure_flutter_dependencies(flutter)
     if pub != 0:
         return pub
 
-    steps.extend(
-        [
-            (
-                'Dart formatting',
-                [
-                    dart,
-                    'format',
-                    '--output=none',
-                    '--set-exit-if-changed',
-                    *DART_FORMAT_PATHS,
-                ],
-            ),
-            ('Dart analyzer', [flutter, 'analyze', '--no-pub']),
-            (
-                'static Dart guardrails',
-                [flutter, 'test', '--no-pub', 'test/quality'],
-            ),
-        ]
+    steps = build_steps(
+        full=arguments.full,
+        python_executable=sys.executable,
+        node=node,
+        dart=dart,
+        flutter=flutter,
     )
-    if arguments.full:
-        steps.append(('full Flutter tests', [flutter, 'test', '--no-pub']))
 
     for title, command in steps:
         code = run(title, command)

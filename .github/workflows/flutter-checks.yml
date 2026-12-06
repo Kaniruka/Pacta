@@ -44,6 +44,8 @@ jobs:
           python scripts/check_commit_msg.py --range "$range"
       # Local-only AI artifacts must never reach the index; see scripts/check_repository_hygiene.py.
       - run: python scripts/check_repository_hygiene.py
+      # Keep all five version-sync locations aligned with pubspec.yaml.
+      - run: python scripts/check_version_sync.py
       # Bundled MCP skills must stay synchronized with skills/ sources.
       - run: python scripts/sync_mcp_skills.py --check
       # Python tooling tests need no Flutter toolchain, device or network.
@@ -53,7 +55,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
-      - run: node --test supabase/functions/national-focus-mcp/handler.test.ts supabase/functions/national-focus-mcp/history.test.ts
+      - run: node --test supabase/functions/national-focus-mcp/handler.test.ts supabase/functions/national-focus-mcp/history.test.ts supabase/functions/national-focus-mcp/card_edits.test.ts
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.47.2'
