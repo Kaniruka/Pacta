@@ -182,6 +182,7 @@ void main() {}
       final scanned = _dartFilesUnder(_scanRoots).map(_relativePath).toSet();
       expect(scanned, contains('lib/main.dart'));
       expect(scanned, contains('test/ui/ui_polish_guardrails_test.dart'));
+      expect(scanned, contains('test/quality/ui_static_guardrails_test.dart'));
       expect(
         scanned,
         contains('integration_test/ui_baseline_device_test.dart'),

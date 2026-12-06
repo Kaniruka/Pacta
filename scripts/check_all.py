@@ -7,7 +7,8 @@ list, so `python scripts/check_all.py --fast` works unchanged in any shell.
 
 `--fast` runs the cheap static layers first (hygiene, generated skill bundle,
 Python tooling tests, Node MCP tests, formatting, analyzer, static Dart
-guardrails). `--full` adds the complete `flutter test --no-pub` suite.
+guardrails under `test/quality/`, which includes the source-level UI AST
+guards). `--full` adds the complete `flutter test --no-pub` suite.
 
 Exit codes
   0  every check passed
