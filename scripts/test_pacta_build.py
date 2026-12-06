@@ -310,12 +310,24 @@ class CommandAssemblyTests(unittest.TestCase):
                 command = subject.tool_command('flutter', 'build', 'apk')
         self.assertEqual(['/usr/bin/flutter', 'build', 'apk'], command)
 
-    def test_build_env_only_sets_gradle_flags_when_required(self):
+    def test_build_env_sets_storage_mirror_only_by_default(self):
         plain = subject.build_env({'PATH': 'x'}, require_release_signing=False)
-        self.assertEqual({'PATH': 'x'}, plain)
+        self.assertEqual('x', plain['PATH'])
+        self.assertEqual(
+            subject.DEFAULT_FLUTTER_STORAGE_BASE_URL,
+            plain['FLUTTER_STORAGE_BASE_URL'],
+        )
+        self.assertNotIn(subject.GRADLE_REQUIRE_SIGNING_ENV, plain)
         strict = subject.build_env({'PATH': 'x'}, require_release_signing=True)
         self.assertEqual('true', strict[subject.GRADLE_REQUIRE_SIGNING_ENV])
         self.assertEqual('true', strict[subject.SIGNING_REQUIRED_ENV])
+
+    def test_build_env_keeps_explicit_storage_base_url(self):
+        plain = subject.build_env(
+            {'FLUTTER_STORAGE_BASE_URL': 'https://example.test'},
+            require_release_signing=False,
+        )
+        self.assertEqual('https://example.test', plain['FLUTTER_STORAGE_BASE_URL'])
 
 
 class ToolchainEnvTests(unittest.TestCase):

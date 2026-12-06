@@ -65,6 +65,10 @@ EXIT_MISSING_CONFIG = 2
 CLIENT_DEFINE_KEYS = ('SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY')
 # Local toolchain keys loaded from .env into the child process environment.
 TOOLCHAIN_ENV_KEYS = ('ANDROID_HOME', 'ANDROID_SDK_ROOT', 'ANDROID_AVD_HOME')
+# Flutter engine artifacts for a debug build come from download.flutter.io.
+# The official host is slow or blocked on some networks; default to the
+# community mirror and let an explicit environment value win.
+DEFAULT_FLUTTER_STORAGE_BASE_URL = 'https://storage.flutter-io.cn'
 
 DEFAULT_ENV_FILE = '.env'
 DEFAULT_KEYSTORE = 'android/app/upload-keystore.jks'
@@ -387,6 +391,8 @@ def flutter_run_command(*, device: str, defines_path: object, mode: str = 'debug
 def build_env(environ: Mapping[str, str], *, require_release_signing: bool) -> dict:
     """Process environment for a build; adds the Gradle signing requirement."""
     environment = dict(environ)
+    if not (environment.get('FLUTTER_STORAGE_BASE_URL') or '').strip():
+        environment['FLUTTER_STORAGE_BASE_URL'] = DEFAULT_FLUTTER_STORAGE_BASE_URL
     if require_release_signing:
         environment[GRADLE_REQUIRE_SIGNING_ENV] = 'true'
         environment[SIGNING_REQUIRED_ENV] = 'true'
