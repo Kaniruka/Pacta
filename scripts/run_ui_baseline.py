@@ -65,6 +65,8 @@ SOURCE_FILES = (
     'lib/src/national_focus/national_focus_strengthening_page.dart',
     'lib/src/national_focus/national_focus_tree_page.dart',
     'lib/src/notifications/focus_notification_settings_page.dart',
+    'lib/src/personal_memory/personal_memory_history_page.dart',
+    'lib/src/personal_memory/personal_memory_page.dart',
     'lib/src/plan/calendar_almanac.dart',
     'lib/src/plan/goal_task_cards.dart',
     'lib/src/plan/goal_view_preferences.dart',

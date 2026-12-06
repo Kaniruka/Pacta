@@ -17,6 +17,9 @@ const int personalMemoryWhenToReadMaxLength = 160;
 const int personalMemoryEntryContentMaxLength = 4000;
 const int personalMemoryMaxEntries = 30;
 
+/// 服务端为每个账号保留的完整历史版本数；回退与清空都写为新 revision。
+const int personalMemoryHistoryLimit = 15;
+
 /// 主题条目的轻量语义标签，与服务端 `kind` 枚举一一对应。
 enum PersonalMemoryKind {
   constraint,
@@ -200,6 +203,48 @@ class PersonalMemorySnapshot {
   final bool isCached;
 }
 
+/// 一份历史版本：完整内容 + 写入来源与脱敏变更摘要。
+///
+/// 历史由服务端在每次实质写入后归档，单账号只保留最近 15 版；App 端只读，
+/// 回退会把选定版本写成新的 revision，不删除任何历史。
+class PersonalMemoryHistoryVersion {
+  const PersonalMemoryHistoryVersion({
+    required this.memory,
+    required this.source,
+    required this.changeSummary,
+    this.createdAt,
+  });
+
+  factory PersonalMemoryHistoryVersion.fromJson(Object? value) {
+    final json = value is Map
+        ? Map<String, dynamic>.from(value)
+        : const <String, dynamic>{};
+    return PersonalMemoryHistoryVersion(
+      memory: PersonalMemory.fromJson(json),
+      source: (json['source'] as String? ?? 'app').trim(),
+      changeSummary: (json['change_summary'] as String? ?? '').trim(),
+      createdAt:
+          parsePersonalMemoryTime(json['created_at']) ??
+          parsePersonalMemoryTime(json['updated_at']),
+    );
+  }
+
+  final PersonalMemory memory;
+
+  /// 写入来源：`app` 或 `mcp`。
+  final String source;
+
+  /// 服务端生成的脱敏摘要，不含核心摘要与条目正文。
+  final String changeSummary;
+
+  final DateTime? createdAt;
+
+  int get revision => memory.revision;
+
+  /// 历史行的来源标签；未知值回退为 App，避免界面出现空标签。
+  String get sourceLabel => source == 'mcp' ? 'MCP' : 'App';
+}
+
 /// 网络不可用时的领域错误：读取无缓存、保存 / 回退 / 清空一律在调用云端
 /// 之前抛出，且不触碰本机缓存与调用方草稿。
 class PersonalMemoryOfflineError implements Exception {
@@ -250,6 +295,14 @@ abstract interface class PersonalMemoryRemote {
 
   /// 清空全部内容并生成新 revision；返回新 revision。
   Future<int> clearAll({required int expectedRevision});
+
+  /// 最近最多 15 份历史版本，最新在前；历史只读且需要联网。
+  Future<List<PersonalMemoryHistoryVersion>> listHistory({
+    int limit = personalMemoryHistoryLimit,
+  });
+
+  /// 单个历史版本（预览前核对）；不存在或不属于当前用户时抛 22023。
+  Future<PersonalMemoryHistoryVersion> readHistoryVersion(int revision);
 }
 
 /// 没有配置 Supabase 时的占位实现：读取视为离线，写入不可用。
@@ -275,6 +328,15 @@ class UnavailablePersonalMemoryRemote implements PersonalMemoryRemote {
 
   @override
   Future<int> clearAll({required int expectedRevision}) async =>
+      throw const PersonalMemoryOfflineError();
+
+  @override
+  Future<List<PersonalMemoryHistoryVersion>> listHistory({
+    int limit = personalMemoryHistoryLimit,
+  }) async => throw const PersonalMemoryOfflineError();
+
+  @override
+  Future<PersonalMemoryHistoryVersion> readHistoryVersion(int revision) async =>
       throw const PersonalMemoryOfflineError();
 }
 
@@ -365,6 +427,42 @@ class SupabasePersonalMemoryRemote implements PersonalMemoryRemote {
       if (result is! Map) throw const FormatException();
       return parsePersonalMemoryRevision(
         Map<String, dynamic>.from(result)['memory_revision'],
+      );
+    } on PostgrestException catch (error) {
+      throw personalMemoryErrorFromCode(error.code);
+    }
+  }
+
+  @override
+  Future<List<PersonalMemoryHistoryVersion>> listHistory({
+    int limit = personalMemoryHistoryLimit,
+  }) async {
+    _assertCurrentUser();
+    try {
+      final result = await client.rpc(
+        'read_personal_memory_history',
+        params: {'p_limit': limit},
+      );
+      if (result is! List) throw const FormatException();
+      return [
+        for (final row in result) PersonalMemoryHistoryVersion.fromJson(row),
+      ];
+    } on PostgrestException catch (error) {
+      throw personalMemoryErrorFromCode(error.code);
+    }
+  }
+
+  @override
+  Future<PersonalMemoryHistoryVersion> readHistoryVersion(int revision) async {
+    _assertCurrentUser();
+    try {
+      final result = await client.rpc(
+        'read_personal_memory_history_version',
+        params: {'p_revision': revision},
+      );
+      if (result is! Map) throw const FormatException();
+      return PersonalMemoryHistoryVersion.fromJson(
+        Map<String, dynamic>.from(result),
       );
     } on PostgrestException catch (error) {
       throw personalMemoryErrorFromCode(error.code);
@@ -509,6 +607,14 @@ abstract interface class PersonalMemoryRepository {
   });
 
   Future<PersonalMemorySnapshot> clearAll({required int expectedRevision});
+
+  /// 最近最多 15 份历史版本（最新在前）；历史不落本机缓存，离线直报错误。
+  Future<List<PersonalMemoryHistoryVersion>> listHistory({
+    int limit = personalMemoryHistoryLimit,
+  });
+
+  /// 读取单个历史版本用于只读预览；需要联网，删除或裁剪后抛 22023。
+  Future<PersonalMemoryHistoryVersion> loadHistoryVersion(int revision);
 }
 
 class UnavailablePersonalMemoryRepository implements PersonalMemoryRepository {
@@ -535,6 +641,15 @@ class UnavailablePersonalMemoryRepository implements PersonalMemoryRepository {
   Future<PersonalMemorySnapshot> clearAll({
     required int expectedRevision,
   }) async => throw const PersonalMemoryOfflineError();
+
+  @override
+  Future<List<PersonalMemoryHistoryVersion>> listHistory({
+    int limit = personalMemoryHistoryLimit,
+  }) async => throw const PersonalMemoryOfflineError();
+
+  @override
+  Future<PersonalMemoryHistoryVersion> loadHistoryVersion(int revision) async =>
+      throw const PersonalMemoryOfflineError();
 }
 
 class LocalPersonalMemoryRepository implements PersonalMemoryRepository {
@@ -592,6 +707,38 @@ class LocalPersonalMemoryRepository implements PersonalMemoryRepository {
   @override
   Future<PersonalMemorySnapshot> clearAll({required int expectedRevision}) =>
       _write(() => remote.clearAll(expectedRevision: expectedRevision));
+
+  @override
+  Future<List<PersonalMemoryHistoryVersion>> listHistory({
+    int limit = personalMemoryHistoryLimit,
+  }) async {
+    try {
+      return await remote.listHistory(limit: limit);
+    } on PersonalMemoryAccessError {
+      rethrow;
+    } on PersonalMemoryConflict {
+      rethrow;
+    } on PersonalMemoryRemoteError catch (error) {
+      throw personalMemoryErrorFromCode(error.code);
+    } on Object {
+      throw const PersonalMemoryOfflineError();
+    }
+  }
+
+  @override
+  Future<PersonalMemoryHistoryVersion> loadHistoryVersion(int revision) async {
+    try {
+      return await remote.readHistoryVersion(revision);
+    } on PersonalMemoryAccessError {
+      rethrow;
+    } on PersonalMemoryConflict {
+      rethrow;
+    } on PersonalMemoryRemoteError catch (error) {
+      throw personalMemoryErrorFromCode(error.code);
+    } on Object {
+      throw const PersonalMemoryOfflineError();
+    }
+  }
 
   /// 所有写入共用：成功后再刷新一次云端内容并更新缓存；任何失败都原样
   /// 上抛，不把草稿或旧缓存改成半新状态。

@@ -9,13 +9,25 @@ This release exposes National Focus snapshot metadata, current tree/library/card
 | `POST .../national-focus-mcp/mcp/readonly` (and `/mcp` alias) | `national_focus:read` or `national_focus:readwrite` | Read metadata, tree (cards + groups), library, card, failure summaries/frozen details, built-in icons (`list_national_focus_icons`), built-in skills/resources/prompts, and — only with `memory_access` `read`/`readwrite` — Personal Memory read tools |
 | `POST .../national-focus-mcp/mcp/readwrite` | `national_focus:readwrite` | All read + skill tools, plus constrained card/tree/group write tools (`create`, `update`, `move`, `set_deleted`, `create_national_focus_group`, `update_national_focus_group`, `set_national_focus_group_members`, `disband_national_focus_group`, `batch_mutate_national_focus`), plus `mutate_personal_memory` when the grant's `memory_access` is `readwrite` |
 
-Personal Memory access is orthogonal to the endpoint mode: it comes from the grant's `memory_access` (`none` / `read` / `readwrite`, default `none`, capped at `read` for `national_focus:read` tokens) and is re-read on every request.
+Personal Memory access is orthogonal to the endpoint mode and the main scope: it comes from the grant's `memory_access` and is re-read on every request.
+
+### Personal Memory access (`memory_access`)
+
+`national_focus_mcp_grants.memory_access` (`none` / `read` / `readwrite`) defaults to `none`, is adjustable in place from 「开放能力」 (effective on the next request, without reissuing the token), and is capped at `read` whenever the grant's main scope is `national_focus:read`.
+
+| `memory_access` | Memory tools in `tools/list` | Server-side behavior |
+| --- | --- | --- |
+| `none` (default) | none | memory tool calls are rejected with HTTP `403 insufficient_scope` |
+| `read` | `get_personal_memory_index`, `get_personal_memory_entries` | read-only; writes stay unavailable |
+| `readwrite` | both read tools + `mutate_personal_memory` | reads and atomic writes |
+
+Memory content is never exposed through static MCP `resources`; `resources/list` stays limited to skills and built-in icon keys. `personal-memory` skill guidance is appended to `initialize.instructions` only for `read` / `readwrite` grants. `refine_personal_memory` stays available for every grant and, at `none`, starts by asking the user to enable memory access first.
 
 Legacy OAuth DCR endpoints (`/register`, `/authorize`, `/token`, `/resource-metadata`, `/.well-known/openid-configuration`) are removed.
 
 ## Deploy
 
-Apply the snapshot and Personal Memory migrations (`cloud_snapshot_schema_v5_and_mcp_groups`, `personal_memory`, `personal_memory_writes`) after existing snapshot migrations, regenerate the bundled skill module when `skills/` changes, and deploy:
+Apply the snapshot and Personal Memory migrations after existing snapshot migrations — the two new ones are `202612060001_personal_memory` (account-level tables, history and `memory_access`) and `202612060002_personal_memory_writes` (CAS write core, rollback, clear-all and history RPCs). Regenerate the bundled skill module when `skills/` changes, and deploy:
 
 ```powershell
 python scripts/sync_mcp_skills.py
@@ -86,9 +98,9 @@ Allowlisted skills under [`skills/`](../../../skills/) — `better-national-focu
 
 ```sh
 python scripts/sync_mcp_skills.py --check
-node --test supabase/functions/national-focus-mcp/handler.test.ts supabase/functions/national-focus-mcp/history.test.ts
+node --test supabase/functions/national-focus-mcp/handler.test.ts supabase/functions/national-focus-mcp/history.test.ts supabase/functions/national-focus-mcp/personal_memory.test.ts
 python -m unittest discover -s scripts -p "test_*.py"
 python scripts/check_repository_hygiene.py
 ```
 
-Run `supabase/tests/national_focus_mcp_access.sql`, `national_focus_mcp_content.sql`, and `national_focus_mcp_history.sql` in an isolated test Supabase project (all are rollback-only).
+Run `supabase/tests/national_focus_mcp_access.sql`, `national_focus_mcp_content.sql`, `national_focus_mcp_history.sql`, `personal_memory.sql`, and `personal_memory_writes.sql` in an isolated test Supabase project (all are rollback-only).

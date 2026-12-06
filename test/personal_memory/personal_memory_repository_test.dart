@@ -13,9 +13,15 @@ class _FakePersonalMemoryRemote implements PersonalMemoryRemote {
   Object? writeError;
   Object? rollbackError;
   Object? clearError;
+  Object? historyError;
+  Object? historyVersionError;
+  List<PersonalMemoryHistoryVersion> history = const [];
+  PersonalMemoryHistoryVersion? historyVersion;
   final writeCalls = <_WriteArgs>[];
   final rollbackCalls = <(int, int)>[];
   final clearCalls = <int>[];
+  final historyLimits = <int>[];
+  final historyVersionCalls = <int>[];
   int fetchCalls = 0;
 
   @override
@@ -62,7 +68,45 @@ class _FakePersonalMemoryRemote implements PersonalMemoryRemote {
     rollbackCalls.add((revision, expectedRevision));
     final error = rollbackError;
     if (error != null) throw error;
-    return expectedRevision + 1;
+    memory = PersonalMemory(
+      revision: expectedRevision + 1,
+      updatedAt: DateTime.utc(2026, 12, 6, 12),
+      coreSummary: '回退后的摘要',
+      entries: [
+        PersonalMemoryEntry(
+          id: 'entry-0',
+          title: '低能量日',
+          kind: PersonalMemoryKind.constraint,
+          whenToRead: '为低谷日排计划时',
+          content: '只保留最小可行动作。',
+          updatedAt: DateTime.utc(2026, 12, 6, 8),
+        ),
+      ],
+    );
+    return memory.revision;
+  }
+
+  @override
+  Future<List<PersonalMemoryHistoryVersion>> listHistory({
+    int limit = 15,
+  }) async {
+    historyLimits.add(limit);
+    final error = historyError;
+    if (error != null) throw error;
+    return history.take(limit).toList();
+  }
+
+  @override
+  Future<PersonalMemoryHistoryVersion> readHistoryVersion(int revision) async {
+    historyVersionCalls.add(revision);
+    final error = historyVersionError;
+    if (error != null) throw error;
+    final configured = historyVersion;
+    if (configured != null) return configured;
+    for (final version in history) {
+      if (version.revision == revision) return version;
+    }
+    throw const PersonalMemoryAccessError('22023');
   }
 
   @override
@@ -104,6 +148,40 @@ PersonalMemory _memory({int revision = 3, int entries = 1}) => PersonalMemory(
       ),
   ],
 );
+
+List<PersonalMemoryHistoryVersion> _historyVersions() => [
+  PersonalMemoryHistoryVersion(
+    memory: PersonalMemory(
+      revision: 5,
+      updatedAt: DateTime.utc(2026, 12, 6, 11),
+      coreSummary: '回退前摘要',
+      entries: [
+        PersonalMemoryEntry(
+          id: 'entry-0',
+          title: '低能量日',
+          kind: PersonalMemoryKind.constraint,
+          whenToRead: '为低谷日排计划时',
+          content: '只保留最小可行动作。',
+          updatedAt: DateTime.utc(2026, 12, 6, 10),
+        ),
+      ],
+    ),
+    source: 'mcp',
+    changeSummary: '写入个人记忆（条目 1 条：低能量日）',
+    createdAt: DateTime.utc(2026, 12, 6, 11),
+  ),
+  PersonalMemoryHistoryVersion(
+    memory: PersonalMemory(
+      revision: 4,
+      updatedAt: DateTime.utc(2026, 12, 6, 9),
+      coreSummary: '更早的摘要',
+      entries: const [],
+    ),
+    source: 'app',
+    changeSummary: 'App 端更新个人记忆',
+    createdAt: DateTime.utc(2026, 12, 6, 9),
+  ),
+];
 
 void main() {
   late InMemoryPersonalMemoryCacheStore cache;
@@ -277,6 +355,89 @@ void main() {
     expect(cleared.memory.isEmpty, isTrue);
     expect(cleared.memory.revision, 4);
     expect((await cache.load('user-a'))?.isEmpty, isTrue);
+  });
+
+  test('历史版本从服务端 JSON 解析 revision、来源、变更摘要与条目', () {
+    final version = PersonalMemoryHistoryVersion.fromJson({
+      'memory_revision': '5',
+      'updated_at': '2026-12-06T11:00:00Z',
+      'created_at': '2026-12-06T11:00:00Z',
+      'core_summary': '回退前摘要',
+      'source': 'mcp',
+      'change_summary': '写入个人记忆（条目 1 条：低能量日）',
+      'entries': [
+        {
+          'id': 'entry-0',
+          'title': '低能量日',
+          'kind': 'constraint',
+          'when_to_read': '为低谷日排计划时',
+          'content': '只保留最小可行动作。',
+          'updated_at': '2026-12-06T10:00:00Z',
+        },
+      ],
+    });
+
+    expect(version.revision, 5);
+    expect(version.sourceLabel, 'MCP');
+    expect(version.changeSummary, contains('低能量日'));
+    expect(version.createdAt, DateTime.utc(2026, 12, 6, 11));
+    expect(version.memory.coreSummary, '回退前摘要');
+    expect(version.memory.entries.single.title, '低能量日');
+    expect(version.memory.entries.single.kind, PersonalMemoryKind.constraint);
+  });
+
+  test('历史列表以 15 版上限读取最新在前版本，网络失败直接报离线', () async {
+    remote.history = _historyVersions();
+
+    final versions = await repository().listHistory();
+
+    expect(remote.historyLimits, [15]);
+    expect(versions.map((version) => version.revision), [5, 4]);
+    expect(versions.first.source, 'mcp');
+    expect(versions.last.memory.entries, isEmpty);
+
+    remote.historyError = const SocketException('offline');
+    await expectLater(
+      repository().listHistory(),
+      throwsA(isA<PersonalMemoryOfflineError>()),
+    );
+  });
+
+  test('单个历史版本按 revision 读取，版本不存在映射为参数错误', () async {
+    remote.history = _historyVersions();
+
+    final version = await repository().loadHistoryVersion(5);
+
+    expect(remote.historyVersionCalls, [5]);
+    expect(version.memory.coreSummary, '回退前摘要');
+    expect(version.memory.entries, hasLength(1));
+
+    remote.historyVersionError = const PersonalMemoryRemoteError('22023');
+    await expectLater(
+      repository().loadHistoryVersion(4),
+      throwsA(
+        isA<PersonalMemoryAccessError>().having(
+          (error) => error.code,
+          'code',
+          '22023',
+        ),
+      ),
+    );
+  });
+
+  test('回退成功返回恢复后的内容并刷新本机缓存', () async {
+    await repository().load();
+
+    final restored = await repository().rollback(
+      revision: 2,
+      expectedRevision: 3,
+    );
+
+    expect(remote.rollbackCalls.single, (2, 3));
+    expect(restored.isCached, isFalse);
+    expect(restored.memory.revision, 4);
+    expect(restored.memory.coreSummary, '回退后的摘要');
+    expect((await cache.load('user-a'))?.revision, 4);
   });
 
   test('内容边界常量与条目校验与服务端一致', () {

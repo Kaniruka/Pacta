@@ -16,9 +16,16 @@ class _FakePersonalMemoryRepository implements PersonalMemoryRepository {
   Object? loadError;
   Object? saveError;
   Object? clearError;
+  Object? historyError;
+  Object? historyVersionError;
+  List<PersonalMemoryHistoryVersion> history = const [];
+  PersonalMemoryHistoryVersion? historyVersion;
   int loadCalls = 0;
   final saveCalls = <_SaveArgs>[];
   final clearCalls = <int>[];
+  final rollbackCalls = <(int, int)>[];
+  final historyLimits = <int>[];
+  final historyVersionCalls = <int>[];
 
   @override
   Future<PersonalMemorySnapshot> load() async {
@@ -53,7 +60,33 @@ class _FakePersonalMemoryRepository implements PersonalMemoryRepository {
   Future<PersonalMemorySnapshot> rollback({
     required int revision,
     required int expectedRevision,
-  }) async => PersonalMemorySnapshot(memory: memory, isCached: false);
+  }) async {
+    rollbackCalls.add((revision, expectedRevision));
+    return PersonalMemorySnapshot(memory: memory, isCached: false);
+  }
+
+  @override
+  Future<List<PersonalMemoryHistoryVersion>> listHistory({
+    int limit = 15,
+  }) async {
+    historyLimits.add(limit);
+    final error = historyError;
+    if (error != null) throw error;
+    return history.take(limit).toList();
+  }
+
+  @override
+  Future<PersonalMemoryHistoryVersion> loadHistoryVersion(int revision) async {
+    historyVersionCalls.add(revision);
+    final error = historyVersionError;
+    if (error != null) throw error;
+    final configured = historyVersion;
+    if (configured != null) return configured;
+    for (final version in history) {
+      if (version.revision == revision) return version;
+    }
+    throw const PersonalMemoryAccessError('22023');
+  }
 
   @override
   Future<PersonalMemorySnapshot> clearAll({
@@ -413,6 +446,175 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('personal-memory-save')));
     await tester.pumpAndSettle();
     expect(repository.saveCalls.last.expectedRevision, 9);
+  });
+
+  testWidgets('底部危险区清空全部个人记忆需两步确认，完成后回到空态并可恢复', (tester) async {
+    final repository = _FakePersonalMemoryRepository(initial: _populated());
+
+    await pumpPage(tester, repository);
+
+    final clearTile = find.byKey(const ValueKey('personal-memory-clear-all'));
+    await tester.ensureVisible(clearTile);
+    await tester.pumpAndSettle();
+    expect(find.text('危险操作'), findsOneWidget);
+    expect(find.text('清空全部个人记忆'), findsOneWidget);
+
+    await tester.tap(clearTile);
+    await tester.pumpAndSettle();
+    expect(find.text('会清空核心摘要与所有主题记忆条目。清空后仍可在 15 版历史中恢复。'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const ValueKey('personal-memory-clear-all-continue')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('确认清空全部个人记忆'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const ValueKey('personal-memory-clear-all-confirm')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(repository.clearCalls, [4]);
+    expect(find.text('还没有个人记忆'), findsOneWidget);
+    expect(find.textContaining('已清空个人记忆'), findsOneWidget);
+    // 当前内容为空时危险区收起，但历史版本入口仍可用于一键恢复。
+    expect(
+      find.byKey(const ValueKey('personal-memory-clear-all')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('personal-memory-history-entry')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('清空在任一步取消都不会调用服务端', (tester) async {
+    final repository = _FakePersonalMemoryRepository(initial: _populated());
+
+    await pumpPage(tester, repository);
+
+    final clearTile = find.byKey(const ValueKey('personal-memory-clear-all'));
+    await tester.ensureVisible(clearTile);
+    await tester.pumpAndSettle();
+
+    await tester.tap(clearTile);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(repository.clearCalls, isEmpty);
+    expect(find.text('低能量日'), findsOneWidget);
+
+    await tester.tap(clearTile);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('personal-memory-clear-all-continue')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(repository.clearCalls, isEmpty);
+  });
+
+  testWidgets('离线时清空被拦下并明确提示内容没有变化', (tester) async {
+    final repository = _FakePersonalMemoryRepository(initial: _populated())
+      ..clearError = const PersonalMemoryOfflineError();
+
+    await pumpPage(tester, repository);
+
+    final clearTile = find.byKey(const ValueKey('personal-memory-clear-all'));
+    await tester.ensureVisible(clearTile);
+    await tester.pumpAndSettle();
+    await tester.tap(clearTile);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('personal-memory-clear-all-continue')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('personal-memory-clear-all-confirm')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(repository.clearCalls, [4]);
+    expect(find.textContaining('离线'), findsWidgets);
+    expect(find.textContaining('没有任何变化'), findsOneWidget);
+    expect(find.text('低能量日'), findsOneWidget);
+  });
+
+  testWidgets('清空遇到 CAS 冲突时自动刷新最新版本并提示再次确认', (tester) async {
+    final repository = _FakePersonalMemoryRepository(initial: _populated())
+      ..clearError = const PersonalMemoryConflict();
+
+    await pumpPage(tester, repository);
+    // 别处已写入新版本：首次清空用旧 revision，冲突后刷新到 revision 9。
+    repository.memory = _populated(revision: 9);
+
+    final clearTile = find.byKey(const ValueKey('personal-memory-clear-all'));
+    await tester.ensureVisible(clearTile);
+    await tester.pumpAndSettle();
+    await tester.tap(clearTile);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('personal-memory-clear-all-continue')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('personal-memory-clear-all-confirm')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(repository.clearCalls, [4]);
+    expect(find.textContaining('已刷新最新内容'), findsOneWidget);
+
+    repository.clearError = null;
+    final clearTileAgain = find.byKey(
+      const ValueKey('personal-memory-clear-all'),
+    );
+    await tester.ensureVisible(clearTileAgain);
+    await tester.pumpAndSettle();
+    await tester.tap(clearTileAgain);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('personal-memory-clear-all-continue')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('personal-memory-clear-all-confirm')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(repository.clearCalls.last, 9);
+    expect(find.text('还没有个人记忆'), findsOneWidget);
+  });
+
+  testWidgets('顶栏「历史版本」入口打开历史页，返回后刷新当前内容', (tester) async {
+    final repository = _FakePersonalMemoryRepository(initial: _populated())
+      ..history = [
+        PersonalMemoryHistoryVersion(
+          memory: _populated(revision: 4),
+          source: 'app',
+          changeSummary: 'App 端更新个人记忆',
+          createdAt: DateTime.utc(2026, 12, 6, 9),
+        ),
+      ];
+
+    await pumpPage(tester, repository);
+    final loadsBefore = repository.loadCalls;
+
+    await tester.tap(
+      find.byKey(const ValueKey('personal-memory-history-entry')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('personal-memory-history-page')),
+      findsOneWidget,
+    );
+    expect(repository.historyLimits, [15]);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(repository.loadCalls, greaterThan(loadsBefore));
+    expect(find.byKey(const ValueKey('personal-memory-page')), findsOneWidget);
   });
 
   testWidgets('360dp 窄屏与 393x873 长屏、深色主题下顶对齐且无溢出', (tester) async {

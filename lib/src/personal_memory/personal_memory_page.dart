@@ -11,6 +11,7 @@ import '../theme/pacta_surfaces.dart';
 import '../ui/pacta_date_format.dart';
 import '../ui/pacta_error_text.dart';
 import '../ui/pacta_grouped_list.dart';
+import 'personal_memory_history_page.dart';
 import 'personal_memory_repository.dart';
 
 /// 空态主引导语：让用户先为连接开启「可读写记忆」，再粘贴给 AI 启动
@@ -194,6 +195,24 @@ class _PersonalMemoryPageState extends State<PersonalMemoryPage> {
     }
   }
 
+  Future<void> _openHistory() async {
+    final repository = widget.repository;
+    final snapshot = _snapshot;
+    if (repository == null || snapshot == null || _working) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => PersonalMemoryHistoryPage(
+          repository: repository,
+          expectedRevision: snapshot.memory.revision,
+          accountTimeZoneIdLoader: widget.accountTimeZoneIdLoader,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    // 历史里可能发生了回退：返回后以云端最新内容刷新页面与只读缓存。
+    unawaited(_reload());
+  }
+
   Future<void> _save({
     required String coreSummary,
     required List<PersonalMemoryEntry> entries,
@@ -336,6 +355,100 @@ class _PersonalMemoryPageState extends State<PersonalMemoryPage> {
     return formatUserError(error, fallback: '个人记忆操作未完成，请检查网络后重试。');
   }
 
+  /// 两步确认清空：第一步说明影响与 15 版历史可恢复，第二步才是真正的
+  /// 危险动作按钮。任一步取消都不会调用服务端。
+  Future<void> _showClearAllFlow() async {
+    final repository = widget.repository;
+    final snapshot = _snapshot;
+    if (repository == null || snapshot == null || _working) return;
+
+    final firstConfirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('清空全部个人记忆？'),
+        content: const Text('会清空核心摘要与所有主题记忆条目。清空后仍可在 15 版历史中恢复。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            key: const ValueKey('personal-memory-clear-all-continue'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('继续'),
+          ),
+        ],
+      ),
+    );
+    if (firstConfirmed != true || !mounted) return;
+
+    final finalConfirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        final colors = Theme.of(dialogContext).colorScheme;
+        return AlertDialog(
+          title: const Text('确认清空全部个人记忆'),
+          content: const Text('这是最后一次确认。清空会生成一个新版本，内容仍可在「历史版本」中找回；离线时不会执行。'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              key: const ValueKey('personal-memory-clear-all-confirm'),
+              style: FilledButton.styleFrom(
+                backgroundColor: colors.error,
+                foregroundColor: colors.onError,
+              ),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('确认清空'),
+            ),
+          ],
+        );
+      },
+    );
+    if (finalConfirmed != true || !mounted) return;
+
+    setState(() {
+      _working = true;
+      _actionMessage = null;
+    });
+    try {
+      final cleared = await repository.clearAll(
+        expectedRevision: snapshot.memory.revision,
+      );
+      if (!mounted) return;
+      setState(() {
+        _snapshot = cleared;
+        _working = false;
+        _actionMessage = '已清空个人记忆；可在「历史版本」中恢复。';
+      });
+    } catch (error) {
+      if (!mounted) return;
+      if (error is PersonalMemoryConflict) {
+        setState(() => _working = false);
+        await _reload();
+        if (!mounted) return;
+        setState(() => _actionMessage = '内容已在别处更新，已刷新最新内容；请再次确认后重试。');
+        return;
+      }
+      setState(() {
+        _working = false;
+        _actionMessage = _clearAllErrorText(error);
+      });
+    }
+  }
+
+  String _clearAllErrorText(Object error) {
+    if (error is PersonalMemoryOfflineError) {
+      return '当前处于离线状态，清空个人记忆需要联网；你的内容没有任何变化。';
+    }
+    if (error is PersonalMemoryAccessError && error.code == '42501') {
+      return '当前账号状态不允许修改个人记忆，请重新登录后重试。';
+    }
+    return _friendlyError(error);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -347,6 +460,18 @@ class _PersonalMemoryPageState extends State<PersonalMemoryPage> {
         appBar: AppBar(
           title: const Text('个人记忆'),
           actions: [
+            IconButton(
+              key: const ValueKey('personal-memory-history-entry'),
+              onPressed:
+                  (_loading ||
+                      _working ||
+                      widget.repository == null ||
+                      snapshot == null)
+                  ? null
+                  : _openHistory,
+              tooltip: '历史版本',
+              icon: const Icon(Icons.history, size: PactaIconSizes.md),
+            ),
             IconButton(
               key: const ValueKey('personal-memory-refresh'),
               onPressed: (_loading || _working || widget.repository == null)
@@ -382,11 +507,16 @@ class _PersonalMemoryPageState extends State<PersonalMemoryPage> {
                   _buildLoading(context)
                 else if (_loadError != null)
                   _buildLoadError(context, colors)
-                else if (snapshot != null)
+                else if (snapshot != null) ...[
                   if (snapshot.memory.isEmpty)
                     _buildEmptyState(context, colors)
                   else
                     _buildPopulatedState(context, colors, snapshot),
+                  if (!snapshot.memory.isEmpty) ...[
+                    const SizedBox(height: PactaSpacing.xl),
+                    _buildDangerZone(context, colors),
+                  ],
+                ],
               ],
             ),
           ),
@@ -614,6 +744,33 @@ class _PersonalMemoryPageState extends State<PersonalMemoryPage> {
       ],
     );
   }
+
+  /// 页面底部危险区：与《编辑资料》的「重置所有记录」同一视觉语义——错误色
+  /// 标题 + 错误色图标，无箭头，整行可点。
+  Widget _buildDangerZone(BuildContext context, ColorScheme colors) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      PactaSectionHeader(title: '危险操作', titleColor: colors.error),
+      PactaGroupedList(
+        children: [
+          PactaSettingsTile(
+            tileKey: const ValueKey('personal-memory-clear-all'),
+            leading: Icon(
+              Icons.delete_forever_outlined,
+              size: PactaIconSizes.md,
+              color: colors.error,
+            ),
+            title: '清空全部个人记忆',
+            subtitle: '清空后仍可在 15 版历史中恢复',
+            subtitleMaxLines: 1,
+            showChevron: false,
+            enabled: !_working,
+            onTap: _showClearAllFlow,
+          ),
+        ],
+      ),
+    ],
+  );
 
   Widget _buildEntryRow(
     BuildContext context,
