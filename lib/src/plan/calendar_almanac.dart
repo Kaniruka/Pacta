@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:lunar/lunar.dart';
 
+import '../ui/pacta_date_format.dart';
+
 /// 随包年度表覆盖的年份（含端点）。
 ///
 /// 只覆盖国务院已发布安排的年份：2028 起没有官方数据，不做规则推定。
@@ -176,7 +178,7 @@ class CalendarAlmanac {
       suffix = '$status（${entry.name}）';
     }
     return [
-      '${date.year}年${date.month}月${date.day}日',
+      '${formatPactaChineseYearMonth(date)}${date.day}日',
       lunarText,
       if (entry != null && entry.name.isNotEmpty) entry.name,
       if (suffix.isNotEmpty) suffix,

@@ -714,7 +714,7 @@ class _NationalFocusGroupMemberPickerState
           .toList(growable: false),
   };
 
-  String _countLabel(String label, int count) => '$label ($count)';
+  String _countLabel(String label, int count) => '$label（$count）';
 
   @override
   Widget build(BuildContext context) {

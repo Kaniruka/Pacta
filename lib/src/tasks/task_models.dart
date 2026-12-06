@@ -7,7 +7,7 @@ String normalizeDescription(String description) {
       .replaceAll(RegExp(r'\r\n|\r|\n|\u000b|\u000c|\u0085|\u2028|\u2029'), ' ')
       .trim();
   if (normalized.characters.length > taskDescriptionMaxGraphemes) {
-    throw ArgumentError('描述不能超过$taskDescriptionMaxGraphemes个用户可见字符。');
+    throw ArgumentError('描述不能超过 $taskDescriptionMaxGraphemes 个用户可见字符。');
   }
   return normalized;
 }

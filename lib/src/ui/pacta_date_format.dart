@@ -38,6 +38,15 @@ String formatPactaDate(DateTime value) {
   return '${local.year}-${_two(local.month)}-${_two(local.day)}';
 }
 
+/// 中文月日：`12月2日`。数字与「月 / 日」之间不留空格，短日期在卡片、
+/// 分区标题与日历中保持紧凑（与 `2026-12-02` 这类技术格式区分）。
+String formatPactaChineseMonthDay(DateTime value) =>
+    '${value.month}月${value.day}日';
+
+/// 中文年月：`2026年12月`。用于月历切换栏与按月汇总标题。
+String formatPactaChineseYearMonth(DateTime value) =>
+    '${value.year}年${value.month}月';
+
 String formatPactaMonthDayTime(DateTime value, {String? timeZoneId}) {
   final local = _inZone(value, timeZoneId);
   return '${_two(local.month)}-${_two(local.day)} '
@@ -68,7 +77,7 @@ String formatPactaRelativePast(
   final localValue = _inZone(value, timeZoneId);
   final localNow = _inZone(reference, timeZoneId);
   if (localValue.year == localNow.year) {
-    return '${localValue.month}月${localValue.day}日';
+    return formatPactaChineseMonthDay(localValue);
   }
   return '${localValue.year}-${_two(localValue.month)}-${_two(localValue.day)}';
 }

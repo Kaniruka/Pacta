@@ -155,7 +155,7 @@ class _FocusSetupDialogState extends ConsumerState<FocusSetupDialog> {
   String get _preparationButtonLabel {
     final preparation = _resolvedPreparation();
     if (preparation == null) return '开始准备';
-    return '开始准备（${preparation.inMinutes}分钟）';
+    return '开始准备（${preparation.inMinutes} 分钟）';
   }
 
   void _selectPreparationPreset(int minutes) {

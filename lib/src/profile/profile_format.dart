@@ -1,3 +1,5 @@
+import '../ui/pacta_date_format.dart';
+
 /// Short duration for a statistics line, e.g. `12 小时 30 分钟`.
 String formatFocusDuration(int seconds) {
   if (seconds <= 0) return '0 分钟';
@@ -15,5 +17,5 @@ String formatProfileDate(DateTime value) {
   final local = value.toLocal();
   final hour = local.hour.toString().padLeft(2, '0');
   final minute = local.minute.toString().padLeft(2, '0');
-  return '${local.month}月${local.day}日 $hour:$minute';
+  return '${formatPactaChineseMonthDay(local)} $hour:$minute';
 }

@@ -17,6 +17,7 @@ import '../theme/pacta_calendar_colors.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../ui/pacta_calendar_day_cell.dart';
 import '../ui/pacta_check_circle.dart';
+import '../ui/pacta_date_format.dart';
 import '../ui/pacta_hold_action_reorder.dart';
 import '../ui/pacta_popup_menu_button.dart';
 import 'calendar_almanac.dart';
@@ -360,7 +361,7 @@ class _PlanCalendarViewState extends State<PlanCalendarView> {
 
   Widget _buildHeader(BuildContext context) {
     final monthLabel = Text(
-      '${_visibleMonth.year}年${_visibleMonth.month}月',
+      formatPactaChineseYearMonth(_visibleMonth),
       key: const ValueKey('plan-month-label'),
       style: Theme.of(context).textTheme.titleMedium,
       maxLines: 1,
@@ -633,7 +634,7 @@ class _PlanCalendarViewState extends State<PlanCalendarView> {
             topRightMarker: null,
             bottomDot: bottomDot,
             semanticLabel:
-                '${day.month}月${day.day}日'
+                '${formatPactaChineseMonthDay(day)}'
                 '${info == null ? '' : ' ${info.shortLabel}'}'
                 '$stateLabel$todayLabel',
           ),
@@ -648,7 +649,7 @@ class _PlanCalendarViewState extends State<PlanCalendarView> {
       _selectedDay,
       widget.displayTimeZoneId,
     );
-    final dayLabel = '${_selectedDay.month}月${_selectedDay.day}日';
+    final dayLabel = formatPactaChineseMonthDay(_selectedDay);
     // 失败/加载都不冒充"0 项安排"：那不是空内容，是还没读到或读不到。
     final String summary;
     if (_schedulesError != null) {

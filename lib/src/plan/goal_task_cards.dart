@@ -620,7 +620,7 @@ class DescriptionField extends StatelessWidget {
     inputFormatters: _descriptionInputFormatters,
     decoration: const InputDecoration(
       labelText: '描述（可选）',
-      helperText: '单段，最多200个字符',
+      helperText: '单段，最多 200 个字符',
       helperMaxLines: 2,
       alignLabelWithHint: true,
     ),
