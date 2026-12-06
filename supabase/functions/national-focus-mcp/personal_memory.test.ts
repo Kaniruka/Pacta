@@ -15,6 +15,19 @@ const entryTwoId = '22222222-2222-4222-8222-222222222222';
 
 const INDEX_TOOL = 'get_personal_memory_index';
 const ENTRIES_TOOL = 'get_personal_memory_entries';
+const MUTATE_TOOL = 'mutate_personal_memory';
+
+function mutationPayload() {
+  return {
+    status: 'available',
+    no_op: false,
+    memory_revision: 4,
+    updated_at: '2026-12-06T02:00:00Z',
+    entry_count: 2,
+    core_summary_changed: true,
+    entry_ids_by_title: { '新条目': '44444444-4444-4444-8444-444444444444' },
+  };
+}
 
 function memoryPayload() {
   return {
@@ -80,8 +93,10 @@ function fullEntries() {
 function fixture() {
   let denied = false;
   const auditLogs: Array<Record<string, unknown>> = [];
+  const mutationCalls: Array<Record<string, unknown>> = [];
   const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
   let nextRpcFailure: StoreError | null = null;
+  let currentRevision = 3;
 
   const grantFor = async (tokenHash: unknown, requiredScope: unknown) => {
     if (denied) throw new StoreError('28000');
@@ -192,6 +207,15 @@ function fixture() {
           missing_entry_ids: [],
         };
       }
+      if (name === 'mutate_personal_memory') {
+        const grant = await grantFor(args.p_token_hash, 'national_focus:read');
+        if (grant.memory_access !== 'readwrite') throw new StoreError('PT403');
+        if (args.p_expected_memory_revision !== currentRevision) {
+          throw new StoreError('PT409');
+        }
+        mutationCalls.push(args);
+        return mutationPayload();
+      }
       throw new Error(`Unexpected RPC ${name}`);
     },
   };
@@ -211,6 +235,10 @@ function fixture() {
     post,
     calls,
     auditLogs,
+    mutationCalls,
+    setRevision: (revision: number) => {
+      currentRevision = revision;
+    },
     setDenied: () => {
       denied = true;
     },
@@ -381,4 +409,202 @@ test('a suspended or revoked token cannot read Personal Memory', async () => {
   );
   assert.equal(response.status, 401);
   assert.equal((await response.json()).error, 'invalid_token');
+});
+
+const mutationArguments = (overrides: Record<string, unknown> = {}) => ({
+  expected_memory_revision: 3,
+  change_summary: '新增作息边界条目',
+  core_summary: '新的核心摘要',
+  entries: [
+    {
+      id: entryOneId,
+      title: '作息边界',
+      kind: 'constraint',
+      when_to_read: '设计或调整晨间卡片时',
+      content: '23:00 后禁用限制组 App。',
+    },
+    {
+      id: null,
+      title: '新条目',
+      kind: 'preference',
+      when_to_read: '讨论信息流时',
+      content: '偏好单列信息流。',
+    },
+  ],
+  ...overrides,
+});
+
+test('tools/list exposes mutate_personal_memory only for readwrite memory access', async () => {
+  const f = fixture();
+
+  const noneReadwrite = await (await f.post(readwriteUrl, rpc('tools/list'), readwriteNoneToken)).json();
+  assert.ok(!toolNames(noneReadwrite).includes(MUTATE_TOOL));
+
+  const readList = await (await f.post(readonlyUrl, rpc('tools/list'), readToken)).json();
+  assert.ok(toolNames(readList).includes(INDEX_TOOL));
+  assert.ok(!toolNames(readList).includes(MUTATE_TOOL));
+
+  const readwriteList = await (await f.post(readwriteUrl, rpc('tools/list'), readwriteToken)).json();
+  assert.ok(toolNames(readwriteList).includes(MUTATE_TOOL));
+
+  // Memory visibility follows the grant only, so the same token sees the
+  // write tool on the readonly endpoint too (memory_access is orthogonal to
+  // the National Focus endpoint mode).
+  const readwriteAtReadonly = await (await f.post(readonlyUrl, rpc('tools/list'), readwriteToken)).json();
+  assert.ok(toolNames(readwriteAtReadonly).includes(MUTATE_TOOL));
+});
+
+test('mutate_personal_memory is rejected with 403 for none and read tokens', async () => {
+  const f = fixture();
+
+  for (const [url, token] of [
+    [readonlyUrl, noneToken],
+    [readonlyUrl, readToken],
+    [readwriteUrl, readwriteNoneToken],
+  ] as const) {
+    const response = await f.post(
+      url,
+      rpc('tools/call', { name: MUTATE_TOOL, arguments: mutationArguments() }),
+      token,
+    );
+    assert.equal(response.status, 403);
+    const body = await response.json();
+    assert.equal(body.error, 'insufficient_scope');
+    assert.match(body.recovery, /Personal Memory/);
+  }
+  assert.equal(f.mutationCalls.length, 0);
+});
+
+test('mutate_personal_memory forwards the full desired entry set and returns a compact result', async () => {
+  const f = fixture();
+
+  const response = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', { name: MUTATE_TOOL, arguments: mutationArguments() }),
+      readwriteToken,
+    )
+  ).json();
+  assert.equal(response.result.isError, false);
+  const result = response.result.structuredContent;
+  assert.equal(result.status, 'available');
+  assert.equal(result.memory_revision, 4);
+  assert.equal(result.no_op, false);
+  assert.equal(result.entry_count, 2);
+  assert.equal(result.core_summary_changed, true);
+  assert.equal(result.entry_ids_by_title['新条目'], '44444444-4444-4444-8444-444444444444');
+
+  assert.equal(f.mutationCalls.length, 1);
+  const forwarded = f.mutationCalls[0];
+  assert.equal(forwarded.p_token_hash, await hash(readwriteToken));
+  assert.equal(forwarded.p_expected_memory_revision, 3);
+  assert.equal(forwarded.p_core_summary, '新的核心摘要');
+  assert.equal(forwarded.p_tool_name, MUTATE_TOOL);
+  assert.equal(forwarded.p_change_summary, '新增作息边界条目');
+  const entries = forwarded.p_entries as Array<Record<string, unknown>>;
+  assert.equal(entries.length, 2);
+  assert.equal(entries[0].id, entryOneId);
+  assert.equal(entries[1].id, null);
+});
+
+test('mutate_personal_memory keeps the summary when core_summary is omitted or null', async () => {
+  const f = fixture();
+
+  const omitted = mutationArguments();
+  delete (omitted as Record<string, unknown>).core_summary;
+  const omittedResponse = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', { name: MUTATE_TOOL, arguments: omitted }),
+      readwriteToken,
+    )
+  ).json();
+  assert.equal(omittedResponse.result.isError, false);
+
+  const explicitNull = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', {
+        name: MUTATE_TOOL,
+        arguments: mutationArguments({ core_summary: null }),
+      }),
+      readwriteToken,
+    )
+  ).json();
+  assert.equal(explicitNull.result.isError, false);
+
+  assert.equal(f.mutationCalls.length, 2);
+  assert.equal(f.mutationCalls[0].p_core_summary, null);
+  assert.equal(f.mutationCalls[1].p_core_summary, null);
+});
+
+test('mutate_personal_memory maps a stale revision to a memory_changed tool error', async () => {
+  const f = fixture();
+  f.setRevision(9);
+
+  const response = await (
+    await f.post(
+      readwriteUrl,
+      rpc('tools/call', { name: MUTATE_TOOL, arguments: mutationArguments() }),
+      readwriteToken,
+    )
+  ).json();
+  assert.equal(response.result.isError, true);
+  const error = response.result.structuredContent.error;
+  assert.equal(error.code, 'memory_changed');
+  assert.match(error.recovery, /get_personal_memory_index/);
+  assert.match(error.recovery, /merge|合并/);
+});
+
+test('mutate_personal_memory rejects invalid arguments before reaching SQL', async () => {
+  const f = fixture();
+  const validEntry = mutationArguments().entries[0];
+
+  const invalidArguments = [
+    { ...mutationArguments(), expected_memory_revision: -1 },
+    { ...mutationArguments(), expected_memory_revision: 1.5 },
+    { ...mutationArguments(), change_summary: '' },
+    { ...mutationArguments(), change_summary: 'x'.repeat(241) },
+    { ...mutationArguments(), unexpected: true },
+    { ...mutationArguments(), core_summary: 'x'.repeat(4001) },
+    { ...mutationArguments(), core_summary: 42 },
+    { ...mutationArguments(), entries: 'not-an-array' },
+    {
+      ...mutationArguments(),
+      entries: [{ title: '缺字段', kind: 'pattern', when_to_read: '触发', content: '正文' }],
+    },
+    {
+      ...mutationArguments(),
+      entries: Array.from({ length: 31 }, (_, index) => ({
+        id: null,
+        title: `条目 ${index}`,
+        kind: 'pattern',
+        when_to_read: '任意触发',
+        content: '正文',
+      })),
+    },
+    { ...mutationArguments(), entries: [{ ...validEntry, id: 'not-a-uuid' }] },
+    { ...mutationArguments(), entries: [{ ...validEntry, title: '' }] },
+    { ...mutationArguments(), entries: [{ ...validEntry, title: 'x'.repeat(61) }] },
+    { ...mutationArguments(), entries: [{ ...validEntry, kind: 'diary' }] },
+    { ...mutationArguments(), entries: [{ ...validEntry, when_to_read: 'x'.repeat(161) }] },
+    { ...mutationArguments(), entries: [{ ...validEntry, content: 'x'.repeat(4001) }] },
+    { ...mutationArguments(), entries: [{ ...validEntry, extra: true }] },
+    {
+      ...mutationArguments(),
+      entries: [validEntry, { ...validEntry }],
+    },
+  ];
+
+  for (const argumentsValue of invalidArguments) {
+    const response = await (
+      await f.post(
+        readwriteUrl,
+        rpc('tools/call', { name: MUTATE_TOOL, arguments: argumentsValue }),
+        readwriteToken,
+      )
+    ).json();
+    assert.equal(response.error?.code, -32602, JSON.stringify(argumentsValue).slice(0, 120));
+  }
+  assert.equal(f.mutationCalls.length, 0);
 });

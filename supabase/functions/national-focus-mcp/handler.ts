@@ -518,7 +518,47 @@ const memoryEntriesTool = {
   annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 };
 
-const MEMORY_TOOLS = [memoryIndexTool, memoryEntriesTool];
+const MEMORY_READ_TOOLS = [memoryIndexTool, memoryEntriesTool];
+
+const memoryMutateTool = {
+  name: 'mutate_personal_memory',
+  description:
+    'Atomically replace the account-level Personal Memory under an expected_memory_revision compare-and-swap. entries is the FULL desired set after this change (0–30 items): an entry with an existing id is updated, id: null creates a new entry with a server-assigned UUID, and any existing entry omitted from the array is deleted. Omit core_summary (or pass null) to keep the current summary unchanged; a string replaces the whole summary (≤ 4,000 chars). Every item needs title (1–60 chars), kind (constraint | pattern | phase | preference), when_to_read (1–160 chars) and content (1–4000 chars). change_summary is a short redacted note of what changed, archived with that version for the app history view; the audit log itself records only the action, entry count and titles. On memory_changed, re-read get_personal_memory_index, merge your change into the new revision, and retry. Identical content is a no-op and does not consume a revision.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      expected_memory_revision: { type: 'integer', minimum: 0 },
+      core_summary: { type: ['string', 'null'], maxLength: 4000 },
+      change_summary: { type: 'string', minLength: 1, maxLength: 240 },
+      entries: {
+        type: 'array',
+        maxItems: 30,
+        items: {
+          type: 'object',
+          properties: {
+            id: { type: ['string', 'null'], format: 'uuid' },
+            title: { type: 'string', minLength: 1, maxLength: 60 },
+            kind: {
+              type: 'string',
+              enum: ['constraint', 'pattern', 'phase', 'preference'],
+            },
+            when_to_read: { type: 'string', minLength: 1, maxLength: 160 },
+            content: { type: 'string', minLength: 1, maxLength: 4000 },
+          },
+          required: ['id', 'title', 'kind', 'when_to_read', 'content'],
+          additionalProperties: false,
+        },
+      },
+    },
+    required: ['expected_memory_revision', 'entries', 'change_summary'],
+    additionalProperties: false,
+  },
+  annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+};
+
+const MEMORY_TOOLS = [...MEMORY_READ_TOOLS, memoryMutateTool];
+
+const MEMORY_READWRITE_TOOL_NAMES = new Set([memoryMutateTool.name]);
 
 const WRITE_TOOL_NAMES = new Set([
   createCardTool.name,
@@ -686,6 +726,25 @@ function projectPersonalMemoryEntries(value: unknown): Record<string, unknown> {
   };
 }
 
+function projectPersonalMemoryMutation(value: unknown): Record<string, unknown> {
+  if (!object(value)) throw new StoreError('unavailable');
+  const entryIdsByTitle: Record<string, string> = {};
+  if (object(value.entry_ids_by_title)) {
+    for (const [title, id] of Object.entries(value.entry_ids_by_title)) {
+      if (typeof id === 'string') entryIdsByTitle[title] = id;
+    }
+  }
+  return {
+    status: typeof value.status === 'string' ? value.status : 'available',
+    no_op: value.no_op === true,
+    memory_revision: Number.isSafeInteger(value.memory_revision) ? value.memory_revision : 0,
+    updated_at: typeof value.updated_at === 'string' ? value.updated_at : null,
+    entry_count: Number.isSafeInteger(value.entry_count) ? value.entry_count : 0,
+    core_summary_changed: value.core_summary_changed === true,
+    entry_ids_by_title: entryIdsByTitle,
+  };
+}
+
 function buildPromptSkillMessages(referencePath: string) {
   const skill = BUNDLED_SKILLS.find((s) => s.name === 'better-national-focus') ?? BUNDLED_SKILLS[0];
   if (!skill) return [];
@@ -732,6 +791,11 @@ function buildInstructions(mode: McpEndpointMode, memoryAccess: MemoryAccess): s
       : [
           'Personal Memory is enabled for this connection: call get_personal_memory_index at session start, then get_personal_memory_entries with only the entry_ids whose when_to_read matches the task. Personal Memory lives in the user\'s Pacta cloud account and reaches this agent only through this explicitly granted connection; never repeat its content unprompted.',
         ]),
+    ...(memoryAccess === 'readwrite'
+      ? [
+          'Personal Memory is writable for this connection: after the user explicitly confirms the exact summary and entry changes in chat, call mutate_personal_memory with expected_memory_revision (0 for the first write) and the full desired entries set; entries omitted from that set are deleted. On memory_changed, re-read get_personal_memory_index, merge your change into the new memory_revision, and retry.',
+        ]
+      : []),
     mode === 'readwrite'
       ? 'Pre-write gate: align card drafts and verify snapshot freshness (source_device/uploaded_at) with the user before calling any write tool. Prefer batch_mutate_national_focus for multi-card edits (commit new cards to Library in batch 1 before moving or grouping them in batch 2); it also accepts create_group / update_group / set_group_members / disband_group so a structure and its members land in one atomic revision. Writes require expected_revision, create cloud backups, never alter lighting state/streaks/successful_days/failure history — group membership changes keep every card state exactly as it was — and require manual download in Pacta App.'
       : 'This endpoint is strictly read-only; propose edits as card drafts for the user to apply manually.',
@@ -867,8 +931,15 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
       if (b.method === 'ping') return result({});
 
       const endpointTools = mode === 'readwrite' ? READWRITE_TOOLS : READONLY_TOOLS;
-      const activeTools =
-        memoryAccess === 'none' ? endpointTools : [...endpointTools, ...MEMORY_TOOLS];
+      // Memory visibility follows the grant's memory_access only, which is
+      // orthogonal to the National Focus endpoint mode.
+      const memoryTools =
+        memoryAccess === 'none'
+          ? []
+          : memoryAccess === 'readwrite'
+            ? MEMORY_TOOLS
+            : MEMORY_READ_TOOLS;
+      const activeTools = [...endpointTools, ...memoryTools];
       const activeToolNames = new Set(activeTools.map((item) => item.name));
 
       if (b.method === 'tools/list') return result({ tools: activeTools });
@@ -966,10 +1037,12 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
         object(b.params)
         && typeof b.params.name === 'string'
         && memoryToolNames.has(b.params.name)
-        && memoryAccess === 'none'
+        && (memoryAccess === 'none'
+          || (MEMORY_READWRITE_TOOL_NAMES.has(b.params.name)
+            && memoryAccess !== 'readwrite'))
       ) {
         // Hidden from tools/list, and rejected server-side even when a client
-        // remembers the name from an earlier grant.
+        // remembers the name from an earlier grant or a wider access level.
         return forbiddenMemoryScope();
       }
       if (
@@ -1034,6 +1107,85 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
           p_tool_name: name,
         });
         return toolResult(projectPersonalMemoryEntries(raw));
+      }
+
+      if (name === memoryMutateTool.name) {
+        const allowed = new Set([
+          'expected_memory_revision',
+          'core_summary',
+          'entries',
+          'change_summary',
+        ]);
+        const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        const entryKeys = ['id', 'title', 'kind', 'when_to_read', 'content'];
+        const kinds = new Set(['constraint', 'pattern', 'phase', 'preference']);
+        const isLength = (value: unknown, minimum: number, maximum: number) =>
+          typeof value === 'string'
+          && value.length >= minimum
+          && value.length <= maximum;
+        const entries = args.entries;
+        if (
+          Object.keys(args).some((k) => !allowed.has(k))
+          || !Number.isSafeInteger(args.expected_memory_revision)
+          || Number(args.expected_memory_revision) < 0
+          || (args.core_summary !== undefined
+            && args.core_summary !== null
+            && (typeof args.core_summary !== 'string'
+              || args.core_summary.length > 4000))
+          || !isLength(args.change_summary, 1, 240)
+          || !Array.isArray(entries)
+          || entries.length > 30
+        ) {
+          return failure(-32602, 'Invalid memory write arguments');
+        }
+        const seenIds = new Set<string>();
+        for (const entry of entries) {
+          if (
+            !object(entry)
+            || Object.keys(entry).length !== entryKeys.length
+            || Object.keys(entry).some((k) => !entryKeys.includes(k))
+            || !(entry.id === null
+              || (typeof entry.id === 'string' && uuidPattern.test(entry.id)))
+            || !isLength(entry.title, 1, 60)
+            || typeof entry.kind !== 'string'
+            || !kinds.has(entry.kind)
+            || !isLength(entry.when_to_read, 1, 160)
+            || !isLength(entry.content, 1, 4000)
+          ) {
+            return failure(-32602, 'Invalid memory write arguments');
+          }
+          if (entry.id !== null) {
+            if (seenIds.has(entry.id)) {
+              return failure(-32602, 'Invalid memory write arguments');
+            }
+            seenIds.add(entry.id);
+          }
+        }
+        try {
+          const raw = await store.rpc('mutate_personal_memory', {
+            p_token_hash: tokenHash,
+            p_expected_memory_revision: args.expected_memory_revision,
+            p_core_summary: args.core_summary ?? null,
+            p_entries: entries,
+            p_tool_name: name,
+            p_change_summary: args.change_summary,
+          });
+          return toolResult(projectPersonalMemoryMutation(raw));
+        } catch (e) {
+          if (e instanceof StoreError && e.code === 'PT409') {
+            return toolResult(
+              {
+                error: {
+                  code: 'memory_changed',
+                  recovery:
+                    'Call get_personal_memory_index to read the current memory_revision, merge your intended changes into that state, and retry mutate_personal_memory with the new expected_memory_revision.',
+                },
+              },
+              true,
+            );
+          }
+          throw e;
+        }
       }
 
       if (name === listIconsTool.name) {
