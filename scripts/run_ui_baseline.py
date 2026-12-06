@@ -30,79 +30,20 @@ REPO = Path(__file__).resolve().parents[1]
 EVIDENCE_ROOT = Path('build/ui-layout-evidence')
 RUNS = EVIDENCE_ROOT / 'ui-baseline' / 'runs'
 
-SOURCE_FILES = (
+FIXED_SOURCE_FILES = (
     'test_driver/ui_baseline_test.dart',
     'scripts/run_ui_baseline.py',
     'integration_test/ui_baseline_device_test.dart',
-    'lib/main.dart',
-    'lib/src/app/app_providers.dart',
-    'lib/src/app/pacta_locales.dart',
-    'lib/src/app/app_shell.dart',
-    'lib/src/app/pacta_splash_gate.dart',
-    'lib/src/auth/auth_screen.dart',
-    'lib/src/board/board_page.dart',
-    'lib/src/board/board_pinned_goal_actions.dart',
-    'lib/src/board/focus_national_calendar_card.dart',
-    'lib/src/board/national_focus_summary_card.dart',
-    'lib/src/calendar/calendar_page.dart',
-    'lib/src/focus/chain_signals_card.dart',
-    'lib/src/focus/effective_duration_text.dart',
-    'lib/src/focus/focus_chain_history.dart',
-    'lib/src/focus/focus_chain_page.dart',
-    'lib/src/focus/focus_clock_review_page.dart',
-    'lib/src/focus/focus_flow_helpers.dart',
-    'lib/src/focus/focus_session_pages.dart',
-    'lib/src/focus/focus_setup_dialog.dart',
-    'lib/src/focus/focus_statistics.dart',
-    'lib/src/national_focus/national_focus_ai_analysis_page.dart',
-    'lib/src/national_focus/national_focus_failure_pages.dart',
-    'lib/src/national_focus/national_focus_group_dialogs.dart',
-    'lib/src/national_focus/national_focus_group_members_page.dart',
-    'lib/src/national_focus/national_focus_group_widgets.dart',
-    'lib/src/national_focus/national_focus_icons.dart',
-    'lib/src/national_focus/national_focus_library_page.dart',
-    'lib/src/national_focus/national_focus_shared_widgets.dart',
-    'lib/src/national_focus/national_focus_strengthening_page.dart',
-    'lib/src/national_focus/national_focus_tree_page.dart',
-    'lib/src/notifications/focus_notification_settings_page.dart',
-    'lib/src/personal_memory/personal_memory_error_text.dart',
-    'lib/src/personal_memory/personal_memory_history_page.dart',
-    'lib/src/personal_memory/personal_memory_page.dart',
-    'lib/src/personal_memory/personal_memory_repository.dart',
-    'lib/src/plan/calendar_almanac.dart',
-    'lib/src/plan/goal_task_cards.dart',
-    'lib/src/plan/goal_view_preferences.dart',
-    'lib/src/plan/plan_calendar_view.dart',
-    'lib/src/plan/plan_page.dart',
-    'lib/src/plan/schedule_editor_dialogs.dart',
-    'lib/src/profile/about_pacta_page.dart',
-    'lib/src/profile/account_time_zone.dart',
-    'lib/src/profile/change_password_page.dart',
-    'lib/src/profile/my_page.dart',
-    'lib/src/profile/profile_card.dart',
-    'lib/src/profile/profile_edit_page.dart',
-    'lib/src/profile/profile_statistics_pages.dart',
-    'lib/src/sync/cloud_snapshot_history_page.dart',
-    'lib/src/sync/cloud_sync_card.dart',
-    'lib/src/theme/pacta_calendar_colors.dart',
-    'lib/src/theme/pacta_fonts.dart',
-    'lib/src/theme/pacta_icon_sizes.dart',
-    'lib/src/theme/pacta_spacing.dart',
-    'lib/src/theme/pacta_status_colors.dart',
-    'lib/src/theme/pacta_surfaces.dart',
-    'lib/src/theme/pacta_theme.dart',
-    'lib/src/ui/pacta_calendar_day_cell.dart',
-    'lib/src/ui/pacta_card_header.dart',
-    'lib/src/ui/pacta_check_circle.dart',
-    'lib/src/ui/pacta_date_format.dart',
-    'lib/src/ui/pacta_disclosure_section.dart',
-    'lib/src/ui/pacta_error_text.dart',
-    'lib/src/ui/pacta_focus_heat_legend.dart',
-    'lib/src/ui/pacta_grouped_list.dart',
-    'lib/src/ui/pacta_horizontal_pager.dart',
-    'lib/src/ui/pacta_hold_action_reorder.dart',
-    'lib/src/ui/pacta_page_header.dart',
-    'lib/src/ui/pacta_popup_menu_button.dart',
+)
+
+# Every Dart source under lib/ feeds the offline baseline: page files decide the
+# states, repositories and models decide their branches. Deriving the list here
+# means a new file is covered without anyone remembering to register it.
+SOURCE_FILES = FIXED_SOURCE_FILES + tuple(
+    sorted(
+        path.relative_to(REPO).as_posix()
+        for path in (REPO / 'lib').rglob('*.dart')
+    )
 )
 
 RUN_ID_PATTERN = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$')
