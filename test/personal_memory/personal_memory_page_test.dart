@@ -166,6 +166,7 @@ void main() {
     _FakePersonalMemoryRepository repository, {
     Size size = const Size(393, 873),
     Brightness brightness = Brightness.light,
+    List<String>? writableMemoryGrantLabels,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -176,7 +177,10 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: pactaTheme(brightness),
-        home: PersonalMemoryPage(repository: repository),
+        home: PersonalMemoryPage(
+          repository: repository,
+          writableMemoryGrantLabels: writableMemoryGrantLabels,
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -185,10 +189,15 @@ void main() {
   testWidgets('空态主推一键复制 AI 梳理引导语，并提供手动新建入口', (tester) async {
     final repository = _FakePersonalMemoryRepository();
 
-    await pumpPage(tester, repository);
+    await pumpPage(
+      tester,
+      repository,
+      writableMemoryGrantLabels: const ['Antigravity'],
+    );
 
     expect(find.text('个人记忆'), findsWidgets);
     expect(find.text('还没有个人记忆'), findsOneWidget);
+    expect(find.text('Antigravity 已开启「可读写记忆」，复制后直接粘贴对话即可开始梳理'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('personal-memory-copy-prompt')),
       findsOneWidget,
@@ -201,7 +210,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('personal-memory-copy-prompt')));
     await tester.pumpAndSettle();
     expect(clipboardWrites, hasLength(1));
-    expect(clipboardWrites.single, contains('可读写记忆'));
+    expect(clipboardWrites.single, isNot(contains('开放能力')));
+    expect(clipboardWrites.single, contains('personal-memory'));
     expect(clipboardWrites.single, contains('个人记忆'));
     expect(clipboardWrites.single, contains('梳理'));
     expect(clipboardWrites.single, contains('grill'));
@@ -216,6 +226,14 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('新建记忆条目'), findsOneWidget);
+  });
+
+  testWidgets('空态在无任何可读写记忆连接时给出前置开启提醒', (tester) async {
+    final repository = _FakePersonalMemoryRepository();
+
+    await pumpPage(tester, repository, writableMemoryGrantLabels: const []);
+
+    expect(find.text('尚无连接开启「可读写记忆」，请先在「开放能力」中调整权限'), findsOneWidget);
   });
 
   testWidgets('有内容态展示核心摘要与条目元数据，顶栏说明隐私与数据流向', (tester) async {

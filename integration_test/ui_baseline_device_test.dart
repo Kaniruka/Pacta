@@ -15,6 +15,7 @@ import 'package:pacta/main.dart';
 import 'package:pacta/src/focus/chain_signals_repository.dart';
 import 'package:pacta/src/focus/focus_models.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
+import 'package:pacta/src/national_focus/national_focus_ai_access.dart';
 import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_tree_page.dart'
@@ -59,6 +60,94 @@ const _sizes = <Size>[
   Size(411, 731),
   Size(1280, 800),
 ];
+
+class _FakeBaselineGrantRepository implements NationalFocusAiGrantRepository {
+  _FakeBaselineGrantRepository(DateTime now)
+    : _grants = [
+        NationalFocusAiGrant(
+          id: 'baseline-grant-1',
+          label: 'Antigravity',
+          agentPreset: 'antigravity',
+          scope: NationalFocusAiScope.readWrite,
+          tokenPrefix: 'pacta_mcp_ag...',
+          createdAt: now.subtract(const Duration(days: 10)),
+          expiresAt: now.add(const Duration(days: 20, hours: 2)),
+          lastUsedAt: now.subtract(const Duration(days: 5)),
+          memoryAccess: GrantMemoryAccess.readWrite,
+        ),
+        NationalFocusAiGrant(
+          id: 'baseline-grant-2',
+          label: '公司电脑',
+          agentPreset: 'codex',
+          scope: NationalFocusAiScope.read,
+          tokenPrefix: 'pacta_mcp_cx...',
+          createdAt: now.subtract(const Duration(days: 3)),
+          expiresAt: now.add(const Duration(days: 6, hours: 14)),
+          lastUsedAt: now.subtract(const Duration(hours: 2)),
+          memoryAccess: GrantMemoryAccess.read,
+        ),
+      ],
+      _auditLogs = [
+        NationalFocusAiAuditLog(
+          id: 'baseline-audit-1',
+          grantId: 'baseline-grant-1',
+          grantLabel: 'Antigravity',
+          toolName: 'list_national_focus_failures',
+          actionKind: 'read',
+          summary: '查询失败记录 2025-12-02..2026-12-01',
+          snapshotRevision: 45,
+          createdAt: now.subtract(const Duration(days: 5)),
+        ),
+        NationalFocusAiAuditLog(
+          id: 'baseline-audit-2',
+          grantId: 'baseline-grant-1',
+          grantLabel: 'Antigravity',
+          toolName: 'update_national_focus_card',
+          actionKind: 'write',
+          summary: '更新国策卡「睡前断流」',
+          snapshotRevision: 45,
+          createdAt: now.subtract(const Duration(days: 5)),
+        ),
+      ];
+
+  final List<NationalFocusAiGrant> _grants;
+  final List<NationalFocusAiAuditLog> _auditLogs;
+
+  @override
+  Future<List<NationalFocusAiGrant>> listMyGrants() async => _grants;
+
+  @override
+  Future<List<NationalFocusAiAuditLog>> listRecentAuditLogs({
+    int limit = 20,
+  }) async => _auditLogs.take(limit).toList();
+
+  @override
+  Future<CreatedNationalFocusAiGrant> createGrant({
+    required String label,
+    required NationalFocusAiScope scope,
+    Duration? ttl,
+    String? agentPreset,
+    GrantMemoryAccess memoryAccess = GrantMemoryAccess.none,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<NationalFocusAiGrant> setMemoryAccess(
+    String grantId,
+    GrantMemoryAccess access,
+  ) => throw UnimplementedError();
+
+  @override
+  Future<void> revokeGrant(String grantId) async {}
+
+  @override
+  Future<void> deleteGrant(String grantId) async {}
+
+  @override
+  Future<int> clearExpiredGrants() async => 0;
+
+  @override
+  Future<int> revokeAllGrants() async => 0;
+}
 
 /// 个人记忆的基线替身：内存状态可在「有内容 / 空内容」间切换，写入（保存、
 /// 回退、清空）可按需抛 [PersonalMemoryOfflineError]；读取与历史始终成功。
@@ -851,19 +940,40 @@ void main() {
             find.byKey(const ValueKey('national-focus-ai-analysis-page')),
             reason: '点「开放能力」应进入能力管理页，截图不得静默跳过',
           );
+          await waitUntilLoaded(
+            find.text('Antigravity'),
+            reason: '开放能力页应完成已授权连接读取',
+          );
           final memoryEntry = find.byKey(
             const ValueKey('personal-memory-entry'),
           );
-          await revealInList(
-            find.byKey(const ValueKey('national-focus-ai-analysis-page')),
-            memoryEntry,
-          );
-          await waitFor(memoryEntry, reason: '开放能力页应渲染「个人记忆」入口卡');
           await waitFor(
             find.textContaining('已设置核心摘要'),
             reason: '入口卡应完成摘要读取并展示核心摘要状态与条目数',
           );
+          await shot('my-open-capabilities-top-$suffix');
+          await tester.tap(
+            find.byKey(const ValueKey('national-focus-ai-builtin-skills')),
+          );
+          await settle();
+          await waitFor(
+            find.byKey(
+              const ValueKey('national-focus-ai-builtin-skills-dialog'),
+            ),
+            reason: '点顶卡「内置技能」应弹出技能说明对话框',
+          );
+          await shot('my-open-capabilities-skills-dialog-$suffix');
+          await tester.tap(find.text('知道了'));
+          await settle();
+          await revealInList(
+            find.byKey(const ValueKey('national-focus-ai-analysis-page')),
+            find.textContaining('查询失败记录（2025-12-02 至 2026-12-01）'),
+          );
           await shot('my-personal-memory-entry-$suffix');
+          await revealInList(
+            find.byKey(const ValueKey('national-focus-ai-analysis-page')),
+            memoryEntry,
+          );
           await tester.tap(memoryEntry);
           await settle();
           await waitFor(
@@ -1190,6 +1300,10 @@ void main() {
             nationalFocusRepositoryFactory: (_) => tree,
             chainSignalsRepositoryFactory: (_) => signals,
             scheduleRepositoryFactory: (_) => schedules,
+            nationalFocusMcpUrl:
+                'https://pacta.example/functions/v1/national-focus-mcp/mcp',
+            nationalFocusAiGrantRepositoryFactory: (_) =>
+                _FakeBaselineGrantRepository(DateTime.now().toUtc()),
             personalMemoryRepositoryFactory: (_) => personalMemory,
           ),
         ),

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 
 /// 提交给 [PactaPopupMenuButton] 的一条菜单项。
@@ -14,6 +15,7 @@ class PactaMenuItem<T> {
     required this.label,
     this.enabled = true,
     this.destructive = false,
+    this.selected = false,
     this.key,
   });
 
@@ -21,6 +23,7 @@ class PactaMenuItem<T> {
   final String label;
   final bool enabled;
   final bool destructive;
+  final bool selected;
   final Key? key;
 }
 
@@ -57,6 +60,9 @@ class PactaPopupMenuButton<T> extends StatefulWidget {
     required this.onSelected,
     this.label,
     this.labelLeading,
+    this.labelTrailing,
+    this.labelBackgroundColor,
+    this.labelForegroundColor,
     this.icon,
     this.tooltip,
     this.enabled = true,
@@ -71,6 +77,15 @@ class PactaPopupMenuButton<T> extends StatefulWidget {
 
   /// 文字触发器行首图标。
   final Widget? labelLeading;
+
+  /// 文字触发器行尾图标（例如下拉箭头）。
+  final Widget? labelTrailing;
+
+  /// 文字触发器可选胶囊底色（非空时以柔和实底胶囊按钮呈现）。
+  final Color? labelBackgroundColor;
+
+  /// 文字触发器可选前景色；为空时默认取 `colorScheme.onSurface`。
+  final Color? labelForegroundColor;
 
   /// 图标触发器的图标；为空时使用默认 `more_vert`。尺寸由调用点从
   /// `PactaIconSizes` 传入。
@@ -196,6 +211,13 @@ class _PactaPopupMenuButtonState<T> extends State<PactaPopupMenuButton<T>> {
                       })
                     : null,
               ),
+              trailingIcon: item.selected
+                  ? Icon(
+                      Icons.check,
+                      size: PactaIconSizes.sm,
+                      color: theme.colorScheme.primary,
+                    )
+                  : null,
               clipBehavior: Clip.antiAlias,
               child: Text(
                 item.label,
@@ -223,14 +245,22 @@ class _PactaPopupMenuButtonState<T> extends State<PactaPopupMenuButton<T>> {
     final label = widget.label;
     if (label != null) {
       final theme = Theme.of(context);
+      final filledPill = widget.labelBackgroundColor != null;
       return TextButton(
         focusNode: _triggerFocusNode,
         style: TextButton.styleFrom(
-          foregroundColor: theme.colorScheme.onSurface,
-          padding: const EdgeInsets.symmetric(horizontal: PactaSpacing.xs),
-          minimumSize: const Size(48, 48),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          backgroundColor: widget.labelBackgroundColor,
+          foregroundColor:
+              widget.labelForegroundColor ?? theme.colorScheme.onSurface,
+          padding: filledPill
+              ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6)
+              : const EdgeInsets.symmetric(horizontal: PactaSpacing.xs),
+          minimumSize: filledPill ? const Size(48, 36) : const Size(48, 48),
+          tapTargetSize: filledPill
+              ? MaterialTapTargetSize.padded
+              : MaterialTapTargetSize.shrinkWrap,
           visualDensity: VisualDensity.compact,
+          shape: const StadiumBorder(),
         ),
         onPressed: widget.enabled ? toggle : null,
         child: Row(
@@ -241,6 +271,10 @@ class _PactaPopupMenuButtonState<T> extends State<PactaPopupMenuButton<T>> {
               const SizedBox(width: PactaSpacing.xs),
             ],
             Text(label),
+            if (widget.labelTrailing case final trailing?) ...[
+              const SizedBox(width: PactaSpacing.xxs),
+              trailing,
+            ],
           ],
         ),
       );
@@ -263,13 +297,16 @@ class _PactaPopupMenuButtonState<T> extends State<PactaPopupMenuButton<T>> {
       maxLines: 1,
     );
     var widest = 0.0;
+    var hasSelected = false;
     for (final item in widget.items) {
+      if (item.selected) hasSelected = true;
       painter.text = TextSpan(text: item.label, style: style);
       painter.layout();
       widest = math.max(widest, painter.width);
     }
     painter.dispose();
-    // 菜单左右各 4dp 内缘；条目自身左右各 8dp 内缘。最小外宽保持 112dp。
-    return math.max(104.0, widest + PactaSpacing.sm * 2);
+    // 菜单左右各 4dp 内缘；条目自身左右各 8dp 内缘；带勾选项再预留图标与间距。
+    final trailingExtra = hasSelected ? PactaIconSizes.sm + PactaSpacing.sm : 0;
+    return math.max(104.0, widest + PactaSpacing.sm * 2 + trailingExtra);
   }
 }

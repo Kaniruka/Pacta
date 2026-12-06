@@ -73,10 +73,10 @@ String formatPactaRelativePast(
   return '${localValue.year}-${_two(localValue.month)}-${_two(localValue.day)}';
 }
 
-/// 未来剩余时长的紧凑英文写法（如 `7d18h 后`、`18h16m 后`、`45m 后`）。
+/// 未来剩余时长的自然中文写法（如 `7 天 18 小时后`、`18 小时 16 分钟后`、`45 分钟后`）。
 ///
-/// 高位量级足够大时自动省略低位与秒：满 30 天只显天，满 1 天显天+时，
-/// 满 1 小时显时+分，满 1 分钟只显分，不足 1 分钟显秒。
+/// 高位量级足够大时自动省略低位与秒：满 30 天只显天，满 1 天显天+小时，
+/// 满 1 小时显小时+分钟，满 1 分钟只显分钟，不足 1 分钟显秒。
 String formatPactaCompactRemaining(Duration remaining) {
   final totalSeconds = remaining.inSeconds;
   if (totalSeconds <= 0) return '已到期';
@@ -84,11 +84,11 @@ String formatPactaCompactRemaining(Duration remaining) {
   final hours = (totalSeconds % 86400) ~/ 3600;
   final minutes = (totalSeconds % 3600) ~/ 60;
   final seconds = totalSeconds % 60;
-  if (days >= 30) return '${days}d 后';
-  if (days > 0) return hours > 0 ? '${days}d${hours}h 后' : '${days}d 后';
-  if (hours > 0) return minutes > 0 ? '${hours}h${minutes}m 后' : '${hours}h 后';
-  if (minutes > 0) return '${minutes}m 后';
-  return '${seconds}s 后';
+  if (days >= 30) return '$days 天后';
+  if (days > 0) return hours > 0 ? '$days 天 $hours 小时后' : '$days 天后';
+  if (hours > 0) return minutes > 0 ? '$hours 小时 $minutes 分钟后' : '$hours 小时后';
+  if (minutes > 0) return '$minutes 分钟后';
+  return '$seconds 秒后';
 }
 
 DateTime _inZone(DateTime value, String? timeZoneId) {

@@ -90,10 +90,26 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(doneButton);
     await tester.pumpAndSettle();
-    expect(find.text('Antigravity'), findsNWidgets(2));
-    expect(find.text('只读'), findsOneWidget);
-    expect(find.text('生效中'), findsOneWidget);
+    // 同名预设不再重复展示两次 Antigravity，标题行不再挂多余「只读 / 生效中」胶囊。
+    expect(find.text('Antigravity'), findsOneWidget);
+    expect(find.text('(Antigravity)'), findsNothing);
+    expect(find.text('生效中'), findsNothing);
+    expect(find.text('未开记忆'), findsOneWidget);
     expect(find.textContaining('后到期'), findsOneWidget);
+
+    // 点击顶卡「内置技能」按钮可查看内置技能清单弹窗。
+    await tester.tap(
+      find.byKey(const ValueKey('national-focus-ai-builtin-skills')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('national-focus-ai-builtin-skills-dialog')),
+      findsOneWidget,
+    );
+    expect(find.text('better-national-focus'), findsOneWidget);
+    expect(find.text('personal-memory'), findsOneWidget);
+    await tester.tap(find.text('知道了'));
+    await tester.pumpAndSettle();
 
     // 2. 创建第二个连接：Codex 读写 + 永不过期
     await tester.tap(find.byKey(const ValueKey('national-focus-ai-create')));
@@ -293,7 +309,10 @@ void main() {
     await tester.pumpAndSettle();
     final page = await _openMyAiPage(tester);
 
-    expect(find.text('不可访问'), findsNWidgets(2));
+    expect(find.text('未开记忆'), findsNWidgets(2));
+    // 非同名连接在标题旁以轻文本保留客户端预设说明。
+    expect(find.text('(Codex)'), findsOneWidget);
+    expect(find.text('(DSH)'), findsOneWidget);
 
     // 只读连接只能提升到仅读记忆：菜单里的可读写项被禁用。
     await _scrollUntilVisible(
@@ -310,7 +329,7 @@ void main() {
     expect(grants.setMemoryAccessCalls, [
       ('memory-none', GrantMemoryAccess.read),
     ]);
-    expect(find.text('仅读记忆'), findsOneWidget);
+    expect(find.text('仅读'), findsOneWidget);
     expect(find.text('已连接的外部客户端可能需要重连或刷新工具列表才能看到新工具'), findsOneWidget);
 
     // 读写连接可以提升到可读写记忆。
@@ -324,7 +343,7 @@ void main() {
       'memory-read',
       GrantMemoryAccess.readWrite,
     ));
-    expect(find.text('可读写记忆'), findsOneWidget);
+    expect(find.text('读写'), findsOneWidget);
 
     // 失败时不破坏当前行。
     grants.setMemoryAccessError = NationalFocusAiAccessError('42501');
@@ -334,7 +353,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('不可访问').last);
     await tester.pumpAndSettle();
-    expect(find.text('可读写记忆'), findsOneWidget);
+    expect(find.text('读写'), findsOneWidget);
     expect(find.text('当前账号状态不允许执行此操作，请重新登录后重试。'), findsOneWidget);
   });
 
@@ -438,9 +457,9 @@ void main() {
           id: 'log-read',
           grantId: 'grant-1',
           grantLabel: 'Codex',
-          toolName: 'get_national_focus_tree',
+          toolName: 'list_national_focus_failures',
           actionKind: 'read',
-          summary: '读取国策树',
+          summary: '查询失败记录 2025-12-02..2026-12-01',
           snapshotRevision: 8,
           createdAt: now.subtract(const Duration(minutes: 5)),
         ),
@@ -459,7 +478,11 @@ void main() {
     await _scrollUntilVisible(tester, page, find.text('创建国策卡「先发制人」'));
     expect(find.text('写入'), findsOneWidget);
     expect(find.text('读取'), findsOneWidget);
-    expect(find.text('r9'), findsOneWidget);
+    expect(find.text('第 9 版'), findsOneWidget);
+    expect(find.text('r9'), findsNothing);
+    expect(find.text('r8'), findsNothing);
+    expect(find.text('第 8 版'), findsNothing);
+    expect(find.text('查询失败记录（2025-12-02 至 2026-12-01）'), findsOneWidget);
 
     await _scrollToTop(tester, page);
     await tester.tap(find.byKey(const ValueKey('national-focus-ai-open-sync')));

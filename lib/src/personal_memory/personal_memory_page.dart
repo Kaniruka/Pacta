@@ -7,6 +7,7 @@ import '../national_focus/national_focus_shared_widgets.dart';
 import '../theme/pacta_fonts.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
+import '../theme/pacta_status_colors.dart';
 import '../theme/pacta_surfaces.dart';
 import '../ui/pacta_date_format.dart';
 import '../ui/pacta_error_text.dart';
@@ -15,37 +16,40 @@ import 'personal_memory_error_text.dart';
 import 'personal_memory_history_page.dart';
 import 'personal_memory_repository.dart';
 
-/// 空态主引导语：让用户先为连接开启「可读写记忆」，再粘贴给 AI 启动
-/// `grill-me` 深度梳理。一键复制是空态的主操作。
+/// 空态主引导语：复制后直接粘贴给已授权「可读写记忆」的 AI，启动 `grill-me`
+/// 深度梳理访谈；不含给人看的前置操作提示。
 const String personalMemoryGrillPrompt =
-    '请先为我在 Pacta 开放能力里连接的这个 AI 开启「可读写记忆」权限，然后使用 personal-memory 技能，'
-    '用 grill-me 的方式和我做一次深度梳理访谈：帮我把长期、可复用的个人背景（作息与精力节律、'
-    '环境干扰、信息流灰区边界、反复踩过的坑、需要避开的约束）逐条问透，'
-    '先达成一致理解再整理成核心摘要与主题记忆条目，并逐条和我确认后再写入个人记忆。';
+    '请使用 personal-memory 技能，用 grill-me 的方式和我做一次深度梳理访谈：'
+    '帮我把长期、可复用的个人背景（作息与精力节律、环境干扰、信息流灰区边界、'
+    '反复踩过的坑、需要避开的约束）逐条问透，先达成一致理解再整理成核心摘要与主题记忆条目，'
+    '并逐条和我确认后再写入个人记忆。';
 
-/// 「开放能力」内的独立入口卡：摘要状态 + 条目数，整行进入《个人记忆》。
+/// 「开放能力」内的独立入口卡：摘要状态 + 条目数微标，整行进入《个人记忆》。
+///
+/// 不再额外包一层同名蓝色分区标题，避免与卡片主标题重复以及与上方连接区
+/// 叠加出双重顶距。
 class PersonalMemoryEntryCard extends StatelessWidget {
   const PersonalMemoryEntryCard({
     super.key,
     required this.repository,
     this.accountTimeZoneIdLoader,
+    this.writableMemoryGrantLabels,
   });
 
   final PersonalMemoryRepository? repository;
   final Future<String?> Function()? accountTimeZoneIdLoader;
 
+  /// 当前在「开放能力」中已开启「可读写记忆」的生效连接名列表；为 `null` 时
+  /// 表示未知（例如独立入口打开），空态页回落通用提示。
+  final List<String>? writableMemoryGrantLabels;
+
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget build(BuildContext context) => PactaGroupedList(
     children: [
-      const PactaSectionHeader(title: '个人记忆'),
-      PactaGroupedList(
-        children: [
-          _PersonalMemoryEntryTile(
-            repository: repository,
-            accountTimeZoneIdLoader: accountTimeZoneIdLoader,
-          ),
-        ],
+      _PersonalMemoryEntryTile(
+        repository: repository,
+        accountTimeZoneIdLoader: accountTimeZoneIdLoader,
+        writableMemoryGrantLabels: writableMemoryGrantLabels,
       ),
     ],
   );
@@ -55,10 +59,12 @@ class _PersonalMemoryEntryTile extends StatefulWidget {
   const _PersonalMemoryEntryTile({
     required this.repository,
     this.accountTimeZoneIdLoader,
+    this.writableMemoryGrantLabels,
   });
 
   final PersonalMemoryRepository? repository;
   final Future<String?> Function()? accountTimeZoneIdLoader;
+  final List<String>? writableMemoryGrantLabels;
 
   @override
   State<_PersonalMemoryEntryTile> createState() =>
@@ -101,31 +107,66 @@ class _PersonalMemoryEntryTileState extends State<_PersonalMemoryEntryTile> {
     final snapshot = _snapshot;
     if (snapshot == null) return '核心摘要与主题记忆，按连接授权给外部 AI';
     final memory = snapshot.memory;
-    if (memory.isEmpty) return '尚无内容，可从 AI 对话梳理建立';
+    if (memory.isEmpty) return '尚无内容，可从 AI 对话梳理或手动新建';
     final entryText = '${memory.entries.length} 条主题';
     final stateText = memory.coreSummary.trim().isEmpty ? '未设置核心摘要' : '已设置核心摘要';
     return '$stateText，$entryText';
   }
 
+  PactaStatusBadge? get _statusBadge {
+    if (_loadFailed) return null;
+    final snapshot = _snapshot;
+    if (snapshot == null) return null;
+    final memory = snapshot.memory;
+    if (memory.isEmpty) {
+      return const PactaStatusBadge(
+        label: '未建立',
+        tone: PactaStatusBadgeTone.neutral,
+      );
+    }
+    return PactaStatusBadge(
+      label: '${memory.entries.length} 条',
+      tone: PactaStatusBadgeTone.primary,
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => PactaSettingsTile(
-    tileKey: const ValueKey('personal-memory-entry'),
-    leadingIcon: Icons.psychology_outlined,
-    title: '个人记忆',
-    subtitle: _subtitle,
-    subtitleMaxLines: 1,
-    onTap: () async {
-      await Navigator.of(context).push<void>(
-        MaterialPageRoute<void>(
-          builder: (_) => PersonalMemoryPage(
-            repository: widget.repository,
-            accountTimeZoneIdLoader: widget.accountTimeZoneIdLoader,
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return PactaSettingsTile(
+      tileKey: const ValueKey('personal-memory-entry'),
+      leading: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(PactaSpacing.sm),
+          child: Icon(
+            Icons.psychology_outlined,
+            size: PactaIconSizes.compact,
+            color: colors.primary,
           ),
         ),
-      );
-      if (mounted) unawaited(_loadSummary());
-    },
-  );
+      ),
+      title: '个人记忆',
+      subtitle: _subtitle,
+      subtitleMaxLines: 1,
+      statusBadge: _statusBadge,
+      onTap: () async {
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => PersonalMemoryPage(
+              repository: widget.repository,
+              accountTimeZoneIdLoader: widget.accountTimeZoneIdLoader,
+              writableMemoryGrantLabels: widget.writableMemoryGrantLabels,
+            ),
+          ),
+        );
+        if (mounted) unawaited(_loadSummary());
+      },
+    );
+  }
 }
 
 /// 《个人记忆》主页面：核心摘要 + 主题条目，离线只读、联网 CAS 写入。
@@ -137,10 +178,14 @@ class PersonalMemoryPage extends StatefulWidget {
     super.key,
     required this.repository,
     this.accountTimeZoneIdLoader,
+    this.writableMemoryGrantLabels,
   });
 
   final PersonalMemoryRepository? repository;
   final Future<String?> Function()? accountTimeZoneIdLoader;
+
+  /// 已开启「可读写记忆」的生效连接名列表；用于空态联动显示就绪或前置提醒。
+  final List<String>? writableMemoryGrantLabels;
 
   @override
   State<PersonalMemoryPage> createState() => _PersonalMemoryPageState();
@@ -603,7 +648,7 @@ class _PersonalMemoryPageState extends State<PersonalMemoryPage> {
                           ),
                           const SizedBox(height: PactaSpacing.xxs),
                           Text(
-                            '先从一段 AI 对话里把你的长期背景梳理出来，再逐条确认写入。',
+                            '先从一段 AI 对话梳理长期背景，再逐条确认写入',
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: colors.onSurfaceVariant,
                             ),
@@ -613,32 +658,47 @@ class _PersonalMemoryPageState extends State<PersonalMemoryPage> {
                     ),
                   ],
                 ),
-                const SizedBox(height: PactaSpacing.lg),
-                FilledButton.icon(
-                  key: const ValueKey('personal-memory-copy-prompt'),
-                  onPressed: _copyGrillPrompt,
-                  icon: const Icon(
-                    Icons.copy_outlined,
-                    size: PactaIconSizes.sm,
-                  ),
-                  label: const Text('复制 AI 梳理引导语'),
-                ),
-                const SizedBox(height: PactaSpacing.xs),
-                Text(
-                  '复制后粘贴给你选择的 AI 客户端；请先在「开放能力」里为它开启「可读写记忆」权限。',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
                 const SizedBox(height: PactaSpacing.md),
-                OutlinedButton.icon(
-                  key: const ValueKey('personal-memory-manual-create'),
-                  onPressed: _working ? null : () => _openEntryEditor(),
-                  icon: const Icon(
-                    Icons.edit_outlined,
-                    size: PactaIconSizes.sm,
-                  ),
-                  label: const Text('手动新建'),
+                _buildEmptyReadinessBanner(context, colors),
+                const SizedBox(height: PactaSpacing.md),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final copyButton = FilledButton.icon(
+                      key: const ValueKey('personal-memory-copy-prompt'),
+                      onPressed: _copyGrillPrompt,
+                      icon: const Icon(
+                        Icons.copy_outlined,
+                        size: PactaIconSizes.sm,
+                      ),
+                      label: const Text('复制 AI 梳理引导语'),
+                    );
+                    final createButton = OutlinedButton.icon(
+                      key: const ValueKey('personal-memory-manual-create'),
+                      onPressed: _working ? null : () => _openEntryEditor(),
+                      icon: const Icon(
+                        Icons.edit_outlined,
+                        size: PactaIconSizes.sm,
+                      ),
+                      label: const Text('手动新建'),
+                    );
+                    if (constraints.maxWidth >= 420) {
+                      return Row(
+                        children: [
+                          Expanded(child: copyButton),
+                          const SizedBox(width: PactaSpacing.sm),
+                          Expanded(child: createButton),
+                        ],
+                      );
+                    }
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        copyButton,
+                        const SizedBox(height: PactaSpacing.sm),
+                        createButton,
+                      ],
+                    );
+                  },
                 ),
               ],
             ),
@@ -649,6 +709,60 @@ class _PersonalMemoryPageState extends State<PersonalMemoryPage> {
           NationalFocusInfoCallout(message: _actionMessage!),
         ],
       ],
+    );
+  }
+
+  Widget _buildEmptyReadinessBanner(BuildContext context, ColorScheme colors) {
+    final theme = Theme.of(context);
+    final statusColors = PactaStatusColors.of(context);
+    final writable = widget.writableMemoryGrantLabels;
+    final (
+      Color bg,
+      Color fg,
+      IconData icon,
+      String message,
+    ) = switch (writable) {
+      final list? when list.isNotEmpty => (
+        statusColors.successContainer,
+        statusColors.onSuccessContainer,
+        Icons.check_circle_outline,
+        '${list.join('、')} 已开启「可读写记忆」，复制后直接粘贴对话即可开始梳理',
+      ),
+      final list? when list.isEmpty => (
+        colors.tertiaryContainer,
+        colors.onTertiaryContainer,
+        Icons.info_outline,
+        '尚无连接开启「可读写记忆」，请先在「开放能力」中调整权限',
+      ),
+      _ => (
+        colors.surfaceContainerHigh,
+        colors.onSurfaceVariant,
+        Icons.info_outline,
+        '复制后粘贴给已开启「可读写记忆」权限的 AI 客户端即可开始梳理',
+      ),
+    };
+    return DecoratedBox(
+      key: const ValueKey('personal-memory-empty-readiness'),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: PactaIconSizes.sm, color: fg),
+            const SizedBox(width: PactaSpacing.sm),
+            Expanded(
+              child: Text(
+                message,
+                style: theme.textTheme.bodySmall?.copyWith(color: fg),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

@@ -1799,7 +1799,10 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
                 .replace(/\//g, '_')
                 .replace(/=+$/, '')
             : null;
-          await auditRead(`查询失败记录 ${args.start_date}..${args.end_date}`, history.metadata.revision);
+          await auditRead(
+            `查询失败记录（${args.start_date} 至 ${args.end_date}）`,
+            history.metadata.revision,
+          );
           return toolResult({
             metadata: history.metadata,
             events: includeTreeSnapshot

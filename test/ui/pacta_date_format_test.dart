@@ -57,32 +57,32 @@ void main() {
 
   group('formatPactaCompactRemaining', () {
     test(
-      'uses compact English units and omits lower units at higher scales',
+      'uses natural Chinese units and omits lower units at higher scales',
       () {
         expect(formatPactaCompactRemaining(Duration.zero), '已到期');
         expect(
           formatPactaCompactRemaining(const Duration(seconds: 42)),
-          '42s 后',
+          '42 秒后',
         );
         expect(
           formatPactaCompactRemaining(const Duration(minutes: 45, seconds: 19)),
-          '45m 后',
+          '45 分钟后',
         );
         expect(
           formatPactaCompactRemaining(
             const Duration(hours: 18, minutes: 16, seconds: 30),
           ),
-          '18h16m 后',
+          '18 小时 16 分钟后',
         );
         expect(
           formatPactaCompactRemaining(
             const Duration(days: 7, hours: 18, minutes: 16),
           ),
-          '7d18h 后',
+          '7 天 18 小时后',
         );
         expect(
           formatPactaCompactRemaining(const Duration(days: 45, hours: 10)),
-          '45d 后',
+          '45 天后',
         );
       },
     );
