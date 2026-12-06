@@ -21,6 +21,7 @@ import 'package:pacta/src/national_focus/national_focus_tree_page.dart'
     show NationalFocusTreePage;
 import 'package:pacta/src/notifications/focus_notification_settings_page.dart'
     show FocusNotificationSettingsPage;
+import 'package:pacta/src/personal_memory/personal_memory_repository.dart';
 import 'package:pacta/src/schedules/schedule_models.dart';
 import 'package:pacta/src/schedules/schedule_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart';
@@ -59,11 +60,173 @@ const _sizes = <Size>[
   Size(1280, 800),
 ];
 
+/// 个人记忆的基线替身：内存状态可在「有内容 / 空内容」间切换，写入（保存、
+/// 回退、清空）可按需抛 [PersonalMemoryOfflineError]；读取与历史始终成功。
+///
+/// 截图只需要两种页面状态与一种错误态，所以这里不模拟网络与只读缓存，避免
+/// 替身行为比真实仓储更难判读。
+class _FakePersonalMemoryRepository implements PersonalMemoryRepository {
+  _FakePersonalMemoryRepository() : memory = _populatedPersonalMemory();
+
+  PersonalMemory memory;
+
+  /// true 时 [save]、[rollback] 与 [clearAll] 都抛离线错误。
+  bool failWrites = false;
+
+  static final DateTime _fixtureTime = DateTime.utc(2026, 12, 5, 9);
+
+  static final List<PersonalMemoryHistorySummary> _history = [
+    PersonalMemoryHistorySummary(
+      revision: 3,
+      source: 'app',
+      changeSummary: 'App 端更新核心摘要与 3 条主题记忆',
+      entryCount: 3,
+      createdAt: DateTime.utc(2026, 12, 5, 9),
+    ),
+    PersonalMemoryHistorySummary(
+      revision: 2,
+      source: 'mcp',
+      changeSummary: 'MCP 连接写入「低能量日」约束与阅读场景',
+      entryCount: 2,
+      createdAt: DateTime.utc(2026, 12, 4, 20, 10),
+    ),
+    PersonalMemoryHistorySummary(
+      revision: 1,
+      source: 'app',
+      changeSummary: '首次建立核心摘要与首条约束',
+      entryCount: 1,
+      createdAt: DateTime.utc(2026, 12, 3, 9, 30),
+    ),
+  ];
+
+  static PersonalMemoryHistoryVersion _historyVersion(int revision) {
+    final summary = _history.firstWhere(
+      (row) => row.revision == revision,
+      orElse: () => _history.first,
+    );
+    final populated = _populatedPersonalMemory();
+    return PersonalMemoryHistoryVersion(
+      memory: PersonalMemory(
+        revision: revision,
+        updatedAt: summary.createdAt,
+        coreSummary: revision >= 2 ? populated.coreSummary : '',
+        entries: switch (revision) {
+          3 => populated.entries,
+          2 => populated.entries.take(2).toList(),
+          _ => populated.entries.take(1).toList(),
+        },
+      ),
+      source: summary.source,
+      changeSummary: summary.changeSummary,
+      createdAt: summary.createdAt,
+    );
+  }
+
+  void _throwIfFailing() {
+    if (failWrites) throw const PersonalMemoryOfflineError();
+  }
+
+  @override
+  Future<PersonalMemorySnapshot> load() async =>
+      PersonalMemorySnapshot(memory: memory, isCached: false);
+
+  @override
+  Future<PersonalMemorySnapshot> save({
+    required int expectedRevision,
+    required String coreSummary,
+    required List<PersonalMemoryEntry> entries,
+  }) async {
+    _throwIfFailing();
+    memory = PersonalMemory(
+      revision: expectedRevision + 1,
+      updatedAt: _fixtureTime,
+      coreSummary: coreSummary,
+      entries: [
+        for (final (index, entry) in entries.indexed)
+          entry.id == null ? entry.copyWith(id: 'server-$index') : entry,
+      ],
+    );
+    return PersonalMemorySnapshot(memory: memory, isCached: false);
+  }
+
+  @override
+  Future<PersonalMemorySnapshot> rollback({
+    required int revision,
+    required int expectedRevision,
+  }) async {
+    _throwIfFailing();
+    final version = _historyVersion(revision);
+    memory = PersonalMemory(
+      revision: expectedRevision + 1,
+      updatedAt: _fixtureTime,
+      coreSummary: version.memory.coreSummary,
+      entries: version.memory.entries,
+    );
+    return PersonalMemorySnapshot(memory: memory, isCached: false);
+  }
+
+  @override
+  Future<PersonalMemorySnapshot> clearAll({
+    required int expectedRevision,
+  }) async {
+    _throwIfFailing();
+    memory = PersonalMemory(
+      revision: expectedRevision + 1,
+      updatedAt: _fixtureTime,
+      coreSummary: '',
+      entries: const [],
+    );
+    return PersonalMemorySnapshot(memory: memory, isCached: false);
+  }
+
+  @override
+  Future<List<PersonalMemoryHistorySummary>> listHistory({
+    int limit = personalMemoryHistoryLimit,
+  }) async => _history.take(limit).toList();
+
+  @override
+  Future<PersonalMemoryHistoryVersion> loadHistoryVersion(int revision) async =>
+      _historyVersion(revision);
+}
+
+PersonalMemory _populatedPersonalMemory() => PersonalMemory(
+  revision: 3,
+  updatedAt: DateTime.utc(2026, 12, 5, 9),
+  coreSummary: '作息：22:00 后进入低能量，不安排高强度建卡；上午 9–11 点是深度任务的黄金时段。',
+  entries: [
+    PersonalMemoryEntry(
+      id: 'entry-1',
+      title: '低能量日只保留最小动作',
+      kind: PersonalMemoryKind.constraint,
+      whenToRead: '为低谷日排计划时',
+      content: '22:00 后只安排复盘、清理与明日第一步，不新建国策卡。',
+      updatedAt: DateTime.utc(2026, 12, 5, 8),
+    ),
+    PersonalMemoryEntry(
+      id: 'entry-2',
+      title: '上午先做最难的一步',
+      kind: PersonalMemoryKind.pattern,
+      whenToRead: '安排深度任务时',
+      content: '9–11 点先推进最难任务，会议与沟通集中到下午。',
+      updatedAt: DateTime.utc(2026, 12, 4, 8),
+    ),
+    PersonalMemoryEntry(
+      id: 'entry-3',
+      title: '月底进入收尾节奏',
+      kind: PersonalMemoryKind.phase,
+      whenToRead: '每月最后一周做计划时',
+      content: '这一周减少新目标，优先归档、复盘与下月铺垫。',
+      updatedAt: DateTime.utc(2026, 12, 3, 8),
+    ),
+  ],
+);
+
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   testWidgets('四目的地亮暗与字号基线截图', (tester) async {
     const userId = 'ui-baseline-offline-fixture';
     final database = PactaDatabase(NativeDatabase.memory());
+    final personalMemory = _FakePersonalMemoryRepository();
     var now = DateTime(2026, 11, 18, 9);
     final tasks = LocalTaskRepository(
       database: database,
@@ -448,6 +611,24 @@ void main() {
       expect(content, findsWidgets, reason: reason);
     }
 
+    /// 目标可能还在懒加载列表的可视区外（尚未构建）：先按页滚到它出现，
+    /// 再交给 [reveal] 揭示到视口。绝不以「找不到」静默跳过截图状态。
+    Future<void> revealInList(Finder page, Finder target) async {
+      if (target.evaluate().isEmpty) {
+        final scrollable = find.descendant(
+          of: page,
+          matching: find.byType(Scrollable),
+        );
+        await tester.scrollUntilVisible(
+          target,
+          240,
+          scrollable: scrollable.first,
+          maxScrolls: 30,
+        );
+      }
+      await reveal(target);
+    }
+
     /// 把包含 [descendant] 的滚动容器拉回顶部。
     ///
     /// 五个目的地由 IndexedStack 常驻，切换目的地不会重置各页自己的滚动
@@ -500,6 +681,7 @@ void main() {
         'plan-goals',
         'plan-calendar',
         'my',
+        'personal-memory',
         'national',
         'board',
       };
@@ -653,6 +835,216 @@ void main() {
           await scrollToTop(find.text('通知与设备权限'));
         }
       }
+      if (wanted.contains('personal-memory')) {
+        if (suffix.endsWith('-s1.0')) {
+          // 个人记忆入口位于「我的 → 开放能力」页内：先进入能力页，等入口卡
+          // 读取完摘要，再截图并进入《个人记忆》。只在 1x 字号追加，避免
+          // 同一组设备状态在 2x 字号下重复膨胀。
+          await openDestination('我的');
+          final capabilitiesEntry = find.byKey(
+            const ValueKey('national-focus-ai-entry'),
+          );
+          await reveal(capabilitiesEntry);
+          await tester.tap(capabilitiesEntry);
+          await settle();
+          await waitFor(
+            find.byKey(const ValueKey('national-focus-ai-analysis-page')),
+            reason: '点「开放能力」应进入能力管理页，截图不得静默跳过',
+          );
+          final memoryEntry = find.byKey(
+            const ValueKey('personal-memory-entry'),
+          );
+          await revealInList(
+            find.byKey(const ValueKey('national-focus-ai-analysis-page')),
+            memoryEntry,
+          );
+          await waitFor(memoryEntry, reason: '开放能力页应渲染「个人记忆」入口卡');
+          await waitFor(
+            find.textContaining('已设置核心摘要'),
+            reason: '入口卡应完成摘要读取并展示核心摘要状态与条目数',
+          );
+          await shot('my-personal-memory-entry-$suffix');
+          await tester.tap(memoryEntry);
+          await settle();
+          await waitFor(
+            find.byKey(const ValueKey('personal-memory-page')),
+            reason: '点「个人记忆」应进入《个人记忆》',
+          );
+          await waitUntilLoaded(
+            find.byKey(const ValueKey('personal-memory-core-summary')),
+            reason: '《个人记忆》应完成加载并展示核心摘要与主题条目',
+          );
+          await settle();
+          await shot('personal-memory-populated-$suffix');
+
+          // 顶栏「历史版本」：列表 → 首条版本的只读预览，逐屏截图后原路返回。
+          await tester.tap(
+            find.byKey(const ValueKey('personal-memory-history-entry')),
+          );
+          await settle();
+          await waitFor(
+            find.byKey(const ValueKey('personal-memory-history-page')),
+            reason: '点顶栏历史入口应进入《历史版本》',
+          );
+          await waitUntilLoaded(
+            find.byKey(const ValueKey('personal-memory-history-list')),
+            reason: '《历史版本》应完成加载并列出 3 条版本记录',
+          );
+          await settle();
+          await shot('personal-memory-history-$suffix');
+          final firstVersion = find.byKey(
+            const ValueKey('personal-memory-history-version-3'),
+          );
+          await reveal(firstVersion);
+          await tester.tap(firstVersion);
+          await settle();
+          await waitFor(
+            find.byKey(
+              const ValueKey('personal-memory-history-preview-summary'),
+            ),
+            reason: '点首条版本应进入只读预览并展示核心摘要',
+          );
+          await waitUntilLoaded(
+            find.byKey(
+              const ValueKey('personal-memory-history-preview-summary'),
+            ),
+            reason: '版本预览应完成加载，不得截到加载菊花',
+          );
+          await settle();
+          await shot('personal-memory-history-preview-$suffix');
+          Navigator.of(
+            tester.element(
+              find.byKey(const ValueKey('personal-memory-history-preview')),
+            ),
+          ).pop();
+          await settle();
+          expect(
+            find.byKey(const ValueKey('personal-memory-history-page')),
+            findsOneWidget,
+            reason: '截完预览应干净返回《历史版本》',
+          );
+          Navigator.of(
+            tester.element(
+              find.byKey(const ValueKey('personal-memory-history-page')),
+            ),
+          ).pop();
+          await settle();
+          await waitUntilLoaded(
+            find.byKey(const ValueKey('personal-memory-core-summary')),
+            reason: '返回《个人记忆》后应以最新内容完成刷新',
+          );
+
+          // 危险区两步确认：第一张说明影响，第二张是真正的破坏性按钮。
+          final clearTile = find.byKey(
+            const ValueKey('personal-memory-clear-all'),
+          );
+          await revealInList(
+            find.byKey(const ValueKey('personal-memory-page')),
+            clearTile,
+          );
+          await tester.tap(clearTile);
+          await settle();
+          await waitFor(find.text('清空全部个人记忆？'), reason: '危险区应弹出第一步清空确认');
+          await shot('personal-memory-clear-all-dialog-1-$suffix');
+          await tester.tap(
+            find.byKey(const ValueKey('personal-memory-clear-all-continue')),
+          );
+          await settle();
+          await waitFor(find.text('确认清空全部个人记忆'), reason: '第一步继续后应弹出最终清空确认');
+          await shot('personal-memory-clear-all-dialog-2-$suffix');
+          await tester.tap(find.text('取消'));
+          await settle();
+          await waitFor(clearTile, reason: '取消后应回到《个人记忆》且内容不变');
+
+          // 空态：替身切成 revision+1 的空内容，刷新后截取引导卡片。
+          personalMemory.memory = PersonalMemory(
+            revision: 4,
+            updatedAt: DateTime.utc(2026, 12, 6, 9),
+            coreSummary: '',
+            entries: const [],
+          );
+          await tester.tap(
+            find.byKey(const ValueKey('personal-memory-refresh')),
+          );
+          await settle();
+          await waitUntilLoaded(
+            find.byKey(const ValueKey('personal-memory-copy-prompt')),
+            reason: '刷新为空内容后应展示「还没有个人记忆」的空态引导',
+          );
+          await settle();
+          await shot('personal-memory-empty-$suffix');
+
+          // 离线删除：恢复有内容态，进入首条编辑器，替身拦截保存后截错误。
+          personalMemory.memory = _populatedPersonalMemory();
+          await tester.tap(
+            find.byKey(const ValueKey('personal-memory-refresh')),
+          );
+          await settle();
+          await waitUntilLoaded(
+            find.byKey(const ValueKey('personal-memory-core-summary')),
+            reason: '恢复有内容后应重新展示核心摘要与条目',
+          );
+          final firstEntry = find.byKey(
+            const ValueKey('personal-memory-entry-row-entry-1'),
+          );
+          await revealInList(
+            find.byKey(const ValueKey('personal-memory-page')),
+            firstEntry,
+          );
+          await tester.tap(firstEntry);
+          await settle();
+          await waitFor(
+            find.byKey(const ValueKey('personal-memory-entry-editor')),
+            reason: '点首条主题应进入条目编辑页',
+          );
+          personalMemory.failWrites = true;
+          await tester.tap(
+            find.byKey(const ValueKey('personal-memory-entry-delete')),
+          );
+          await settle();
+          await waitFor(find.text('确认删除'), reason: '删除前应出现确认对话框');
+          await tester.tap(find.text('确认删除'));
+          await settle();
+          await waitFor(
+            find.textContaining('删除条目需要联网'),
+            reason: '离线删除失败应在编辑页保留并提示',
+          );
+          await reveal(find.textContaining('删除条目需要联网'));
+          await settle();
+          await shot('personal-memory-delete-offline-$suffix');
+          personalMemory.failWrites = false;
+          Navigator.of(
+            tester.element(
+              find.byKey(const ValueKey('personal-memory-entry-editor')),
+            ),
+          ).pop();
+          await settle();
+
+          // 回到《我的》顶部，后续目的地与下一轮矩阵都不带二级页或滚动偏移。
+          Navigator.of(
+            tester.element(find.byKey(const ValueKey('personal-memory-page'))),
+          ).pop();
+          await settle();
+          await waitFor(
+            find.byKey(const ValueKey('national-focus-ai-analysis-page')),
+            reason: '返回后应回到「开放能力」',
+          );
+          Navigator.of(
+            tester.element(
+              find.byKey(const ValueKey('national-focus-ai-analysis-page')),
+            ),
+          ).pop();
+          await settle();
+          expect(
+            find.byKey(const ValueKey('national-focus-ai-analysis-page')),
+            findsNothing,
+            reason: '个人记忆截图组结束后应干净返回《我的》',
+          );
+          await scrollToTop(
+            find.byKey(const ValueKey('national-focus-ai-entry')),
+          );
+        }
+      }
       if (wanted.contains('national')) {
         await openDestination('国策树');
         await waitFor(
@@ -798,6 +1190,7 @@ void main() {
             nationalFocusRepositoryFactory: (_) => tree,
             chainSignalsRepositoryFactory: (_) => signals,
             scheduleRepositoryFactory: (_) => schedules,
+            personalMemoryRepositoryFactory: (_) => personalMemory,
           ),
         ),
       );
