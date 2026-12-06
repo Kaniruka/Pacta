@@ -84,6 +84,13 @@ class PactaFocusHeatLegend extends StatelessWidget {
                             decoration: BoxDecoration(
                               color: colors.heatColorsForLevel(level).$1,
                               borderRadius: BorderRadius.circular(3),
+                              // 0 档在暗色里与卡片面接近：统一加 1dp 发丝
+                              // 描边，亮暗模式下五档轮廓都清晰可辨。
+                              border: Border.all(
+                                color: theme.colorScheme.outlineVariant
+                                    .withValues(alpha: 0.7),
+                                width: 1,
+                              ),
                             ),
                           ),
                           const SizedBox(height: 2),

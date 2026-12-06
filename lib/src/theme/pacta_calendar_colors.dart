@@ -166,7 +166,7 @@ class PactaCalendarColors extends ThemeExtension<PactaCalendarColors> {
     holidayBackground: Color(0xff2a223b),
     holidayForeground: Color(0xffd6c6fb),
     todayBorder: Color(0xff9aa3b2),
-    heat0Background: Color(0xff232730),
+    heat0Background: Color(0xff2b313d),
     heat0Foreground: Color(0xffc4c7c5),
     heat1Background: Color(0xff133822),
     heat1Foreground: Color(0xffb7e4c7),

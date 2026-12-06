@@ -133,10 +133,11 @@ class PactaCalendarDayBox extends StatelessWidget {
                     SizedBox(
                       height: 12,
                       child: centerTodayLabel && topRightMarker == null
-                          // 热力月历：'今' 居中独占这一行；没有今天时也保留
-                          // 同样的 12dp 高度，日期数字不会上下挪位。
+                          // 热力月历：'今' 居中置顶并向上微贴；没有今天时也
+                          // 保留同样的 12dp 高度，日期数字不会上下挪位。
                           ? (today
-                                ? Center(
+                                ? Align(
+                                    alignment: Alignment.topCenter,
                                     child: FittedBox(
                                       fit: BoxFit.scaleDown,
                                       child: todayLabel,
@@ -163,6 +164,9 @@ class PactaCalendarDayBox extends StatelessWidget {
                               ],
                             ),
                     ),
+                    // 顶栏与日期数字之间补 2dp 呼吸，与数字下方 2dp 间隔
+                    // 对称；'今' 槽内向上微贴后仍有 ≥ 1.5dp 净距。
+                    const SizedBox(height: 2),
                     // 日期数字等比收缩到可用宽度：320dp × 2.0 字号下
                     // 也绝不换行或溢出，三层底色/描边/今字语义保持不变。
                     FittedBox(
