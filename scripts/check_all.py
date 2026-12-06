@@ -71,6 +71,7 @@ def build_steps(
     node='node',
     dart='dart',
     flutter='flutter',
+    concurrency=None,
 ):
     """Build the ordered check command list for `--fast` or `--full`."""
     steps = [
@@ -117,13 +118,22 @@ def build_steps(
         ),
     ]
     if full:
-        steps.append(('full Flutter tests', [flutter, 'test', '--no-pub']))
+        full_tests = [flutter, 'test', '--no-pub']
+        if concurrency is not None:
+            full_tests.append('--concurrency={}'.format(concurrency))
+        steps.append(('full Flutter tests', full_tests))
     return steps
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description='Run Pacta checks without shell-specific syntax.',
+    )
+    parser.add_argument(
+        '--concurrency',
+        type=int,
+        metavar='N',
+        help='cap concurrent Flutter test processes (passed to flutter test)',
     )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
@@ -137,6 +147,8 @@ def main(argv=None):
         help='also run the complete flutter test suite',
     )
     arguments = parser.parse_args(argv)
+    if arguments.concurrency is not None and arguments.concurrency < 1:
+        parser.error('--concurrency must be a positive integer')
 
     started = time.monotonic()
     print('Pacta checks: {}'.format('full' if arguments.full else 'fast'))
@@ -156,6 +168,7 @@ def main(argv=None):
         node=node,
         dart=dart,
         flutter=flutter,
+        concurrency=arguments.concurrency,
     )
 
     for title, command in steps:
