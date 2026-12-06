@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 
 /// 提交给 [PactaPopupMenuButton] 的一条菜单项。
@@ -61,6 +62,7 @@ class PactaPopupMenuButton<T> extends StatefulWidget {
     this.tooltip,
     this.enabled = true,
     this.dense = false,
+    this.showDropdownIcon = false,
   }) : assert(items.length > 0, 'A popup menu needs at least one item.');
 
   final List<PactaMenuItem<T>> items;
@@ -82,6 +84,12 @@ class PactaPopupMenuButton<T> extends StatefulWidget {
   /// 工具栏等密集行使用：图标触发器视觉盒收到 40dp（命中区仍由
   /// `MaterialTapTargetSize.padded` 撑到 48dp），避免窄屏工具栏折行。
   final bool dense;
+
+  /// 文字触发器是否带下拉能指：轻 tonal 胶囊 + 尾部 `arrow_drop_down`。
+  ///
+  /// 开启后视觉权重与同排「卡片库」等带图标入口对齐，读者不必先点开
+  /// 菜单才知道这是视图切换器；仅对 [label] 触发器生效。
+  final bool showDropdownIcon;
 
   final bool enabled;
 
@@ -223,11 +231,23 @@ class _PactaPopupMenuButtonState<T> extends State<PactaPopupMenuButton<T>> {
     final label = widget.label;
     if (label != null) {
       final theme = Theme.of(context);
+      final dropdown = widget.showDropdownIcon;
+      final scheme = theme.colorScheme;
       return TextButton(
         focusNode: _triggerFocusNode,
         style: TextButton.styleFrom(
-          foregroundColor: theme.colorScheme.onSurface,
-          padding: const EdgeInsets.symmetric(horizontal: PactaSpacing.xs),
+          foregroundColor: scheme.onSurface,
+          backgroundColor: dropdown ? scheme.surfaceContainerHigh : null,
+          side: dropdown ? BorderSide(color: scheme.outlineVariant) : null,
+          shape: dropdown ? const StadiumBorder() : null,
+          padding: dropdown
+              ? const EdgeInsets.fromLTRB(
+                  PactaSpacing.sm + 2,
+                  0,
+                  PactaSpacing.xs,
+                  0,
+                )
+              : const EdgeInsets.symmetric(horizontal: PactaSpacing.xs),
           minimumSize: const Size(48, 48),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           visualDensity: VisualDensity.compact,
@@ -241,6 +261,14 @@ class _PactaPopupMenuButtonState<T> extends State<PactaPopupMenuButton<T>> {
               const SizedBox(width: PactaSpacing.xs),
             ],
             Text(label),
+            if (dropdown)
+              Icon(
+                Icons.arrow_drop_down,
+                size: PactaIconSizes.sm,
+                color: widget.enabled
+                    ? scheme.onSurfaceVariant
+                    : scheme.onSurface.withValues(alpha: 0.38),
+              ),
           ],
         ),
       );

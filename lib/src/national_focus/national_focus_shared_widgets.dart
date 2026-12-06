@@ -75,6 +75,9 @@ class _CanvasScaleRecognizer extends ScaleGestureRecognizer {
   }
 }
 
+/// 实时主树画布的最小视口高度；历史冻结树不参与。
+const double nationalFocusTreeCanvasMinHeight = 360.0;
+
 class NationalFocusTreeCanvas extends StatefulWidget {
   const NationalFocusTreeCanvas({
     super.key,
@@ -83,6 +86,7 @@ class NationalFocusTreeCanvas extends StatefulWidget {
     required this.child,
     this.minimumFitScale = 0,
     this.fitViewportToContent = false,
+    this.fillViewport = false,
   });
 
   final double treeWidth;
@@ -97,6 +101,13 @@ class NationalFocusTreeCanvas extends StatefulWidget {
   /// 视口高度是否贴合初始比例下实际渲染的内容高度。历史快照与实时树的
   /// 简洁、详细视图据此不再按未缩放的树高在内容上下留下整条空白带。
   final bool fitViewportToContent;
+
+  /// 视口是否填满父级给出的剩余高度（实时主树）。
+  ///
+  /// 主树在页头、工具栏与提示横幅下方直接延展到页面底缘，避免小/中树在
+  /// 卡片中下部截断后留下整条背景空带；仍保留 360dp 最小高度，内容超高时
+  /// 由外层滚动承接。历史只读冻结树继续使用 [fitViewportToContent] 紧凑展示。
+  final bool fillViewport;
 
   @override
   State<NationalFocusTreeCanvas> createState() =>
@@ -249,7 +260,9 @@ class NationalFocusTreeCanvasState extends State<NationalFocusTreeCanvas> {
       );
       final viewport = Size(
         constraints.maxWidth,
-        widget.fitViewportToContent
+        widget.fillViewport && constraints.hasBoundedHeight
+            ? math.max(nationalFocusTreeCanvasMinHeight, constraints.maxHeight)
+            : widget.fitViewportToContent
             ? (widget.treeHeight * initialContentScale + 24).clamp(
                 200.0,
                 availableHeight,
@@ -339,13 +352,26 @@ class NationalFocusTreeCanvasState extends State<NationalFocusTreeCanvas> {
                 ),
               ),
               Positioned(
-                top: 8,
+                bottom: 8,
                 right: 8,
                 child: Material(
-                  color: Theme.of(context).colorScheme.surface,
-                  borderRadius: BorderRadius.circular(12),
+                  color: Theme.of(context).colorScheme.surfaceContainerHigh,
+                  clipBehavior: Clip.antiAlias,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
+                  ),
                   child: IconButton(
                     tooltip: '适应屏幕',
+                    // 收在右下角的小控件仍须保留 48×48 命中区，不能沿用
+                    // 紧凑工具栏的 40dp 默认尺寸。
+                    constraints: const BoxConstraints.tightFor(
+                      width: 48,
+                      height: 48,
+                    ),
+                    padding: EdgeInsets.zero,
                     onPressed: () => _fit(viewport, fitAll: true),
                     icon: const Icon(Icons.fit_screen, size: PactaIconSizes.md),
                   ),

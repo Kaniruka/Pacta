@@ -1448,39 +1448,63 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
                       ),
                     )
                   else if (roots.isNotEmpty)
-                    SliverPadding(
-                      padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 24),
-                      sliver: SliverToBoxAdapter(
-                        child: NationalFocusTreeCanvas(
-                          treeWidth: _forestWidth,
-                          treeHeight: _forestHeightValue,
-                          // 简洁与详细视图都先给可读取景：初始比例不低于
-                          // 默认字号 0.8× / 0.85× 的等价可读下限，全览交给
-                          // 「适应屏幕」；视口高度贴合实际渲染内容。
-                          minimumFitScale: _detailed
-                              ? _detailedMinimumFitScale
-                              : _compactMinimumFitScale,
-                          fitViewportToContent: true,
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              for (var index = 0; index < roots.length; index++)
-                                _buildBranch(
-                                  node: roots[index],
-                                  path: '${index + 1}',
-                                  structure: structure,
-                                  blockedParentIds: blockedParentIds,
-                                  placementContainsActiveCard:
-                                      placementContainsActiveCard,
-                                  placementContainsLitCard:
-                                      placementContainsLitCard,
-                                  hasExtinguishedAncestor: false,
-                                  hasPendingAncestor: false,
+                    // 实时树填满页头与提示横幅下方的全部剩余视口：
+                    // 小/中树不再在卡片中下部截断后留下整条背景空带。
+                    // 高度由 SliverConstraints 直接算出（不用
+                    // SliverFillRemaining 的 intrinsic 路径，避免 LayoutBuilder
+                    // 与 intrinsic 冲突）；内容超高时由页面滚动承接，历史
+                    // 只读冻结树仍保持 fitViewportToContent 的紧凑展示。
+                    SliverLayoutBuilder(
+                      builder: (context, constraints) {
+                        final remaining =
+                            constraints.viewportMainAxisExtent -
+                            constraints.precedingScrollExtent;
+                        final canvasHeight = math.max(
+                          nationalFocusTreeCanvasMinHeight,
+                          remaining - 8 - 16,
+                        );
+                        return SliverPadding(
+                          padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 16),
+                          sliver: SliverToBoxAdapter(
+                            child: SizedBox(
+                              height: canvasHeight,
+                              child: NationalFocusTreeCanvas(
+                                treeWidth: _forestWidth,
+                                treeHeight: _forestHeightValue,
+                                // 简洁与详细视图都先给可读取景：初始比例
+                                // 不低于默认字号 0.8× / 0.85× 的等价可读
+                                // 下限，全览交给「适应屏幕」。
+                                minimumFitScale: _detailed
+                                    ? _detailedMinimumFitScale
+                                    : _compactMinimumFitScale,
+                                fillViewport: true,
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    for (
+                                      var index = 0;
+                                      index < roots.length;
+                                      index++
+                                    )
+                                      _buildBranch(
+                                        node: roots[index],
+                                        path: '${index + 1}',
+                                        structure: structure,
+                                        blockedParentIds: blockedParentIds,
+                                        placementContainsActiveCard:
+                                            placementContainsActiveCard,
+                                        placementContainsLitCard:
+                                            placementContainsLitCard,
+                                        hasExtinguishedAncestor: false,
+                                        hasPendingAncestor: false,
+                                      ),
+                                  ],
                                 ),
-                            ],
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
+                        );
+                      },
                     )
                   else
                     SliverPadding(
@@ -2026,7 +2050,7 @@ class _TreePageHeader extends StatelessWidget {
             trailing: TextButton.icon(
               onPressed: pendingCount == 0 || confirming ? null : onConfirm,
               icon: const Icon(Icons.done_all, size: PactaIconSizes.sm),
-              label: Text('全部确认 ($pendingCount)'),
+              label: Text('全部确认（$pendingCount）'),
             ),
           ),
           // 工具栏与「每日结算」同排：收紧动作按钮间距让常规手机宽度下
@@ -2054,13 +2078,17 @@ class _TreePageHeader extends StatelessWidget {
                         enabled: onViewSelected != null,
                         onSelected: onViewSelected,
                         label: detailed ? '详细视图' : '简洁视图',
+                        // 轻 tonal 胶囊 + 尾部下拉箭头：视图切换器与同排
+                        // 「卡片库」等带图标入口视觉权重对齐，窄屏下仍由
+                        // Wrap 把「每日结算」摘要自然齐左折行。
+                        showDropdownIcon: true,
                         items: const [
                           PactaMenuItem(value: false, label: '简洁视图'),
                           PactaMenuItem(value: true, label: '详细视图'),
                         ],
                       ),
-                      // 4dp 只保最小可辨间距：360dp 下工具栏与「每日结算」
-                      // 摘要要留在同一行，视图触发器不再额外挂下拉箭头。
+                      // 4dp 只保最小可辨间距：工具栏与「每日结算」摘要由
+                      // Wrap 共享一行，空间不足时摘要整段折到下一行并齐左。
                       const SizedBox(width: PactaSpacing.xs),
                       // 文字已由按钮自己展示，不再另挂同文 Tooltip。
                       TextButton(
