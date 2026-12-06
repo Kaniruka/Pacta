@@ -203,10 +203,15 @@ class PersonalMemorySnapshot {
   final bool isCached;
 }
 
+/// 历史行的来源标签；未知值回退为 App，避免界面出现空标签。
+String personalMemorySourceLabel(String source) =>
+    source == 'mcp' ? 'MCP' : 'App';
+
 /// 一份历史版本：完整内容 + 写入来源与脱敏变更摘要。
 ///
 /// 历史由服务端在每次实质写入后归档，单账号只保留最近 15 版；App 端只读，
-/// 回退会把选定版本写成新的 revision，不删除任何历史。
+/// 回退会把选定版本写成新的 revision，不删除任何历史。完整内容只在打开
+/// 单个版本预览时读取。
 class PersonalMemoryHistoryVersion {
   const PersonalMemoryHistoryVersion({
     required this.memory,
@@ -241,8 +246,51 @@ class PersonalMemoryHistoryVersion {
 
   int get revision => memory.revision;
 
-  /// 历史行的来源标签；未知值回退为 App，避免界面出现空标签。
-  String get sourceLabel => source == 'mcp' ? 'MCP' : 'App';
+  String get sourceLabel => personalMemorySourceLabel(source);
+}
+
+/// 历史列表的一行：只含展示所需元数据与条目数。
+///
+/// 列表最多 15 行，刻意不携带核心摘要与条目正文；打开单个版本预览时再用
+/// [PersonalMemoryRemote.readHistoryVersion] 按需读取完整内容。
+class PersonalMemoryHistorySummary {
+  const PersonalMemoryHistorySummary({
+    required this.revision,
+    required this.source,
+    required this.changeSummary,
+    required this.entryCount,
+    this.createdAt,
+  });
+
+  factory PersonalMemoryHistorySummary.fromJson(Object? value) {
+    final json = value is Map
+        ? Map<String, dynamic>.from(value)
+        : const <String, dynamic>{};
+    return PersonalMemoryHistorySummary(
+      revision: parsePersonalMemoryRevision(json['memory_revision']),
+      source: (json['source'] as String? ?? 'app').trim(),
+      changeSummary: (json['change_summary'] as String? ?? '').trim(),
+      entryCount: parsePersonalMemoryRevision(json['entry_count']),
+      createdAt:
+          parsePersonalMemoryTime(json['created_at']) ??
+          parsePersonalMemoryTime(json['updated_at']),
+    );
+  }
+
+  final int revision;
+
+  /// 写入来源：`app` 或 `mcp`。
+  final String source;
+
+  /// 服务端生成的脱敏摘要，不含核心摘要与条目正文。
+  final String changeSummary;
+
+  /// 该版本归档时的条目数量。
+  final int entryCount;
+
+  final DateTime? createdAt;
+
+  String get sourceLabel => personalMemorySourceLabel(source);
 }
 
 /// 网络不可用时的领域错误：读取无缓存、保存 / 回退 / 清空一律在调用云端
@@ -252,6 +300,17 @@ class PersonalMemoryOfflineError implements Exception {
 
   @override
   String toString() => '当前处于离线状态，个人记忆只能查看本机缓存。';
+}
+
+/// 服务端暂时不可用（未知 PostgREST 错误码、响应格式异常等）。
+///
+/// 与 [PersonalMemoryOfflineError] 区分：网络通常仍在，只是服务端返回了
+/// 无法识别的失败；文案绝不包含 SQLSTATE、错误码或函数签名。
+class PersonalMemoryServerError implements Exception {
+  const PersonalMemoryServerError();
+
+  @override
+  String toString() => '个人记忆服务暂时不可用，请稍后重试。';
 }
 
 /// 服务端 `memory_changed`（PT409）：已有更新版本，调用方应刷新后重试。
@@ -276,7 +335,7 @@ class PersonalMemoryRemoteError implements Exception {
   final String? code;
 
   @override
-  String toString() => '个人记忆服务拒绝了本次请求（$code）。';
+  String toString() => '个人记忆服务拒绝了本次请求，请稍后重试。';
 }
 
 /// 云端个人记忆读写面。生产实现走 owner-scoped RPC；测试注入替身。
@@ -296,48 +355,13 @@ abstract interface class PersonalMemoryRemote {
   /// 清空全部内容并生成新 revision；返回新 revision。
   Future<int> clearAll({required int expectedRevision});
 
-  /// 最近最多 15 份历史版本，最新在前；历史只读且需要联网。
-  Future<List<PersonalMemoryHistoryVersion>> listHistory({
+  /// 最近最多 15 份历史版本的元数据，最新在前；历史只读且需要联网。
+  Future<List<PersonalMemoryHistorySummary>> listHistory({
     int limit = personalMemoryHistoryLimit,
   });
 
   /// 单个历史版本（预览前核对）；不存在或不属于当前用户时抛 22023。
   Future<PersonalMemoryHistoryVersion> readHistoryVersion(int revision);
-}
-
-/// 没有配置 Supabase 时的占位实现：读取视为离线，写入不可用。
-class UnavailablePersonalMemoryRemote implements PersonalMemoryRemote {
-  const UnavailablePersonalMemoryRemote();
-
-  @override
-  Future<PersonalMemory> fetch() async =>
-      throw const PersonalMemoryOfflineError();
-
-  @override
-  Future<int> write({
-    required int expectedRevision,
-    required String coreSummary,
-    required List<PersonalMemoryEntry> entries,
-  }) async => throw const PersonalMemoryOfflineError();
-
-  @override
-  Future<int> rollback({
-    required int revision,
-    required int expectedRevision,
-  }) async => throw const PersonalMemoryOfflineError();
-
-  @override
-  Future<int> clearAll({required int expectedRevision}) async =>
-      throw const PersonalMemoryOfflineError();
-
-  @override
-  Future<List<PersonalMemoryHistoryVersion>> listHistory({
-    int limit = personalMemoryHistoryLimit,
-  }) async => throw const PersonalMemoryOfflineError();
-
-  @override
-  Future<PersonalMemoryHistoryVersion> readHistoryVersion(int revision) async =>
-      throw const PersonalMemoryOfflineError();
 }
 
 /// 通过 owner-scoped RPC 读写调用者自己的个人记忆；表本身不给客户端直连。
@@ -434,7 +458,7 @@ class SupabasePersonalMemoryRemote implements PersonalMemoryRemote {
   }
 
   @override
-  Future<List<PersonalMemoryHistoryVersion>> listHistory({
+  Future<List<PersonalMemoryHistorySummary>> listHistory({
     int limit = personalMemoryHistoryLimit,
   }) async {
     _assertCurrentUser();
@@ -445,7 +469,7 @@ class SupabasePersonalMemoryRemote implements PersonalMemoryRemote {
       );
       if (result is! List) throw const FormatException();
       return [
-        for (final row in result) PersonalMemoryHistoryVersion.fromJson(row),
+        for (final row in result) PersonalMemoryHistorySummary.fromJson(row),
       ];
     } on PostgrestException catch (error) {
       throw personalMemoryErrorFromCode(error.code);
@@ -473,13 +497,14 @@ class SupabasePersonalMemoryRemote implements PersonalMemoryRemote {
 /// 把 PostgREST 错误码映射为仓储层错误类型。
 ///
 /// `PT409` 是 CAS 冲突；`42501` / `PT403` / `22023` 是停用、越权与非法参数；
-/// 其余一律按远端不可用处理（网络、部署缺失、服务端异常）。
+/// 其余未知或未映射的错误码视为服务端暂时不可用，绝不误报为离线，也绝不
+/// 把原始 SQLSTATE 带进展示文案。
 Object personalMemoryErrorFromCode(String? code) {
   final normalized = code?.trim().toUpperCase();
   return switch (normalized) {
     'PT409' => const PersonalMemoryConflict(),
     '42501' || 'PT403' || '22023' => PersonalMemoryAccessError(normalized),
-    _ => const PersonalMemoryOfflineError(),
+    _ => const PersonalMemoryServerError(),
   };
 }
 
@@ -608,48 +633,14 @@ abstract interface class PersonalMemoryRepository {
 
   Future<PersonalMemorySnapshot> clearAll({required int expectedRevision});
 
-  /// 最近最多 15 份历史版本（最新在前）；历史不落本机缓存，离线直报错误。
-  Future<List<PersonalMemoryHistoryVersion>> listHistory({
+  /// 最近最多 15 份历史版本的元数据（最新在前）；历史不落本机缓存，离线
+  /// 直报错误。
+  Future<List<PersonalMemoryHistorySummary>> listHistory({
     int limit = personalMemoryHistoryLimit,
   });
 
   /// 读取单个历史版本用于只读预览；需要联网，删除或裁剪后抛 22023。
   Future<PersonalMemoryHistoryVersion> loadHistoryVersion(int revision);
-}
-
-class UnavailablePersonalMemoryRepository implements PersonalMemoryRepository {
-  const UnavailablePersonalMemoryRepository();
-
-  @override
-  Future<PersonalMemorySnapshot> load() async =>
-      throw const PersonalMemoryOfflineError();
-
-  @override
-  Future<PersonalMemorySnapshot> save({
-    required int expectedRevision,
-    required String coreSummary,
-    required List<PersonalMemoryEntry> entries,
-  }) async => throw const PersonalMemoryOfflineError();
-
-  @override
-  Future<PersonalMemorySnapshot> rollback({
-    required int revision,
-    required int expectedRevision,
-  }) async => throw const PersonalMemoryOfflineError();
-
-  @override
-  Future<PersonalMemorySnapshot> clearAll({
-    required int expectedRevision,
-  }) async => throw const PersonalMemoryOfflineError();
-
-  @override
-  Future<List<PersonalMemoryHistoryVersion>> listHistory({
-    int limit = personalMemoryHistoryLimit,
-  }) async => throw const PersonalMemoryOfflineError();
-
-  @override
-  Future<PersonalMemoryHistoryVersion> loadHistoryVersion(int revision) async =>
-      throw const PersonalMemoryOfflineError();
 }
 
 class LocalPersonalMemoryRepository implements PersonalMemoryRepository {
@@ -666,18 +657,18 @@ class LocalPersonalMemoryRepository implements PersonalMemoryRepository {
   @override
   Future<PersonalMemorySnapshot> load() async {
     try {
-      final memory = await remote.fetch();
+      final memory = await _mapErrors(remote.fetch);
       await _cache(memory);
       return PersonalMemorySnapshot(memory: memory, isCached: false);
     } on PersonalMemoryAccessError {
       rethrow;
     } on PersonalMemoryConflict {
       rethrow;
-    } on PersonalMemoryRemoteError catch (error) {
-      throw personalMemoryErrorFromCode(error.code);
-    } on Object {
+    } catch (_) {
+      // 云端不可用（离线或服务端错误）时回退到本机只读缓存；没有缓存时
+      // 抛出映射后的原始错误类型，让页面看到真实原因而不是一律离线。
       final cached = await cacheStore.load(userId);
-      if (cached == null) throw const PersonalMemoryOfflineError();
+      if (cached == null) rethrow;
       return PersonalMemorySnapshot(memory: cached, isCached: true);
     }
   }
@@ -709,54 +700,44 @@ class LocalPersonalMemoryRepository implements PersonalMemoryRepository {
       _write(() => remote.clearAll(expectedRevision: expectedRevision));
 
   @override
-  Future<List<PersonalMemoryHistoryVersion>> listHistory({
+  Future<List<PersonalMemoryHistorySummary>> listHistory({
     int limit = personalMemoryHistoryLimit,
-  }) async {
-    try {
-      return await remote.listHistory(limit: limit);
-    } on PersonalMemoryAccessError {
-      rethrow;
-    } on PersonalMemoryConflict {
-      rethrow;
-    } on PersonalMemoryRemoteError catch (error) {
-      throw personalMemoryErrorFromCode(error.code);
-    } on Object {
-      throw const PersonalMemoryOfflineError();
-    }
-  }
+  }) => _mapErrors(() => remote.listHistory(limit: limit));
 
   @override
-  Future<PersonalMemoryHistoryVersion> loadHistoryVersion(int revision) async {
-    try {
-      return await remote.readHistoryVersion(revision);
-    } on PersonalMemoryAccessError {
-      rethrow;
-    } on PersonalMemoryConflict {
-      rethrow;
-    } on PersonalMemoryRemoteError catch (error) {
-      throw personalMemoryErrorFromCode(error.code);
-    } on Object {
-      throw const PersonalMemoryOfflineError();
-    }
-  }
+  Future<PersonalMemoryHistoryVersion> loadHistoryVersion(int revision) =>
+      _mapErrors(() => remote.readHistoryVersion(revision));
 
-  /// 所有写入共用：成功后再刷新一次云端内容并更新缓存；任何失败都原样
-  /// 上抛，不把草稿或旧缓存改成半新状态。
+  /// 所有写入共用：成功后再刷新一次云端内容并更新缓存；任何失败都按统一
+  /// 映射上抛，不把草稿或旧缓存改成半新状态。
   Future<PersonalMemorySnapshot> _write(Future<int> Function() write) async {
-    try {
-      await write();
-    } on PersonalMemoryConflict {
-      rethrow;
-    } on PersonalMemoryAccessError {
-      rethrow;
-    } on PersonalMemoryRemoteError catch (error) {
-      throw personalMemoryErrorFromCode(error.code);
-    } on Object {
-      throw const PersonalMemoryOfflineError();
-    }
-    final memory = await remote.fetch();
+    await _mapErrors(write);
+    final memory = await _mapErrors(remote.fetch);
     await _cache(memory);
     return PersonalMemorySnapshot(memory: memory, isCached: false);
+  }
+
+  /// 统一把远端异常映射为仓储层错误：
+  /// * 访问拒绝与 CAS 冲突原样上抛；
+  /// * 明确的未知错误码与响应格式异常映射为 [PersonalMemoryServerError]；
+  /// * 其余（socket、超时、取消等传输层失败）映射为
+  ///   [PersonalMemoryOfflineError]。
+  Future<T> _mapErrors<T>(Future<T> Function() action) async {
+    try {
+      return await action();
+    } on PersonalMemoryAccessError {
+      rethrow;
+    } on PersonalMemoryConflict {
+      rethrow;
+    } on PersonalMemoryServerError {
+      rethrow;
+    } on PersonalMemoryRemoteError catch (error) {
+      throw personalMemoryErrorFromCode(error.code);
+    } on FormatException {
+      throw const PersonalMemoryServerError();
+    } on Object {
+      throw const PersonalMemoryOfflineError();
+    }
   }
 
   Future<void> _cache(PersonalMemory memory) async {

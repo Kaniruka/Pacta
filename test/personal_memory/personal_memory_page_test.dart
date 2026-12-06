@@ -18,7 +18,7 @@ class _FakePersonalMemoryRepository implements PersonalMemoryRepository {
   Object? clearError;
   Object? historyError;
   Object? historyVersionError;
-  List<PersonalMemoryHistoryVersion> history = const [];
+  List<PersonalMemoryHistorySummary> history = const [];
   PersonalMemoryHistoryVersion? historyVersion;
   int loadCalls = 0;
   final saveCalls = <_SaveArgs>[];
@@ -66,7 +66,7 @@ class _FakePersonalMemoryRepository implements PersonalMemoryRepository {
   }
 
   @override
-  Future<List<PersonalMemoryHistoryVersion>> listHistory({
+  Future<List<PersonalMemoryHistorySummary>> listHistory({
     int limit = 15,
   }) async {
     historyLimits.add(limit);
@@ -82,9 +82,6 @@ class _FakePersonalMemoryRepository implements PersonalMemoryRepository {
     if (error != null) throw error;
     final configured = historyVersion;
     if (configured != null) return configured;
-    for (final version in history) {
-      if (version.revision == revision) return version;
-    }
     throw const PersonalMemoryAccessError('22023');
   }
 
@@ -339,6 +336,41 @@ void main() {
     );
   });
 
+  testWidgets('离线删除失败时编辑页保留并提示删除需要联网', (tester) async {
+    final repository = _FakePersonalMemoryRepository(initial: _populated())
+      ..saveError = const PersonalMemoryOfflineError();
+
+    await pumpPage(tester, repository);
+    await tester.tap(find.text('低能量日'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('personal-memory-entry-delete')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('确认删除'));
+    await tester.pumpAndSettle();
+
+    // 失败不再被主页静默吞掉：编辑器仍打开，草稿仍在，错误可见。
+    expect(
+      find.byKey(const ValueKey('personal-memory-entry-editor')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('删除条目需要联网'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('personal-memory-entry-save')),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const ValueKey('personal-memory-entry-title')),
+          )
+          .controller
+          ?.text,
+      '低能量日',
+    );
+  });
+
   testWidgets('条目字段的 maxLength 与服务端边界一致，必填项先于提交校验', (tester) async {
     final repository = _FakePersonalMemoryRepository(initial: _populated());
 
@@ -590,10 +622,11 @@ void main() {
   testWidgets('顶栏「历史版本」入口打开历史页，返回后刷新当前内容', (tester) async {
     final repository = _FakePersonalMemoryRepository(initial: _populated())
       ..history = [
-        PersonalMemoryHistoryVersion(
-          memory: _populated(revision: 4),
+        PersonalMemoryHistorySummary(
+          revision: 4,
           source: 'app',
           changeSummary: 'App 端更新个人记忆',
+          entryCount: 2,
           createdAt: DateTime.utc(2026, 12, 6, 9),
         ),
       ];
@@ -679,6 +712,29 @@ void main() {
     await tester.tap(entry);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('personal-memory-page')), findsOneWidget);
+  });
+
+  testWidgets('入口卡读取失败时显示摘要暂不可用而不是中性默认文案', (tester) async {
+    final repository = _FakePersonalMemoryRepository()
+      ..loadError = const PersonalMemoryServerError();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: pactaTheme(Brightness.light),
+        home: Scaffold(body: PersonalMemoryEntryCard(repository: repository)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final entry = find.byKey(const ValueKey('personal-memory-entry'));
+    expect(
+      find.descendant(of: entry, matching: find.text('摘要暂不可用，进入后可重试')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: entry, matching: find.text('核心摘要与主题记忆，按连接授权给外部 AI')),
+      findsNothing,
+    );
   });
 
   testWidgets('入口卡在未配置服务时打开页面并提示需要联网', (tester) async {

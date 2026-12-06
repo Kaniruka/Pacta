@@ -356,6 +356,7 @@ declare
   entry_count_before integer;
   history_before integer;
   audit_before integer;
+  payload jsonb;
 begin
   select core_summary, revision into summary_before, revision_before
   from public.personal_memory
@@ -400,17 +401,37 @@ begin
 
   -- The matching revision applies a full-set upsert+delete atomically and
   -- assigns a server UUID to the new entry.
+  payload := public.mutate_personal_memory(
+    current_setting('pmw_test.readwrite_hash'), 2, 'WRITE_CORE_SECRET：改写。',
+    entries, 'mutate_personal_memory', '更新摘要并新增条目');
   if not exists (
     select 1
-    from jsonb_each(
-      public.mutate_personal_memory(
-        current_setting('pmw_test.readwrite_hash'), 2, 'WRITE_CORE_SECRET：改写。',
-        entries, 'mutate_personal_memory', '更新摘要并新增条目') -> 'entry_ids_by_title'
-    ) as assigned
+    from jsonb_each(payload -> 'entry_ids_by_title') as assigned
     where assigned.key = '新条目'
       and assigned.value::text ~ '^"[0-9a-f-]{36}"$'
   ) then
     raise exception 'new_entry_id_not_assigned';
+  end if;
+
+  -- affected_titles lists only the entries this write actually inserted,
+  -- updated or deleted; the untouched 作息边界 title must not appear.
+  if not exists (
+    select 1 from jsonb_array_elements_text(payload -> 'affected_titles') as title
+    where title.value = '新条目'
+  ) then
+    raise exception 'inserted_title_missing_from_affected';
+  end if;
+  if not exists (
+    select 1 from jsonb_array_elements_text(payload -> 'affected_titles') as title
+    where title.value = '精力低谷'
+  ) then
+    raise exception 'deleted_title_missing_from_affected';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements_text(payload -> 'affected_titles') as title
+    where title.value = '作息边界'
+  ) then
+    raise exception 'unchanged_title_listed_as_affected';
   end if;
 
   if (select revision from public.personal_memory
@@ -450,16 +471,18 @@ begin
   end if;
 
   -- The audit row is a server-built redacted summary: action, entry count and
-  -- affected titles — never the requested change summary, core summary or any
-  -- body text.
+  -- the titles this write actually affected — never the requested change
+  -- summary, core summary or any body text. An unchanged entry title must not
+  -- be listed.
   if not exists (
     select 1 from public.national_focus_mcp_audit_logs
     where user_id = current_setting('pmw_test.user_id')::uuid
       and tool_name = 'mutate_personal_memory'
       and action_kind = 'write'
       and summary like '写入个人记忆（条目 2 条：%'
-      and summary like '%作息边界%'
       and summary like '%新条目%'
+      and summary like '%精力低谷%'
+      and summary not like '%作息边界%'
       and summary not like '%更新摘要并新增条目%'
   ) then
     raise exception 'mcp_write_not_audited_or_summary_wrong';
@@ -524,6 +547,107 @@ begin
   end if;
 end
 $mcp_no_op_probe$;
+
+-- When only the core summary changes, affected_titles stays empty and the
+-- redacted audit summary carries no entry titles.
+do $mcp_core_only_audit_probe$
+declare
+  current_revision bigint;
+  current_entries jsonb;
+  payload jsonb;
+begin
+  select revision into current_revision
+  from public.personal_memory
+  where user_id = current_setting('pmw_test.user_id')::uuid;
+
+  select jsonb_agg(jsonb_build_object(
+    'id', entry.id,
+    'title', entry.title,
+    'kind', entry.kind,
+    'when_to_read', entry.when_to_read,
+    'content', entry.content
+  ) order by entry.id)
+  into current_entries
+  from public.personal_memory_entries as entry
+  where entry.user_id = current_setting('pmw_test.user_id')::uuid;
+
+  payload := public.mutate_personal_memory(
+    current_setting('pmw_test.readwrite_hash'), current_revision,
+    'WRITE_CORE_SECRET：仅摘要。', current_entries,
+    'mutate_personal_memory', '仅更新核心摘要');
+
+  if (payload ->> 'no_op')::boolean is not false then
+    raise exception 'core_only_write_reported_no_op';
+  end if;
+  if jsonb_array_length(payload -> 'affected_titles') <> 0 then
+    raise exception 'core_only_change_listed_affected_titles';
+  end if;
+  if not exists (
+    select 1 from public.national_focus_mcp_audit_logs
+    where user_id = current_setting('pmw_test.user_id')::uuid
+      and action_kind = 'write'
+      and summary like '写入个人记忆（条目 % 条）'
+      and summary not like '%：%'
+  ) then
+    raise exception 'core_only_audit_has_titles';
+  end if;
+end
+$mcp_core_only_audit_probe$;
+
+-- A fabricated UUID that matches no stored entry is replaced by a server UUID:
+-- only existing ids are preserved.
+do $fabricated_id_probe$
+declare
+  fabricated_id uuid := gen_random_uuid();
+  payload jsonb;
+  revision_now bigint;
+begin
+  select revision into revision_now
+  from public.personal_memory
+  where user_id = current_setting('pmw_test.user_id')::uuid;
+
+  payload := public.mutate_personal_memory(
+    current_setting('pmw_test.readwrite_hash'), revision_now, null,
+    jsonb_build_array(
+      jsonb_build_object(
+        'id', '11111111-1111-4111-8111-111111111111',
+        'title', '作息边界', 'kind', 'constraint',
+        'when_to_read', '设计或调整晨间卡片时',
+        'content', 'WRITE_BODY_ONE：23:00 后禁用限制组 App。'),
+      jsonb_build_object(
+        'id', fabricated_id,
+        'title', '伪造条目', 'kind', 'preference',
+        'when_to_read', '探测伪造 id 时', 'content', 'FABRICATED_BODY：正文。')),
+    'mutate_personal_memory', '伪造 id 写入');
+
+  if (payload ->> 'no_op')::boolean is not false then
+    raise exception 'fabricated_id_write_was_no_op';
+  end if;
+  if exists (
+    select 1 from public.personal_memory_entries
+    where user_id = current_setting('pmw_test.user_id')::uuid
+      and id = fabricated_id
+  ) then
+    raise exception 'fabricated_entry_id_preserved';
+  end if;
+  if not exists (
+    select 1 from public.personal_memory_entries
+    where user_id = current_setting('pmw_test.user_id')::uuid
+      and title = '伪造条目'
+      and when_to_read = '探测伪造 id 时'
+      and id <> fabricated_id
+  ) then
+    raise exception 'fabricated_entry_not_created_with_server_id';
+  end if;
+  if exists (
+    select 1 from public.personal_memory_entries
+    where user_id = current_setting('pmw_test.user_id')::uuid
+      and id = '22222222-2222-4222-8222-222222222222'
+  ) then
+    raise exception 'fabricated_probe_kept_omitted_entry';
+  end if;
+end
+$fabricated_id_probe$;
 
 -- MCP first write: revision 0 is legal on an uninitialized account, creates the
 -- head row and archives revision 1; a false revision on an empty account is
@@ -620,8 +744,7 @@ begin
     select 1 from jsonb_array_elements(history_rows) as row_data
     where (row_data ->> 'memory_revision')::bigint = revision_before + 1
       and row_data ->> 'source' = 'app'
-      and row_data ->> 'core_summary' = 'APP_CORE_SECRET：App 端摘要。'
-      and jsonb_array_length(row_data -> 'entries') = 1
+      and (row_data ->> 'entry_count')::integer = 1
   ) then
     raise exception 'app_write_history_not_archived';
   end if;
@@ -679,7 +802,8 @@ begin
 end
 $app_validation_probe$;
 
--- History reads: latest first, clamped to 15, full entry arrays.
+-- History reads: latest first, clamped to 15, lightweight list rows with
+-- metadata and entry count only; the full payload comes from the version read.
 do $history_read_probe$
 declare
   history_rows jsonb;
@@ -695,21 +819,25 @@ begin
       < (history_rows -> (row_count - 1) ->> 'memory_revision')::bigint then
     raise exception 'history_list_not_newest_first';
   end if;
-  if not jsonb_exists(history_rows -> 0, 'entries')
+  if not jsonb_exists(history_rows -> 0, 'entry_count')
     or not jsonb_exists(history_rows -> 0, 'source')
     or not jsonb_exists(history_rows -> 0, 'change_summary')
-    or not jsonb_exists(history_rows -> 0, 'created_at') then
+    or not jsonb_exists(history_rows -> 0, 'created_at')
+    or not jsonb_exists(history_rows -> 0, 'updated_at')
+    or jsonb_exists(history_rows -> 0, 'core_summary')
+    or jsonb_exists(history_rows -> 0, 'entries') then
     raise exception 'history_list_row_shape_wrong';
   end if;
 
   one_version := public.read_personal_memory_history_version(
     (history_rows -> 0 ->> 'memory_revision')::bigint);
-  if one_version ->> 'core_summary' is distinct from (history_rows -> 0 ->> 'core_summary') then
-    raise exception 'history_version_lost_summary';
+  if not jsonb_exists(one_version, 'core_summary')
+    or jsonb_typeof(one_version -> 'entries') is distinct from 'array' then
+    raise exception 'history_version_payload_shape_wrong';
   end if;
   if jsonb_array_length(one_version -> 'entries')
-      <> jsonb_array_length(history_rows -> 0 -> 'entries') then
-    raise exception 'history_version_lost_entries';
+      <> (history_rows -> 0 ->> 'entry_count')::integer then
+    raise exception 'history_version_entry_count_mismatch';
   end if;
 
   -- A revision the caller does not own is reported as an invalid version.
@@ -729,6 +857,7 @@ declare
   target_revision bigint;
   target_core text;
   target_entries jsonb;
+  target_payload jsonb;
   payload jsonb;
   history_rows jsonb;
   history_count integer;
@@ -755,14 +884,17 @@ begin
   history_rows := public.read_personal_memory_history(15);
   history_count := jsonb_array_length(history_rows);
 
-  select (row_data ->> 'memory_revision')::bigint,
-         row_data ->> 'core_summary',
-         row_data -> 'entries'
-  into target_revision, target_core, target_entries
+  -- The list only carries metadata; the full version is fetched separately.
+  select (row_data ->> 'memory_revision')::bigint
+  into target_revision
   from jsonb_array_elements(history_rows) as row_data
   where (row_data ->> 'memory_revision')::bigint < revision_now
   order by (row_data ->> 'memory_revision')::bigint asc
   limit 1;
+
+  target_payload := public.read_personal_memory_history_version(target_revision);
+  target_core := target_payload ->> 'core_summary';
+  target_entries := target_payload -> 'entries';
 
   perform set_config('pmw_test.rollback_target_revision', target_revision::text, true);
 
@@ -786,7 +918,7 @@ begin
     where (row_data ->> 'memory_revision')::bigint = revision_now + 1
       and row_data ->> 'source' = 'app'
       and row_data ->> 'change_summary' like '%' || target_revision || '%'
-      and row_data ->> 'core_summary' is not distinct from target_core
+      and (row_data ->> 'entry_count')::integer = jsonb_array_length(target_entries)
   ) then
     raise exception 'rollback_missing_archive_or_change_summary';
   end if;
@@ -810,8 +942,7 @@ begin
     where (row_data ->> 'memory_revision')::bigint = revision_now + 2
       and row_data ->> 'source' = 'app'
       and row_data ->> 'change_summary' = '清空全部个人记忆'
-      and row_data ->> 'core_summary' = ''
-      and jsonb_array_length(row_data -> 'entries') = 0
+      and (row_data ->> 'entry_count')::integer = 0
   ) then
     raise exception 'clear_missing_archive';
   end if;

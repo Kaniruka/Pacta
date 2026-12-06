@@ -11,6 +11,7 @@ import '../theme/pacta_surfaces.dart';
 import '../ui/pacta_date_format.dart';
 import '../ui/pacta_error_text.dart';
 import '../ui/pacta_grouped_list.dart';
+import 'personal_memory_error_text.dart';
 import 'personal_memory_history_page.dart';
 import 'personal_memory_repository.dart';
 
@@ -67,6 +68,7 @@ class _PersonalMemoryEntryTile extends StatefulWidget {
 class _PersonalMemoryEntryTileState extends State<_PersonalMemoryEntryTile> {
   PersonalMemorySnapshot? _snapshot;
   bool _loading = false;
+  bool _loadFailed = false;
 
   @override
   void initState() {
@@ -81,15 +83,21 @@ class _PersonalMemoryEntryTileState extends State<_PersonalMemoryEntryTile> {
     try {
       final snapshot = await repository.load();
       if (!mounted) return;
-      setState(() => _snapshot = snapshot);
+      setState(() {
+        _snapshot = snapshot;
+        _loadFailed = false;
+      });
     } catch (_) {
-      // 入口卡只做摘要：读取失败保持中性副标题，进入页面后再完整报错。
+      // 入口卡只做摘要：读取失败必须让用户看见，避免把不可用误认为空记忆。
+      if (!mounted) return;
+      setState(() => _loadFailed = true);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
   String get _subtitle {
+    if (_loadFailed) return '摘要暂不可用，进入后可重试';
     final snapshot = _snapshot;
     if (snapshot == null) return '核心摘要与主题记忆，按连接授权给外部 AI';
     final memory = snapshot.memory;
@@ -320,19 +328,17 @@ class _PersonalMemoryPageState extends State<PersonalMemoryPage> {
       ),
     );
     if (confirmed != true || !mounted) return false;
-    try {
-      await _save(
-        coreSummary: snapshot.memory.coreSummary,
-        entries: [
-          for (final existing in snapshot.memory.entries)
-            if (existing.id != entry.id) existing,
-        ],
-      );
-      if (mounted) setState(() => _actionMessage = '已删除「${entry.title}」。');
-      return true;
-    } catch (_) {
-      return false;
-    }
+    // 保存失败必须把领域错误抛回条目编辑器，由它展示错误并保留草稿；
+    // 在主场悄悄吞掉会让删除按钮看起来没反应。
+    await _save(
+      coreSummary: snapshot.memory.coreSummary,
+      entries: [
+        for (final existing in snapshot.memory.entries)
+          if (existing.id != entry.id) existing,
+      ],
+    );
+    if (mounted) setState(() => _actionMessage = '已删除「${entry.title}」。');
+    return true;
   }
 
   String _friendlyError(Object error) {
@@ -342,15 +348,12 @@ class _PersonalMemoryPageState extends State<PersonalMemoryPage> {
     if (error is PersonalMemoryOfflineError) {
       return '当前处于离线状态，个人记忆只能查看本机缓存；联网后才能保存。';
     }
+    if (error is PersonalMemoryServerError) {
+      return '个人记忆服务暂时不可用，请稍后重试；你的内容没有变化。';
+    }
     if (error is PersonalMemoryAccessError) {
-      switch (error.code) {
-        case '42501':
-          return '当前账号状态不允许修改个人记忆，请重新登录后重试。';
-        case 'PT403':
-          return '该操作的记忆权限不足，请检查连接设置后重试。';
-        case '22023':
-          return '内容不符合个人记忆的格式要求，请检查长度与必填项。';
-      }
+      final text = personalMemoryAccessErrorText(error);
+      if (text != null) return text;
     }
     return formatUserError(error, fallback: '个人记忆操作未完成，请检查网络后重试。');
   }
@@ -443,8 +446,8 @@ class _PersonalMemoryPageState extends State<PersonalMemoryPage> {
     if (error is PersonalMemoryOfflineError) {
       return '当前处于离线状态，清空个人记忆需要联网；你的内容没有任何变化。';
     }
-    if (error is PersonalMemoryAccessError && error.code == '42501') {
-      return '当前账号状态不允许修改个人记忆，请重新登录后重试。';
+    if (error is PersonalMemoryServerError) {
+      return '个人记忆服务暂时不可用，清空未完成，请稍后重试；你的内容没有任何变化。';
     }
     return _friendlyError(error);
   }
@@ -1060,17 +1063,31 @@ String _saveErrorText(Object error) {
   if (error is PersonalMemoryOfflineError) {
     return '当前处于离线状态，联网后才能保存；你的编辑内容仍保留在表单里。';
   }
+  if (error is PersonalMemoryServerError) {
+    return '个人记忆服务暂时不可用，保存未完成，请稍后重试；你的编辑内容仍保留在表单里。';
+  }
   if (error is PersonalMemoryAccessError) {
-    switch (error.code) {
-      case '42501':
-        return '当前账号状态不允许修改个人记忆，请重新登录后重试。';
-      case 'PT403':
-        return '该操作的记忆权限不足，请检查连接设置后重试。';
-      case '22023':
-        return '内容不符合个人记忆的格式要求，请检查长度与必填项。';
-    }
+    final text = personalMemoryAccessErrorText(error);
+    if (text != null) return text;
   }
   return formatUserError(error, fallback: '保存未完成，请检查网络后重试。');
+}
+
+String _deleteErrorText(Object error) {
+  if (error is PersonalMemoryConflict) {
+    return '内容已在别处更新，请刷新后重试。';
+  }
+  if (error is PersonalMemoryOfflineError) {
+    return '当前处于离线状态，删除条目需要联网；你的内容没有任何变化。';
+  }
+  if (error is PersonalMemoryServerError) {
+    return '个人记忆服务暂时不可用，删除未完成，请稍后重试；你的内容没有任何变化。';
+  }
+  if (error is PersonalMemoryAccessError) {
+    final text = personalMemoryAccessErrorText(error);
+    if (text != null) return text;
+  }
+  return formatUserError(error, fallback: '删除未完成，请检查网络后重试。');
 }
 
 /// 主题条目的新建 / 编辑页：标题、`kind` 选择、阅读触发场景与正文。
@@ -1192,7 +1209,7 @@ class _EntryEditorPageState extends State<_EntryEditorPage> {
       setState(() {
         _saving = false;
         _conflict = error is PersonalMemoryConflict;
-        _error = _saveErrorText(error);
+        _error = _deleteErrorText(error);
       });
     }
   }

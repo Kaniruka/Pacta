@@ -75,7 +75,7 @@ description: Pacta 个人记忆库的建立、增量补充与去沉积指南：�
 | `kind` | `constraint` / `pattern` / `phase` / `preference` |
 | `when_to_read` | 1–160 字符，分支触发指针 |
 | `content` | Markdown，1–4,000 字符；软预算 ≤ 1,500 字 |
-| `id` | 更新用现有 id；新建传 `null`，服务端分配 UUID |
+| `id` | 更新现有条目时传它当前的 id；新建传 `null`。只有已存在的 id 会被保留，未知 id 也会被服务端替换为新 UUID |
 
 软预算引导：`core_summary` ≤ 800 汉字（约 1,200 字符）；单条 ≤ 1,500 字；条目总数 ≤ 30，达到 24 条即触发容量提示。
 

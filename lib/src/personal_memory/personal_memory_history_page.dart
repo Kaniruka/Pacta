@@ -10,6 +10,7 @@ import '../theme/pacta_surfaces.dart';
 import '../ui/pacta_date_format.dart';
 import '../ui/pacta_error_text.dart';
 import '../ui/pacta_grouped_list.dart';
+import 'personal_memory_error_text.dart';
 import 'personal_memory_repository.dart';
 
 /// 《个人记忆》最近 15 份历史版本：列表、只读预览与非破坏性回退。
@@ -38,7 +39,7 @@ class PersonalMemoryHistoryPage extends StatefulWidget {
 
 class _PersonalMemoryHistoryPageState extends State<PersonalMemoryHistoryPage> {
   final GlobalKey<TooltipState> _infoTooltipKey = GlobalKey<TooltipState>();
-  List<PersonalMemoryHistoryVersion> _versions = const [];
+  List<PersonalMemoryHistorySummary> _versions = const [];
   late int _expectedRevision = widget.expectedRevision;
   String? _error;
   String? _actionMessage;
@@ -94,13 +95,20 @@ class _PersonalMemoryHistoryPageState extends State<PersonalMemoryHistoryPage> {
     if (error is PersonalMemoryOfflineError) {
       return '当前处于离线状态，历史版本需要联网查看；你的个人记忆内容没有变化。';
     }
-    if (error is PersonalMemoryAccessError && error.code == '42501') {
-      return '当前账号状态不允许查看个人记忆历史，请重新登录后重试。';
+    if (error is PersonalMemoryServerError) {
+      return '个人记忆服务暂时不可用，历史版本读取失败，请稍后重试；你的个人记忆内容没有变化。';
+    }
+    if (error is PersonalMemoryAccessError) {
+      final text = personalMemoryAccessErrorText(
+        error,
+        accountText: '当前账号状态不允许查看个人记忆历史，请重新登录后重试。',
+      );
+      if (text != null) return text;
     }
     return formatUserError(error, fallback: '历史版本读取失败，请检查网络后重试。');
   }
 
-  Future<void> _openPreview(PersonalMemoryHistoryVersion version) async {
+  Future<void> _openPreview(PersonalMemoryHistorySummary version) async {
     if (_loading) return;
     final result = await Navigator.of(context).push<PersonalMemorySnapshot>(
       MaterialPageRoute<PersonalMemorySnapshot>(
@@ -254,7 +262,7 @@ class _HistoryVersionTile extends StatelessWidget {
     this.timeZoneId,
   });
 
-  final PersonalMemoryHistoryVersion version;
+  final PersonalMemoryHistorySummary version;
   final VoidCallback? onTap;
   final String? timeZoneId;
 
@@ -297,9 +305,7 @@ class _HistoryVersionTile extends StatelessWidget {
                             ? PactaStatusBadgeTone.primary
                             : PactaStatusBadgeTone.neutral,
                       ),
-                      PactaStatusBadge(
-                        label: '${version.memory.entries.length} 条',
-                      ),
+                      PactaStatusBadge(label: '${version.entryCount} 条'),
                     ],
                   ),
                   if (version.changeSummary.isNotEmpty) ...[
@@ -419,13 +425,16 @@ class _PersonalMemoryHistoryPreviewPageState
     if (error is PersonalMemoryOfflineError) {
       return '当前处于离线状态，历史版本需要联网查看。';
     }
+    if (error is PersonalMemoryServerError) {
+      return '个人记忆服务暂时不可用，版本内容读取失败，请稍后重试。';
+    }
     if (error is PersonalMemoryAccessError) {
-      switch (error.code) {
-        case '42501':
-          return '当前账号状态不允许查看个人记忆历史，请重新登录后重试。';
-        case '22023':
-          return '该版本已不在最近 15 版历史中，请返回刷新列表后重试。';
-      }
+      final text = personalMemoryAccessErrorText(
+        error,
+        accountText: '当前账号状态不允许查看个人记忆历史，请重新登录后重试。',
+        invalidArgumentText: '该版本已不在最近 15 版历史中，请返回刷新列表后重试。',
+      );
+      if (text != null) return text;
     }
     return formatUserError(error, fallback: '历史版本读取失败，请检查网络后重试。');
   }
@@ -522,13 +531,15 @@ class _PersonalMemoryHistoryPreviewPageState
     if (error is PersonalMemoryOfflineError) {
       return '当前处于离线状态，回退需要联网；你的个人记忆内容没有变化。';
     }
+    if (error is PersonalMemoryServerError) {
+      return '个人记忆服务暂时不可用，回退未完成，请稍后重试；你的个人记忆内容没有变化。';
+    }
     if (error is PersonalMemoryAccessError) {
-      switch (error.code) {
-        case '42501':
-          return '当前账号状态不允许修改个人记忆，请重新登录后重试。';
-        case '22023':
-          return '该版本已不在最近 15 版历史中，请返回刷新列表后重试。';
-      }
+      final text = personalMemoryAccessErrorText(
+        error,
+        invalidArgumentText: '该版本已不在最近 15 版历史中，请返回刷新列表后重试。',
+      );
+      if (text != null) return text;
     }
     return formatUserError(error, fallback: '回退未完成，请检查网络后重试。');
   }

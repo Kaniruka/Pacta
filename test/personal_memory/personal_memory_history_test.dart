@@ -7,13 +7,16 @@ import 'package:pacta/src/personal_memory/personal_memory_repository.dart';
 class _FakePersonalMemoryRepository implements PersonalMemoryRepository {
   _FakePersonalMemoryRepository({
     PersonalMemory? initial,
-    List<PersonalMemoryHistoryVersion>? history,
+    List<PersonalMemoryHistorySummary>? history,
+    List<PersonalMemoryHistoryVersion>? versions,
   }) : memory = initial ?? PersonalMemory.empty,
-       history = history ?? const [];
+       history = history ?? const [],
+       versions = versions ?? const [];
 
   PersonalMemory memory;
   bool cached = false;
-  List<PersonalMemoryHistoryVersion> history;
+  List<PersonalMemoryHistorySummary> history;
+  List<PersonalMemoryHistoryVersion> versions;
   Object? loadError;
   Object? saveError;
   Object? historyError;
@@ -59,7 +62,7 @@ class _FakePersonalMemoryRepository implements PersonalMemoryRepository {
     final error = rollbackError;
     if (error != null) throw error;
     PersonalMemoryHistoryVersion? target;
-    for (final version in history) {
+    for (final version in versions) {
       if (version.revision == revision) target = version;
     }
     if (target == null) throw const PersonalMemoryAccessError('22023');
@@ -70,10 +73,11 @@ class _FakePersonalMemoryRepository implements PersonalMemoryRepository {
       entries: target.memory.entries,
     );
     history = [
-      PersonalMemoryHistoryVersion(
-        memory: memory,
+      PersonalMemoryHistorySummary(
+        revision: memory.revision,
         source: 'app',
         changeSummary: '从版本 $revision 回退',
+        entryCount: memory.entries.length,
         createdAt: DateTime.utc(2026, 12, 6, 12),
       ),
       ...history,
@@ -82,7 +86,7 @@ class _FakePersonalMemoryRepository implements PersonalMemoryRepository {
   }
 
   @override
-  Future<List<PersonalMemoryHistoryVersion>> listHistory({
+  Future<List<PersonalMemoryHistorySummary>> listHistory({
     int limit = 15,
   }) async {
     historyLimits.add(limit);
@@ -96,7 +100,7 @@ class _FakePersonalMemoryRepository implements PersonalMemoryRepository {
     historyVersionCalls.add(revision);
     final error = historyVersionError;
     if (error != null) throw error;
-    for (final version in history) {
+    for (final version in versions) {
       if (version.revision == revision) return version;
     }
     throw const PersonalMemoryAccessError('22023');
@@ -182,6 +186,32 @@ List<PersonalMemoryHistoryVersion> _defaultHistory() => [
   ),
 ];
 
+List<PersonalMemoryHistorySummary> _summariesFrom(
+  List<PersonalMemoryHistoryVersion> versions,
+) => [
+  for (final version in versions)
+    PersonalMemoryHistorySummary(
+      revision: version.revision,
+      source: version.source,
+      changeSummary: version.changeSummary,
+      entryCount: version.memory.entries.length,
+      createdAt: version.createdAt,
+    ),
+];
+
+/// 历史列表用轻量摘要，预览与回退仍用完整版本；两者从同一组版本派生。
+_FakePersonalMemoryRepository _repositoryWithHistory({
+  List<PersonalMemoryHistoryVersion>? versions,
+  PersonalMemory? initial,
+}) {
+  final fullVersions = versions ?? const <PersonalMemoryHistoryVersion>[];
+  return _FakePersonalMemoryRepository(
+    initial: initial ?? _current(),
+    history: _summariesFrom(fullVersions),
+    versions: fullVersions,
+  );
+}
+
 void main() {
   Future<void> pumpHistoryPage(
     WidgetTester tester,
@@ -209,10 +239,7 @@ void main() {
   }
 
   testWidgets('历史列表展示版本号、时间、来源、脱敏变更摘要与条目数', (tester) async {
-    final repository = _FakePersonalMemoryRepository(
-      initial: _current(),
-      history: _defaultHistory(),
-    );
+    final repository = _repositoryWithHistory(versions: _defaultHistory());
 
     await pumpHistoryPage(tester, repository);
 
@@ -237,7 +264,7 @@ void main() {
   });
 
   testWidgets('历史为空时提示还没有版本记录', (tester) async {
-    final repository = _FakePersonalMemoryRepository(initial: _current());
+    final repository = _repositoryWithHistory();
 
     await pumpHistoryPage(tester, repository);
 
@@ -245,10 +272,8 @@ void main() {
   });
 
   testWidgets('离线读取历史被阻断，联网重试后恢复列表', (tester) async {
-    final repository = _FakePersonalMemoryRepository(
-      initial: _current(),
-      history: _defaultHistory(),
-    )..historyError = const PersonalMemoryOfflineError();
+    final repository = _repositoryWithHistory(versions: _defaultHistory())
+      ..historyError = const PersonalMemoryOfflineError();
 
     await pumpHistoryPage(tester, repository);
 
@@ -272,10 +297,7 @@ void main() {
   });
 
   testWidgets('点开版本进入只读预览，展示核心摘要与条目正文', (tester) async {
-    final repository = _FakePersonalMemoryRepository(
-      initial: _current(),
-      history: _defaultHistory(),
-    );
+    final repository = _repositoryWithHistory(versions: _defaultHistory());
 
     await pumpHistoryPage(tester, repository);
 
@@ -308,10 +330,7 @@ void main() {
   });
 
   testWidgets('回退需二次确认，成功后生成新版本并刷新历史', (tester) async {
-    final repository = _FakePersonalMemoryRepository(
-      initial: _current(),
-      history: _defaultHistory(),
-    );
+    final repository = _repositoryWithHistory(versions: _defaultHistory());
 
     await pumpHistoryPage(tester, repository);
     await tester.tap(
@@ -345,10 +364,8 @@ void main() {
   });
 
   testWidgets('回退遇到 CAS 冲突时刷新最新内容，再次确认后使用新 revision', (tester) async {
-    final repository = _FakePersonalMemoryRepository(
-      initial: _current(),
-      history: _defaultHistory(),
-    )..rollbackError = const PersonalMemoryConflict();
+    final repository = _repositoryWithHistory(versions: _defaultHistory())
+      ..rollbackError = const PersonalMemoryConflict();
 
     await pumpHistoryPage(tester, repository);
     await tester.tap(
@@ -394,10 +411,8 @@ void main() {
   });
 
   testWidgets('回退目标已不在最近 15 版历史时给出刷新列表提示', (tester) async {
-    final repository = _FakePersonalMemoryRepository(
-      initial: _current(),
-      history: _defaultHistory(),
-    )..rollbackError = const PersonalMemoryAccessError('22023');
+    final repository = _repositoryWithHistory(versions: _defaultHistory())
+      ..rollbackError = const PersonalMemoryAccessError('22023');
 
     await pumpHistoryPage(tester, repository);
     await tester.tap(
@@ -418,10 +433,8 @@ void main() {
   });
 
   testWidgets('预览离线读取被阻断且不展示回退入口', (tester) async {
-    final repository = _FakePersonalMemoryRepository(
-      initial: _current(),
-      history: _defaultHistory(),
-    )..historyVersionError = const PersonalMemoryOfflineError();
+    final repository = _repositoryWithHistory(versions: _defaultHistory())
+      ..historyVersionError = const PersonalMemoryOfflineError();
 
     await pumpHistoryPage(tester, repository);
     await tester.tap(
@@ -441,10 +454,7 @@ void main() {
   });
 
   testWidgets('预览加载后断网，回退被拦下且内容没有变化', (tester) async {
-    final repository = _FakePersonalMemoryRepository(
-      initial: _current(),
-      history: _defaultHistory(),
-    );
+    final repository = _repositoryWithHistory(versions: _defaultHistory());
 
     await pumpHistoryPage(tester, repository);
     await tester.tap(
@@ -471,9 +481,8 @@ void main() {
   });
 
   testWidgets('360dp 窄屏与 393x873 长屏、深色主题下无溢出', (tester) async {
-    final repository = _FakePersonalMemoryRepository(
-      initial: _current(),
-      history: [
+    final repository = _repositoryWithHistory(
+      versions: [
         ..._defaultHistory(),
         _version(
           revision: 3,

@@ -52,6 +52,8 @@ export class StoreError extends Error {
 const object = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v);
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function hash(value: string): Promise<string> {
   return Array.from(
     new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))),
@@ -523,7 +525,7 @@ const MEMORY_READ_TOOLS = [memoryIndexTool, memoryEntriesTool];
 const memoryMutateTool = {
   name: 'mutate_personal_memory',
   description:
-    'Atomically replace the account-level Personal Memory under an expected_memory_revision compare-and-swap. entries is the FULL desired set after this change (0–30 items): an entry with an existing id is updated, id: null creates a new entry with a server-assigned UUID, and any existing entry omitted from the array is deleted. Omit core_summary (or pass null) to keep the current summary unchanged; a string replaces the whole summary (≤ 4,000 chars). Every item needs title (1–60 chars), kind (constraint | pattern | phase | preference), when_to_read (1–160 chars) and content (1–4000 chars). change_summary is a short redacted note of what changed, archived with that version for the app history view; the audit log itself records only the action, entry count and titles. On memory_changed, re-read get_personal_memory_index, merge your change into the new revision, and retry. Identical content is a no-op and does not consume a revision.',
+    'Atomically replace the account-level Personal Memory under an expected_memory_revision compare-and-swap. entries is the FULL desired set after this change (0–30 items): an entry whose id matches an existing entry is updated; id: null or an unknown id creates a new entry with a server-assigned UUID (only existing ids are preserved); any existing entry omitted from the array is deleted. Omit core_summary (or pass null) to keep the current summary unchanged; a string replaces the whole summary (≤ 4,000 chars). Every item needs title (1–60 chars), kind (constraint | pattern | phase | preference), when_to_read (1–160 chars) and content (1–4000 chars). change_summary is a short redacted note of what changed, archived with that version for the app history view; the audit log itself records only the action, entry count and the titles actually inserted, updated or deleted. On memory_changed, re-read get_personal_memory_index, merge your change into the new revision, and retry. Identical content is a no-op and does not consume a revision.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -1143,14 +1145,13 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
       if (name === memoryEntriesTool.name) {
         const allowed = new Set(['entry_ids']);
         const entryIds = args.entry_ids;
-        const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
         if (
           Object.keys(args).some((k) => !allowed.has(k))
           || (entryIds !== undefined
             && (!Array.isArray(entryIds)
               || entryIds.length < 1
               || entryIds.length > 30
-              || entryIds.some((id) => typeof id !== 'string' || !uuidPattern.test(id))))
+              || entryIds.some((id) => typeof id !== 'string' || !UUID_PATTERN.test(id))))
         ) {
           return failure(-32602, 'Invalid tool arguments');
         }
@@ -1169,7 +1170,6 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
           'entries',
           'change_summary',
         ]);
-        const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
         const entryKeys = ['id', 'title', 'kind', 'when_to_read', 'content'];
         const kinds = new Set(['constraint', 'pattern', 'phase', 'preference']);
         const isLength = (value: unknown, minimum: number, maximum: number) =>
@@ -1198,7 +1198,7 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
             || Object.keys(entry).length !== entryKeys.length
             || Object.keys(entry).some((k) => !entryKeys.includes(k))
             || !(entry.id === null
-              || (typeof entry.id === 'string' && uuidPattern.test(entry.id)))
+              || (typeof entry.id === 'string' && UUID_PATTERN.test(entry.id)))
             || !isLength(entry.title, 1, 60)
             || typeof entry.kind !== 'string'
             || !kinds.has(entry.kind)

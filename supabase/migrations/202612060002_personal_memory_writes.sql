@@ -1,8 +1,9 @@
 -- PM-02：个人记忆受控原子写入、revision CAS 与 15 版历史归档 / 回退。
 --
 -- 写入语义（迁移头即契约）：p_entries 是「本次写入后的完整期望条目集合」，
--- 不是增量操作列表。集合内带已知 id 的条目被更新；id 为 null 的条目由服务端
--- 分配新 UUID；现有但未出现在集合中的条目被删除。整批在一个事务内完成，因此
+-- 不是增量操作列表。集合内 id 匹配现有条目的条目被更新；id 为 null 或未知
+-- id 的条目由服务端分配新 UUID（只有已存在的 id 会被保留）；现有但未出现在
+-- 集合中的条目被删除。整批在一个事务内完成，因此
 -- 不会出现「摘要已改、条目只写了一半」的中间态。所有写入路径（MCP 与 App）
 -- 共用 public.apply_personal_memory_write 这一内部 security definer 助手：
 --   * 先校验参数（revision 非负、条目字段与条数上限、kind 枚举、change_summary
@@ -18,8 +19,8 @@
 -- 是新 revision，因此在 15 版内仍可恢复。
 --
 -- MCP 写入要求连接 memory_access = 'readwrite'（read / none 一律 PT403），并
--- 在现有审计日志记录脱敏摘要：仅动作、核心摘要是否变化与受影响条目标题/数量，
--- 绝不写入 core_summary 或条目正文。
+-- 在现有审计日志记录脱敏摘要：仅动作、核心摘要是否变化与本次真正新增 /
+-- 修改 / 删除的条目标题与数量，绝不写入 core_summary 或条目正文。
 
 create or replace function public.apply_personal_memory_write(
   p_user_id uuid,
@@ -51,6 +52,7 @@ declare
   written public.personal_memory;
   ids_by_title jsonb;
   archived_entries jsonb;
+  affected_titles jsonb := '[]'::jsonb;
 begin
   -- 参数校验全部在加锁之前完成：非法请求不排队、也不触碰任何行。
   -- p_core_summary 允许为 null，表示保留当前摘要不变。
@@ -187,15 +189,25 @@ begin
       'updated_at', case when stored.user_id is null then null else stored.updated_at end,
       'entry_count', current_entry_count,
       'core_summary_changed', false,
-      'entry_ids_by_title', ids_by_title
+      'entry_ids_by_title', ids_by_title,
+      'affected_titles', '[]'::jsonb
     );
   end if;
 
-  -- 解析服务端 UUID：id 为 null 的新条目在这里获得稳定 id。
+  -- 解析服务端 UUID：只有匹配现有条目的 id 会被保留；id 为 null 或未知
+  -- id 的条目一律由服务端分配新的稳定 UUID（回退恢复已删除条目时同样如此）。
   select coalesce(
     jsonb_agg(
       jsonb_build_object(
-        'id', coalesce((item ->> 'id')::uuid, gen_random_uuid()),
+        'id', case
+          when exists (
+            select 1
+            from public.personal_memory_entries as existing
+            where existing.user_id = p_user_id
+              and existing.id = (item ->> 'id')::uuid
+          ) then (item ->> 'id')::uuid
+          else gen_random_uuid()
+        end,
         'title', item ->> 'title',
         'kind', item ->> 'kind',
         'when_to_read', item ->> 'when_to_read',
@@ -207,6 +219,42 @@ begin
   )
   into desired_entries
   from jsonb_array_elements(p_entries) with ordinality as rows(item, ordinal);
+
+  -- 脱敏审计只列本次真正新增、字段有变化或被删除的条目标题；仅改核心摘要
+  -- 或 no-op 时为空数组。标题按名称去重排序，审计正文与摘要保持不变。
+  select coalesce(
+    jsonb_agg(changed.title order by changed.title),
+    '[]'::jsonb
+  )
+  into affected_titles
+  from (
+    select item ->> 'title' as title
+    from jsonb_array_elements(desired_entries) as item
+    where not exists (
+      select 1
+      from public.personal_memory_entries as existing
+      where existing.user_id = p_user_id
+        and existing.id = (item ->> 'id')::uuid
+    )
+    union
+    select item ->> 'title' as title
+    from jsonb_array_elements(desired_entries) as item
+    join public.personal_memory_entries as existing
+      on existing.user_id = p_user_id
+     and existing.id = (item ->> 'id')::uuid
+    where (existing.title, existing.kind, existing.when_to_read, existing.content)
+      is distinct from (
+        item ->> 'title', item ->> 'kind', item ->> 'when_to_read',
+        item ->> 'content')
+    union
+    select existing.title
+    from public.personal_memory_entries as existing
+    where existing.user_id = p_user_id
+      and existing.id not in (
+        select (value ->> 'id')::uuid
+        from jsonb_array_elements(desired_entries)
+      )
+  ) as changed;
 
   for entry in select value from jsonb_array_elements(desired_entries) loop
     entry_id := (entry ->> 'id')::uuid;
@@ -316,7 +364,8 @@ begin
     'updated_at', written.updated_at,
     'entry_count', current_entry_count,
     'core_summary_changed', core_changed,
-    'entry_ids_by_title', ids_by_title
+    'entry_ids_by_title', ids_by_title,
+    'affected_titles', affected_titles
   );
 end;
 $$;
@@ -377,11 +426,12 @@ begin
     return result;
   end if;
 
-  select coalesce(string_agg(distinct item ->> 'title', '、' order by item ->> 'title'), '')
+  -- 审计标题来自写入核心真正发生变化的条目，而不是请求里的全部条目。
+  select coalesce(string_agg(changed.value, '、'), '')
   into affected_titles
-  from jsonb_array_elements(p_entries) as item;
+  from jsonb_array_elements_text(result -> 'affected_titles') as changed;
 
-  -- 审计只记录动作、条目数量与标题，绝不落盘 core_summary 或条目正文。
+  -- 审计只记录动作、条目数量与真正变化的标题，绝不落盘 core_summary 或条目正文。
   audit_summary := left(
     '写入个人记忆（条目 ' || (result ->> 'entry_count') || ' 条'
       || case when affected_titles = '' then '' else '：' || affected_titles end
@@ -502,7 +552,8 @@ revoke all on function public.clear_personal_memory(bigint) from public, anon;
 grant execute on function public.clear_personal_memory(bigint)
   to authenticated;
 
--- 历史列表：最新在前，p_limit 收敛到 1..15，每行带完整条目数组。
+-- 历史列表：最新在前，p_limit 收敛到 1..15。列表只返回展示所需元数据与条目
+-- 数量，不携带核心摘要与条目正文；完整内容由单版本读取按需返回。
 create or replace function public.read_personal_memory_history(
   p_limit integer default 15
 ) returns jsonb
@@ -527,16 +578,15 @@ begin
         jsonb_build_object(
           'memory_revision', recent.revision,
           'updated_at', recent.created_at,
-          'core_summary', recent.core_summary,
-          'entries', recent.entries,
           'source', recent.source,
           'change_summary', recent.change_summary,
-          'created_at', recent.created_at
+          'created_at', recent.created_at,
+          'entry_count', jsonb_array_length(recent.entries)
         )
         order by recent.revision desc, recent.id desc
       )
       from (
-        select history.id, history.revision, history.core_summary, history.entries,
+        select history.id, history.revision, history.entries,
                history.source, history.change_summary, history.created_at
         from public.personal_memory_history as history
         where history.user_id = owner_id
@@ -616,7 +666,7 @@ comment on function public.clear_personal_memory(bigint) is
   'App Personal Memory clear-all: writes an empty summary and zero entries as a new revision so the previous state remains recoverable within the latest 15 versions.';
 
 comment on function public.read_personal_memory_history(integer) is
-  'App Personal Memory history list: the caller''s latest versions (limit clamped to 1..15, newest first) with full entry arrays, source and change summary.';
+  'App Personal Memory history list: the caller''s latest versions (limit clamped to 1..15, newest first) as lightweight rows with revision, timestamps, source, change summary and entry count; full summaries and entries are only returned by the single-version read.';
 
 comment on function public.read_personal_memory_history_version(bigint) is
   'App Personal Memory single historical version for the caller; raises SQLSTATE 22023 when the revision does not belong to the caller or no longer exists.';
