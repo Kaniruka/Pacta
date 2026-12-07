@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../auth/auth_repository.dart';
 import '../auth/user_lifecycle.dart';
+import '../national_focus/national_focus_shared_widgets.dart';
 import '../notifications/focus_notification_service.dart';
 import '../sync/cloud_snapshot_repository.dart';
 import '../theme/pacta_icon_sizes.dart';
@@ -548,7 +549,11 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                       onChanged: (_) => setState(() => _nameEdited = true),
                       enabled: !_busy,
                       maxLength: maxDisplayNameLength,
-                      decoration: const InputDecoration(labelText: '昵称'),
+                      decoration: pactaCardInputDecoration(
+                        context,
+                        labelText: '昵称',
+                        enabled: !_busy,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     TextField(
@@ -557,10 +562,12 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                       // 让未保存判定在打字时就能生效（PopScope.canPop 依赖它）。
                       onChanged: (_) => setState(() {}),
                       enabled: !_busy,
-                      decoration: const InputDecoration(
+                      decoration: pactaCardInputDecoration(
+                        context,
                         labelText: '个性签名',
                         hintText: '写一句提醒或激励自己的话（选填）',
                         counterText: '',
+                        enabled: !_busy,
                       ),
                       maxLength: maxPersonalSignatureLength,
                       maxLines: 2,

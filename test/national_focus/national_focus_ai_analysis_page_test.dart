@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/main.dart';
 import 'package:pacta/src/national_focus/national_focus_ai_access.dart';
+import 'package:pacta/src/national_focus/national_focus_client_icons.dart';
 import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
 
@@ -95,7 +96,16 @@ void main() {
     expect(find.text('(Antigravity)'), findsNothing);
     expect(find.text('生效中'), findsNothing);
     expect(find.text('未开记忆'), findsOneWidget);
-    expect(find.textContaining('后到期'), findsOneWidget);
+    expect(find.textContaining('到期，'), findsOneWidget);
+    expect(find.text('尚未使用'), findsOneWidget);
+    expect(find.byType(NationalFocusClientIcon), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('national-focus-ai-grant-grant-1')),
+        matching: find.byIcon(Icons.psychology_outlined),
+      ),
+      findsNothing,
+    );
 
     // 点击顶卡「内置技能」按钮可查看内置技能清单弹窗。
     await tester.tap(
@@ -138,7 +148,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(doneButton);
     await tester.pumpAndSettle();
-    expect(find.text('永不过期'), findsOneWidget);
+    expect(find.textContaining('永不过期'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('national-focus-ai-revoke-all')),
       findsOneWidget,
@@ -310,6 +320,7 @@ void main() {
     final page = await _openMyAiPage(tester);
 
     expect(find.text('未开记忆'), findsNWidgets(2));
+    expect(find.byType(NationalFocusClientIcon), findsNWidgets(2));
     // 非同名连接在标题旁以轻文本保留客户端预设说明。
     expect(find.text('(Codex)'), findsOneWidget);
     expect(find.text('(DSH)'), findsOneWidget);
@@ -329,7 +340,7 @@ void main() {
     expect(grants.setMemoryAccessCalls, [
       ('memory-none', GrantMemoryAccess.read),
     ]);
-    expect(find.text('仅读'), findsOneWidget);
+    expect(find.text('记忆仅读'), findsOneWidget);
     expect(find.text('已连接的外部客户端可能需要重连或刷新工具列表才能看到新工具'), findsOneWidget);
 
     // 读写连接可以提升到可读写记忆。
@@ -343,7 +354,7 @@ void main() {
       'memory-read',
       GrantMemoryAccess.readWrite,
     ));
-    expect(find.text('读写'), findsOneWidget);
+    expect(find.text('记忆读写'), findsOneWidget);
 
     // 失败时不破坏当前行。
     grants.setMemoryAccessError = NationalFocusAiAccessError('42501');
@@ -353,7 +364,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('不可访问').last);
     await tester.pumpAndSettle();
-    expect(find.text('读写'), findsOneWidget);
+    expect(find.text('记忆读写'), findsOneWidget);
     expect(find.text('当前账号状态不允许执行此操作，请重新登录后重试。'), findsOneWidget);
   });
 
@@ -476,8 +487,10 @@ void main() {
     final page = await _openMyAiPage(tester);
 
     await _scrollUntilVisible(tester, page, find.text('创建国策卡「先发制人」'));
-    expect(find.text('写入'), findsOneWidget);
-    expect(find.text('读取'), findsOneWidget);
+    expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.visibility_outlined), findsOneWidget);
+    expect(find.text('写入'), findsNothing);
+    expect(find.text('读取'), findsNothing);
     expect(find.text('第 9 版'), findsOneWidget);
     expect(find.text('r9'), findsNothing);
     expect(find.text('r8'), findsNothing);
@@ -489,6 +502,86 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('手动同步'), findsOneWidget);
     expect(find.textContaining('仅进入本页不会上传或下载'), findsOneWidget);
+  });
+
+  testWidgets('长写入记录拆层显示计数微胶囊并原地展开编号明细', (tester) async {
+    final now = DateTime.utc(2026, 11, 25, 12, 0);
+    final grants = _FakeNationalFocusAiGrantRepository()
+      ..auditLogs.addAll([
+        NationalFocusAiAuditLog(
+          id: 'memory-write',
+          grantId: 'grant-1',
+          grantLabel: 'Antigravity',
+          toolName: 'mutate_personal_memory',
+          actionKind: 'write',
+          summary: '写入个人记忆（条目 3 条：低能量日、早晨精力最好、信息流灰区）',
+          createdAt: now,
+        ),
+        NationalFocusAiAuditLog(
+          id: 'batch-write',
+          grantId: 'grant-1',
+          grantLabel: 'Antigravity',
+          toolName: 'batch_mutate_national_focus',
+          actionKind: 'write',
+          summary: '批量修改国策（3 项）：创建国策卡「频道净化」；更新国策卡「源头取关」；设为根节点「起身离场」',
+          snapshotRevision: 43,
+          createdAt: now.subtract(const Duration(minutes: 5)),
+        ),
+      ]);
+
+    await tester.pumpWidget(
+      PactaApp(
+        authRepository: FakeAuthRepository()..signedInUser = 'user@example.com',
+        nationalFocusMcpUrl: mcpUrl,
+        nationalFocusAiGrantRepositoryFactory: (_) => grants,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final page = await _openMyAiPage(tester);
+
+    await _scrollUntilVisible(tester, page, find.text('写入个人记忆'));
+    expect(find.text('3 条'), findsOneWidget);
+    expect(find.text('低能量日'), findsNothing);
+    await tester.tap(
+      find.byKey(const ValueKey('national-focus-ai-audit-memory-write')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('低能量日'), findsOneWidget);
+    expect(find.text('早晨精力最好'), findsOneWidget);
+    expect(find.text('信息流灰区'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey('national-focus-ai-audit-memory-write')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('低能量日'), findsNothing);
+
+    await _scrollUntilVisible(tester, page, find.text('批量修改国策'));
+    expect(find.text('3 项'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey('national-focus-ai-audit-batch-write')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('创建国策卡「频道净化」'), findsOneWidget);
+    expect(find.text('更新国策卡「源头取关」'), findsOneWidget);
+    expect(find.text('设为根节点「起身离场」'), findsOneWidget);
+  });
+
+  testWidgets('六款客户端预设均能绘制专属矢量图标', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: pactaTheme(Brightness.light),
+        home: Scaffold(
+          body: Row(
+            children: [
+              for (final preset in NationalFocusAgentPreset.values)
+                NationalFocusClientIcon(preset: preset),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(NationalFocusClientIcon), findsNWidgets(6));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('国策树更多菜单进入同一个开放能力页', (tester) async {

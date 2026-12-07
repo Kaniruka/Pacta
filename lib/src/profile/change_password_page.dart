@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../auth/auth_repository.dart';
 import '../auth/user_lifecycle.dart';
 import '../auth/user_lifecycle_models.dart';
+import '../national_focus/national_focus_shared_widgets.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../ui/pacta_error_text.dart';
@@ -177,6 +178,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
               ),
               const SizedBox(height: PactaSpacing.lg),
               _passwordField(
+                context: context,
                 fieldKey: const ValueKey('change-password-current'),
                 controller: _current,
                 label: '当前密码',
@@ -187,6 +189,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
               ),
               const SizedBox(height: PactaSpacing.md),
               _passwordField(
+                context: context,
                 fieldKey: const ValueKey('change-password-new'),
                 controller: _next,
                 label: '新密码',
@@ -196,6 +199,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
               ),
               const SizedBox(height: PactaSpacing.md),
               _passwordField(
+                context: context,
                 fieldKey: const ValueKey('change-password-confirm'),
                 controller: _confirm,
                 label: '确认新密码',
@@ -238,6 +242,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
   /// 密码框统一形状：密文输入、行尾显隐切换；输入值只进控制器，从不进
   /// 文本树，因此页面里任何地方都读不到密码本身。
   Widget _passwordField({
+    required BuildContext context,
     required Key fieldKey,
     required TextEditingController controller,
     required String label,
@@ -254,8 +259,10 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
     autofillHints: autofillHints,
     textInputAction: textInputAction,
     onSubmitted: onSubmitted,
-    decoration: InputDecoration(
+    decoration: pactaCardInputDecoration(
+      context,
       labelText: label,
+      enabled: !_busy,
       suffixIcon: IconButton(
         tooltip: obscure ? '显示密码' : '隐藏密码',
         onPressed: _busy ? null : onToggle,

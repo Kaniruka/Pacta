@@ -16,6 +16,7 @@ import '../ui/pacta_error_text.dart';
 import '../ui/pacta_grouped_list.dart';
 import '../ui/pacta_popup_menu_button.dart';
 import 'national_focus_ai_access.dart';
+import 'national_focus_client_icons.dart';
 import 'national_focus_shared_widgets.dart';
 
 /// 从「不可访问」开启记忆权限后给用户的轻提示：MCP 客户端只在连接时读取
@@ -94,6 +95,7 @@ class _NationalFocusAiAnalysisPageState
   bool _working = false;
   bool _expiredExpanded = false;
   String? _displayTimeZoneId;
+  final Set<String> _expandedAuditLogIds = <String>{};
 
   @override
   void initState() {
@@ -409,7 +411,7 @@ class _NationalFocusAiAnalysisPageState
                   activeGrants: activeGrants,
                   expiredGrants: expiredGrants,
                 ),
-                const SizedBox(height: PactaSpacing.md),
+                const PactaSectionHeader(title: '记忆与上下文'),
                 PersonalMemoryEntryCard(
                   repository: widget.personalMemoryRepository,
                   accountTimeZoneIdLoader: widget.accountTimeZoneIdLoader,
@@ -717,13 +719,18 @@ class _NationalFocusAiAnalysisPageState
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final statusColors = PactaStatusColors.of(context);
+    final surfaces = PactaSurfaces.of(context);
     final active = grant.isActiveAt(now);
     final expired = grant.revokedAt == null && grant.isExpiredAt(now);
     final inactiveLabel = expired ? '已过期' : '已撤销';
-    final preset = NationalFocusAgentPreset.fromStorage(grant.agentPreset);
+    final configuredPreset = NationalFocusAgentPreset.fromStorage(
+      grant.agentPreset,
+    );
+    final preset = configuredPreset ?? NationalFocusAgentPreset.genericHttp;
     final showPresetHint =
-        preset != null &&
-        grant.label.trim().toLowerCase() != preset.label.trim().toLowerCase();
+        configuredPreset != null &&
+        grant.label.trim().toLowerCase() !=
+            configuredPreset.label.trim().toLowerCase();
     final String timeMetaText;
     if (grant.revokedAt != null) {
       timeMetaText =
@@ -740,143 +747,182 @@ class _NationalFocusAiAnalysisPageState
     final lastUsedText = grant.lastUsedAt == null
         ? '尚未使用'
         : '最近调用 ${formatPactaRelativePast(grant.lastUsedAt!, now: now, timeZoneId: _displayTimeZoneId)}';
+    final metaText = '$timeMetaText，$lastUsedText';
+    final metaStyle = theme.textTheme.bodySmall?.copyWith(
+      color: colors.onSurfaceVariant,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
 
     final (
       Color memBg,
       Color memFg,
-      IconData memIcon,
       String memShortLabel,
     ) = switch (grant.memoryAccess) {
       GrantMemoryAccess.none => (
         colors.surfaceContainerHighest,
         colors.onSurfaceVariant,
-        Icons.psychology_outlined,
         '未开记忆',
       ),
       GrantMemoryAccess.read => (
         colors.primaryContainer,
         colors.onPrimaryContainer,
-        Icons.psychology_outlined,
-        '仅读',
+        '记忆仅读',
       ),
       GrantMemoryAccess.readWrite => (
         colors.tertiaryContainer,
         colors.onTertiaryContainer,
-        Icons.psychology,
-        '读写',
+        '记忆读写',
       ),
     };
+    final brand = nationalFocusClientBrandColors(context, preset);
+    final Widget? memoryMenu = active
+        ? PactaPopupMenuButton<GrantMemoryAccess>(
+            key: ValueKey('national-focus-ai-memory-access-${grant.id}'),
+            enabled: !_working,
+            label: memShortLabel,
+            labelTrailing: const Icon(
+              Icons.expand_more,
+              size: PactaIconSizes.micro,
+            ),
+            labelBackgroundColor: memBg,
+            labelForegroundColor: memFg,
+            items: [
+              for (final access in GrantMemoryAccess.values)
+                PactaMenuItem(
+                  value: access,
+                  label: access.label,
+                  enabled: access.allowedFor(grant.scope),
+                  selected: access == grant.memoryAccess,
+                ),
+            ],
+            onSelected: (access) => _setMemoryAccess(grant, access),
+          )
+        : null;
+    final Widget trailingAction = active
+        ? IconButton(
+            key: ValueKey('national-focus-ai-revoke-${grant.id}'),
+            onPressed: _working ? null : () => _revokeGrant(grant),
+            tooltip: '撤销此连接',
+            icon: Icon(
+              Icons.link_off_outlined,
+              size: PactaIconSizes.md,
+              color: colors.error,
+            ),
+          )
+        : IconButton(
+            key: ValueKey('national-focus-ai-delete-${grant.id}'),
+            onPressed: _working ? null : () => _deleteGrant(grant),
+            tooltip: '删除此记录',
+            icon: Icon(
+              Icons.delete_outline,
+              size: PactaIconSizes.md,
+              color: colors.onSurfaceVariant,
+            ),
+          );
 
     return Padding(
+      key: ValueKey('national-focus-ai-grant-${grant.id}'),
       padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
+          SizedBox(
+            width: 36,
+            height: 36,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: brand.background,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Center(
+                      child: NationalFocusClientIcon(
+                        key: ValueKey(
+                          'national-focus-ai-client-icon-${grant.id}',
+                        ),
+                        preset: preset,
+                        size: PactaIconSizes.compact,
+                      ),
+                    ),
+                  ),
+                ),
+                if (active)
+                  Positioned(
+                    right: -1,
+                    bottom: -1,
+                    child: Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: statusColors.onSuccessContainer,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: surfaces.card, width: 2),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: PactaSpacing.md),
           Expanded(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    if (active)
-                      Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: statusColors.onSuccessContainer,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    Text(
-                      grant.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: PactaFonts.semibold,
+                    Expanded(
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            grant.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: PactaFonts.semibold,
+                            ),
+                          ),
+                          if (showPresetHint)
+                            Text(
+                              '(${preset.label})',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          if (!active)
+                            PactaStatusBadge(
+                              label: inactiveLabel,
+                              tone: PactaStatusBadgeTone.neutral,
+                            ),
+                        ],
                       ),
                     ),
-                    if (showPresetHint)
-                      Text(
-                        '(${preset.label})',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    if (!active)
-                      PactaStatusBadge(
-                        label: inactiveLabel,
-                        tone: PactaStatusBadgeTone.neutral,
-                      ),
+                    ?memoryMenu,
+                    trailingAction,
                   ],
                 ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 14,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    _GrantMetaItem(
-                      icon: Icons.schedule_outlined,
-                      text: timeMetaText,
-                    ),
-                    _GrantMetaItem(
-                      icon: Icons.history_outlined,
-                      text: lastUsedText,
-                    ),
-                  ],
+                const SizedBox(height: 4),
+                Semantics(
+                  label: metaText,
+                  excludeSemantics: true,
+                  child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.start,
+                    children: [
+                      Text('$timeMetaText，', style: metaStyle),
+                      Text(lastUsedText, style: metaStyle),
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
-          if (active)
-            PactaPopupMenuButton<GrantMemoryAccess>(
-              key: ValueKey('national-focus-ai-memory-access-${grant.id}'),
-              enabled: !_working,
-              label: memShortLabel,
-              labelLeading: Icon(memIcon, size: PactaIconSizes.micro),
-              labelTrailing: const Icon(
-                Icons.expand_more,
-                size: PactaIconSizes.micro,
-              ),
-              labelBackgroundColor: memBg,
-              labelForegroundColor: memFg,
-              items: [
-                for (final access in GrantMemoryAccess.values)
-                  PactaMenuItem(
-                    value: access,
-                    label: access.label,
-                    enabled: access.allowedFor(grant.scope),
-                    selected: access == grant.memoryAccess,
-                  ),
-              ],
-              onSelected: (access) => _setMemoryAccess(grant, access),
-            ),
-          if (active)
-            IconButton(
-              key: ValueKey('national-focus-ai-revoke-${grant.id}'),
-              onPressed: _working ? null : () => _revokeGrant(grant),
-              tooltip: '撤销此连接',
-              icon: Icon(
-                Icons.link_off_outlined,
-                size: PactaIconSizes.md,
-                color: colors.error,
-              ),
-            )
-          else
-            IconButton(
-              key: ValueKey('national-focus-ai-delete-${grant.id}'),
-              onPressed: _working ? null : () => _deleteGrant(grant),
-              tooltip: '删除此记录',
-              icon: Icon(
-                Icons.delete_outline,
-                size: PactaIconSizes.md,
-                color: colors.onSurfaceVariant,
-              ),
-            ),
         ],
       ),
     );
@@ -970,6 +1016,18 @@ class _NationalFocusAiAnalysisPageState
   static final RegExp _legacyFailureRangePattern = RegExp(
     r'^查询失败记录\s+(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$',
   );
+  static final RegExp _memoryWriteAuditPattern = RegExp(
+    r'^写入个人记忆（条目\s+(\d+) 条\s*(?:：(.*))?）$',
+  );
+  static final RegExp _memoryReadOnDemandPattern = RegExp(
+    r'^读取个人记忆条目（按需\s+(\d+) 条\s*(?:：(.*?))?(?:；缺失 \d+ 条)?）$',
+  );
+  static final RegExp _batchAuditPattern = RegExp(
+    r'^批量修改国策（(\d+) 项）(?:：(.*))?$',
+  );
+  static final RegExp _legacyBatchAuditPattern = RegExp(
+    r'^批量执行\s+(\d+) 项\s*(?:：(.*))?$',
+  );
 
   String _formatAuditSummary(String raw) {
     final match = _legacyFailureRangePattern.firstMatch(raw.trim());
@@ -979,47 +1037,226 @@ class _NationalFocusAiAnalysisPageState
     return raw;
   }
 
+  List<String> _splitAuditDetail(String? raw, String separator) {
+    final value = raw?.trim();
+    if (value == null || value.isEmpty) return const [];
+    return [
+      for (final item in value.split(separator))
+        if (item.trim().isNotEmpty) item.trim(),
+    ];
+  }
+
+  _AuditLogPresentation _presentAuditLog(NationalFocusAiAuditLog log) {
+    final raw = _formatAuditSummary(log.summary).trim();
+    if (log.isWrite) {
+      final memory = _memoryWriteAuditPattern.firstMatch(raw);
+      if (memory != null) {
+        final details = _splitAuditDetail(memory.group(2), '、');
+        if (details.isNotEmpty) {
+          return _AuditLogPresentation(
+            title: '写入个人记忆',
+            countLabel: '${memory.group(1)} 条',
+            detailItems: details,
+          );
+        }
+      }
+      final batch =
+          _batchAuditPattern.firstMatch(raw) ??
+          _legacyBatchAuditPattern.firstMatch(raw);
+      if (batch != null) {
+        final details = _splitAuditDetail(batch.group(2), '；');
+        if (details.isNotEmpty) {
+          return _AuditLogPresentation(
+            title: '批量修改国策',
+            countLabel: '${batch.group(1)} 项',
+            detailItems: details,
+          );
+        }
+      }
+    } else {
+      final read = _memoryReadOnDemandPattern.firstMatch(raw);
+      if (read != null) {
+        final details = _splitAuditDetail(read.group(2), '、');
+        if (details.isNotEmpty) {
+          return _AuditLogPresentation(
+            title: '读取个人记忆条目',
+            countLabel: '${read.group(1)} 条',
+            detailItems: details,
+          );
+        }
+      }
+    }
+    return _AuditLogPresentation(title: raw);
+  }
+
   Widget _buildAuditRow(BuildContext context, NationalFocusAiAuditLog log) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = PactaSurfaces.of(context);
     final timeLabel = formatPactaRelativePast(
       log.createdAt,
       timeZoneId: _displayTimeZoneId,
     );
-    return Padding(
+    final presentation = _presentAuditLog(log);
+    final hasDetails = presentation.detailItems.isNotEmpty;
+    final expanded = hasDetails && _expandedAuditLogIds.contains(log.id);
+    final revision = log.snapshotRevision;
+    final body = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            _formatAuditSummary(log.summary),
-            style: theme.textTheme.bodyMedium?.copyWith(
-              fontWeight: PactaFonts.medium,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              PactaStatusBadge(
-                label: log.isWrite ? '写入' : '读取',
-                tone: log.isWrite
-                    ? PactaStatusBadgeTone.primary
-                    : PactaStatusBadgeTone.neutral,
-              ),
-              if (log.isWrite && log.snapshotRevision != null)
-                PactaStatusBadge(
-                  label: '第 ${log.snapshotRevision} 版',
-                  tone: PactaStatusBadgeTone.neutral,
+              _AuditKindIcon(isWrite: log.isWrite),
+              const SizedBox(width: PactaSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  presentation.title,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    fontWeight: PactaFonts.medium,
+                                  ),
+                                ),
+                              ),
+                              if (presentation.countLabel != null) ...[
+                                const SizedBox(width: PactaSpacing.xs),
+                                _AuditCountChip(
+                                  key: ValueKey(
+                                    'national-focus-ai-audit-count-${log.id}',
+                                  ),
+                                  label: presentation.countLabel!,
+                                  expanded: expanded,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        if (log.isWrite && revision != null) ...[
+                          const SizedBox(width: PactaSpacing.sm),
+                          Text(
+                            '第 $revision 版',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: PactaSpacing.xxs),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            log.grantLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: PactaSpacing.sm),
+                        Text(
+                          timeLabel,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-              _GrantMetaItem(icon: Icons.link_outlined, text: log.grantLabel),
-              _GrantMetaItem(icon: Icons.schedule_outlined, text: timeLabel),
+              ),
             ],
           ),
+          if (expanded) ...[
+            const SizedBox(height: PactaSpacing.sm),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: surfaces.hairline)),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.only(top: PactaSpacing.sm),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (
+                      var index = 0;
+                      index < presentation.detailItems.length;
+                      index++
+                    )
+                      Padding(
+                        padding: EdgeInsets.only(
+                          bottom: index == presentation.detailItems.length - 1
+                              ? 0
+                              : PactaSpacing.xs,
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SizedBox(
+                              width: 16,
+                              child: Text(
+                                '${index + 1}.',
+                                textAlign: TextAlign.right,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colors.onSurfaceVariant.withValues(
+                                    alpha: 0.65,
+                                  ),
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: PactaSpacing.sm),
+                            Expanded(
+                              child: Text(
+                                presentation.detailItems[index],
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ],
       ),
+    );
+    final key = ValueKey('national-focus-ai-audit-${log.id}');
+    if (!hasDetails) return KeyedSubtree(key: key, child: body);
+    return InkWell(
+      key: key,
+      onTap: () => setState(() {
+        if (!_expandedAuditLogIds.remove(log.id)) {
+          _expandedAuditLogIds.add(log.id);
+        }
+      }),
+      child: body,
     );
   }
 
@@ -1094,29 +1331,88 @@ class _BuiltInSkillItem extends StatelessWidget {
   }
 }
 
-class _GrantMetaItem extends StatelessWidget {
-  const _GrantMetaItem({required this.icon, required this.text});
+class _AuditLogPresentation {
+  const _AuditLogPresentation({
+    required this.title,
+    this.countLabel,
+    this.detailItems = const [],
+  });
 
-  final IconData icon;
-  final String text;
+  final String title;
+  final String? countLabel;
+  final List<String> detailItems;
+}
+
+class _AuditKindIcon extends StatelessWidget {
+  const _AuditKindIcon({required this.isWrite});
+
+  final bool isWrite;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(
+        color: isWrite ? colors.primaryContainer : colors.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      alignment: Alignment.center,
+      child: Icon(
+        isWrite ? Icons.edit_outlined : Icons.visibility_outlined,
+        size: PactaIconSizes.sm,
+        color: isWrite ? colors.onPrimaryContainer : colors.onSurfaceVariant,
+      ),
+    );
+  }
+}
+
+class _AuditCountChip extends StatelessWidget {
+  const _AuditCountChip({
+    super.key,
+    required this.label,
+    required this.expanded,
+  });
+
+  final String label;
+  final bool expanded;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final color = theme.colorScheme.onSurfaceVariant;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: PactaIconSizes.micro, color: color),
-        const SizedBox(width: 4),
-        Text(
-          text,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: color,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
+    final colors = theme.colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(6, 2, 4, 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: colors.onSurfaceVariant,
+                fontWeight: PactaFonts.medium,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            const SizedBox(width: PactaSpacing.xxs),
+            AnimatedRotation(
+              turns: expanded ? 0.5 : 0,
+              duration: const Duration(milliseconds: 180),
+              child: Icon(
+                Icons.expand_more,
+                size: PactaIconSizes.micro,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
@@ -1288,6 +1584,7 @@ class _CreateConnectionSheetState extends State<_CreateConnectionSheet> {
             context,
             labelText: '连接名称',
             hintText: '例如：MacBook Codex、家里 Antigravity',
+            enabled: !_submitting,
           ),
         ),
         const SizedBox(height: PactaSpacing.md),
@@ -1389,6 +1686,7 @@ class _CreateConnectionSheetState extends State<_CreateConnectionSheet> {
                     context,
                     labelText: '时长',
                     hintText: '14',
+                    enabled: !_submitting,
                   ),
                 ),
               ),

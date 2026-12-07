@@ -24,10 +24,10 @@ const String personalMemoryGrillPrompt =
     '反复踩过的坑、需要避开的约束）逐条问透，先达成一致理解再整理成核心摘要与主题记忆条目，'
     '并逐条和我确认后再写入个人记忆。';
 
-/// 「开放能力」内的独立入口卡：摘要状态 + 条目数微标，整行进入《个人记忆》。
+/// 「开放能力」内的独立入口卡：摘要状态 + 条目数摘要，整行进入《个人记忆》。
 ///
-/// 不再额外包一层同名蓝色分区标题，避免与卡片主标题重复以及与上方连接区
-/// 叠加出双重顶距。
+/// 分区标题由开放能力页提供（`记忆与上下文`），入口卡自身不再重复标题；
+/// 有内容态只保留副标题里的条目数，空态才用右侧中性「未建立」微标。
 class PersonalMemoryEntryCard extends StatelessWidget {
   const PersonalMemoryEntryCard({
     super.key,
@@ -113,46 +113,15 @@ class _PersonalMemoryEntryTileState extends State<_PersonalMemoryEntryTile> {
     return '$stateText，$entryText';
   }
 
-  PactaStatusBadge? get _statusBadge {
-    if (_loadFailed) return null;
-    final snapshot = _snapshot;
-    if (snapshot == null) return null;
-    final memory = snapshot.memory;
-    if (memory.isEmpty) {
-      return const PactaStatusBadge(
-        label: '未建立',
-        tone: PactaStatusBadgeTone.neutral,
-      );
-    }
-    return PactaStatusBadge(
-      label: '${memory.entries.length} 条',
-      tone: PactaStatusBadgeTone.primary,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return PactaSettingsTile(
-      tileKey: const ValueKey('personal-memory-entry'),
-      leading: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(PactaSpacing.sm),
-          child: Icon(
-            Icons.psychology_outlined,
-            size: PactaIconSizes.compact,
-            color: colors.primary,
-          ),
-        ),
-      ),
-      title: '个人记忆',
-      subtitle: _subtitle,
-      subtitleMaxLines: 1,
-      statusBadge: _statusBadge,
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final snapshot = _snapshot;
+    final showEmptyBadge =
+        !_loadFailed && snapshot != null && snapshot.memory.isEmpty;
+    return InkWell(
+      key: const ValueKey('personal-memory-entry'),
       onTap: () async {
         await Navigator.of(context).push<void>(
           MaterialPageRoute<void>(
@@ -165,6 +134,64 @@ class _PersonalMemoryEntryTileState extends State<_PersonalMemoryEntryTile> {
         );
         if (mounted) unawaited(_loadSummary());
       },
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: colors.primaryContainer,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              alignment: Alignment.center,
+              child: Icon(
+                Icons.psychology_outlined,
+                size: PactaIconSizes.md,
+                color: colors.onPrimaryContainer,
+              ),
+            ),
+            const SizedBox(width: PactaSpacing.md),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '个人记忆',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: PactaFonts.semibold,
+                    ),
+                  ),
+                  const SizedBox(height: PactaSpacing.xxs),
+                  Text(
+                    _subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: PactaSpacing.sm),
+            if (showEmptyBadge) ...[
+              const PactaStatusBadge(
+                label: '未建立',
+                tone: PactaStatusBadgeTone.neutral,
+              ),
+              const SizedBox(width: PactaSpacing.xs),
+            ],
+            Icon(
+              Icons.chevron_right,
+              size: PactaIconSizes.compact,
+              color: colors.onSurfaceVariant,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -1053,22 +1080,7 @@ class _CoreSummaryEditorPageState extends State<_CoreSummaryEditorPage> {
     return PactaSurfaces.wrapIfMissing(
       context,
       Scaffold(
-        appBar: AppBar(
-          title: const Text('编辑核心摘要'),
-          actions: [
-            IconButton(
-              key: const ValueKey('personal-memory-save'),
-              onPressed: _saving ? null : _save,
-              tooltip: '保存核心摘要',
-              icon: _saving
-                  ? const SizedBox.square(
-                      dimension: PactaIconSizes.sm,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.check, size: PactaIconSizes.md),
-            ),
-          ],
-        ),
+        appBar: AppBar(title: const Text('编辑核心摘要')),
         body: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
@@ -1084,19 +1096,38 @@ class _CoreSummaryEditorPageState extends State<_CoreSummaryEditorPage> {
                   minLines: 8,
                   maxLength: personalMemoryCoreSummaryHardLimit,
                   onChanged: (_) => setState(() {}),
+                  buildCounter:
+                      (
+                        context, {
+                        required currentLength,
+                        required maxLength,
+                        required isFocused,
+                      }) {
+                        final trimmed = _controller.text.trim().length;
+                        final color =
+                            trimmed > personalMemoryCoreSummaryHardLimit
+                            ? colors.error
+                            : trimmed > personalMemoryCoreSummaryWarnLimit
+                            ? colors.tertiary
+                            : trimmed > personalMemoryCoreSummarySoftLimit
+                            ? colors.primary
+                            : colors.onSurfaceVariant;
+                        return Text(
+                          '$trimmed / $personalMemoryCoreSummaryHardLimit',
+                          key: const ValueKey(
+                            'personal-memory-core-summary-count',
+                          ),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: color,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        );
+                      },
                   decoration: pactaCardInputDecoration(
                     context,
                     hintText: '用简短的长期事实描述你的背景，例如作息、精力节律与必须避开的约束。',
                     alignLabelWithHint: true,
-                  ),
-                ),
-                const SizedBox(height: PactaSpacing.sm),
-                Text(
-                  '$length / $personalMemoryCoreSummaryHardLimit',
-                  key: const ValueKey('personal-memory-core-summary-count'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                    enabled: !_saving,
                   ),
                 ),
                 const SizedBox(height: PactaSpacing.md),
@@ -1152,6 +1183,7 @@ class _CoreSummaryEditorPageState extends State<_CoreSummaryEditorPage> {
                     width: double.infinity,
                     height: 48,
                     child: FilledButton.icon(
+                      key: const ValueKey('personal-memory-save'),
                       onPressed: _saving ? null : _save,
                       icon: const Icon(
                         Icons.save_outlined,
@@ -1370,6 +1402,7 @@ class _EntryEditorPageState extends State<_EntryEditorPage> {
                     context,
                     labelText: '标题',
                     hintText: '例如：低能量日',
+                    enabled: !_saving,
                   ),
                 ),
                 const SizedBox(height: PactaSpacing.md),
@@ -1398,6 +1431,7 @@ class _EntryEditorPageState extends State<_EntryEditorPage> {
                     context,
                     labelText: '何时读取',
                     hintText: '例如：为低谷日排计划时',
+                    enabled: !_saving,
                   ),
                 ),
                 const SizedBox(height: PactaSpacing.md),
@@ -1413,6 +1447,7 @@ class _EntryEditorPageState extends State<_EntryEditorPage> {
                     labelText: '正文',
                     hintText: '写清这一条对 AI 的具体约束或可操作事实。',
                     alignLabelWithHint: true,
+                    enabled: !_saving,
                   ),
                 ),
                 if (_error != null) ...[
