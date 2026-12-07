@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHandler, hash, StoreError, type Store } from './handler.ts';
+import { applyBatchMutations, applyMoveCard } from './mutations.ts';
 import { BUNDLED_SKILLS } from './skills_bundle.ts';
 
 const issuer = 'https://example.supabase.co/functions/v1/national-focus-mcp';
@@ -1705,4 +1706,118 @@ test('group write tools require the readwrite scope and hide from the readonly s
   ]) {
     assert.ok(rwNames.includes(tool), tool);
   }
+});
+
+function summaryCard(overrides: Record<string, unknown>): Record<string, unknown> {
+  return {
+    user_id: ownerId,
+    id: 'card',
+    name: 'Card',
+    trigger_condition: '',
+    action: 'action',
+    scope: null,
+    exception_notes: null,
+    is_in_tree: 1,
+    parent_id: null,
+    group_id: null,
+    parent_group_id: null,
+    state: 'extinguished',
+    successful_days: 0,
+    current_consecutive_days: 0,
+    best_consecutive_days: 0,
+    maintenance_cycle_started: 0,
+    failure_reason: null,
+    cascade_source_card_id: null,
+    cascade_source_group_id: null,
+    cascade_prior_state: null,
+    review_disposition: 'accepted',
+    active_strengthening_level: 0,
+    icon_key: null,
+    created_at: 1,
+    updated_at: 1,
+    deleted_at: null,
+    ...overrides,
+  };
+}
+
+test('MCP write summaries use compact action-object phrasing', () => {
+  const createThenRoot = applyBatchMutations(
+    {
+      local_national_focus_cards: [],
+      local_national_focus_groups: [],
+      local_national_focus_strengthening_levels: [],
+    },
+    ownerId,
+    [
+      { op: 'create', temp_id: 'a', name: 'A', action: 'action' },
+      { op: 'move', card_id: 'a', is_in_tree: true, parent_id: null },
+    ],
+    undefined,
+    100,
+    () => 'created-a',
+    () => 'group-a',
+  );
+  assert.equal(
+    createThenRoot.summary,
+    '批量修改国策（2 项）：创建国策卡「A」；设为根节点「A」',
+  );
+
+  const treeMove = applyMoveCard(
+    {
+      local_national_focus_cards: [
+        summaryCard({ id: 'parent', name: '父卡' }),
+        summaryCard({ id: 'child', name: '子卡', is_in_tree: 0 }),
+      ],
+      local_national_focus_groups: [],
+      local_national_focus_strengthening_levels: [],
+    },
+    { card_id: 'child', is_in_tree: true, parent_id: 'parent' },
+    101,
+  );
+  assert.equal(treeMove.summary, '移入国策树「子卡」');
+
+  const libraryMove = applyMoveCard(
+    {
+      local_national_focus_cards: [summaryCard({ id: 'child', name: '子卡' })],
+      local_national_focus_groups: [],
+      local_national_focus_strengthening_levels: [],
+    },
+    { card_id: 'child', is_in_tree: false },
+    102,
+  );
+  assert.equal(libraryMove.summary, '移回卡片库「子卡」');
+
+  const groupFlow = applyBatchMutations(
+    {
+      local_national_focus_cards: [
+        summaryCard({ id: 'group-member', name: '成员', group_id: 'group-1' }),
+        summaryCard({ id: 'card-a', name: 'A' }),
+      ],
+      local_national_focus_groups: [
+        {
+          user_id: ownerId,
+          id: 'group-1',
+          name: '晨间组',
+          icon_key: null,
+          parent_card_id: null,
+          parent_group_id: null,
+          allowed_failures: 0,
+          created_at: 1,
+          updated_at: 1,
+        },
+      ],
+      local_national_focus_strengthening_levels: [],
+    },
+    ownerId,
+    [
+      { op: 'move', card_id: 'card-a', is_in_tree: true, parent_group_id: 'group-1' },
+      { op: 'disband_group', group_id: 'group-1' },
+    ],
+    undefined,
+    103,
+  );
+  assert.equal(
+    groupFlow.summary,
+    '批量修改国策（2 项）：挂到国策组「晨间组」；解散国策组「晨间组」',
+  );
 });

@@ -851,6 +851,7 @@ export function applyMoveCard(
     }
     const byId = new Map(cards.map((row) => [String(row.id), row]));
     let hasExtinguishedAncestor = false;
+    let parentGroupName: string | null = null;
     let startNode: { kind: 'card' | 'group'; node: JsonObject } | null = null;
     if (parentId !== null) {
       if (parentId === cardId) {
@@ -872,6 +873,7 @@ export function applyMoveCard(
       if (!parentGroup) {
         throw new MutationError('invalid_tree_placement', 'Target parent group must exist in the current tree.');
       }
+      parentGroupName = String(parentGroup.name);
       startNode = { kind: 'group', node: parentGroup };
     }
 
@@ -909,10 +911,10 @@ export function applyMoveCard(
     card.updated_at = nextEpochSeconds(card.updated_at, nowEpoch);
     validateGroupTree(cards, groups);
     const summary = parentGroupId !== null
-      ? '将「' + card.name + '」挂到国策组下游'
+      ? '挂到国策组「' + (parentGroupName ?? parentGroupId) + '」'
       : parentId === null
-        ? '将「' + card.name + '」设为国策树根节点'
-        : '将「' + card.name + '」移入国策树';
+        ? '设为根节点「' + card.name + '」'
+        : '移入国策树「' + card.name + '」';
     return {
       cards,
       groups,
@@ -962,7 +964,7 @@ export function applyMoveCard(
     mutatedCardId: cardId,
     mutatedGroupId: null,
     affectedCardIds: affected.length > 0 ? affected : [cardId],
-    summary: '将「' + card.name + '」移回卡片库',
+    summary: '移回卡片库「' + card.name + '」',
   };
 }
 
@@ -1351,7 +1353,7 @@ export function applySetGroupMembers(
     mutatedCardId: groupId,
     mutatedGroupId: groupId,
     affectedCardIds: affected,
-    summary: '将国策组「' + String(group.name) + '」成员调整为 ' + memberCardIds.length + ' 张',
+    summary: '调整国策组成员「' + String(group.name) + '」（' + memberCardIds.length + ' 张）',
   };
 }
 
@@ -1403,7 +1405,7 @@ export function applyDisbandGroup(
     mutatedCardId: groupId,
     mutatedGroupId: groupId,
     affectedCardIds: affected,
-    summary: '解散国策组「' + name + '」并上移其成员与下游',
+    summary: '解散国策组「' + name + '」',
   };
 }
 
@@ -1614,7 +1616,7 @@ export function applyBatchMutations(
   validateGroupTree(finalCards, finalGroups);
 
   const normalizedSummary = optionalTrimmed(customSummary, 'summary');
-  const autoSummary = '批量执行 ' + operations.length + ' 项：'
+  const autoSummary = '批量修改国策（' + operations.length + ' 项）：'
     + stepSummaries.slice(0, 3).join('；')
     + (stepSummaries.length > 3 ? '…' : '');
   const finalSummary = Array.from(normalizedSummary ?? autoSummary).slice(0, 240).join('');
