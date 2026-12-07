@@ -29,6 +29,15 @@ if printf '%s\n' "$staged_paths" | grep -Eq '^(skills/|supabase/functions/nation
   fi
 fi
 
+# Five version-sync locations must stay aligned with pubspec.yaml.
+if printf '%s\n' "$staged_paths" | grep -Eq '^(pubspec\.yaml|lib/src/profile/about_pacta_page\.dart|windows/runner/Runner\.rc|windows/packaging/pacta\.iss|README\.md|README\.en\.md)$'; then
+  if ! "${PYTHON:-python}" scripts/check_version_sync.py; then
+    printf '%s\n' 'pre-commit: version-sync files are out of alignment with pubspec.yaml.' >&2
+    printf '%s\n' 'Run: python scripts/check_version_sync.py' >&2
+    exit 1
+  fi
+fi
+
 # Formatting is part of review: an unformatted staged Dart file never lands.
 # A NUL-separated listing keeps paths with spaces or newlines intact for xargs.
 staged_dart=$(git diff --cached --name-only --diff-filter=ACM -- '*.dart')

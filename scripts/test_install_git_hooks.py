@@ -67,15 +67,22 @@ class InstallGitHooksTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr)
 
         hooks = self.repo / '.git' / 'hooks'
-        for name in ('pre-commit', 'commit-msg', 'check_repository_hygiene.py'):
+        for name in (
+            'pre-commit',
+            'commit-msg',
+            'check_repository_hygiene.py',
+            'check_commit_msg.py',
+        ):
             self.assertTrue((hooks / name).is_file(), name)
-        self.assertEqual(
-            (hooks / 'check_repository_hygiene.py').read_bytes(),
-            (SOURCE_ROOT / 'scripts' / 'check_repository_hygiene.py').read_bytes(),
-            'the installed checker must match the tracked checker byte-for-byte',
-        )
+        for checker in ('check_repository_hygiene.py', 'check_commit_msg.py'):
+            self.assertEqual(
+                (hooks / checker).read_bytes(),
+                (SOURCE_ROOT / 'scripts' / checker).read_bytes(),
+                'the installed checker must match the tracked checker byte-for-byte',
+            )
         pre_commit = (hooks / 'pre-commit').read_text(encoding='utf-8')
         self.assertIn('sync_mcp_skills.py --check', pre_commit)
+        self.assertIn('check_version_sync.py', pre_commit)
         commit_msg = (hooks / 'commit-msg').read_text(encoding='utf-8')
         self.assertIn('check_commit_msg.py', commit_msg)
 

@@ -55,7 +55,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
-      - run: node --test supabase/functions/national-focus-mcp/handler.test.ts supabase/functions/national-focus-mcp/history.test.ts supabase/functions/national-focus-mcp/card_edits.test.ts
+      - run: python scripts/check_all.py --mcp-tests-only
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.47.2'

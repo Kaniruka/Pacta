@@ -21,7 +21,10 @@ SHELL_HOOKS = (
     ('scripts/hooks/pre-commit', 'pre-commit'),
     ('scripts/hooks/commit-msg', 'commit-msg'),
 )
-CHECKER = ('scripts/check_repository_hygiene.py', 'check_repository_hygiene.py')
+CHECKERS = (
+    ('scripts/check_repository_hygiene.py', 'check_repository_hygiene.py'),
+    ('scripts/check_commit_msg.py', 'check_commit_msg.py'),
+)
 
 
 def git_output(repo, *arguments):
@@ -124,21 +127,29 @@ def main(argv=None):
             current += 1
             print('up to date {} -> {}'.format(relative_source, hooks_dir / name))
 
-    relative_checker, checker_name = CHECKER
-    checker_source = source_root / relative_checker
-    if not checker_source.is_file():
-        print(
-            'install hooks: missing tracked checker: {}'.format(checker_source),
-            file=sys.stderr,
-        )
-        return 2
-    result = install(checker_source, hooks_dir / checker_name)
-    if result == 'installed':
-        installed += 1
-        print('installed {} -> {}'.format(relative_checker, hooks_dir / checker_name))
-    else:
-        current += 1
-        print('up to date {} -> {}'.format(relative_checker, hooks_dir / checker_name))
+    for relative_checker, checker_name in CHECKERS:
+        checker_source = source_root / relative_checker
+        if not checker_source.is_file():
+            print(
+                'install hooks: missing tracked checker: {}'.format(checker_source),
+                file=sys.stderr,
+            )
+            return 2
+        result = install(checker_source, hooks_dir / checker_name)
+        if result == 'installed':
+            installed += 1
+            print(
+                'installed {} -> {}'.format(
+                    relative_checker, hooks_dir / checker_name
+                )
+            )
+        else:
+            current += 1
+            print(
+                'up to date {} -> {}'.format(
+                    relative_checker, hooks_dir / checker_name
+                )
+            )
 
     print(
         'install hooks: {} installed, {} already current (hooks dir: {})'.format(
