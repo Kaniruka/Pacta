@@ -64,6 +64,7 @@ jobs:
       - run: python scripts/fetch_misans.py
       - run: flutter pub get
       # Formatting drift fails before the analyzer, so review diffs stay mechanical.
-      - run: dart format --output=none --set-exit-if-changed lib test integration_test test_driver
+      - run: dart format --output=none --set-exit-if-changed lib test integration_test test_driver tool
       - run: flutter analyze
+      - run: dart run tool/check_dart_guardrails.dart
       - run: flutter test

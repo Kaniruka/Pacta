@@ -47,6 +47,10 @@ class CheckAllDiscoveryTests(unittest.TestCase):
             'supabase/functions/national-focus-mcp/personal_memory.test.ts',
             steps['Node MCP tests'],
         )
+        self.assertEqual(
+            steps['static Dart guardrails'],
+            ['dart', 'run', 'tool/check_dart_guardrails.dart'],
+        )
         self.assertIn('--concurrency=3', steps['full Flutter tests'])
 
     def test_build_steps_raises_when_no_mcp_tests_exist(self):

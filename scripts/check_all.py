@@ -6,9 +6,9 @@ quoting. This script owns the sequence instead: every step is a plain argument
 list, so `python scripts/check_all.py --fast` works unchanged in any shell.
 
 `--fast` runs the cheap static layers first (hygiene, version sync, generated
-skill bundle, Python tooling tests, Node MCP tests, formatting, analyzer, static
-Dart guardrails under `test/quality/`, which includes the source-level UI AST
-guards). `--full` adds the complete `flutter test --no-pub` suite.
+skill bundle, Python tooling tests, Node MCP tests, formatting, analyzer,
+single-pass static Dart guardrails in `tool/check_dart_guardrails.dart`, and
+guardrail self-tests). `--full` adds the complete `flutter test --no-pub` suite.
 
 Exit codes
   0  every check passed
@@ -25,7 +25,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MCP_DIR_RELATIVE = Path('supabase/functions/national-focus-mcp')
-DART_FORMAT_PATHS = ('lib', 'test', 'integration_test', 'test_driver')
+DART_FORMAT_PATHS = ('lib', 'test', 'integration_test', 'test_driver', 'tool')
 
 
 def discover_node_mcp_tests(root=ROOT):
@@ -129,7 +129,11 @@ def build_steps(
         ('Dart analyzer', [flutter, 'analyze', '--no-pub']),
         (
             'static Dart guardrails',
-            [flutter, 'test', '--no-pub', 'test/quality'],
+            [dart, 'run', 'tool/check_dart_guardrails.dart'],
+        ),
+        (
+            'guardrail self-tests',
+            [flutter, 'test', '--no-pub', 'test/tool/dart_guardrails_test.dart'],
         ),
     ]
     if full:
