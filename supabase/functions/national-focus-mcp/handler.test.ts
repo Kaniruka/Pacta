@@ -2,6 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHandler, hash, StoreError, type Store } from './handler.ts';
 import { applyBatchMutations, applyMoveCard } from './mutations.ts';
+import {
+  deriveGroupMetricsFromStates,
+  deriveGroupState,
+  effectiveAllowedFailures,
+} from './national_focus_graph.ts';
 import { BUNDLED_SKILLS } from './skills_bundle.ts';
 
 const issuer = 'https://example.supabase.co/functions/v1/national-focus-mcp';
@@ -1820,4 +1825,85 @@ test('MCP write summaries use compact action-object phrasing', () => {
     groupFlow.summary,
     '批量修改国策（2 项）：挂到国策组「晨间组」；解散国策组「晨间组」',
   );
+});
+
+test('national_focus_graph unifies N-of-M derivation and nested-group branch moves', () => {
+  assert.equal(effectiveAllowedFailures(5, 3), 2);
+  assert.equal(effectiveAllowedFailures(-2, 3), 0);
+  assert.equal(effectiveAllowedFailures(1, 1), 0);
+
+  assert.deepEqual(deriveGroupState(2, 0, 3, 1), {
+    effectiveAllowedFailures: 1,
+    minRequiredCount: 2,
+    derivedState: 'lit',
+  });
+  assert.deepEqual(deriveGroupState(1, 1, 3, 1), {
+    effectiveAllowedFailures: 1,
+    minRequiredCount: 2,
+    derivedState: 'pending_today_confirmation',
+  });
+  assert.deepEqual(deriveGroupState(1, 0, 3, 1), {
+    effectiveAllowedFailures: 1,
+    minRequiredCount: 2,
+    derivedState: 'extinguished',
+  });
+  assert.deepEqual(
+    deriveGroupMetricsFromStates(['lit', 'pending_today_confirmation', 'extinguished'], 9),
+    {
+      memberCount: 3,
+      litCount: 1,
+      pendingCount: 1,
+      extinguishedCount: 1,
+      effectiveAllowedFailures: 2,
+      minRequiredCount: 1,
+      derivedState: 'lit',
+    },
+  );
+
+  // Moving a card branch to library also detaches nested child groups and cards
+  // hanging under a direct child group so no dangling parent_group_id survives.
+  const moved = applyMoveCard(
+    {
+      local_national_focus_cards: [
+        summaryCard({ id: 'root', name: '根卡', state: 'lit' }),
+        summaryCard({ id: 'g1-m1', name: '成员一', group_id: 'g1', state: 'lit' }),
+        summaryCard({ id: 'g1-child', name: '组下游卡', parent_group_id: 'g1', state: 'extinguished' }),
+        summaryCard({ id: 'g2-m1', name: '嵌套成员', group_id: 'g2', state: 'extinguished' }),
+      ],
+      local_national_focus_groups: [
+        {
+          user_id: ownerId,
+          id: 'g1',
+          name: '外组',
+          icon_key: null,
+          parent_card_id: 'root',
+          parent_group_id: null,
+          allowed_failures: 0,
+          created_at: 1,
+          updated_at: 1,
+        },
+        {
+          user_id: ownerId,
+          id: 'g2',
+          name: '内组',
+          icon_key: null,
+          parent_card_id: null,
+          parent_group_id: 'g1',
+          allowed_failures: 0,
+          created_at: 1,
+          updated_at: 1,
+        },
+      ],
+      local_national_focus_strengthening_levels: [],
+    },
+    { card_id: 'root', is_in_tree: false },
+    200,
+  );
+  assert.deepEqual(moved.groups, []);
+  for (const card of moved.cards) {
+    assert.equal(card.is_in_tree, 0);
+    assert.equal(card.group_id, null);
+    assert.equal(card.parent_id, null);
+    assert.equal(card.parent_group_id, null);
+  }
 });

@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHandler, hash, StoreError, type Store } from './handler.ts';
+import {
+  formatRedactedMemoryAuditSummary,
+  projectPersonalMemoryHealthHints,
+} from './personal_memory.ts';
 
 const issuer = 'https://example.supabase.co/functions/v1/national-focus-mcp';
 const readonlyUrl = `${issuer}/mcp/readonly`;
@@ -676,4 +680,31 @@ test('mutate_personal_memory rejects invalid arguments before reaching SQL', asy
     assert.equal(response.error?.code, -32602, JSON.stringify(argumentsValue).slice(0, 120));
   }
   assert.equal(f.mutationCalls.length, 0);
+});
+
+test('personal_memory helpers format redacted audit summaries and narrow health hints', () => {
+  assert.equal(
+    formatRedactedMemoryAuditSummary('read_index', { entryCount: 2 }),
+    '读取个人记忆索引（2 条主题）',
+  );
+  assert.equal(
+    formatRedactedMemoryAuditSummary('read_entries', { entryCount: 3 }),
+    '读取个人记忆条目（3 条）',
+  );
+  const mutated = formatRedactedMemoryAuditSummary('mutate', {
+    entryCount: 6,
+    coreSummaryChanged: true,
+    changedTitles: ['作息边界', '精力低谷', '触发锚点', '学习节律', '环境隔离', '补充第六条'],
+  });
+  assert.equal(
+    mutated,
+    '更新个人记忆（共 6 条：更新核心摘要；条目：作息边界、精力低谷、触发锚点、学习节律、环境隔离…）',
+  );
+  assert.deepEqual(
+    projectPersonalMemoryHealthHints([
+      { code: 'stale_phase_entry', message: '超过 30 天未更新', leaked_secret: 'ignore' },
+      'malformed',
+    ]),
+    [{ code: 'stale_phase_entry', message: '超过 30 天未更新' }],
+  );
 });

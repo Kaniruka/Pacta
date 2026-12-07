@@ -1,3 +1,16 @@
+import {
+  deriveGroupMetricsFromStates,
+  deriveGroupState,
+  effectiveAllowedFailures,
+  validateMixedGraph,
+  type GraphCardNode,
+  type GraphGroupNode,
+  type GroupDerivedState,
+  type NationalFocusGraph,
+} from './national_focus_graph.ts';
+
+export { deriveGroupState, effectiveAllowedFailures, type GroupDerivedState };
+
 type JsonObject = Record<string, unknown>;
 
 const object = (value: unknown): value is JsonObject =>
@@ -9,8 +22,6 @@ const STATUS_VALUES = new Set([
 ]);
 const CARD_STATES = new Set(['lit', 'pending_today_confirmation', 'extinguished']);
 const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i;
-
-export type GroupDerivedState = 'lit' | 'pending_today_confirmation' | 'extinguished';
 
 export interface NationalFocusMetadata extends JsonObject {
   contract_version: 1;
@@ -195,36 +206,6 @@ function recordArray(tables: JsonObject, key: string): JsonObject[] {
   return value;
 }
 
-/**
- * Group tolerance always collapses into the members it can actually absorb:
- * 0 .. max(0, M - 1). A stored value outside that window is clamped on read
- * instead of being reported as if it were in force.
- */
-export function effectiveAllowedFailures(allowedFailures: number, memberCount: number): number {
-  return Math.min(Math.max(0, allowedFailures), Math.max(0, memberCount - 1));
-}
-
-/**
- * Q3/Q4: the group three-state is a pure function of member states. Exceeding
- * tolerance cascades downstream only, never to siblings inside the group.
- */
-export function deriveGroupState(
-  litCount: number,
-  pendingCount: number,
-  memberCount: number,
-  allowedFailures: number,
-): { effectiveAllowedFailures: number; minRequiredCount: number; derivedState: GroupDerivedState } {
-  const effective = effectiveAllowedFailures(allowedFailures, memberCount);
-  const minRequiredCount = memberCount === 0 ? 0 : Math.max(1, memberCount - effective);
-  if (litCount >= minRequiredCount) {
-    return { effectiveAllowedFailures: effective, minRequiredCount, derivedState: 'lit' };
-  }
-  if (litCount + pendingCount >= minRequiredCount) {
-    return { effectiveAllowedFailures: effective, minRequiredCount, derivedState: 'pending_today_confirmation' };
-  }
-  return { effectiveAllowedFailures: effective, minRequiredCount, derivedState: 'extinguished' };
-}
-
 function projectMetadata(value: unknown): NationalFocusMetadata {
   if (!object(value)) return fail();
   const status = value.status;
@@ -347,6 +328,34 @@ function projectStrengtheningLevel(value: JsonObject): StrengtheningLevel {
   return level;
 }
 
+function toProjectionGraph(
+  cards: Map<string, CardRecord>,
+  groups: Map<string, GroupRecord>,
+): NationalFocusGraph<GraphCardNode, GraphGroupNode> {
+  const cardNodes = new Map<string, GraphCardNode>();
+  for (const card of cards.values()) {
+    cardNodes.set(card.id, {
+      id: card.id,
+      isInTree: card.is_in_tree,
+      isDeleted: card.deleted_at !== null,
+      parentId: card.parent_id,
+      groupId: card.group_id,
+      parentGroupId: card.parent_group_id,
+      state: card.state,
+    });
+  }
+  const groupNodes = new Map<string, GraphGroupNode>();
+  for (const group of groups.values()) {
+    groupNodes.set(group.id, {
+      id: group.id,
+      parentCardId: group.parent_card_id,
+      parentGroupId: group.parent_group_id,
+      allowedFailures: group.allowed_failures,
+    });
+  }
+  return { cards: cardNodes, groups: groupNodes };
+}
+
 /**
  * Card and group parent links form one graph. Every edge is validated together
  * so a mixed cycle (card -> parent_group_id -> ... -> card) fails closed even
@@ -356,80 +365,14 @@ function ensureTreeRelations(
   cards: Map<string, CardRecord>,
   groups: Map<string, GroupRecord>,
 ): void {
-  const treeCards = [...cards.values()].filter((card) => card.deleted_at === null && card.is_in_tree);
-
   for (const card of cards.values()) {
-    if (card.parent_id !== null && card.parent_group_id !== null) return fail();
     if (card.cascade_source_card_id !== null && card.cascade_source_group_id !== null) return fail();
-    if (card.group_id !== null) {
-      // Q1: members are single-layer atomic tree nodes.
-      if (card.deleted_at !== null) return fail();
-      if (!card.is_in_tree || card.parent_id !== null || card.parent_group_id !== null) return fail();
-      if (!groups.has(card.group_id)) return fail();
-    }
-    if (card.deleted_at === null && !card.is_in_tree && card.parent_id !== null) return fail();
-    if (card.deleted_at === null && !card.is_in_tree && card.parent_group_id !== null) return fail();
   }
-
-  for (const group of groups.values()) {
-    if (group.parent_card_id !== null && group.parent_group_id !== null) return fail();
-    if (group.parent_card_id !== null) {
-      const parent = cards.get(group.parent_card_id);
-      if (!parent || parent.deleted_at !== null || !parent.is_in_tree || parent.group_id !== null) return fail();
-    }
-    if (group.parent_group_id !== null && !groups.has(group.parent_group_id)) return fail();
-  }
-
-  for (const card of treeCards) {
-    if (card.parent_id !== null) {
-      const parent = cards.get(card.parent_id);
-      if (!parent || parent.deleted_at !== null || !parent.is_in_tree || parent.id === card.id) return fail();
-      if (parent.group_id !== null) return fail();
-    }
-    if (card.parent_group_id !== null && !groups.has(card.parent_group_id)) return fail();
-  }
-
-  // Members are leaves: nothing may point at a member card as its parent, and
-  // every group keeps at least one member card.
-  const memberGroupIds = new Map<string, string>();
-  for (const card of cards.values()) {
-    if (card.deleted_at === null && card.group_id !== null) memberGroupIds.set(card.id, card.group_id);
-  }
-  for (const card of cards.values()) {
-    if (card.deleted_at !== null || card.parent_id === null) continue;
-    if (memberGroupIds.has(card.parent_id)) return fail();
-  }
-  for (const group of groups.values()) {
-    if (group.parent_card_id !== null && memberGroupIds.has(group.parent_card_id)) return fail();
-  }
-  const memberCount = new Map<string, number>();
-  for (const groupId of memberGroupIds.values()) {
-    memberCount.set(groupId, (memberCount.get(groupId) ?? 0) + 1);
-  }
-  for (const group of groups.values()) {
-    if ((memberCount.get(group.id) ?? 0) < 1) return fail();
-  }
-
-  const settled = new Set<string>();
-  const walk = (kind: 'card' | 'group', id: string, path: Set<string>): void => {
-    const key = kind + ':' + id;
-    if (settled.has(key)) return;
-    if (path.has(key)) return fail();
-    path.add(key);
-    if (kind === 'card') {
-      const card = cards.get(id)!;
-      if (card.parent_id !== null) walk('card', card.parent_id, path);
-      if (card.parent_group_id !== null) walk('group', card.parent_group_id, path);
-    } else {
-      const group = groups.get(id)!;
-      if (group.parent_card_id !== null) walk('card', group.parent_card_id, path);
-      if (group.parent_group_id !== null) walk('group', group.parent_group_id, path);
-    }
-    path.delete(key);
-    settled.add(key);
-  };
-  for (const card of cards.values()) walk('card', card.id, new Set());
-  for (const group of groups.values()) walk('group', group.id, new Set());
+  const violation = validateMixedGraph(toProjectionGraph(cards, groups), {
+    checkNonTreeParents: true,
+    checkTreeCardParents: true,
+  });
+  if (violation !== null) return fail();
 }
 
 function projectAvailableSnapshot(raw: JsonObject, metadata: NationalFocusMetadata): NationalFocusProjection {
@@ -541,15 +484,10 @@ function projectAvailableSnapshot(raw: JsonObject, metadata: NationalFocusMetada
     .map((group): ProjectedNationalFocusGroup => {
       const members = membersByGroup.get(group.id) ?? [];
       if (members.length === 0) return fail();
-      let litCount = 0;
-      let pendingCount = 0;
-      let extinguishedCount = 0;
-      for (const member of members) {
-        if (member.state === 'lit') litCount += 1;
-        else if (member.state === 'pending_today_confirmation') pendingCount += 1;
-        else extinguishedCount += 1;
-      }
-      const derived = deriveGroupState(litCount, pendingCount, members.length, group.allowed_failures);
+      const metrics = deriveGroupMetricsFromStates(
+        members.map((member) => member.state),
+        group.allowed_failures,
+      );
       return {
         id: group.id,
         name: group.name,
@@ -557,13 +495,13 @@ function projectAvailableSnapshot(raw: JsonObject, metadata: NationalFocusMetada
         parent_card_id: group.parent_card_id,
         parent_group_id: group.parent_group_id,
         allowed_failures: group.allowed_failures,
-        effective_allowed_failures: derived.effectiveAllowedFailures,
-        min_required_count: derived.minRequiredCount,
+        effective_allowed_failures: metrics.effectiveAllowedFailures,
+        min_required_count: metrics.minRequiredCount,
         member_card_ids: members.map((member) => member.id).sort((a, b) => a.localeCompare(b)),
-        lit_count: litCount,
-        pending_count: pendingCount,
-        extinguished_count: extinguishedCount,
-        derived_state: derived.derivedState,
+        lit_count: metrics.litCount,
+        pending_count: metrics.pendingCount,
+        extinguished_count: metrics.extinguishedCount,
+        derived_state: metrics.derivedState,
         created_at: group.created_at,
         updated_at: group.updated_at,
       };
