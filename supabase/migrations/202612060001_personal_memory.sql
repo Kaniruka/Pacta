@@ -802,7 +802,7 @@ begin
       ),
       '[]'::jsonb
     ),
-    coalesce(string_agg(entry.title, '、' order by entry.title), '')
+    coalesce(string_agg(entry.title, '；' order by entry.title), '')
   into entries, selected_titles
   from public.personal_memory_entries as entry
   where entry.user_id = owner_id

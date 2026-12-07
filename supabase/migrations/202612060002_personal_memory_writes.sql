@@ -427,7 +427,7 @@ begin
   end if;
 
   -- 审计标题来自写入核心真正发生变化的条目，而不是请求里的全部条目。
-  select coalesce(string_agg(changed.value, '、'), '')
+  select coalesce(string_agg(changed.value, '；'), '')
   into affected_titles
   from jsonb_array_elements_text(result -> 'affected_titles') as changed;
 
