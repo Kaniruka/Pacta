@@ -1,22 +1,19 @@
-import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/main.dart';
 import 'package:pacta/src/focus/focus_models.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
-import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
 
 import '../support/fake_auth_repository.dart';
+import '../support/test_database.dart';
 
-/// 体验问题复现后的行为回归（2026-11-13）。
+/// 专注默认模式、预约交接与到期/后台/提前完成结算回归。
 ///
-/// 红（默认模式规则变更）：看板/任务选择页对单一精锐任务默认精锐链；
-/// 看板预约交接保持所选模式。
-/// 绿（时间/生命周期回归）：看板直接完成、预约交接完成后完成、后台→前台结算、
-/// 暂停+依据规则提前完成、任务已有非零累计进度后再完成。
+/// 覆盖：单精锐/单普通/双分类默认模式、预约交接保持所选模式、计划直接完成、
+/// 预约交接后完成、后台→前台结算、暂停后依据规则提前完成、已有累计进度累加。
 /// 每个用例 finally 卸载控件树并 dispose 仓储，计时相关只用有界 pump。
 void main() {
   late _Harness h;
@@ -244,7 +241,6 @@ void main() {
       await tester.tap(find.text('选择依据'));
       await _boundedSettle(tester);
       expect(find.text('确认提前完成？'), findsOneWidget);
-      // 页面按钮也叫「提前完成」：确认必须在弹窗内点，不能靠文本唯一性。
       await tester.tap(
         find.descendant(
           of: find.byType(AlertDialog),
@@ -275,7 +271,6 @@ void main() {
   testWidgets('回归 任务已有非零进度后再完成继续累加', (tester) async {
     try {
       final task = await h.seedTask('精锐任务', TaskClassification.elite);
-      // 已建立的历史进度：10 分钟精锐链完成会话。
       await h.focus.startSession(
         taskId: task.id,
         mode: FocusChainMode.elite,
@@ -358,7 +353,6 @@ void main() {
       await _boundedSettle(tester);
       final session = (await h.focus.getActiveSession())!;
       expect(session.mode, FocusChainMode.elite);
-      // 结束原会话后再观察下一次默认，避免把"恢复原流程"误判为缺陷。
       await h.focus.abandonSession(
         sessionId: session.id,
         failureReason: '对照组清理',
@@ -382,12 +376,9 @@ void main() {
   });
 }
 
-/// 链表中指定链的指标（如"精锐链"的"累计"）所在格。
 Finder _metric(String chainTitle, String label) =>
     find.byKey(ValueKey('focus-chain-stat-$chainTitle-$label'));
 
-/// 在专注设置弹窗里点选模式分段：分段标签由链名 + `#N` 胶囊组成，
-/// 按链名文本命中的是分段内的那一段，命中后立即切换选中态。
 Future<void> _selectMode(WidgetTester tester, String label) async {
   final segment = find.descendant(
     of: find.byType(SegmentedButton<FocusChainMode>),
@@ -398,14 +389,12 @@ Future<void> _selectMode(WidgetTester tester, String label) async {
   await _boundedSettle(tester);
 }
 
-/// 有界等待：完成路由/对话框动画，但不等周期性定时器。
 Future<void> _boundedSettle(WidgetTester tester) async {
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 400));
   await tester.pump(const Duration(milliseconds: 400));
 }
 
-/// 触发对话页 250ms 轮询若干次，让仓储结算并刷新界面。
 Future<void> _pumpTicks(WidgetTester tester) async {
   for (var i = 0; i < 3; i++) {
     await tester.pump(const Duration(milliseconds: 260));
@@ -415,7 +404,7 @@ Future<void> _pumpTicks(WidgetTester tester) async {
 class _Harness {
   DateTime now = DateTime.utc(2026, 11, 13, 8);
   Duration monotonic = Duration.zero;
-  final database = PactaDatabase(NativeDatabase.memory());
+  final database = openTestDatabase();
   var _disposed = false;
 
   late final tasks = LocalTaskRepository(
@@ -476,7 +465,6 @@ class _Harness {
     await _boundedSettle(tester);
   }
 
-  /// 计划入口：开始专注 → 显式选择精锐链 → 开始倒计时。
   Future<void> startEliteFromBoard(WidgetTester tester) async {
     await tester.tap(find.byTooltip('开始专注'));
     await _boundedSettle(tester);

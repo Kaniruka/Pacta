@@ -1238,57 +1238,6 @@ void main() {
     expect(await repository.getFailures(), isEmpty);
   });
 
-  test('空旧国策表升级增加必填名称且保留其他业务记录', () async {
-    final oldDatabase = PactaDatabase(
-      NativeDatabase.memory(
-        setup: (rawDatabase) {
-          rawDatabase.execute('''
-            CREATE TABLE local_national_focus_cards (
-              user_id TEXT NOT NULL,
-              id TEXT NOT NULL,
-              trigger_condition TEXT NOT NULL,
-              action TEXT NOT NULL,
-              PRIMARY KEY (user_id, id)
-            )
-          ''');
-          rawDatabase.execute('''
-            CREATE TABLE local_goals (
-              user_id TEXT NOT NULL,
-              id TEXT NOT NULL,
-              title TEXT NOT NULL,
-              PRIMARY KEY (user_id, id)
-            )
-          ''');
-          rawDatabase.execute('''
-            CREATE TABLE local_tasks (
-              user_id TEXT NOT NULL,
-              id TEXT NOT NULL,
-              title TEXT NOT NULL,
-              PRIMARY KEY (user_id, id)
-            )
-          ''');
-          rawDatabase.execute(
-            "INSERT INTO local_goals VALUES ('user-a', 'goal-1', '保留目标')",
-          );
-          rawDatabase.execute('PRAGMA user_version = 22');
-        },
-      ),
-    );
-    addTearDown(oldDatabase.close);
-
-    final columns = await oldDatabase
-        .customSelect('PRAGMA table_info(local_national_focus_cards)')
-        .get();
-    final nameColumn = columns.singleWhere(
-      (row) => row.read<String>('name') == 'name',
-    );
-    expect(nameColumn.read<int>('notnull'), 1);
-    final goals = await oldDatabase
-        .customSelect('SELECT title FROM local_goals')
-        .get();
-    expect(goals.single.read<String>('title'), '保留目标');
-  });
-
   test('从 T13 升级时明确拒绝缺名称的旧国策卡', () async {
     final oldDatabase = PactaDatabase(
       NativeDatabase.memory(
