@@ -39,7 +39,7 @@ const Map<String, int> productionFileLengthBaseline = <String, int>{
   'lib/src/schedules/schedule_repository.dart': 1802,
   'lib/src/sync/cloud_snapshot_repository.dart': 2427,
   'lib/src/sync/cloud_sync_card.dart': 1691,
-  'lib/src/tasks/task_database.dart': 1621,
+  'lib/src/tasks/task_database.dart': 853,
   'lib/src/tasks/task_repository.dart': 1094,
   'lib/src/ui/pacta_hold_action_reorder.dart': 608,
 };
