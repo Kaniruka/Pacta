@@ -169,8 +169,6 @@ void main() {
       database: database,
       userId: _user,
       provider: provider,
-      remote: InMemoryCalendarRemote(),
-      cloudSyncEnabled: false,
     );
     final schedules = LocalScheduleRepository(
       database: database,

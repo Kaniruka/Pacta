@@ -44,7 +44,6 @@ void main() {
     tree = LocalNationalFocusRepository(
       database: database,
       userId: userId,
-      cloudSyncEnabled: false,
       now: () => now,
     );
   });
@@ -136,7 +135,6 @@ void main() {
     final restoredTree = LocalNationalFocusRepository(
       database: secondDatabase,
       userId: userId,
-      cloudSyncEnabled: false,
       now: () => now,
     );
     addTearDown(restoredTree.dispose);

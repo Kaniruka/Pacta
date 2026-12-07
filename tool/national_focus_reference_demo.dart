@@ -15,7 +15,6 @@ Future<void> main() async {
   final repository = LocalNationalFocusRepository(
     database: database,
     userId: 'reference-image-demo-only',
-    cloudSyncEnabled: false,
   );
   final fixture = await NationalFocusReferenceFixture.load();
   await fixture.seed(repository);

@@ -14,6 +14,7 @@ import 'package:pacta/src/calendar/calendar_models.dart';
 import 'package:pacta/src/calendar/calendar_repository.dart';
 import 'package:pacta/src/focus/focus_models.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
+import 'package:pacta/src/focus/focus_session_store.dart';
 import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart' hide FocusSession;
@@ -40,20 +41,16 @@ void main() {
     final tasks = LocalTaskRepository(
       database: database,
       userId: userId,
-      remote: InMemoryTaskRemote(),
       now: () => now,
     );
     final focus = LocalFocusRepository(
       database: database,
       userId: userId,
-      remote: InMemoryFocusRemote(),
-      cloudSyncEnabled: false,
       now: () => now,
     );
     final nationalFocus = LocalNationalFocusRepository(
       database: database,
       userId: userId,
-      cloudSyncEnabled: false,
     );
     final source = CalendarSource(
       id: 'board-design-calendar',
@@ -83,8 +80,6 @@ void main() {
       database: database,
       userId: userId,
       provider: calendarProvider,
-      remote: InMemoryCalendarRemote(),
-      cloudSyncEnabled: false,
       now: () => now,
     );
     final semantics = tester.ensureSemantics();
@@ -439,13 +434,11 @@ void _boardPilot(IntegrationTestWidgetsFlutterBinding binding) {
     const directory = String.fromEnvironment('FOCUS_PILOT_DIR');
     const light = bool.fromEnvironment('FOCUS_PILOT_LIGHT');
     final database = PactaDatabase(NativeDatabase.memory());
-    final remote = InMemoryFocusRemote();
     var now = DateTime(2026, 11, 12, 10);
     var taskNow = now;
     final tasks = LocalTaskRepository(
       database: database,
       userId: userId,
-      remote: InMemoryTaskRemote(),
       now: () {
         final timestamp = taskNow;
         taskNow = taskNow.add(const Duration(seconds: 1));
@@ -455,13 +448,11 @@ void _boardPilot(IntegrationTestWidgetsFlutterBinding binding) {
     final focus = LocalFocusRepository(
       database: database,
       userId: userId,
-      remote: remote,
       now: () => now,
     );
     final tree = LocalNationalFocusRepository(
       database: database,
       userId: userId,
-      cloudSyncEnabled: false,
       now: () => now,
     );
     final boundaryKey = GlobalKey();
@@ -610,18 +601,21 @@ void _boardPilot(IntegrationTestWidgetsFlutterBinding binding) {
         // 测试阶段不再保留多端 pendingReview 语义：只灌当前设备可见的
         // 已接受记录，看板/专注链的基线由 beforeOpen 的本地状态决定。
         if (support) {
-          await remote.upsertSessions(
+          final sessionStore = FocusSessionStore(
+            database: database,
             userId: userId,
-            sessions: [
-              for (var day = 0; day < (scenario == 'few' ? 1 : 7); day++)
-                session(
-                  'support-$day',
-                  8,
-                  FocusRecordDisposition.accepted,
-                  12 - day,
-                ),
-            ],
+            now: DateTime.now,
           );
+          for (var day = 0; day < (scenario == 'few' ? 1 : 7); day++) {
+            await sessionStore.saveSession(
+              session(
+                'support-$day',
+                8,
+                FocusRecordDisposition.accepted,
+                12 - day,
+              ),
+            );
+          }
           final card = await tree.createCard(
             const NationalFocusCardDraft(
               name: '开始前先写一步',

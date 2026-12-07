@@ -392,23 +392,15 @@ void main() {
     final database = PactaDatabase(NativeDatabase.memory());
     final personalMemory = _FakePersonalMemoryRepository();
     var now = DateTime(2026, 11, 18, 9);
-    final tasks = LocalTaskRepository(
-      database: database,
-      userId: userId,
-      remote: InMemoryTaskRemote(),
-      cloudSyncEnabled: false,
-    );
+    final tasks = LocalTaskRepository(database: database, userId: userId);
     final focus = LocalFocusRepository(
       database: database,
       userId: userId,
-      remote: InMemoryFocusRemote(),
-      cloudSyncEnabled: false,
       now: () => now,
     );
     final tree = LocalNationalFocusRepository(
       database: database,
       userId: userId,
-      cloudSyncEnabled: false,
       // 与其余 fixture 共用同一个注入时钟：国策检查点结算不能落到真实今天。
       now: () => now,
     );

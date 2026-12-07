@@ -455,8 +455,6 @@ void main() {
     final focus = LocalFocusRepository(
       database: database,
       userId: _user,
-      remote: InMemoryFocusRemote(),
-      cloudSyncEnabled: false,
       now: () => DateTime.utc(2026, 11, 15, 9),
     );
     addTearDown(() async {

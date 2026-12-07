@@ -41,7 +41,6 @@ void main() {
         database: database,
         userId: _userId,
         provider: provider,
-        remote: InMemoryCalendarRemote(),
         now: () => now,
       );
       addTearDown(() async {

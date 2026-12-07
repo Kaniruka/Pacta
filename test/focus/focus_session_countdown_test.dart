@@ -481,8 +481,6 @@ void main() {
     final tasks = LocalTaskRepository(
       database: database,
       userId: 't09',
-      remote: InMemoryTaskRemote(),
-      cloudSyncEnabled: false,
       now: () => now,
     );
     addTearDown(tasks.dispose);
@@ -498,8 +496,6 @@ void main() {
     final focus = _SlowPrecheckFocusRepository(
       database: database,
       userId: 't09',
-      remote: InMemoryFocusRemote(),
-      cloudSyncEnabled: false,
       now: () => now,
       onSlowQuery: () => now = now.add(const Duration(seconds: 3)),
     );
@@ -580,8 +576,6 @@ class _CountingFocusRepository extends LocalFocusRepository {
   _CountingFocusRepository({
     required super.database,
     required super.userId,
-    required super.remote,
-    required super.cloudSyncEnabled,
     required DateTime Function() now,
   }) : super(now: now);
 
@@ -599,8 +593,6 @@ class _SlowPrecheckFocusRepository extends LocalFocusRepository {
   _SlowPrecheckFocusRepository({
     required super.database,
     required super.userId,
-    required super.remote,
-    super.cloudSyncEnabled,
     super.now,
     required this.onSlowQuery,
   });
@@ -618,17 +610,10 @@ class _Fixture {
   var now = DateTime.utc(2026, 11, 15, 8);
   final db = PactaDatabase(NativeDatabase.memory());
   final notifications = _RecordingFocusNotifications();
-  late final tasks = LocalTaskRepository(
-    database: db,
-    userId: 't09',
-    remote: InMemoryTaskRemote(),
-    cloudSyncEnabled: false,
-  );
+  late final tasks = LocalTaskRepository(database: db, userId: 't09');
   late final focus = _CountingFocusRepository(
     database: db,
     userId: 't09',
-    remote: InMemoryFocusRemote(),
-    cloudSyncEnabled: false,
     now: () => now,
   );
   late final signals = ChainSignalsRepository(database: db, userId: 't09');

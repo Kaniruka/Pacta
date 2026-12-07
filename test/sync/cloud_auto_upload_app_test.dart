@@ -64,7 +64,6 @@ void main() {
     final seeding = LocalNationalFocusRepository(
       database: database,
       userId: _userId,
-      cloudSyncEnabled: false,
       now: () => marker,
     );
     await seeding.settleDueCheckpoints();
@@ -81,7 +80,6 @@ void main() {
     final settling = LocalNationalFocusRepository(
       database: database,
       userId: _userId,
-      cloudSyncEnabled: false,
       now: DateTime.now,
     );
     await settling.settleDueCheckpoints();
@@ -94,7 +92,6 @@ void main() {
     final repo = LocalNationalFocusRepository(
       database: database,
       userId: _userId,
-      cloudSyncEnabled: false,
       now: () => next,
     );
     await repo.settleDueCheckpoints();
@@ -105,7 +102,6 @@ void main() {
     final repo = LocalNationalFocusRepository(
       database: database,
       userId: _userId,
-      cloudSyncEnabled: false,
     );
     final card = await repo.createCard(
       NationalFocusCardDraft(name: name, action: '执行「$name」'),
@@ -123,29 +119,16 @@ void main() {
   }) => PactaApp(
     authRepository: auth,
     cloudCheckClock: clock ?? () => DateTime.utc(2026, 11, 13, 12),
-    taskRepositoryFactory: (id) => LocalTaskRepository(
-      database: database,
-      userId: id,
-      remote: InMemoryTaskRemote(),
-      cloudSyncEnabled: false,
-    ),
-    focusRepositoryFactory: (id) => LocalFocusRepository(
-      database: database,
-      userId: id,
-      remote: InMemoryFocusRemote(),
-      cloudSyncEnabled: false,
-    ),
-    nationalFocusRepositoryFactory: (id) => LocalNationalFocusRepository(
-      database: database,
-      userId: id,
-      cloudSyncEnabled: false,
-    ),
+    taskRepositoryFactory: (id) =>
+        LocalTaskRepository(database: database, userId: id),
+    focusRepositoryFactory: (id) =>
+        LocalFocusRepository(database: database, userId: id),
+    nationalFocusRepositoryFactory: (id) =>
+        LocalNationalFocusRepository(database: database, userId: id),
     calendarRepositoryFactory: (id) => LocalCalendarRepository(
       database: database,
       userId: id,
       provider: const UnsupportedCalendarProvider(),
-      remote: InMemoryCalendarRemote(),
-      cloudSyncEnabled: false,
     ),
     userLifecycleRepositoryFactory: (id) => UserLifecycleRepository(
       authRepository: auth,

@@ -37,24 +37,11 @@ Future<void> main() async {
     '${directory.path}${Platform.pathSeparator}issue66.sqlite',
   );
   final database = PactaDatabase(NativeDatabase(databaseFile));
-  final taskRemote = InMemoryTaskRemote();
-  final focusRemote = InMemoryFocusRemote();
-  final tasks = LocalTaskRepository(
-    database: database,
-    userId: _userId,
-    remote: taskRemote,
-    cloudSyncEnabled: false,
-  );
-  final focus = LocalFocusRepository(
-    database: database,
-    userId: _userId,
-    remote: focusRemote,
-    cloudSyncEnabled: false,
-  );
+  final tasks = LocalTaskRepository(database: database, userId: _userId);
+  final focus = LocalFocusRepository(database: database, userId: _userId);
   final nationalFocus = LocalNationalFocusRepository(
     database: database,
     userId: _userId,
-    cloudSyncEnabled: false,
   );
   final chainSignals = ChainSignalsRepository(
     database: database,

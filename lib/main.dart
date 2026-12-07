@@ -107,8 +107,6 @@ Future<void> main() async {
       taskRepositoryFactory: (userId) => LocalTaskRepository(
         database: database,
         userId: userId,
-        remote: const UnavailableTaskRemoteDataSource(),
-        cloudSyncEnabled: false,
         lifecycleAccess: LocalUserLifecycleAccess(
           database: database,
           userId: userId,
@@ -117,8 +115,6 @@ Future<void> main() async {
       focusRepositoryFactory: (userId) => LocalFocusRepository(
         database: database,
         userId: userId,
-        remote: const UnavailableFocusRemoteDataSource(),
-        cloudSyncEnabled: false,
         lifecycleAccess: LocalUserLifecycleAccess(
           database: database,
           userId: userId,
@@ -127,8 +123,6 @@ Future<void> main() async {
       nationalFocusRepositoryFactory: (userId) => LocalNationalFocusRepository(
         database: database,
         userId: userId,
-        remote: const UnavailableNationalFocusRemoteDataSource(),
-        cloudSyncEnabled: false,
         lifecycleAccess: LocalUserLifecycleAccess(
           database: database,
           userId: userId,
@@ -140,8 +134,6 @@ Future<void> main() async {
         provider: Platform.isAndroid
             ? const AndroidCalendarProvider()
             : const UnsupportedCalendarProvider(),
-        remote: const UnavailableCalendarRemoteDataSource(),
-        cloudSyncEnabled: false,
         lifecycleAccess: LocalUserLifecycleAccess(
           database: database,
           userId: userId,

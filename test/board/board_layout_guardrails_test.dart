@@ -434,15 +434,11 @@ class _BoardLayoutFixture {
     final tasks = LocalTaskRepository(
       database: database,
       userId: user,
-      remote: InMemoryTaskRemote(),
-      cloudSyncEnabled: false,
       now: () => now,
     );
     final focus = LocalFocusRepository(
       database: database,
       userId: user,
-      remote: InMemoryFocusRemote(),
-      cloudSyncEnabled: false,
       now: () => now,
     );
     final schedules = LocalScheduleRepository(

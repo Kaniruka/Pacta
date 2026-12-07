@@ -28,22 +28,11 @@ class _Harness {
     final now = DateTime(2026, 11, 13, 10);
     return _Harness(
       database,
-      LocalTaskRepository(
-        database: database,
-        userId: _user,
-        remote: InMemoryTaskRemote(),
-        now: () => now,
-      ),
-      LocalFocusRepository(
-        database: database,
-        userId: _user,
-        remote: InMemoryFocusRemote(),
-        now: () => now,
-      ),
+      LocalTaskRepository(database: database, userId: _user, now: () => now),
+      LocalFocusRepository(database: database, userId: _user, now: () => now),
       LocalNationalFocusRepository(
         database: database,
         userId: _user,
-        cloudSyncEnabled: false,
         now: () => now,
       ),
     );

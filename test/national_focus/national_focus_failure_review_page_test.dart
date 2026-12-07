@@ -40,7 +40,6 @@ void main() {
     repository = LocalNationalFocusRepository(
       database: database,
       userId: 'user-a',
-      cloudSyncEnabled: false,
       now: () => now,
     );
   });
@@ -189,19 +188,16 @@ void main() {
     final tasks = LocalTaskRepository(
       database: database,
       userId: user,
-      remote: InMemoryTaskRemote(),
       now: () => now,
     );
     final focus = LocalFocusRepository(
       database: database,
       userId: user,
-      remote: InMemoryFocusRemote(),
       now: () => now,
     );
     final tree = LocalNationalFocusRepository(
       database: database,
       userId: user,
-      cloudSyncEnabled: false,
       now: () => now,
     );
     addTearDown(tree.dispose);
@@ -241,19 +237,16 @@ void main() {
     final tasks = LocalTaskRepository(
       database: database,
       userId: user,
-      remote: InMemoryTaskRemote(),
       now: () => now,
     );
     final focus = LocalFocusRepository(
       database: database,
       userId: user,
-      remote: InMemoryFocusRemote(),
       now: () => now,
     );
     final tree = LocalNationalFocusRepository(
       database: database,
       userId: user,
-      cloudSyncEnabled: false,
       now: () => now,
     );
     addTearDown(tree.dispose);

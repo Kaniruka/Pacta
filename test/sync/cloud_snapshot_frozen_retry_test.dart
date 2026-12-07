@@ -35,12 +35,7 @@ void main() {
   });
 
   Future<void> seedGoal(String title) async {
-    final tasks = LocalTaskRepository(
-      database: database,
-      userId: _userId,
-      remote: InMemoryTaskRemote(),
-      cloudSyncEnabled: false,
-    );
+    final tasks = LocalTaskRepository(database: database, userId: _userId);
     await tasks.createGoal(
       GoalDraft(title: title, classification: TaskClassification.regular),
     );

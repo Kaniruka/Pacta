@@ -79,13 +79,11 @@ void main() {
     final phoneTasks = LocalTaskRepository(
       database: phone,
       userId: _userId,
-      remote: InMemoryTaskRemote(),
       now: () => DateTime.utc(2026, 10, 4, 10),
     );
     final desktopTasks = LocalTaskRepository(
       database: desktop,
       userId: _userId,
-      remote: InMemoryTaskRemote(),
       now: () => DateTime.utc(2026, 10, 3, 10),
     );
     await phoneTasks.createGoal(
@@ -871,7 +869,6 @@ void main() {
     final desktopTasks = LocalTaskRepository(
       database: desktop,
       userId: _userId,
-      remote: InMemoryTaskRemote(),
       now: () => DateTime.utc(2026, 10, 3, 10),
     );
     await desktopTasks.createGoal(
@@ -894,7 +891,6 @@ void main() {
     final phoneTasks = LocalTaskRepository(
       database: phone,
       userId: _userId,
-      remote: InMemoryTaskRemote(),
       now: () => DateTime.utc(2026, 10, 4, 10),
     );
     await phoneTasks.createGoal(
@@ -1165,7 +1161,6 @@ class _CloudFixture {
     final desktopTasks = LocalTaskRepository(
       database: desktop,
       userId: _userId,
-      remote: InMemoryTaskRemote(),
       now: () => desktopTime,
     );
     await desktopTasks.createGoal(
@@ -1188,7 +1183,6 @@ class _CloudFixture {
     final tasks = LocalTaskRepository(
       database: phone,
       userId: _userId,
-      remote: InMemoryTaskRemote(),
       now: () => phoneTime,
     );
     await tasks.createGoal(

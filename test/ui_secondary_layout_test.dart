@@ -72,7 +72,6 @@ void main() {
         ],
         permission: CalendarPermissionState.granted,
       ),
-      remote: InMemoryCalendarRemote(),
     );
     final schedules = LocalScheduleRepository(
       database: database,

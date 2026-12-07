@@ -36,7 +36,6 @@ void main() {
     final nationalFocus = LocalNationalFocusRepository(
       database: database,
       userId: _userId,
-      remote: InMemoryNationalFocusRemoteDataSource(),
       now: () => nationalFocusNow,
     );
     final preferences = await SharedPreferences.getInstance();

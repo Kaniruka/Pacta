@@ -65,7 +65,6 @@ void main() {
       database: database,
       userId: 'user-a',
       provider: provider,
-      remote: InMemoryCalendarRemote(),
     );
     scheduleRepository = LocalScheduleRepository(
       database: database,

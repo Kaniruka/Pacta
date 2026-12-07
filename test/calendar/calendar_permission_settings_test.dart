@@ -22,7 +22,6 @@ void main() {
         sources: const [],
         permission: CalendarPermissionState.denied,
       ),
-      remote: InMemoryCalendarRemote(),
     );
   });
 

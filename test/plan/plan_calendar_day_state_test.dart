@@ -444,8 +444,6 @@ void main() {
     final tasks = LocalTaskRepository(
       database: database,
       userId: 'calendar-app',
-      remote: InMemoryTaskRemote(),
-      cloudSyncEnabled: false,
       now: () => fixed,
     );
     try {

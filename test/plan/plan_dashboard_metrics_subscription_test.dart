@@ -16,8 +16,7 @@ import '../support/fake_auth_repository.dart';
 const _user = 'plan-metrics-subscription-user';
 
 class _CountingFocusRepository extends LocalFocusRepository {
-  _CountingFocusRepository({required super.database, required super.userId})
-    : super(remote: InMemoryFocusRemote(), cloudSyncEnabled: false);
+  _CountingFocusRepository({required super.database, required super.userId});
 
   int dashboardMetricSubscriptions = 0;
 
@@ -34,11 +33,7 @@ void main() {
   testWidgets('计划页对看板指标只订阅一次', (tester) async {
     final database = PactaDatabase(NativeDatabase.memory());
     addTearDown(database.close);
-    final tasks = LocalTaskRepository(
-      database: database,
-      userId: _user,
-      remote: InMemoryTaskRemote(),
-    );
+    final tasks = LocalTaskRepository(database: database, userId: _user);
     final focus = _CountingFocusRepository(database: database, userId: _user);
     for (var index = 0; index < 5; index++) {
       final goal = await tasks.createGoal(

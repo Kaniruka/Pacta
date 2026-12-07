@@ -24,11 +24,7 @@ void main() {
 
   setUp(() {
     database = PactaDatabase(NativeDatabase.memory());
-    tasks = LocalTaskRepository(
-      database: database,
-      userId: _user,
-      remote: InMemoryTaskRemote(),
-    );
+    tasks = LocalTaskRepository(database: database, userId: _user);
   });
 
   tearDown(() async {

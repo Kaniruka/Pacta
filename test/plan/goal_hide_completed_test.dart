@@ -26,17 +26,8 @@ class _Harness {
     final database = PactaDatabase(NativeDatabase.memory());
     return _Harness(
       database,
-      LocalTaskRepository(
-        database: database,
-        userId: _user,
-        remote: InMemoryTaskRemote(),
-      ),
-      LocalFocusRepository(
-        database: database,
-        userId: _user,
-        remote: InMemoryFocusRemote(),
-        cloudSyncEnabled: false,
-      ),
+      LocalTaskRepository(database: database, userId: _user),
+      LocalFocusRepository(database: database, userId: _user),
     );
   }
 
@@ -49,17 +40,8 @@ class _Harness {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     // 每次挂载都按同一份数据库新建仓储，等价于"关掉应用再打开"。
-    final wired = LocalTaskRepository(
-      database: database,
-      userId: _user,
-      remote: InMemoryTaskRemote(),
-    );
-    final wiredFocus = LocalFocusRepository(
-      database: database,
-      userId: _user,
-      remote: InMemoryFocusRemote(),
-      cloudSyncEnabled: false,
-    );
+    final wired = LocalTaskRepository(database: database, userId: _user);
+    final wiredFocus = LocalFocusRepository(database: database, userId: _user);
     await tester.pumpWidget(
       PactaApp(
         authRepository: FakeAuthRepository()..signedInUser = _user,

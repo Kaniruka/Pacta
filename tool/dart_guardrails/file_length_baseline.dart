@@ -10,10 +10,10 @@ const int defaultMaxProductionFileLines = 600;
 const Map<String, int> productionFileLengthBaseline = <String, int>{
   'lib/src/board/board_page.dart': 681,
   'lib/src/board/focus_national_calendar_card.dart': 1949,
-  'lib/src/calendar/calendar_repository.dart': 1133,
+  'lib/src/calendar/calendar_repository.dart': 664,
   'lib/src/focus/chain_signals_card.dart': 809,
   'lib/src/focus/focus_chain_page.dart': 2724,
-  'lib/src/focus/focus_repository.dart': 3655,
+  'lib/src/focus/focus_repository.dart': 1019,
   'lib/src/focus/focus_session_pages.dart': 1165,
   'lib/src/national_focus/national_focus_ai_analysis_page.dart': 1868,
   'lib/src/national_focus/national_focus_failure_pages.dart': 1469,
@@ -21,7 +21,7 @@ const Map<String, int> productionFileLengthBaseline = <String, int>{
   'lib/src/national_focus/national_focus_group_widgets.dart': 797,
   'lib/src/national_focus/national_focus_icons.dart': 1372,
   'lib/src/national_focus/national_focus_library_page.dart': 1495,
-  'lib/src/national_focus/national_focus_repository.dart': 4092,
+  'lib/src/national_focus/national_focus_repository.dart': 747,
   'lib/src/national_focus/national_focus_shared_widgets.dart': 1132,
   'lib/src/national_focus/national_focus_strengthening_page.dart': 727,
   'lib/src/national_focus/national_focus_tree_page.dart': 3155,
@@ -40,6 +40,5 @@ const Map<String, int> productionFileLengthBaseline = <String, int>{
   'lib/src/sync/cloud_snapshot_repository.dart': 2427,
   'lib/src/sync/cloud_sync_card.dart': 1691,
   'lib/src/tasks/task_database.dart': 853,
-  'lib/src/tasks/task_repository.dart': 1094,
   'lib/src/ui/pacta_hold_action_reorder.dart': 608,
 };

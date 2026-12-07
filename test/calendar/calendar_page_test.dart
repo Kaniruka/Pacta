@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,17 +11,14 @@ import '../support/fake_calendar_provider.dart';
 
 void main() {
   late PactaDatabase database;
-  late InMemoryCalendarRemote remote;
   late LocalCalendarRepository repository;
 
   setUp(() {
     database = PactaDatabase(NativeDatabase.memory());
-    remote = InMemoryCalendarRemote();
     repository = LocalCalendarRepository(
       database: database,
       userId: 'user-a',
       provider: FakeCalendarProvider.unsupported(),
-      remote: remote,
     );
   });
 
@@ -60,7 +58,6 @@ void main() {
         sources: const [],
         permission: CalendarPermissionState.granted,
       ),
-      remote: remote,
     );
 
     await tester.pumpWidget(
@@ -88,7 +85,6 @@ void main() {
         sources: const [],
         permission: CalendarPermissionState.denied,
       ),
-      remote: remote,
     );
 
     await tester.pumpWidget(
@@ -110,18 +106,18 @@ void main() {
   testWidgets('Windows keeps synced cache visible without a refresh control', (
     tester,
   ) async {
-    await remote.upsertSources(
-      userId: 'user-a',
-      sources: const [
-        CalendarSource(
-          id: 'stale-source',
-          displayName: '未更新的日历',
-          timeZoneId: 'Asia/Shanghai',
-          isStale: true,
-        ),
-      ],
-    );
-    await repository.sync();
+    await database
+        .into(database.localCalendarSources)
+        .insert(
+          LocalCalendarSourcesCompanion.insert(
+            userId: 'user-a',
+            sourceId: 'stale-source',
+            displayName: '未更新的日历',
+            timeZoneId: 'Asia/Shanghai',
+            isStale: const Value(true),
+            updatedAt: DateTime.utc(2026, 9, 25, 8),
+          ),
+        );
 
     await tester.pumpWidget(
       MaterialApp(
@@ -170,7 +166,6 @@ void main() {
       database: database,
       userId: 'user-a',
       provider: provider,
-      remote: remote,
     );
     await repository.requestAccess();
     await repository.importCalendars({'revoked-source'});

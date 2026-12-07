@@ -411,21 +411,16 @@ class _Harness {
     database: database,
     userId: 'repro',
     now: () => now,
-    remote: InMemoryTaskRemote(),
-    cloudSyncEnabled: false,
   );
   late final focus = LocalFocusRepository(
     database: database,
     userId: 'repro',
     now: () => now,
     monotonicNow: () => monotonic,
-    remote: InMemoryFocusRemote(),
-    cloudSyncEnabled: false,
   );
   late final tree = LocalNationalFocusRepository(
     database: database,
     userId: 'repro',
-    cloudSyncEnabled: false,
   );
 
   void advance(Duration delta) {

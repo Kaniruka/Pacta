@@ -19,7 +19,6 @@ void main() {
     repository = LocalNationalFocusRepository(
       database: database,
       userId: 'group-user',
-      cloudSyncEnabled: false,
       now: () => now,
     );
   });
@@ -1342,7 +1341,6 @@ void main() {
       final other = LocalNationalFocusRepository(
         database: database,
         userId: 'other-user',
-        cloudSyncEnabled: false,
         now: () => now,
       );
       addTearDown(other.dispose);
@@ -1363,7 +1361,6 @@ void main() {
       repository = LocalNationalFocusRepository(
         database: database,
         userId: 'group-user',
-        cloudSyncEnabled: false,
         now: () => now,
       );
 

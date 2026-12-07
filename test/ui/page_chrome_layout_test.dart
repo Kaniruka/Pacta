@@ -110,12 +110,7 @@ void main() {
       useTestView(tester, const Size(360, 800));
       final database = openTestDatabase();
       const user = 'guard-precedent-page';
-      final focus = LocalFocusRepository(
-        database: database,
-        userId: user,
-        remote: InMemoryFocusRemote(),
-        cloudSyncEnabled: false,
-      );
+      final focus = LocalFocusRepository(database: database, userId: user);
       try {
         await focus.createPrecedentRule(text: '允许短暂起身接水');
         await tester.pumpWidget(
@@ -320,15 +315,11 @@ void main() {
       final tasks = LocalTaskRepository(
         database: database,
         userId: user,
-        remote: InMemoryTaskRemote(),
-        cloudSyncEnabled: false,
         now: () => now,
       );
       final focus = LocalFocusRepository(
         database: database,
         userId: user,
-        remote: InMemoryFocusRemote(),
-        cloudSyncEnabled: false,
         now: () => now,
       );
       final pinnedGoal = await tasks.createGoal(
@@ -403,7 +394,6 @@ void main() {
       final repository = LocalNationalFocusRepository(
         database: database,
         userId: 'guard-long-screen',
-        cloudSyncEnabled: false,
         now: () => DateTime.utc(2026, 11, 25, 9),
       );
       try {

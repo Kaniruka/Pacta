@@ -18,7 +18,6 @@ void main() {
     final repository = LocalNationalFocusRepository(
       database: database,
       userId: 'national-focus-android-gesture-fixture',
-      cloudSyncEnabled: false,
       now: () => DateTime.utc(2026, 9, 25, 10),
     );
     final fixture = await NationalFocusReferenceFixture.load();

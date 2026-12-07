@@ -12,7 +12,6 @@ import '../support/focus_session_seed.dart';
 /// 同一段 UTC 时间在夏令时切换前后可能落在不同的本地日期。
 void main() {
   late PactaDatabase database;
-  late InMemoryFocusRemote focusRemote;
   late LocalFocusRepository focus;
   late LocalTaskRepository tasks;
   late String taskId;
@@ -20,17 +19,14 @@ void main() {
 
   setUp(() async {
     database = PactaDatabase(NativeDatabase.memory());
-    focusRemote = InMemoryFocusRemote();
     tasks = LocalTaskRepository(
       database: database,
       userId: 'user-a',
-      remote: InMemoryTaskRemote(),
       now: () => now,
     );
     focus = LocalFocusRepository(
       database: database,
       userId: 'user-a',
-      remote: focusRemote,
       now: () => now,
     );
     final goal = await tasks.createGoal(

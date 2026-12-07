@@ -10,8 +10,6 @@ import '../support/focus_session_seed.dart';
 
 void main() {
   late PactaDatabase database;
-  late InMemoryTaskRemote taskRemote;
-  late InMemoryFocusRemote focusRemote;
   late LocalTaskRepository taskRepository;
   late LocalFocusRepository focusRepository;
   late DateTime wallTime;
@@ -25,18 +23,14 @@ void main() {
     monotonicTime = Duration.zero;
     database = PactaDatabase(NativeDatabase.memory());
     databases.add(database);
-    taskRemote = InMemoryTaskRemote();
-    focusRemote = InMemoryFocusRemote();
     taskRepository = LocalTaskRepository(
       database: database,
       userId: 'clock-user',
-      remote: taskRemote,
       now: () => wallTime,
     );
     taskRepositories.add(taskRepository);
     focusRepository = _newFocusRepository(
       database: database,
-      remote: focusRemote,
       wallTime: () => wallTime,
       monotonicTime: () => monotonicTime,
       register: focusRepositories.add,
@@ -293,7 +287,6 @@ void main() {
     monotonicTime = Duration.zero;
     focusRepository = _newFocusRepository(
       database: database,
-      remote: focusRemote,
       wallTime: () => wallTime,
       monotonicTime: () => monotonicTime,
       register: focusRepositories.add,
@@ -332,7 +325,6 @@ void main() {
     monotonicTime = Duration.zero;
     focusRepository = _newFocusRepository(
       database: database,
-      remote: focusRemote,
       wallTime: () => wallTime,
       monotonicTime: () => monotonicTime,
       register: focusRepositories.add,
@@ -356,7 +348,6 @@ void main() {
 
 LocalFocusRepository _newFocusRepository({
   required PactaDatabase database,
-  required InMemoryFocusRemote remote,
   required DateTime Function() wallTime,
   required Duration Function() monotonicTime,
   required void Function(LocalFocusRepository repository) register,
@@ -364,7 +355,6 @@ LocalFocusRepository _newFocusRepository({
   final repository = LocalFocusRepository(
     database: database,
     userId: 'clock-user',
-    remote: remote,
     now: wallTime,
     monotonicNow: monotonicTime,
   );

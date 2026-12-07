@@ -19,19 +19,9 @@ void main() {
 
   test('pins and manual order survive a whole-account round trip', () async {
     final deviceA = PactaDatabase(NativeDatabase.memory());
-    final tasksA = LocalTaskRepository(
-      database: deviceA,
-      userId: 'user-a',
-      remote: InMemoryTaskRemote(),
-      cloudSyncEnabled: false,
-    );
+    final tasksA = LocalTaskRepository(database: deviceA, userId: 'user-a');
     final deviceB = PactaDatabase(NativeDatabase.memory());
-    final tasksB = LocalTaskRepository(
-      database: deviceB,
-      userId: 'user-a',
-      remote: InMemoryTaskRemote(),
-      cloudSyncEnabled: false,
-    );
+    final tasksB = LocalTaskRepository(database: deviceB, userId: 'user-a');
     try {
       final first = await tasksA.createGoal(
         const GoalDraft(title: '甲', classification: TaskClassification.regular),
@@ -92,19 +82,9 @@ void main() {
 
   test('a version 3 payload must carry every goal pin column', () async {
     final deviceA = PactaDatabase(NativeDatabase.memory());
-    final tasksA = LocalTaskRepository(
-      database: deviceA,
-      userId: 'user-a',
-      remote: InMemoryTaskRemote(),
-      cloudSyncEnabled: false,
-    );
+    final tasksA = LocalTaskRepository(database: deviceA, userId: 'user-a');
     final deviceB = PactaDatabase(NativeDatabase.memory());
-    final tasksB = LocalTaskRepository(
-      database: deviceB,
-      userId: 'user-a',
-      remote: InMemoryTaskRemote(),
-      cloudSyncEnabled: false,
-    );
+    final tasksB = LocalTaskRepository(database: deviceB, userId: 'user-a');
     try {
       await tasksA.createGoal(
         const GoalDraft(title: '甲', classification: TaskClassification.regular),

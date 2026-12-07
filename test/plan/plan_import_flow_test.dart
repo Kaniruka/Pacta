@@ -119,8 +119,6 @@ void main() {
         permission: CalendarPermissionState.granted,
         events: [_weeklyMeeting()],
       ),
-      remote: InMemoryCalendarRemote(),
-      cloudSyncEnabled: false,
     );
     final harness = _Harness(
       database,

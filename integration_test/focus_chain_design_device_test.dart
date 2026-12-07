@@ -128,22 +128,15 @@ void main() {
     const userId = 'focus-design-offline-fixture';
     final database = PactaDatabase(NativeDatabase.memory());
     var now = DateTime(2026, 10, 7, 9);
-    final tasks = LocalTaskRepository(
-      database: database,
-      userId: userId,
-      remote: InMemoryTaskRemote(),
-    );
+    final tasks = LocalTaskRepository(database: database, userId: userId);
     final focus = LocalFocusRepository(
       database: database,
       userId: userId,
-      remote: InMemoryFocusRemote(),
-      cloudSyncEnabled: false,
       now: () => now,
     );
     final tree = LocalNationalFocusRepository(
       database: database,
       userId: userId,
-      cloudSyncEnabled: false,
     );
     final signals = ChainSignalsRepository(database: database, userId: userId);
     final longScenario = _scenario == 'long';

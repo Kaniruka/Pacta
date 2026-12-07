@@ -28,7 +28,6 @@ void main() {
     repository = LocalNationalFocusRepository(
       database: database,
       userId: 'group-ui-user',
-      cloudSyncEnabled: false,
       now: () => now,
     );
   });

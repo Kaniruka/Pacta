@@ -22,12 +22,7 @@ void main() {
       userId: 'user-a',
       now: () => DateTime.utc(2026, 11, 15, 1),
     );
-    tasks = LocalTaskRepository(
-      database: database,
-      userId: 'user-a',
-      remote: InMemoryTaskRemote(),
-      cloudSyncEnabled: false,
-    );
+    tasks = LocalTaskRepository(database: database, userId: 'user-a');
   });
 
   tearDown(() async {

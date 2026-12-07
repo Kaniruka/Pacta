@@ -70,30 +70,19 @@ void main() {
           await tester.pumpWidget(
             PactaApp(
               authRepository: auth,
-              taskRepositoryFactory: (userId) => LocalTaskRepository(
-                database: database,
-                userId: userId,
-                remote: InMemoryTaskRemote(),
-                cloudSyncEnabled: false,
-              ),
-              focusRepositoryFactory: (userId) => LocalFocusRepository(
-                database: database,
-                userId: userId,
-                remote: InMemoryFocusRemote(),
-                cloudSyncEnabled: false,
-              ),
+              taskRepositoryFactory: (userId) =>
+                  LocalTaskRepository(database: database, userId: userId),
+              focusRepositoryFactory: (userId) =>
+                  LocalFocusRepository(database: database, userId: userId),
               nationalFocusRepositoryFactory: (userId) =>
                   LocalNationalFocusRepository(
                     database: database,
                     userId: userId,
-                    cloudSyncEnabled: false,
                   ),
               calendarRepositoryFactory: (userId) => LocalCalendarRepository(
                 database: database,
                 userId: userId,
                 provider: const UnsupportedCalendarProvider(),
-                remote: InMemoryCalendarRemote(),
-                cloudSyncEnabled: false,
               ),
               userLifecycleRepositoryFactory: (id) => UserLifecycleRepository(
                 authRepository: auth,
@@ -213,30 +202,19 @@ void main() {
         await tester.pumpWidget(
           PactaApp(
             authRepository: auth,
-            taskRepositoryFactory: (userId) => LocalTaskRepository(
-              database: database,
-              userId: userId,
-              remote: InMemoryTaskRemote(),
-              cloudSyncEnabled: false,
-            ),
-            focusRepositoryFactory: (userId) => LocalFocusRepository(
-              database: database,
-              userId: userId,
-              remote: InMemoryFocusRemote(),
-              cloudSyncEnabled: false,
-            ),
+            taskRepositoryFactory: (userId) =>
+                LocalTaskRepository(database: database, userId: userId),
+            focusRepositoryFactory: (userId) =>
+                LocalFocusRepository(database: database, userId: userId),
             nationalFocusRepositoryFactory: (userId) =>
                 LocalNationalFocusRepository(
                   database: database,
                   userId: userId,
-                  cloudSyncEnabled: false,
                 ),
             calendarRepositoryFactory: (userId) => LocalCalendarRepository(
               database: database,
               userId: userId,
               provider: const UnsupportedCalendarProvider(),
-              remote: InMemoryCalendarRemote(),
-              cloudSyncEnabled: false,
             ),
             userLifecycleRepositoryFactory: (id) => UserLifecycleRepository(
               authRepository: auth,
@@ -318,8 +296,6 @@ void main() {
           final taskSeeder = LocalTaskRepository(
             database: database,
             userId: _userId,
-            remote: InMemoryTaskRemote(),
-            cloudSyncEnabled: false,
           );
           final goal = await taskSeeder.createGoal(
             const GoalDraft(
@@ -344,30 +320,19 @@ void main() {
             await tester.pumpWidget(
               PactaApp(
                 authRepository: auth,
-                taskRepositoryFactory: (userId) => LocalTaskRepository(
-                  database: database,
-                  userId: userId,
-                  remote: InMemoryTaskRemote(),
-                  cloudSyncEnabled: false,
-                ),
-                focusRepositoryFactory: (userId) => LocalFocusRepository(
-                  database: database,
-                  userId: userId,
-                  remote: InMemoryFocusRemote(),
-                  cloudSyncEnabled: false,
-                ),
+                taskRepositoryFactory: (userId) =>
+                    LocalTaskRepository(database: database, userId: userId),
+                focusRepositoryFactory: (userId) =>
+                    LocalFocusRepository(database: database, userId: userId),
                 nationalFocusRepositoryFactory: (userId) =>
                     LocalNationalFocusRepository(
                       database: database,
                       userId: userId,
-                      cloudSyncEnabled: false,
                     ),
                 calendarRepositoryFactory: (userId) => LocalCalendarRepository(
                   database: database,
                   userId: userId,
                   provider: const UnsupportedCalendarProvider(),
-                  remote: InMemoryCalendarRemote(),
-                  cloudSyncEnabled: false,
                 ),
                 userLifecycleRepositoryFactory: (id) => UserLifecycleRepository(
                   authRepository: auth,
@@ -515,8 +480,6 @@ void main() {
             final focusSeeder = LocalFocusRepository(
               database: database,
               userId: _userId,
-              remote: InMemoryFocusRemote(),
-              cloudSyncEnabled: false,
             );
             await focusSeeder.startAppointment(
               taskId: task.id,
@@ -637,30 +600,16 @@ void main() {
       await tester.pumpWidget(
         PactaApp(
           authRepository: auth,
-          taskRepositoryFactory: (userId) => LocalTaskRepository(
-            database: database,
-            userId: userId,
-            remote: InMemoryTaskRemote(),
-            cloudSyncEnabled: false,
-          ),
-          focusRepositoryFactory: (userId) => LocalFocusRepository(
-            database: database,
-            userId: userId,
-            remote: InMemoryFocusRemote(),
-            cloudSyncEnabled: false,
-          ),
+          taskRepositoryFactory: (userId) =>
+              LocalTaskRepository(database: database, userId: userId),
+          focusRepositoryFactory: (userId) =>
+              LocalFocusRepository(database: database, userId: userId),
           nationalFocusRepositoryFactory: (userId) =>
-              LocalNationalFocusRepository(
-                database: database,
-                userId: userId,
-                cloudSyncEnabled: false,
-              ),
+              LocalNationalFocusRepository(database: database, userId: userId),
           calendarRepositoryFactory: (userId) => LocalCalendarRepository(
             database: database,
             userId: userId,
             provider: const UnsupportedCalendarProvider(),
-            remote: InMemoryCalendarRemote(),
-            cloudSyncEnabled: false,
           ),
           userLifecycleRepositoryFactory: (id) => UserLifecycleRepository(
             authRepository: auth,

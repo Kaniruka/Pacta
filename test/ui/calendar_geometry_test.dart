@@ -136,15 +136,11 @@ void main() {
       final tasks = LocalTaskRepository(
         database: database,
         userId: user,
-        remote: InMemoryTaskRemote(),
-        cloudSyncEnabled: false,
         now: () => wallTime,
       );
       final focus = LocalFocusRepository(
         database: database,
         userId: user,
-        remote: InMemoryFocusRemote(),
-        cloudSyncEnabled: false,
         now: () => wallTime,
       );
       final schedules = LocalScheduleRepository(
@@ -155,8 +151,6 @@ void main() {
       final nationalFocus = LocalNationalFocusRepository(
         database: database,
         userId: user,
-        remote: InMemoryNationalFocusRemoteDataSource(),
-        cloudSyncEnabled: false,
         now: () => wallTime,
       );
       final goal = await tasks.createGoal(

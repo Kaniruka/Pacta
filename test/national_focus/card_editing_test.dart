@@ -15,7 +15,6 @@ void main() {
       final repository = LocalNationalFocusRepository(
         database: database,
         userId: 'card-edit-fixture',
-        cloudSyncEnabled: false,
         now: () => DateTime.utc(2026, 10, 8, 8),
       );
       addTearDown(() async {
@@ -112,7 +111,6 @@ void main() {
     final repository = LocalNationalFocusRepository(
       database: database,
       userId: 'card-create-fixture',
-      cloudSyncEnabled: false,
     );
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
@@ -157,7 +155,6 @@ void main() {
     final repository = LocalNationalFocusRepository(
       database: database,
       userId: 'card-rename-entry',
-      cloudSyncEnabled: false,
       now: () => DateTime.utc(2026, 11, 13, 10),
     );
     addTearDown(() async {
@@ -217,7 +214,6 @@ void main() {
     final repository = LocalNationalFocusRepository(
       database: database,
       userId: 'card-detail-strengthening',
-      cloudSyncEnabled: false,
       now: () => DateTime.utc(2026, 11, 13, 10),
     );
     addTearDown(() async {

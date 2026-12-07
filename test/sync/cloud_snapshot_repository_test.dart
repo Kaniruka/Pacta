@@ -405,12 +405,7 @@ void main() {
   );
 
   test('pausing focus after preview still rejects an upload despite checkpoint normalization', () async {
-    final tasks = LocalTaskRepository(
-      database: database,
-      userId: 'user-a',
-      remote: InMemoryTaskRemote(),
-      cloudSyncEnabled: false,
-    );
+    final tasks = LocalTaskRepository(database: database, userId: 'user-a');
     final goal = await tasks.createGoal(
       const GoalDraft(
         title: 'Goal',
@@ -427,8 +422,6 @@ void main() {
     final focus = LocalFocusRepository(
       database: database,
       userId: 'user-a',
-      remote: InMemoryFocusRemote(),
-      cloudSyncEnabled: false,
       now: () => now,
       monotonicNow: () => elapsed,
     );
@@ -710,12 +703,7 @@ void main() {
   test(
     'normalizes Goal and Task descriptions when restoring a snapshot',
     () async {
-      final tasks = LocalTaskRepository(
-        database: database,
-        userId: 'user-a',
-        remote: const UnavailableTaskRemoteDataSource(),
-        cloudSyncEnabled: false,
-      );
+      final tasks = LocalTaskRepository(database: database, userId: 'user-a');
       final goal = await tasks.createGoal(
         const GoalDraft(
           title: '本地目标',
@@ -812,12 +800,7 @@ void main() {
   test(
     'rejects unexpected row columns without replacing local tasks',
     () async {
-      final tasks = LocalTaskRepository(
-        database: database,
-        userId: 'user-a',
-        remote: const UnavailableTaskRemoteDataSource(),
-        cloudSyncEnabled: false,
-      );
+      final tasks = LocalTaskRepository(database: database, userId: 'user-a');
       final goal = await tasks.createGoal(
         const GoalDraft(
           title: '保留目标',
@@ -871,17 +854,10 @@ void main() {
   test(
     'rejects a version 2 snapshot that drops the stored preparation length',
     () async {
-      final tasks = LocalTaskRepository(
-        database: database,
-        userId: 'user-a',
-        remote: const UnavailableTaskRemoteDataSource(),
-        cloudSyncEnabled: false,
-      );
+      final tasks = LocalTaskRepository(database: database, userId: 'user-a');
       final focus = LocalFocusRepository(
         database: database,
         userId: 'user-a',
-        remote: InMemoryFocusRemote(),
-        cloudSyncEnabled: false,
         now: () => DateTime.utc(2026, 11, 15, 8),
       );
       final goal = await tasks.createGoal(
@@ -993,17 +969,10 @@ void main() {
   });
 
   test('rejects a version 2 payload whose appointments lost the preparation duration', () async {
-    final tasks = LocalTaskRepository(
-      database: database,
-      userId: 'user-a',
-      remote: const UnavailableTaskRemoteDataSource(),
-      cloudSyncEnabled: false,
-    );
+    final tasks = LocalTaskRepository(database: database, userId: 'user-a');
     final focus = LocalFocusRepository(
       database: database,
       userId: 'user-a',
-      remote: InMemoryFocusRemote(),
-      cloudSyncEnabled: false,
       now: () => DateTime.utc(2026, 11, 15, 8),
     );
     final goal = await tasks.createGoal(
@@ -1076,12 +1045,7 @@ void main() {
   });
 
   test('rejects another users rows before any local replacement', () async {
-    final tasks = LocalTaskRepository(
-      database: database,
-      userId: 'user-a',
-      remote: const UnavailableTaskRemoteDataSource(),
-      cloudSyncEnabled: false,
-    );
+    final tasks = LocalTaskRepository(database: database, userId: 'user-a');
     final goal = await tasks.createGoal(
       const GoalDraft(
         title: '本地目标',

@@ -66,13 +66,11 @@ void main() {
     taskRepository = LocalTaskRepository(
       database: database,
       userId: 'clock-review-ui-user',
-      remote: InMemoryTaskRemote(),
       now: () => wallTime,
     );
     focusRepository = LocalFocusRepository(
       database: database,
       userId: 'clock-review-ui-user',
-      remote: InMemoryFocusRemote(),
       now: () => wallTime,
       monotonicNow: () => monotonicTime,
     );

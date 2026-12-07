@@ -132,11 +132,9 @@ void main() {
     ) async {
       final database = openTestDatabase();
       addTearDown(database.close);
-      final remote = InMemoryTaskRemote();
       final cachedTasks = LocalTaskRepository(
         database: database,
         userId: 'user@example.com',
-        remote: remote,
       );
       addTearDown(cachedTasks.dispose);
       await cachedTasks.createGoal(
@@ -150,11 +148,8 @@ void main() {
         ..signInError = StateError('Invalid login credentials');
       final app = PactaApp(
         authRepository: auth,
-        taskRepositoryFactory: (userId) => LocalTaskRepository(
-          database: database,
-          userId: userId,
-          remote: remote,
-        ),
+        taskRepositoryFactory: (userId) =>
+            LocalTaskRepository(database: database, userId: userId),
       );
       await tester.pumpWidget(app);
       await tester.pumpAndSettle();

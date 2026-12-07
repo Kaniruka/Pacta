@@ -443,20 +443,11 @@ class _BoardHarness {
   static Future<_BoardHarness> open(PactaDatabase database) async {
     return _BoardHarness(
       database: database,
-      tasks: LocalTaskRepository(
-        database: database,
-        userId: userId,
-        remote: InMemoryTaskRemote(),
-      ),
-      focus: LocalFocusRepository(
-        database: database,
-        userId: userId,
-        remote: InMemoryFocusRemote(),
-      ),
+      tasks: LocalTaskRepository(database: database, userId: userId),
+      focus: LocalFocusRepository(database: database, userId: userId),
       nationalFocus: LocalNationalFocusRepository(
         database: database,
         userId: userId,
-        remote: InMemoryNationalFocusRemoteDataSource(),
       ),
     );
   }

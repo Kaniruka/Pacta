@@ -32,20 +32,16 @@ void main() {
       final tasks = LocalTaskRepository(
         database: database,
         userId: user,
-        remote: InMemoryTaskRemote(),
         now: () => now,
       );
-      final remote = InMemoryFocusRemote();
       final focus = LocalFocusRepository(
         database: database,
         userId: user,
-        remote: remote,
         now: () => now,
       );
       final tree = LocalNationalFocusRepository(
         database: database,
         userId: user,
-        cloudSyncEnabled: false,
         now: () => now,
       );
       final goal = await tasks.createGoal(
@@ -272,23 +268,19 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     final database = PactaDatabase(NativeDatabase.memory());
     final now = DateTime(2026, 11, 12, 10);
-    final remote = InMemoryFocusRemote();
     final tasks = LocalTaskRepository(
       database: database,
       userId: 'readable',
-      remote: InMemoryTaskRemote(),
       now: () => now,
     );
     final focus = LocalFocusRepository(
       database: database,
       userId: 'readable',
-      remote: remote,
       now: () => now,
     );
     final tree = LocalNationalFocusRepository(
       database: database,
       userId: 'readable',
-      cloudSyncEnabled: false,
       now: () => now,
     );
     final goal = await tasks.createGoal(
@@ -385,19 +377,16 @@ void main() {
     final taskRepository = LocalTaskRepository(
       database: database,
       userId: 'user@example.com',
-      remote: InMemoryTaskRemote(),
       now: () => now,
     );
     final focusRepository = LocalFocusRepository(
       database: database,
       userId: 'user@example.com',
-      remote: InMemoryFocusRemote(),
       now: () => now,
     );
     final nationalFocusRepository = LocalNationalFocusRepository(
       database: database,
       userId: 'user@example.com',
-      remote: InMemoryNationalFocusRemoteDataSource(),
       now: () => now,
     );
     final goal = await taskRepository.createGoal(
@@ -506,18 +495,15 @@ void main() {
     final taskRepository = LocalTaskRepository(
       database: database,
       userId: 'user@example.com',
-      remote: InMemoryTaskRemote(),
       now: () => fixtureNow,
     );
     final focusRepository = LocalFocusRepository(
       database: database,
       userId: 'user@example.com',
-      remote: InMemoryFocusRemote(),
     );
     final nationalFocusRepository = LocalNationalFocusRepository(
       database: database,
       userId: 'user@example.com',
-      remote: InMemoryNationalFocusRemoteDataSource(),
     );
     final longGoalTitle = List.filled(8, '用于验证长目标名称显示高度的文字').join();
     final longTaskTitle = List.filled(10, '用于验证长任务名称不会撑高看板的文字').join();
@@ -628,20 +614,16 @@ void main() {
     final tasks = LocalTaskRepository(
       database: database,
       userId: user,
-      remote: InMemoryTaskRemote(),
       now: () => now,
     );
     final focus = LocalFocusRepository(
       database: database,
       userId: user,
-      remote: InMemoryFocusRemote(),
       now: () => now,
-      cloudSyncEnabled: false,
     );
     final tree = LocalNationalFocusRepository(
       database: database,
       userId: user,
-      cloudSyncEnabled: false,
       now: () => now,
     );
     final goal = await tasks.createGoal(
@@ -732,15 +714,12 @@ void main() {
     final tasks = LocalTaskRepository(
       database: database,
       userId: user,
-      remote: InMemoryTaskRemote(),
       now: () => now,
     );
     final focus = LocalFocusRepository(
       database: database,
       userId: user,
-      remote: InMemoryFocusRemote(),
       now: () => now,
-      cloudSyncEnabled: false,
     );
     // 广播流：看板与常驻的国策树页会各自订阅同一份卡片投影。
     final cards = StreamController<List<NationalFocusCard>>.broadcast();

@@ -19,8 +19,6 @@ void main() {
     repository = LocalTaskRepository(
       database: database,
       userId: 'user-a',
-      remote: InMemoryTaskRemote(),
-      cloudSyncEnabled: false,
       now: () => clock = clock.add(const Duration(seconds: 1)),
     );
   });
@@ -129,12 +127,7 @@ void main() {
       throwsArgumentError,
     );
 
-    final otherUser = LocalTaskRepository(
-      database: database,
-      userId: 'user-b',
-      remote: InMemoryTaskRemote(),
-      cloudSyncEnabled: false,
-    );
+    final otherUser = LocalTaskRepository(database: database, userId: 'user-b');
     addTearDown(otherUser.dispose);
     await expectLater(
       otherUser.reorderTasks(parent.id, const []),
@@ -161,12 +154,7 @@ void main() {
       second.id,
     ]);
 
-    final reopened = LocalTaskRepository(
-      database: database,
-      userId: 'user-a',
-      remote: InMemoryTaskRemote(),
-      cloudSyncEnabled: false,
-    );
+    final reopened = LocalTaskRepository(database: database, userId: 'user-a');
     addTearDown(reopened.dispose);
     expect((await reopened.getGoals()).map((item) => item.id).toList(), [
       third.id,

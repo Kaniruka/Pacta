@@ -28,12 +28,10 @@ void main() {
     final taskRepository = LocalTaskRepository(
       database: database,
       userId: _userId,
-      remote: InMemoryTaskRemote(),
     );
     final focusRepository = LocalFocusRepository(
       database: database,
       userId: _userId,
-      remote: InMemoryFocusRemote(),
     );
     final goal = await taskRepository.createGoal(
       const GoalDraft(

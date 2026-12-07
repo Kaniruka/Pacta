@@ -83,7 +83,6 @@ void main() {
       final tree = LocalNationalFocusRepository(
         database: database,
         userId: _userId,
-        cloudSyncEnabled: false,
         now: () => now,
       );
       try {
@@ -153,7 +152,6 @@ void main() {
     final tree = LocalNationalFocusRepository(
       database: database,
       userId: _userId,
-      cloudSyncEnabled: false,
       now: () => now,
     );
     try {
@@ -225,7 +223,6 @@ void main() {
     final tree = LocalNationalFocusRepository(
       database: database,
       userId: _userId,
-      cloudSyncEnabled: false,
       now: () => now,
     );
     try {

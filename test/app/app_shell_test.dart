@@ -140,8 +140,6 @@ void main() {
           (userId) => LocalTaskRepository(
             database: database,
             userId: userId,
-            remote: InMemoryTaskRemote(),
-            cloudSyncEnabled: false,
             now: () => clock,
             lifecycleAccess: LocalUserLifecycleAccess(
               database: database,
@@ -153,8 +151,6 @@ void main() {
           (userId) => LocalFocusRepository(
             database: database,
             userId: userId,
-            remote: InMemoryFocusRemote(),
-            cloudSyncEnabled: false,
             now: () => clock,
             lifecycleAccess: LocalUserLifecycleAccess(
               database: database,
@@ -166,7 +162,6 @@ void main() {
           (userId) => LocalNationalFocusRepository(
             database: database,
             userId: userId,
-            cloudSyncEnabled: false,
             now: () => clock,
             lifecycleAccess: LocalUserLifecycleAccess(
               database: database,

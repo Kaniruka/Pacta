@@ -1,78 +1,11 @@
 import 'dart:async';
 
 import 'package:drift/drift.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../auth/user_lifecycle.dart';
 import '../tasks/task_database.dart';
 import 'calendar_models.dart';
 import 'calendar_provider.dart';
-
-class CalendarRemoteSnapshot {
-  const CalendarRemoteSnapshot({
-    this.sources = const [],
-    this.events = const [],
-  });
-
-  final List<CalendarSource> sources;
-  final List<CalendarEventOccurrence> events;
-}
-
-abstract interface class CalendarRemoteDataSource {
-  Future<CalendarRemoteSnapshot> pull({required String userId});
-  Future<void> upsertSources({
-    required String userId,
-    required List<CalendarSource> sources,
-  });
-  Future<void> upsertEvents({
-    required String userId,
-    required List<CalendarEventOccurrence> events,
-  });
-  Future<void> deleteSources({
-    required String userId,
-    required Set<String> sourceIds,
-  });
-  Future<void> deleteEvents({
-    required String userId,
-    required String sourceId,
-    required Set<String> occurrenceIds,
-  });
-}
-
-class UnavailableCalendarRemoteDataSource implements CalendarRemoteDataSource {
-  const UnavailableCalendarRemoteDataSource();
-
-  StateError _notConfigured() => StateError('当前未配置 Supabase，日历块将先保存在本机。');
-
-  @override
-  Future<CalendarRemoteSnapshot> pull({required String userId}) async =>
-      throw _notConfigured();
-
-  @override
-  Future<void> upsertSources({
-    required String userId,
-    required List<CalendarSource> sources,
-  }) async => throw _notConfigured();
-
-  @override
-  Future<void> upsertEvents({
-    required String userId,
-    required List<CalendarEventOccurrence> events,
-  }) async => throw _notConfigured();
-
-  @override
-  Future<void> deleteSources({
-    required String userId,
-    required Set<String> sourceIds,
-  }) async => throw _notConfigured();
-
-  @override
-  Future<void> deleteEvents({
-    required String userId,
-    required String sourceId,
-    required Set<String> occurrenceIds,
-  }) async => throw _notConfigured();
-}
 
 abstract interface class CalendarRepository {
   Future<CalendarImportState> loadImportState();
@@ -97,7 +30,7 @@ abstract interface class CalendarRepository {
     required DateTime from,
     required DateTime to,
   });
-  Future<void> sync();
+  Future<void> refreshLocalSources();
   Future<void> dispose();
 }
 
@@ -145,7 +78,7 @@ class UnavailableCalendarRepository implements CalendarRepository {
   }
 
   @override
-  Future<void> sync() async => throw StateError('当前日历同步未配置。');
+  Future<void> refreshLocalSources() async {}
 
   @override
   Future<void> dispose() async {}
@@ -156,8 +89,6 @@ class LocalCalendarRepository implements CalendarRepository {
     required this.database,
     required this.userId,
     required this.provider,
-    required this.remote,
-    this.cloudSyncEnabled = true,
     UserLifecycleAccess? lifecycleAccess,
     DateTime Function()? now,
   }) : lifecycleAccess =
@@ -167,8 +98,6 @@ class LocalCalendarRepository implements CalendarRepository {
   final PactaDatabase database;
   final String userId;
   final CalendarProvider provider;
-  final CalendarRemoteDataSource remote;
-  final bool cloudSyncEnabled;
   final UserLifecycleAccess lifecycleAccess;
   final DateTime Function() _now;
   final _changes = StreamController<void>.broadcast();
@@ -224,10 +153,7 @@ class LocalCalendarRepository implements CalendarRepository {
       throw UnsupportedError('请在 Android 设备上选择系统日历。');
     }
     if (sourceIds.isEmpty) {
-      return CalendarImportResult(
-        importedOccurrences: 0,
-        synced: cloudSyncEnabled,
-      );
+      return const CalendarImportResult(importedOccurrences: 0, synced: false);
     }
     CalendarPermissionState permission;
     try {
@@ -270,12 +196,7 @@ class LocalCalendarRepository implements CalendarRepository {
     });
     await _publish();
 
-    var synced = cloudSyncEnabled;
-    try {
-      await sync();
-    } catch (_) {
-      synced = false;
-    }
+    await refreshLocalSources();
     final range = _readRange();
     final eventRows = await (database.select(
       database.localCalendarBlocks,
@@ -291,7 +212,7 @@ class LocalCalendarRepository implements CalendarRepository {
     final currentSources = await _selectedSources();
     return CalendarImportResult(
       importedOccurrences: importedCount,
-      synced: synced,
+      synced: false,
       isStale: currentSources.any(
         (source) => sourceIds.contains(source.id) && source.isStale,
       ),
@@ -335,27 +256,8 @@ class LocalCalendarRepository implements CalendarRepository {
     };
     if (selectedIds.isEmpty) return;
 
-    if (!cloudSyncEnabled) {
-      await database.transaction(() => _deleteLocalSourceRows(selectedIds));
-      await _publish();
-      return;
-    }
-
-    await database.transaction(() async {
-      for (final sourceId in selectedIds) {
-        await _markSourceDeleted(sourceId);
-      }
-    });
+    await database.transaction(() => _deleteLocalSourceRows(selectedIds));
     await _publish();
-    try {
-      await remote.deleteSources(userId: userId, sourceIds: selectedIds);
-      await _deleteLocalSourceRows(selectedIds);
-      await _publish();
-    } catch (_) {
-      await _setSourcesStale(selectedIds);
-      await _publish();
-      rethrow;
-    }
   }
 
   @override
@@ -430,85 +332,10 @@ class LocalCalendarRepository implements CalendarRepository {
   }
 
   @override
-  Future<void> sync() async {
+  Future<void> refreshLocalSources() async {
     if (await lifecycleAccess.isSuspended()) return;
-    if (!cloudSyncEnabled) {
-      if (provider.isSupported) await _refreshSelectedSources();
-      await _publish();
-      return;
-    }
-    final refreshedEvents = provider.isSupported
-        ? await _refreshSelectedSources()
-        : <String, List<CalendarEventOccurrence>>{};
-    final failedSourceIds = provider.isSupported
-        ? (await _selectedSources())
-              .where((source) => source.isStale)
-              .map((source) => source.id)
-              .toSet()
-        : <String>{};
-
-    try {
-      final before = await remote.pull(userId: userId);
-      final localRows = await _localSourceRows();
-      final removedSourceIds = {
-        for (final row in localRows)
-          if (row.isDeleted) row.sourceId,
-      };
-      if (removedSourceIds.isNotEmpty) {
-        await remote.deleteSources(userId: userId, sourceIds: removedSourceIds);
-      }
-
-      if (provider.isSupported) {
-        final activeSources = await _selectedSources();
-        if (activeSources.isNotEmpty) {
-          await remote.upsertSources(userId: userId, sources: activeSources);
-        }
-        final range = _readRange();
-        for (final entry in refreshedEvents.entries) {
-          final sourceId = entry.key;
-          final current = entry.value;
-          final currentIds = {
-            for (final event in current)
-              if (_overlaps(event, range.from, range.to)) event.occurrenceId,
-          };
-          final obsoleteIds = {
-            for (final event in before.events)
-              if (event.sourceId == sourceId &&
-                  _overlaps(event, range.from, range.to) &&
-                  !currentIds.contains(event.occurrenceId))
-                event.occurrenceId,
-          };
-          if (obsoleteIds.isNotEmpty) {
-            await remote.deleteEvents(
-              userId: userId,
-              sourceId: sourceId,
-              occurrenceIds: obsoleteIds,
-            );
-          }
-          final eventsToUpload = current
-              .where((event) => _overlaps(event, range.from, range.to))
-              .toList();
-          if (eventsToUpload.isNotEmpty) {
-            await remote.upsertEvents(userId: userId, events: eventsToUpload);
-          }
-        }
-      }
-
-      final snapshot = await remote.pull(userId: userId);
-      await _applyRemoteSnapshot(
-        snapshot,
-        failedSourceIds: failedSourceIds,
-        removedSourceIds: removedSourceIds,
-      );
-      if (removedSourceIds.isNotEmpty) {
-        await _deleteLocalSourceRows(removedSourceIds);
-      }
-      await _publish();
-    } catch (_) {
-      await _setVisibleSourcesStale();
-      await _publish();
-      rethrow;
-    }
+    if (provider.isSupported) await _refreshSelectedSources();
+    await _publish();
   }
 
   Future<Map<String, List<CalendarEventOccurrence>>>
@@ -617,79 +444,6 @@ class LocalCalendarRepository implements CalendarRepository {
     }
   }
 
-  Future<void> _applyRemoteSnapshot(
-    CalendarRemoteSnapshot snapshot, {
-    required Set<String> failedSourceIds,
-    required Set<String> removedSourceIds,
-  }) async {
-    final remoteSources = [
-      for (final source in snapshot.sources)
-        if (!removedSourceIds.contains(source.id)) source,
-    ];
-    final remoteSourceIds = {for (final source in remoteSources) source.id};
-    final existingRows = await _localSourceRows();
-    final existingById = {
-      for (final source in existingRows) source.sourceId: source,
-    };
-
-    await database.transaction(() async {
-      for (final source in remoteSources) {
-        final existing = existingById[source.id];
-        await _saveSource(
-          source,
-          isSelected: existing?.isSelected ?? false,
-          isStale: failedSourceIds.contains(source.id) || source.isStale,
-          isDeleted: false,
-          updatedAt: _now().toUtc(),
-        );
-      }
-
-      for (final existing in existingRows) {
-        if (existing.isDeleted ||
-            removedSourceIds.contains(existing.sourceId)) {
-          continue;
-        }
-        if (!remoteSourceIds.contains(existing.sourceId) &&
-            !(existing.isSelected &&
-                failedSourceIds.contains(existing.sourceId))) {
-          await _deleteLocalSourceRows({existing.sourceId});
-        }
-      }
-
-      for (final sourceId in remoteSourceIds) {
-        if (failedSourceIds.contains(sourceId)) continue;
-        final remoteEvents = snapshot.events
-            .where((event) => event.sourceId == sourceId)
-            .toList();
-        final remoteOccurrenceIds = {
-          for (final event in remoteEvents) event.occurrenceId,
-        };
-        final localEvents =
-            await (database.select(database.localCalendarBlocks)..where(
-                  (event) =>
-                      event.userId.equals(userId) &
-                      event.sourceId.equals(sourceId),
-                ))
-                .get();
-        for (final localEvent in localEvents) {
-          if (!remoteOccurrenceIds.contains(localEvent.occurrenceId)) {
-            await (database.delete(database.localCalendarBlocks)..where(
-                  (event) =>
-                      event.userId.equals(userId) &
-                      event.sourceId.equals(sourceId) &
-                      event.occurrenceId.equals(localEvent.occurrenceId),
-                ))
-                .go();
-          }
-        }
-        for (final event in remoteEvents) {
-          _validateOccurrence(event);
-          await _saveEvent(event, updatedAt: _now().toUtc());
-        }
-      }
-    });
-  }
-
   ({DateTime from, DateTime to}) _readRange() {
     final now = _now();
     final today = DateTime(now.year, now.month, now.day);
@@ -736,15 +490,6 @@ class LocalCalendarRepository implements CalendarRepository {
 
   Future<void> _setSelectedSourcesStale() async {
     final sources = await _selectedSourceRows();
-    await _setSourcesStale({for (final source in sources) source.sourceId});
-  }
-
-  Future<void> _setVisibleSourcesStale() async {
-    final sources = provider.isSupported
-        ? await _selectedSourceRows()
-        : (await _localSourceRows())
-              .where((source) => !source.isDeleted)
-              .toList();
     await _setSourcesStale({for (final source in sources) source.sourceId});
   }
 
@@ -911,220 +656,6 @@ class LocalCalendarRepository implements CalendarRepository {
 
   @override
   Future<void> dispose() async => _changes.close();
-}
-
-class SupabaseCalendarRemoteDataSource implements CalendarRemoteDataSource {
-  SupabaseCalendarRemoteDataSource(this.client);
-
-  final SupabaseClient client;
-
-  @override
-  Future<CalendarRemoteSnapshot> pull({required String userId}) async {
-    final sourceRows = await _selectAll('calendar_sources', userId);
-    final eventRows = await _selectAll('calendar_blocks', userId);
-    return CalendarRemoteSnapshot(
-      sources: [
-        for (final row in sourceRows)
-          CalendarSource(
-            id: row['source_id'] as String,
-            displayName: row['display_name'] as String,
-            timeZoneId: row['time_zone_id'] as String,
-            isStale: row['is_stale'] as bool? ?? false,
-          ),
-      ],
-      events: [for (final row in eventRows) _eventFromJson(row)],
-    );
-  }
-
-  Future<List<Map<String, dynamic>>> _selectAll(
-    String table,
-    String userId,
-  ) async {
-    const pageSize = 500;
-    final rows = <Map<String, dynamic>>[];
-    var offset = 0;
-    while (true) {
-      final page = await client
-          .from(table)
-          .select()
-          .eq('user_id', userId)
-          .order('source_id')
-          .range(offset, offset + pageSize - 1);
-      rows.addAll(page);
-      if (page.length < pageSize) return rows;
-      offset += pageSize;
-    }
-  }
-
-  @override
-  Future<void> upsertSources({
-    required String userId,
-    required List<CalendarSource> sources,
-  }) async {
-    for (var offset = 0; offset < sources.length; offset += 200) {
-      final page = sources.skip(offset).take(200);
-      await client.from('calendar_sources').upsert([
-        for (final source in page)
-          {
-            'user_id': userId,
-            'source_id': source.id,
-            'display_name': source.displayName,
-            'time_zone_id': source.timeZoneId,
-            'is_stale': source.isStale,
-          },
-      ], onConflict: 'user_id,source_id');
-    }
-  }
-
-  @override
-  Future<void> upsertEvents({
-    required String userId,
-    required List<CalendarEventOccurrence> events,
-  }) async {
-    for (var offset = 0; offset < events.length; offset += 200) {
-      final page = events.skip(offset).take(200);
-      await client.from('calendar_blocks').upsert([
-        for (final event in page)
-          {
-            'user_id': userId,
-            'source_id': event.sourceId,
-            'source_event_id': event.sourceEventId,
-            'occurrence_id': event.occurrenceId,
-            'event_identity': event.eventIdentity,
-            'title': event.title,
-            'starts_at': event.startsAt.toUtc().toIso8601String(),
-            'ends_at': event.endsAt.toUtc().toIso8601String(),
-            'is_all_day': event.allDay,
-            'all_day_start_date': event.allDayStartDate,
-            'all_day_end_date_exclusive': event.allDayEndDateExclusive,
-            'availability': event.availability.name,
-            'time_zone_id': event.timeZoneId,
-          },
-      ], onConflict: 'user_id,source_id,occurrence_id');
-    }
-  }
-
-  @override
-  Future<void> deleteSources({
-    required String userId,
-    required Set<String> sourceIds,
-  }) async {
-    if (sourceIds.isEmpty) return;
-    await client
-        .from('calendar_sources')
-        .delete()
-        .eq('user_id', userId)
-        .inFilter('source_id', sourceIds.toList());
-  }
-
-  @override
-  Future<void> deleteEvents({
-    required String userId,
-    required String sourceId,
-    required Set<String> occurrenceIds,
-  }) async {
-    if (occurrenceIds.isEmpty) return;
-    await client
-        .from('calendar_blocks')
-        .delete()
-        .eq('user_id', userId)
-        .eq('source_id', sourceId)
-        .inFilter('occurrence_id', occurrenceIds.toList());
-  }
-
-  CalendarEventOccurrence _eventFromJson(Map<String, dynamic> row) =>
-      CalendarEventOccurrence(
-        sourceId: row['source_id'] as String,
-        sourceEventId: row['source_event_id'] as String,
-        occurrenceId: row['occurrence_id'] as String,
-        eventIdentity: row['event_identity'] as String,
-        title: row['title'] as String,
-        startsAt: DateTime.parse(row['starts_at'] as String).toUtc(),
-        endsAt: DateTime.parse(row['ends_at'] as String).toUtc(),
-        allDay: row['is_all_day'] as bool,
-        allDayStartDate: row['all_day_start_date'] as String?,
-        allDayEndDateExclusive: row['all_day_end_date_exclusive'] as String?,
-        availability: CalendarAvailability.fromName(row['availability']),
-        timeZoneId: row['time_zone_id'] as String,
-      );
-}
-
-class InMemoryCalendarRemote implements CalendarRemoteDataSource {
-  final _sources = <String, Map<String, CalendarSource>>{};
-  final _events = <String, Map<String, CalendarEventOccurrence>>{};
-  bool available = true;
-
-  void _ensureAvailable() {
-    if (!available) throw StateError('Cloud calendar sync is offline.');
-  }
-
-  @override
-  Future<CalendarRemoteSnapshot> pull({required String userId}) async {
-    _ensureAvailable();
-    return CalendarRemoteSnapshot(
-      sources: (_sources[userId] ?? {}).values.toList(),
-      events: (_events[userId] ?? {}).values.toList(),
-    );
-  }
-
-  @override
-  Future<void> upsertSources({
-    required String userId,
-    required List<CalendarSource> sources,
-  }) async {
-    _ensureAvailable();
-    final target = _sources.putIfAbsent(userId, () => {});
-    for (final source in sources) {
-      target[source.id] = CalendarSource(
-        id: source.id,
-        displayName: source.displayName,
-        timeZoneId: source.timeZoneId,
-        isStale: source.isStale,
-      );
-    }
-  }
-
-  @override
-  Future<void> upsertEvents({
-    required String userId,
-    required List<CalendarEventOccurrence> events,
-  }) async {
-    _ensureAvailable();
-    final target = _events.putIfAbsent(userId, () => {});
-    for (final event in events) {
-      target['${event.sourceId}:${event.occurrenceId}'] = event;
-    }
-  }
-
-  @override
-  Future<void> deleteSources({
-    required String userId,
-    required Set<String> sourceIds,
-  }) async {
-    _ensureAvailable();
-    if (sourceIds.isEmpty) return;
-    final sources = _sources[userId];
-    final events = _events[userId];
-    for (final sourceId in sourceIds) {
-      sources?.remove(sourceId);
-      events?.removeWhere((_, event) => event.sourceId == sourceId);
-    }
-  }
-
-  @override
-  Future<void> deleteEvents({
-    required String userId,
-    required String sourceId,
-    required Set<String> occurrenceIds,
-  }) async {
-    _ensureAvailable();
-    final events = _events[userId];
-    events?.removeWhere(
-      (_, event) =>
-          event.sourceId == sourceId &&
-          occurrenceIds.contains(event.occurrenceId),
-    );
-  }
 }
 
 String _dateKey(DateTime date) =>

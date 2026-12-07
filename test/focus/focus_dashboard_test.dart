@@ -10,26 +10,20 @@ import 'package:pacta/src/tasks/task_repository.dart';
 
 void main() {
   late PactaDatabase database;
-  late InMemoryTaskRemote taskRemote;
-  late InMemoryFocusRemote focusRemote;
   late LocalTaskRepository taskRepository;
   late LocalFocusRepository focusRepository;
   var now = DateTime.utc(2026, 9, 22, 8);
 
   setUp(() {
     database = PactaDatabase(NativeDatabase.memory());
-    taskRemote = InMemoryTaskRemote();
-    focusRemote = InMemoryFocusRemote();
     taskRepository = LocalTaskRepository(
       database: database,
       userId: 'user-a',
-      remote: taskRemote,
       now: () => now,
     );
     focusRepository = LocalFocusRepository(
       database: database,
       userId: 'user-a',
-      remote: focusRemote,
       now: () => now,
     );
   });
@@ -173,8 +167,6 @@ void main() {
     );
     final file = File('${directory.path}${Platform.pathSeparator}pacta.sqlite');
     var persistentNow = DateTime.utc(2026, 9, 22, 8);
-    final persistentTaskRemote = InMemoryTaskRemote();
-    final persistentFocusRemote = InMemoryFocusRemote();
     PactaDatabase? persistentDatabase;
     LocalTaskRepository? persistentTaskRepository;
     LocalFocusRepository? persistentFocusRepository;
@@ -184,13 +176,11 @@ void main() {
       persistentTaskRepository = LocalTaskRepository(
         database: persistentDatabase,
         userId: 'user-a',
-        remote: persistentTaskRemote,
         now: () => persistentNow,
       );
       persistentFocusRepository = LocalFocusRepository(
         database: persistentDatabase,
         userId: 'user-a',
-        remote: persistentFocusRemote,
         now: () => persistentNow,
       );
       final goal = await persistentTaskRepository.createGoal(
@@ -225,13 +215,11 @@ void main() {
       persistentTaskRepository = LocalTaskRepository(
         database: persistentDatabase,
         userId: 'user-a',
-        remote: persistentTaskRemote,
         now: () => persistentNow,
       );
       persistentFocusRepository = LocalFocusRepository(
         database: persistentDatabase,
         userId: 'user-a',
-        remote: persistentFocusRemote,
         now: () => persistentNow,
       );
       final afterRestart = await persistentFocusRepository.getDashboardMetrics(

@@ -10,8 +10,6 @@ import '../support/focus_session_seed.dart';
 
 void main() {
   late PactaDatabase database;
-  late InMemoryTaskRemote taskRemote;
-  late InMemoryFocusRemote focusRemote;
   late LocalTaskRepository taskRepository;
   late LocalFocusRepository focusRepository;
   var now = DateTime.utc(2026, 9, 22, 8);
@@ -19,18 +17,14 @@ void main() {
   setUp(() {
     now = DateTime.utc(2026, 9, 22, 8);
     database = PactaDatabase(NativeDatabase.memory());
-    taskRemote = InMemoryTaskRemote();
-    focusRemote = InMemoryFocusRemote();
     taskRepository = LocalTaskRepository(
       database: database,
       userId: 'user-a',
-      remote: taskRemote,
       now: () => now,
     );
     focusRepository = LocalFocusRepository(
       database: database,
       userId: 'user-a',
-      remote: focusRemote,
       now: () => now,
     );
   });
@@ -244,7 +238,6 @@ void main() {
     final otherRepository = LocalFocusRepository(
       database: database,
       userId: 'user-b',
-      remote: focusRemote,
       now: () => now,
     );
     addTearDown(otherRepository.dispose);

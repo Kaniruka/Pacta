@@ -13,7 +13,6 @@ void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   late PactaDatabase database;
   late FakeCalendarProvider provider;
-  late InMemoryCalendarRemote remote;
   late LocalCalendarRepository repository;
   Directory? temporaryDirectory;
 
@@ -59,12 +58,10 @@ void main() {
       sources: [source],
       permission: CalendarPermissionState.granted,
     );
-    remote = InMemoryCalendarRemote();
     repository = LocalCalendarRepository(
       database: database,
       userId: 'user-a',
       provider: provider,
-      remote: remote,
       now: () => now,
     );
   });
@@ -165,7 +162,7 @@ void main() {
         end: DateTime.utc(2026, 9, 25, 12),
       ),
     ];
-    await repository.sync();
+    await repository.refreshLocalSources();
 
     final agenda = await repository.getAgenda(
       from: DateTime.utc(2026, 9, 25),
@@ -177,7 +174,7 @@ void main() {
     expect(agenda.blocks.single.occurrenceId, 'weekly:20260925T090000');
   });
 
-  test('撤掉一个来源会同步删除，但同一活动的另一来源仍保留', () async {
+  test('撤掉一个来源会删除该来源，但同一活动的另一来源仍保留', () async {
     const secondSource = CalendarSource(
       id: 'source-personal',
       displayName: '个人日历',
@@ -207,22 +204,9 @@ void main() {
     await repository.requestAccess();
     await repository.importCalendars({source.id, secondSource.id});
 
-    final secondDatabase = PactaDatabase(NativeDatabase.memory());
-    final secondDevice = LocalCalendarRepository(
-      database: secondDatabase,
-      userId: 'user-a',
-      provider: FakeCalendarProvider.unsupported(),
-      remote: remote,
-      now: () => now,
-    );
-    addTearDown(secondDevice.dispose);
-    addTearDown(secondDatabase.close);
-    await secondDevice.sync();
-
     await repository.removeSources({source.id});
-    await secondDevice.sync();
 
-    final agenda = await secondDevice.getAgenda(
+    final agenda = await repository.getAgenda(
       from: DateTime.utc(2026, 9, 25),
       to: DateTime.utc(2026, 9, 26),
     );
@@ -230,7 +214,7 @@ void main() {
     expect(agenda.blocks.single.sourceIds, [secondSource.id]);
   });
 
-  test('系统日历读取失败时保留缓存并将来源状态同步为未更新', () async {
+  test('系统日历读取失败时保留缓存并将来源状态标记为未更新', () async {
     provider.events = [
       event(
         occurrenceId: 'cached:one',
@@ -244,7 +228,7 @@ void main() {
     await repository.importCalendars({source.id});
 
     provider.failingReadSourceIds.add(source.id);
-    await repository.sync();
+    await repository.refreshLocalSources();
 
     final localState = await repository.loadImportState();
     final localAgenda = await repository.getAgenda(
@@ -254,26 +238,6 @@ void main() {
     expect(localState.importedSources.single.isStale, isTrue);
     expect(localAgenda.isStale, isTrue);
     expect(localAgenda.blocks.single.title, '保留缓存');
-
-    final secondDatabase = PactaDatabase(NativeDatabase.memory());
-    final secondDevice = LocalCalendarRepository(
-      database: secondDatabase,
-      userId: 'user-a',
-      provider: FakeCalendarProvider.unsupported(),
-      remote: remote,
-      now: () => now,
-    );
-    addTearDown(secondDevice.dispose);
-    addTearDown(secondDatabase.close);
-    await secondDevice.sync();
-    final remoteState = await secondDevice.loadImportState();
-    final remoteAgenda = await secondDevice.getAgenda(
-      from: DateTime.utc(2026, 9, 25),
-      to: DateTime.utc(2026, 9, 26),
-    );
-    expect(remoteState.importedSources.single.isStale, isTrue);
-    expect(remoteAgenda.isStale, isTrue);
-    expect(remoteAgenda.blocks.single.title, '保留缓存');
   });
 
   test('撤销读取权限本身不会删除日历缓存', () async {
@@ -290,7 +254,7 @@ void main() {
     await repository.importCalendars({source.id});
     provider.permission = CalendarPermissionState.denied;
 
-    await repository.sync();
+    await repository.refreshLocalSources();
 
     final state = await repository.loadImportState();
     final agenda = await repository.getAgenda(
@@ -354,17 +318,7 @@ void main() {
     expect(agenda.blocks.single.title, '平台未知权限时保留');
   });
 
-  test('关闭云同步时导入与刷新只访问本机，删除本机缓存不访问远端', () async {
-    await repository.dispose();
-    final localOnlyRemote = _CountingCalendarRemote();
-    repository = LocalCalendarRepository(
-      database: database,
-      userId: 'user-a',
-      provider: provider,
-      remote: localOnlyRemote,
-      cloudSyncEnabled: false,
-      now: () => now,
-    );
+  test('导入、刷新与删除均只操作本机缓存', () async {
     provider.events = [
       event(
         occurrenceId: 'local-only-event',
@@ -380,7 +334,6 @@ void main() {
     expect(importResult.synced, isFalse);
     expect(importResult.isStale, isFalse);
     expect(importResult.importedOccurrences, 1);
-    expect(localOnlyRemote.calls, 0);
 
     provider.events = [
       event(
@@ -391,7 +344,7 @@ void main() {
         end: DateTime.utc(2026, 9, 25, 10),
       ),
     ];
-    await repository.sync();
+    await repository.refreshLocalSources();
     final agenda = await repository.getAgenda(
       from: DateTime.utc(2026, 9, 25),
       to: DateTime.utc(2026, 9, 26),
@@ -412,37 +365,6 @@ void main() {
       )..where((row) => row.userId.equals('user-a'))).get(),
       isEmpty,
     );
-    expect(localOnlyRemote.calls, 0);
-  });
-
-  test('离线时保留日历缓存并在连接恢复后完成同步', () async {
-    provider.events = [
-      event(
-        occurrenceId: 'cached:offline',
-        identity: 'cached:offline',
-        title: '离线缓存活动',
-        start: DateTime.utc(2026, 9, 25, 9),
-        end: DateTime.utc(2026, 9, 25, 10),
-      ),
-    ];
-    await repository.requestAccess();
-    await repository.importCalendars({source.id});
-    remote.available = false;
-
-    await expectLater(repository.sync(), throwsStateError);
-
-    final offlineState = await repository.loadImportState();
-    final offlineAgenda = await repository.getAgenda(
-      from: DateTime.utc(2026, 9, 25),
-      to: DateTime.utc(2026, 9, 26),
-    );
-    expect(offlineState.importedSources.single.isStale, isTrue);
-    expect(offlineAgenda.blocks.single.title, '离线缓存活动');
-    expect(offlineAgenda.isStale, isTrue);
-
-    remote.available = true;
-    await repository.sync();
-    expect((await repository.loadImportState()).hasPendingUpdates, isFalse);
   });
 
   test('拒绝日历权限会明确返回状态且不影响已有本地数据', () async {
@@ -472,7 +394,6 @@ void main() {
       database: database,
       userId: 'user-a',
       provider: provider,
-      remote: remote,
       now: () => now,
     );
     provider.events = [
@@ -494,7 +415,6 @@ void main() {
       database: database,
       userId: 'user-a',
       provider: FakeCalendarProvider.unsupported(),
-      remote: remote,
       now: () => now,
     );
 
@@ -505,7 +425,7 @@ void main() {
     expect(agenda.blocks.single.title, '重启后保留');
   });
 
-  test('同步到第二设备后可读取相同来源和活动且不同用户互相隔离', () async {
+  test('本地日历缓存按用户隔离', () async {
     provider.events = [
       event(
         occurrenceId: 'event:one',
@@ -517,91 +437,19 @@ void main() {
     ];
     await repository.requestAccess();
     await repository.importCalendars({source.id});
-    await repository.sync();
 
-    final secondDatabase = PactaDatabase(NativeDatabase.memory());
-    final secondDevice = LocalCalendarRepository(
-      database: secondDatabase,
-      userId: 'user-a',
-      provider: FakeCalendarProvider.unsupported(),
-      remote: remote,
-      now: () => now,
-    );
     final otherUser = LocalCalendarRepository(
-      database: secondDatabase,
+      database: database,
       userId: 'user-b',
       provider: FakeCalendarProvider.unsupported(),
-      remote: remote,
       now: () => now,
     );
-    addTearDown(secondDevice.dispose);
     addTearDown(otherUser.dispose);
-    addTearDown(secondDatabase.close);
 
-    await secondDevice.sync();
-    await otherUser.sync();
-
-    final secondAgenda = await secondDevice.getAgenda(
-      from: DateTime.utc(2026, 9, 25),
-      to: DateTime.utc(2026, 9, 26),
-    );
     final isolatedAgenda = await otherUser.getAgenda(
       from: DateTime.utc(2026, 9, 25),
       to: DateTime.utc(2026, 9, 26),
     );
-    expect(secondAgenda.blocks.single.title, '只读活动');
-    expect(secondAgenda.blocks.single.sourceIds, contains(source.id));
     expect(isolatedAgenda.blocks, isEmpty);
   });
-}
-
-class _CountingCalendarRemote extends InMemoryCalendarRemote {
-  int calls = 0;
-
-  @override
-  Future<CalendarRemoteSnapshot> pull({required String userId}) {
-    calls++;
-    return super.pull(userId: userId);
-  }
-
-  @override
-  Future<void> upsertSources({
-    required String userId,
-    required List<CalendarSource> sources,
-  }) {
-    calls++;
-    return super.upsertSources(userId: userId, sources: sources);
-  }
-
-  @override
-  Future<void> upsertEvents({
-    required String userId,
-    required List<CalendarEventOccurrence> events,
-  }) {
-    calls++;
-    return super.upsertEvents(userId: userId, events: events);
-  }
-
-  @override
-  Future<void> deleteSources({
-    required String userId,
-    required Set<String> sourceIds,
-  }) {
-    calls++;
-    return super.deleteSources(userId: userId, sourceIds: sourceIds);
-  }
-
-  @override
-  Future<void> deleteEvents({
-    required String userId,
-    required String sourceId,
-    required Set<String> occurrenceIds,
-  }) {
-    calls++;
-    return super.deleteEvents(
-      userId: userId,
-      sourceId: sourceId,
-      occurrenceIds: occurrenceIds,
-    );
-  }
 }

@@ -926,8 +926,6 @@ class _Fixture {
     final tasks = LocalTaskRepository(
       database: database,
       userId: userId,
-      remote: InMemoryTaskRemote(),
-      cloudSyncEnabled: false,
       // 排序偏好依赖插件通道；本用例只验卡片间距，直接走内存兜底。
       taskOrderStore: GoalTaskOrderStore(
         preferencesLoader: () async =>
@@ -938,15 +936,11 @@ class _Fixture {
         ? _SuspendedWriteFocusRepository(
             database: database,
             userId: userId,
-            remote: InMemoryFocusRemote(),
-            cloudSyncEnabled: false,
             now: () => clock.value,
           )
         : LocalFocusRepository(
             database: database,
             userId: userId,
-            remote: InMemoryFocusRemote(),
-            cloudSyncEnabled: false,
             now: () => clock.value,
           );
     final goal = await tasks.createGoal(
@@ -990,8 +984,6 @@ class _SuspendedWriteFocusRepository extends LocalFocusRepository {
   _SuspendedWriteFocusRepository({
     required super.database,
     required super.userId,
-    required super.remote,
-    super.cloudSyncEnabled,
     super.now,
   });
 

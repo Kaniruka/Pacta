@@ -66,7 +66,6 @@ void main() {
       now: () => clock,
       database: database,
       userId: userId,
-      cloudSyncEnabled: false,
     );
     final sync = CloudSnapshotRepository(
       database: database,
@@ -109,24 +108,14 @@ void main() {
                 userId: userId,
               ),
           nationalFocusRepositoryFactory: (_) => national,
-          taskRepositoryFactory: (_) => LocalTaskRepository(
-            remote: const UnavailableTaskRemoteDataSource(),
-            database: database,
-            userId: userId,
-            cloudSyncEnabled: false,
-          ),
-          focusRepositoryFactory: (_) => LocalFocusRepository(
-            remote: const UnavailableFocusRemoteDataSource(),
-            database: database,
-            userId: userId,
-            cloudSyncEnabled: false,
-          ),
+          taskRepositoryFactory: (_) =>
+              LocalTaskRepository(database: database, userId: userId),
+          focusRepositoryFactory: (_) =>
+              LocalFocusRepository(database: database, userId: userId),
           calendarRepositoryFactory: (_) => LocalCalendarRepository(
-            remote: const UnavailableCalendarRemoteDataSource(),
             database: database,
             userId: userId,
             provider: const UnsupportedCalendarProvider(),
-            cloudSyncEnabled: false,
           ),
           userLifecycleRepositoryFactory: (_) => UserLifecycleRepository(
             authRepository: SupabaseAuthRepository(client),

@@ -21,7 +21,6 @@ void main() {
     repository = LocalNationalFocusRepository(
       database: database,
       userId: 'user-a',
-      cloudSyncEnabled: false,
     );
   });
 

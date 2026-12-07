@@ -46,12 +46,7 @@ void main() {
         userId: 'reader',
         deviceName: 'test',
       );
-      final tasks = LocalTaskRepository(
-        database: database,
-        userId: 'reader',
-        remote: InMemoryTaskRemote(),
-        cloudSyncEnabled: false,
-      );
+      final tasks = LocalTaskRepository(database: database, userId: 'reader');
       await tasks.createGoal(
         const GoalDraft(
           title: 'Untouched local business',
@@ -63,7 +58,6 @@ void main() {
       final nationalFocus = LocalNationalFocusRepository(
         database: database,
         userId: 'reader',
-        cloudSyncEnabled: false,
       );
       await nationalFocus.settleDueCheckpoints();
       await nationalFocus.dispose();
@@ -179,12 +173,7 @@ void main() {
           userId: 'reader',
           deviceName: 'test',
         );
-        final tasks = LocalTaskRepository(
-          database: database,
-          userId: 'reader',
-          remote: InMemoryTaskRemote(),
-          cloudSyncEnabled: false,
-        );
+        final tasks = LocalTaskRepository(database: database, userId: 'reader');
         final goal = await tasks.createGoal(
           const GoalDraft(
             title: 'Goal',
@@ -199,8 +188,6 @@ void main() {
         final focus = LocalFocusRepository(
           database: database,
           userId: 'reader',
-          remote: InMemoryFocusRemote(),
-          cloudSyncEnabled: false,
           now: () => DateTime.utc(2026, 10, 25),
         );
         String flowId;
@@ -288,12 +275,7 @@ void main() {
         userId: 'reader',
         deviceName: 'test',
       );
-      final tasks = LocalTaskRepository(
-        database: database,
-        userId: 'reader',
-        remote: InMemoryTaskRemote(),
-        cloudSyncEnabled: false,
-      );
+      final tasks = LocalTaskRepository(database: database, userId: 'reader');
       final goal = await tasks.createGoal(
         const GoalDraft(
           title: 'Goal',
@@ -309,8 +291,6 @@ void main() {
       final focus = LocalFocusRepository(
         database: database,
         userId: 'reader',
-        remote: InMemoryFocusRemote(),
-        cloudSyncEnabled: false,
         now: () => now,
       );
       await focus.startSession(
@@ -363,12 +343,7 @@ void main() {
         userId: 'reader',
         deviceName: 'test',
       );
-      final tasks = LocalTaskRepository(
-        database: database,
-        userId: 'reader',
-        remote: InMemoryTaskRemote(),
-        cloudSyncEnabled: false,
-      );
+      final tasks = LocalTaskRepository(database: database, userId: 'reader');
       final goal = await tasks.createGoal(
         const GoalDraft(
           title: 'Goal',
@@ -383,8 +358,6 @@ void main() {
       final focus = LocalFocusRepository(
         database: database,
         userId: 'reader',
-        remote: InMemoryFocusRemote(),
-        cloudSyncEnabled: false,
         now: () => DateTime.utc(2026, 10, 25),
       );
       await focus.startAppointment(
@@ -462,12 +435,7 @@ void main() {
           userId: 'reader',
           deviceName: 'test',
         );
-        final tasks = LocalTaskRepository(
-          database: database,
-          userId: 'reader',
-          remote: InMemoryTaskRemote(),
-          cloudSyncEnabled: false,
-        );
+        final tasks = LocalTaskRepository(database: database, userId: 'reader');
         final goal = await tasks.createGoal(
           const GoalDraft(
             title: 'Goal',
@@ -484,8 +452,6 @@ void main() {
         final focus = LocalFocusRepository(
           database: database,
           userId: 'reader',
-          remote: InMemoryFocusRemote(),
-          cloudSyncEnabled: false,
           now: () => focusNow,
           monotonicNow: () => focusElapsed,
         );
@@ -973,31 +939,16 @@ PactaApp _app(
   authRepository: auth,
   cloudCheckClock: cloudCheckClock,
   focusNotificationService: notificationService,
-  taskRepositoryFactory: (id) => LocalTaskRepository(
-    database: database,
-    userId: id,
-    remote: InMemoryTaskRemote(),
-    cloudSyncEnabled: false,
-  ),
+  taskRepositoryFactory: (id) =>
+      LocalTaskRepository(database: database, userId: id),
   focusRepositoryFactory: (id) =>
-      focusRepository ??
-      LocalFocusRepository(
-        database: database,
-        userId: id,
-        remote: InMemoryFocusRemote(),
-        cloudSyncEnabled: false,
-      ),
-  nationalFocusRepositoryFactory: (id) => LocalNationalFocusRepository(
-    database: database,
-    userId: id,
-    cloudSyncEnabled: false,
-  ),
+      focusRepository ?? LocalFocusRepository(database: database, userId: id),
+  nationalFocusRepositoryFactory: (id) =>
+      LocalNationalFocusRepository(database: database, userId: id),
   calendarRepositoryFactory: (id) => LocalCalendarRepository(
     database: database,
     userId: id,
     provider: const UnsupportedCalendarProvider(),
-    remote: InMemoryCalendarRemote(),
-    cloudSyncEnabled: false,
   ),
   userLifecycleRepositoryFactory: (id) => UserLifecycleRepository(
     authRepository: auth,
