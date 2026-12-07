@@ -159,9 +159,19 @@ class _FakeBaselineGrantRepository implements NationalFocusAiGrantRepository {
           grantLabel: 'Antigravity',
           toolName: 'mutate_personal_memory',
           actionKind: 'write',
-          summary: '写入个人记忆（条目 3 条：低能量日、早晨精力最好、信息流灰区）',
+          summary: '写入个人记忆（条目 3 条：低能量日；早晨精力最好；信息流灰区）',
           snapshotRevision: 45,
           createdAt: now.subtract(const Duration(days: 1)),
+        ),
+        NationalFocusAiAuditLog(
+          id: 'baseline-audit-legacy',
+          grantId: 'baseline-grant-1',
+          grantLabel: 'Antigravity',
+          toolName: 'mutate_personal_memory',
+          actionKind: 'write',
+          summary: '写入个人记忆（条目 2 条：早晨、晚间作息、低能量、社交后恢复）',
+          snapshotRevision: 45,
+          createdAt: now.subtract(const Duration(days: 1, hours: 2)),
         ),
         NationalFocusAiAuditLog(
           id: 'baseline-audit-4',
@@ -1069,6 +1079,15 @@ void main() {
           await settle();
           await shot('my-open-capabilities-log-expanded-$suffix');
           await tester.tap(memoryWriteLog);
+          await settle();
+          final legacyMemoryWriteLog = find.byKey(
+            const ValueKey('national-focus-ai-audit-baseline-audit-legacy'),
+          );
+          await revealInList(capabilitiesPage, legacyMemoryWriteLog);
+          await tester.tap(legacyMemoryWriteLog);
+          await settle();
+          await shot('my-open-capabilities-log-legacy-unnumbered-$suffix');
+          await tester.tap(legacyMemoryWriteLog);
           await settle();
           await revealInList(capabilitiesPage, memoryEntry);
           await waitFor(

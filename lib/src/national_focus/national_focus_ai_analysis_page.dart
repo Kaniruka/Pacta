@@ -723,14 +723,9 @@ class _NationalFocusAiAnalysisPageState
     final active = grant.isActiveAt(now);
     final expired = grant.revokedAt == null && grant.isExpiredAt(now);
     final inactiveLabel = expired ? '已过期' : '已撤销';
-    final configuredPreset = NationalFocusAgentPreset.fromStorage(
-      grant.agentPreset,
-    );
-    final preset = configuredPreset ?? NationalFocusAgentPreset.genericHttp;
-    final showPresetHint =
-        configuredPreset != null &&
-        grant.label.trim().toLowerCase() !=
-            configuredPreset.label.trim().toLowerCase();
+    final preset =
+        NationalFocusAgentPreset.fromStorage(grant.agentPreset) ??
+        NationalFocusAgentPreset.genericHttp;
     final String timeMetaText;
     if (grant.revokedAt != null) {
       timeMetaText =
@@ -803,6 +798,9 @@ class _NationalFocusAiAnalysisPageState
             key: ValueKey('national-focus-ai-revoke-${grant.id}'),
             onPressed: _working ? null : () => _revokeGrant(grant),
             tooltip: '撤销此连接',
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+            padding: EdgeInsets.zero,
             icon: Icon(
               Icons.link_off_outlined,
               size: PactaIconSizes.md,
@@ -813,6 +811,9 @@ class _NationalFocusAiAnalysisPageState
             key: ValueKey('national-focus-ai-delete-${grant.id}'),
             onPressed: _working ? null : () => _deleteGrant(grant),
             tooltip: '删除此记录',
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+            padding: EdgeInsets.zero,
             icon: Icon(
               Icons.delete_outline,
               size: PactaIconSizes.md,
@@ -875,54 +876,44 @@ class _NationalFocusAiAnalysisPageState
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Expanded(
-                      child: Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(
-                            grant.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: PactaFonts.semibold,
-                            ),
-                          ),
-                          if (showPresetHint)
-                            Text(
-                              '(${preset.label})',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: colors.onSurfaceVariant,
-                              ),
-                            ),
-                          if (!active)
-                            PactaStatusBadge(
-                              label: inactiveLabel,
-                              tone: PactaStatusBadgeTone.neutral,
-                            ),
-                        ],
+                    Flexible(
+                      child: Text(
+                        grant.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: PactaFonts.semibold,
+                        ),
                       ),
                     ),
-                    ?memoryMenu,
-                    trailingAction,
+                    if (!active) ...[
+                      const SizedBox(width: PactaSpacing.xs),
+                      PactaStatusBadge(
+                        label: inactiveLabel,
+                        tone: PactaStatusBadgeTone.neutral,
+                      ),
+                    ],
                   ],
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: PactaSpacing.xxs),
                 Semantics(
                   label: metaText,
                   excludeSemantics: true,
                   child: Wrap(
                     crossAxisAlignment: WrapCrossAlignment.start,
                     children: [
-                      Text('$timeMetaText，', style: metaStyle),
-                      Text(lastUsedText, style: metaStyle),
+                      // 每段自身不折行：放不下时整段换到下一行，
+                      // 而不是在「到期」中间拆字。
+                      Text('$timeMetaText，', softWrap: false, style: metaStyle),
+                      Text(lastUsedText, softWrap: false, style: metaStyle),
                     ],
                   ),
                 ),
               ],
             ),
           ),
+          ?memoryMenu,
+          trailingAction,
         ],
       ),
     );
@@ -1037,13 +1028,16 @@ class _NationalFocusAiAnalysisPageState
     return raw;
   }
 
-  List<String> _splitAuditDetail(String? raw, String separator) {
+  List<String> _splitAuditDetail(String? raw, String separator, int count) {
     final value = raw?.trim();
     if (value == null || value.isEmpty) return const [];
-    return [
+    final items = [
       for (final item in value.split(separator))
         if (item.trim().isNotEmpty) item.trim(),
     ];
+    // 标题本身可能含分隔字符；只有切分数与声明数量一致时才按条目编号，
+    // 否则保留原文段落，避免编号数与计数胶囊自相矛盾。
+    return items.length == count ? items : const [];
   }
 
   _AuditLogPresentation _presentAuditLog(NationalFocusAiAuditLog log) {
@@ -1051,7 +1045,11 @@ class _NationalFocusAiAnalysisPageState
     if (log.isWrite) {
       final memory = _memoryWriteAuditPattern.firstMatch(raw);
       if (memory != null) {
-        final details = _splitAuditDetail(memory.group(2), '、');
+        final details = _splitAuditDetail(
+          memory.group(2),
+          '；',
+          int.parse(memory.group(1)!),
+        );
         if (details.isNotEmpty) {
           return _AuditLogPresentation(
             title: '写入个人记忆',
@@ -1059,12 +1057,25 @@ class _NationalFocusAiAnalysisPageState
             detailItems: details,
           );
         }
+        final paragraph = memory.group(2)?.trim();
+        if (paragraph != null && paragraph.isNotEmpty) {
+          return _AuditLogPresentation(
+            title: '写入个人记忆',
+            countLabel: '${memory.group(1)} 条',
+            detailItems: [paragraph],
+            numbered: false,
+          );
+        }
       }
       final batch =
           _batchAuditPattern.firstMatch(raw) ??
           _legacyBatchAuditPattern.firstMatch(raw);
       if (batch != null) {
-        final details = _splitAuditDetail(batch.group(2), '；');
+        final details = _splitAuditDetail(
+          batch.group(2),
+          '；',
+          int.parse(batch.group(1)!),
+        );
         if (details.isNotEmpty) {
           return _AuditLogPresentation(
             title: '批量修改国策',
@@ -1072,16 +1083,38 @@ class _NationalFocusAiAnalysisPageState
             detailItems: details,
           );
         }
+        final paragraph = batch.group(2)?.trim();
+        if (paragraph != null && paragraph.isNotEmpty) {
+          return _AuditLogPresentation(
+            title: '批量修改国策',
+            countLabel: '${batch.group(1)} 项',
+            detailItems: [paragraph],
+            numbered: false,
+          );
+        }
       }
     } else {
       final read = _memoryReadOnDemandPattern.firstMatch(raw);
       if (read != null) {
-        final details = _splitAuditDetail(read.group(2), '、');
+        final details = _splitAuditDetail(
+          read.group(2),
+          '；',
+          int.parse(read.group(1)!),
+        );
         if (details.isNotEmpty) {
           return _AuditLogPresentation(
             title: '读取个人记忆条目',
             countLabel: '${read.group(1)} 条',
             detailItems: details,
+          );
+        }
+        final paragraph = read.group(2)?.trim();
+        if (paragraph != null && paragraph.isNotEmpty) {
+          return _AuditLogPresentation(
+            title: '读取个人记忆条目',
+            countLabel: '${read.group(1)} 条',
+            detailItems: [paragraph],
+            numbered: false,
           );
         }
       }
@@ -1149,7 +1182,7 @@ class _NationalFocusAiAnalysisPageState
                           const SizedBox(width: PactaSpacing.sm),
                           Text(
                             '第 $revision 版',
-                            style: theme.textTheme.labelSmall?.copyWith(
+                            style: theme.textTheme.bodySmall?.copyWith(
                               color: colors.onSurfaceVariant,
                               fontFeatures: const [
                                 FontFeature.tabularFigures(),
@@ -1159,7 +1192,7 @@ class _NationalFocusAiAnalysisPageState
                         ],
                       ],
                     ),
-                    const SizedBox(height: PactaSpacing.xxs),
+                    const SizedBox(height: PactaSpacing.xs),
                     Row(
                       children: [
                         Expanded(
@@ -1195,52 +1228,65 @@ class _NationalFocusAiAnalysisPageState
               ),
               child: Padding(
                 padding: const EdgeInsets.only(top: PactaSpacing.sm),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (
-                      var index = 0;
-                      index < presentation.detailItems.length;
-                      index++
-                    )
-                      Padding(
-                        padding: EdgeInsets.only(
-                          bottom: index == presentation.detailItems.length - 1
-                              ? 0
-                              : PactaSpacing.xs,
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            SizedBox(
-                              width: 16,
-                              child: Text(
-                                '${index + 1}.',
-                                textAlign: TextAlign.right,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: colors.onSurfaceVariant.withValues(
-                                    alpha: 0.65,
+                child: presentation.numbered
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (
+                            var index = 0;
+                            index < presentation.detailItems.length;
+                            index++
+                          )
+                            Padding(
+                              padding: EdgeInsets.only(
+                                bottom:
+                                    index == presentation.detailItems.length - 1
+                                    ? 0
+                                    : PactaSpacing.xs,
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      minWidth: 24,
+                                    ),
+                                    child: Text(
+                                      '${index + 1}.',
+                                      maxLines: 1,
+                                      softWrap: false,
+                                      textAlign: TextAlign.right,
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: colors.onSurfaceVariant
+                                                .withValues(alpha: 0.65),
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                    ),
                                   ),
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
+                                  const SizedBox(width: PactaSpacing.sm),
+                                  Expanded(
+                                    child: Text(
+                                      presentation.detailItems[index],
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: colors.onSurfaceVariant,
+                                          ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            const SizedBox(width: PactaSpacing.sm),
-                            Expanded(
-                              child: Text(
-                                presentation.detailItems[index],
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: colors.onSurfaceVariant,
-                                ),
-                              ),
-                            ),
-                          ],
+                        ],
+                      )
+                    : Text(
+                        presentation.detailItems.single,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
                         ),
                       ),
-                  ],
-                ),
               ),
             ),
           ],
@@ -1336,11 +1382,13 @@ class _AuditLogPresentation {
     required this.title,
     this.countLabel,
     this.detailItems = const [],
+    this.numbered = true,
   });
 
   final String title;
   final String? countLabel;
   final List<String> detailItems;
+  final bool numbered;
 }
 
 class _AuditKindIcon extends StatelessWidget {

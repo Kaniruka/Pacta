@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/main.dart';
@@ -321,9 +322,9 @@ void main() {
 
     expect(find.text('未开记忆'), findsNWidgets(2));
     expect(find.byType(NationalFocusClientIcon), findsNWidgets(2));
-    // 非同名连接在标题旁以轻文本保留客户端预设说明。
-    expect(find.text('(Codex)'), findsOneWidget);
-    expect(find.text('(DSH)'), findsOneWidget);
+    // 客户端已由专属图标区分，标题旁不再重复括号预设文案。
+    expect(find.text('(Codex)'), findsNothing);
+    expect(find.text('(DSH)'), findsNothing);
 
     // 只读连接只能提升到仅读记忆：菜单里的可读写项被禁用。
     await _scrollUntilVisible(
@@ -514,7 +515,7 @@ void main() {
           grantLabel: 'Antigravity',
           toolName: 'mutate_personal_memory',
           actionKind: 'write',
-          summary: '写入个人记忆（条目 3 条：低能量日、早晨精力最好、信息流灰区）',
+          summary: '写入个人记忆（条目 3 条：低能量日；早晨精力最好；信息流灰区）',
           createdAt: now,
         ),
         NationalFocusAiAuditLog(
@@ -564,6 +565,247 @@ void main() {
     expect(find.text('创建国策卡「频道净化」'), findsOneWidget);
     expect(find.text('更新国策卡「源头取关」'), findsOneWidget);
     expect(find.text('设为根节点「起身离场」'), findsOneWidget);
+  });
+
+  testWidgets('连接行元数据位于图标与右侧操作之间的独立列，不随标题行下沉', (tester) async {
+    tester.view.physicalSize = const Size(411, 891);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final now = DateTime.now().toUtc();
+    final grants = _FakeNationalFocusAiGrantRepository()
+      ..grants.addAll([
+        NationalFocusAiGrant(
+          id: 'layout-1',
+          label: 'Antigravity',
+          agentPreset: 'antigravity',
+          scope: NationalFocusAiScope.readWrite,
+          tokenPrefix: 'pacta_mcp_l1...',
+          createdAt: now.subtract(const Duration(days: 1)),
+          expiresAt: now.add(const Duration(days: 19, hours: 6)),
+        ),
+      ]);
+
+    await tester.pumpWidget(
+      PactaApp(
+        authRepository: FakeAuthRepository()..signedInUser = 'user@example.com',
+        nationalFocusMcpUrl: mcpUrl,
+        nationalFocusAiGrantRepositoryFactory: (_) => grants,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _openMyAiPage(tester);
+
+    final row = find.byKey(const ValueKey('national-focus-ai-grant-layout-1'));
+    final iconRect = tester.getRect(
+      find.descendant(of: row, matching: find.byType(NationalFocusClientIcon)),
+    );
+    final titleRect = tester.getRect(
+      find.descendant(of: row, matching: find.text('Antigravity')),
+    );
+    final metaRect = tester.getRect(
+      find.descendant(of: row, matching: find.textContaining('到期，')),
+    );
+    final menuRect = tester.getRect(
+      find.byKey(const ValueKey('national-focus-ai-memory-access-layout-1')),
+    );
+    final revokeRect = tester.getRect(
+      find.byKey(const ValueKey('national-focus-ai-revoke-layout-1')),
+    );
+
+    // 三列结构：图标 | 标题/元数据列 | 记忆菜单 + 撤销。
+    expect(titleRect.left, greaterThan(iconRect.right));
+    expect(metaRect.left, titleRect.left);
+    expect(metaRect.top, greaterThan(titleRect.bottom));
+    expect(menuRect.left, greaterThanOrEqualTo(metaRect.right));
+    expect(revokeRect.center.dx, greaterThan(menuRect.center.dx));
+    // 菜单与撤销居中于整行（与 36dp 图标同心），不随标题行下沉。
+    expect((menuRect.center.dy - iconRect.center.dy).abs(), lessThan(2));
+    expect((revokeRect.center.dy - iconRect.center.dy).abs(), lessThan(2));
+    // 元数据仍完整保留到期与最近调用，不被截断。
+    expect(
+      find.text('19 天 6 小时后到期，最近调用 15 小时前'),
+      findsNothing,
+      reason: '夹具未记录调用时间时只显示到期部分',
+    );
+    expect(find.textContaining('到期，'), findsOneWidget);
+    expect(find.text('尚未使用'), findsOneWidget);
+  });
+
+  testWidgets('元数据按逗号语义分段折行，不会把「到期」拆成两行', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final now = DateTime.utc(2026, 12, 7, 12, 0);
+    final grants = _FakeNationalFocusAiGrantRepository()
+      ..grants.addAll([
+        NationalFocusAiGrant(
+          id: 'wrap-1',
+          label: 'Antigravity',
+          agentPreset: 'antigravity',
+          scope: NationalFocusAiScope.readWrite,
+          tokenPrefix: 'pacta_mcp_w1...',
+          createdAt: now.subtract(const Duration(days: 1)),
+          expiresAt: now.add(const Duration(days: 20, hours: 6)),
+          lastUsedAt: now.subtract(const Duration(days: 5)),
+          memoryAccess: GrantMemoryAccess.readWrite,
+        ),
+      ]);
+
+    await tester.pumpWidget(
+      PactaApp(
+        authRepository: FakeAuthRepository()..signedInUser = 'user@example.com',
+        nationalFocusMcpUrl: mcpUrl,
+        nationalFocusAiGrantRepositoryFactory: (_) => grants,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _openMyAiPage(tester);
+
+    final metaFinder = find.descendant(
+      of: find.byKey(const ValueKey('national-focus-ai-grant-wrap-1')),
+      matching: find.textContaining('到期，'),
+    );
+    final metadata = find.descendant(
+      of: find.byKey(const ValueKey('national-focus-ai-grant-wrap-1')),
+      matching: find.byType(Wrap),
+    );
+    final wrapChildren = (tester.widget<Wrap>(metadata.last).children);
+    expect(wrapChildren, hasLength(2));
+    // 两段都在同一行或整段换行，不出现段内拆字。
+    for (final child in wrapChildren) {
+      expect((child as Text).softWrap, isFalse);
+    }
+    final unavailable = find.text('尚未使用');
+    expect(unavailable, findsNothing);
+    final metaText = tester.widget<Text>(metaFinder.first);
+    expect(metaText.data, endsWith('到期，'));
+    // 到期短语自身不折行：放不下时整段换行，不在「到期」中间拆字。
+    expect(metaText.softWrap, isFalse);
+    final paragraph = tester.renderObject<RenderParagraph>(metaFinder.first);
+    final fullBoxes = paragraph.getBoxesForSelection(
+      TextSelection(baseOffset: 0, extentOffset: metaText.data!.length),
+    );
+    expect(fullBoxes, isNotEmpty);
+  });
+
+  testWidgets('展开明细序号列容纳两位数且不换行', (tester) async {
+    final now = DateTime.now().toUtc();
+    final titles = [for (var i = 0; i < 12; i++) '主题$i'];
+    final grants = _FakeNationalFocusAiGrantRepository()
+      ..auditLogs.addAll([
+        NationalFocusAiAuditLog(
+          id: 'long-audit',
+          grantId: 'grant-1',
+          grantLabel: 'Antigravity',
+          toolName: 'mutate_personal_memory',
+          actionKind: 'write',
+          summary: '写入个人记忆（条目 12 条：${titles.join('；')}）',
+          createdAt: now,
+        ),
+      ]);
+
+    await tester.pumpWidget(
+      PactaApp(
+        authRepository: FakeAuthRepository()..signedInUser = 'user@example.com',
+        nationalFocusMcpUrl: mcpUrl,
+        nationalFocusAiGrantRepositoryFactory: (_) => grants,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final page = await _openMyAiPage(tester);
+
+    await _scrollUntilVisible(tester, page, find.text('写入个人记忆'));
+    await tester.tap(
+      find.byKey(const ValueKey('national-focus-ai-audit-long-audit')),
+    );
+    await tester.pumpAndSettle();
+
+    final indexText = tester.widget<Text>(find.text('12.'));
+    expect(indexText.maxLines, 1);
+    expect(indexText.softWrap, isFalse);
+    final indexSize = tester.getSize(find.text('12.'));
+    expect(indexSize.height, lessThan(20));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('历史顿号分隔数据拆分数与声明数量不一致则不加错误编号', (tester) async {
+    final now = DateTime.now().toUtc();
+    final grants = _FakeNationalFocusAiGrantRepository()
+      ..auditLogs.addAll([
+        NationalFocusAiAuditLog(
+          id: 'dunhao-audit',
+          grantId: 'grant-1',
+          grantLabel: 'Antigravity',
+          toolName: 'mutate_personal_memory',
+          actionKind: 'write',
+          // 旧版 SQL 用顿号连接标题；标题自身也含顿号时无法可靠切分。
+          summary: '写入个人记忆（条目 2 条：早晨、晚间作息、低能量、社交后恢复）',
+          createdAt: now,
+        ),
+      ]);
+
+    await tester.pumpWidget(
+      PactaApp(
+        authRepository: FakeAuthRepository()..signedInUser = 'user@example.com',
+        nationalFocusMcpUrl: mcpUrl,
+        nationalFocusAiGrantRepositoryFactory: (_) => grants,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final page = await _openMyAiPage(tester);
+
+    await _scrollUntilVisible(tester, page, find.text('写入个人记忆'));
+    expect(find.text('2 条'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey('national-focus-ai-audit-dunhao-audit')),
+    );
+    await tester.pumpAndSettle();
+
+    // 旧版顿号数据被拆成 4 段而声明只有 2 条：不编号，保留原文段落。
+    expect(find.text('1.'), findsNothing);
+    expect(find.text('早晨'), findsNothing);
+    expect(find.text('早晨、晚间作息、低能量、社交后恢复'), findsOneWidget);
+  });
+
+  testWidgets('审计行版本号与相对时间同字号，标题与次行间距为 4dp', (tester) async {
+    final now = DateTime.now().toUtc();
+    final grants = _FakeNationalFocusAiGrantRepository()
+      ..auditLogs.addAll([
+        NationalFocusAiAuditLog(
+          id: 'revision-audit',
+          grantId: 'grant-1',
+          grantLabel: 'Antigravity',
+          toolName: 'batch_mutate_national_focus',
+          actionKind: 'write',
+          summary: '批量修改国策（2 项）：创建国策卡「A」；设为根节点「A」',
+          snapshotRevision: 45,
+          createdAt: now.subtract(const Duration(days: 6)),
+        ),
+      ]);
+
+    await tester.pumpWidget(
+      PactaApp(
+        authRepository: FakeAuthRepository()..signedInUser = 'user@example.com',
+        nationalFocusMcpUrl: mcpUrl,
+        nationalFocusAiGrantRepositoryFactory: (_) => grants,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final page = await _openMyAiPage(tester);
+
+    await _scrollUntilVisible(tester, page, find.text('批量修改国策'));
+    final revision = tester.widget<Text>(find.text('第 45 版'));
+    final time = tester.widget<Text>(find.text('6 天前', skipOffstage: false));
+    expect(revision.style?.fontSize, greaterThan(0));
+    expect(revision.style?.fontSize, time.style!.fontSize);
+
+    final titleRect = tester.getRect(find.text('批量修改国策'));
+    final sourceRect = tester.getRect(
+      find.text('Antigravity', skipOffstage: false),
+    );
+    expect(sourceRect.top - titleRect.bottom, 4);
   });
 
   testWidgets('六款客户端预设均能绘制专属矢量图标', (tester) async {
