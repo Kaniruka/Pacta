@@ -24,6 +24,7 @@ import 'package:pacta/src/notifications/focus_notification_service.dart';
 import 'package:pacta/src/notifications/schedule_reminder_plan.dart';
 import 'package:pacta/src/notifications/schedule_reminder_sync.dart';
 import 'package:pacta/src/notifications/windows_notification_adapter.dart';
+import 'package:pacta/src/notifications/windows_notification_delivery_adapter.dart';
 import 'package:pacta/src/plan/plan_calendar_view.dart';
 import 'package:pacta/src/schedules/schedule_models.dart';
 import 'package:pacta/src/schedules/schedule_repository.dart';
@@ -101,7 +102,7 @@ Future<void> main(List<String> args) async {
     preferencesStore: FocusDevicePreferencesStore(
       await SharedPreferences.getInstance(),
     ),
-    windowsNotifications: adapter,
+    deliveryAdapter: WindowsNotificationDeliveryAdapter(scheduler: adapter),
   );
   final sync = ScheduleReminderSync(
     notificationService: service,

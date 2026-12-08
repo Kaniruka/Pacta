@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pacta/src/notifications/android_notification_adapter.dart';
 import 'package:pacta/src/notifications/focus_device_preferences.dart';
 import 'package:pacta/src/notifications/focus_notification_service.dart';
 import 'package:pacta/src/notifications/schedule_reminder_plan.dart';
@@ -378,15 +379,37 @@ class RecordedSchedule {
 
 /// 在桌面宿主上真实执行 Android 分支：平台判定由注入值接管。
 class _ProbeService extends FocusNotificationService {
-  _ProbeService({required this.exactAllowed, required DateTime Function() now})
-    : super(
-        androidPlatformOverride: true,
-        preferencesStore: null,
-        now: now,
-        localTimeZone: () async => 'Asia/Shanghai',
-      );
+  factory _ProbeService({
+    required bool exactAllowed,
+    required DateTime Function() now,
+  }) {
+    // The adapter factory runs from `super`, before any field of this subclass
+    // exists; a pre-built mutable box carries the verdict into the closure.
+    final verdict = _ExactVerdict(exactAllowed);
+    return _ProbeService._(verdict: verdict, now: now);
+  }
 
-  bool exactAllowed;
+  _ProbeService._({
+    required _ExactVerdict verdict,
+    required DateTime Function() now,
+  }) : _verdict = verdict,
+       super(
+         androidPlatformOverride: true,
+         preferencesStore: null,
+         now: now,
+         localTimeZone: () async => 'Asia/Shanghai',
+         // 桌面宿主上真实驱动 Android 适配器：平台判定由注入值接管。
+         adapterFactory: () => AndroidNotificationDeliveryAdapter(
+           now: now,
+           exactAlarmsAllowedOverride: () async => verdict.value,
+         ),
+       );
+
+  final _ExactVerdict _verdict;
+
+  bool get exactAllowed => _verdict.value;
+
+  set exactAllowed(bool value) => _verdict.value = value;
   FocusDevicePreferences _preferences = const FocusDevicePreferences(
     notificationsEnabled: true,
     backgroundRunningEnabled: true,
@@ -408,8 +431,14 @@ class _ProbeService extends FocusNotificationService {
   Future<bool> requestNotificationPermission() async => true;
 
   @override
-  Future<bool> exactAlarmsAllowed() async => exactAllowed;
+  Future<bool> exactAlarmsAllowed() async => _verdict.value;
 
   @override
-  Future<bool> requestExactAlarmPermission() async => exactAllowed;
+  Future<bool> requestExactAlarmPermission() async => _verdict.value;
+}
+
+class _ExactVerdict {
+  _ExactVerdict(this.value);
+
+  bool value;
 }

@@ -12,7 +12,6 @@ import 'package:pacta/src/auth/user_lifecycle_models.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_tree_page.dart';
-import 'package:pacta/src/notifications/focus_notification_service.dart';
 import 'package:pacta/src/plan/plan_calendar_view.dart';
 import 'package:pacta/src/profile/profile_repository.dart';
 import 'package:pacta/src/schedules/schedule_repository.dart';
@@ -22,6 +21,7 @@ import 'package:pacta/src/tasks/task_repository.dart';
 import 'package:pacta/src/theme/pacta_spacing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../support/disabled_notifications.dart';
 import '../support/test_database.dart';
 
 class _SwitchableAuthRepository implements AuthRepository {
@@ -80,27 +80,12 @@ class _SwitchableAuthRepository implements AuthRepository {
   Future<UserPurgeReceipt?> lookupPurgeReceipt(String oldUserId) async => null;
 }
 
-class _RecordingNotificationService extends DisabledFocusNotificationService {
-  final setUserIdCalls = <String?>[];
-  final releaseUserCalls = <String?>[];
-
-  @override
-  Future<void> setUserId(String? userId) async {
-    setUserIdCalls.add(userId);
-  }
-
-  @override
-  Future<void> releaseUser(String? userId) async {
-    releaseUserCalls.add(userId);
-  }
-}
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late PactaDatabase database;
   late _SwitchableAuthRepository authRepository;
-  late _RecordingNotificationService notificationService;
+  late OwnerTrackingNotificationService notificationService;
   final clock = DateTime.utc(2026, 9, 25, 10);
 
   setUp(() {
@@ -112,7 +97,7 @@ void main() {
         );
     database = openTestDatabase();
     authRepository = _SwitchableAuthRepository('shell-user-a');
-    notificationService = _RecordingNotificationService();
+    notificationService = OwnerTrackingNotificationService();
   });
 
   tearDown(() async {

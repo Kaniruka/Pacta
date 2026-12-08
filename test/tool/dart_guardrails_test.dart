@@ -251,19 +251,26 @@ void main() {}
       const source = '''
 const example = 'test("x", () {}, skip: true)';
 void main() {
-  test('win', () {}, skip: !Platform.isWindows);
+  test('gated', () {}, skip: !Platform.isWindows);
   testWidgets('bad', (t) async {}, skip: true);
   group('bad2', () {}, skip: 'flaky');
 }
 ''';
-      final found = _skipViolations(
-        source,
-        allowedSkipExpressions: const <String>{'!Platform.isWindows'},
-      );
+      final found = _skipViolations(source);
       expect(found.map((v) => '${v.line} ${v.detail}'), [
+        '3 skip: !Platform.isWindows',
         '4 skip: true',
         "5 skip: 'flaky'",
       ]);
+
+      // An allowed expression list still exempts exactly that spelling.
+      expect(
+        _skipViolations(
+          source,
+          allowedSkipExpressions: const <String>{'!Platform.isWindows'},
+        ).map((v) => '${v.line} ${v.detail}'),
+        ['4 skip: true', "5 skip: 'flaky'"],
+      );
     });
 
     test(

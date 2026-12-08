@@ -14,6 +14,7 @@ import 'package:pacta/src/national_focus/national_focus_strengthening_page.dart'
 import 'package:pacta/src/notifications/focus_device_preferences.dart';
 import 'package:pacta/src/notifications/focus_notification_service.dart';
 import 'package:pacta/src/notifications/focus_notification_settings_page.dart';
+import 'package:pacta/src/notifications/windows_notification_delivery_adapter.dart';
 import 'package:pacta/src/schedules/schedule_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -32,7 +33,7 @@ void main() {
       preferencesStore: FocusDevicePreferencesStore(
         await SharedPreferences.getInstance(),
       ),
-      windowsChannel: channel,
+      deliveryAdapter: WindowsNotificationDeliveryAdapter(channel: channel),
     );
     addTearDown(() async {
       await service.dispose();

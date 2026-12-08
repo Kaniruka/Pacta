@@ -19,6 +19,7 @@ import 'src/focus/focus_repository.dart';
 import 'src/national_focus/national_focus_ai_access.dart';
 import 'src/national_focus/national_focus_repository.dart';
 import 'src/notifications/focus_notification_service.dart';
+import 'src/notifications/notification_delivery.dart';
 import 'src/notifications/schedule_reminder_plan.dart';
 import 'src/personal_memory/personal_memory_repository.dart';
 import 'src/profile/profile_remote.dart';
@@ -288,7 +289,10 @@ class PactaApp extends StatelessWidget {
           userPurgeCleanupRepository,
         ),
         focusNotificationServiceProvider.overrideWithValue(
-          focusNotificationService ?? DisabledFocusNotificationService(),
+          focusNotificationService ??
+              FocusNotificationService(
+                deliveryAdapter: const NoopNotificationDeliveryAdapter(),
+              ),
         ),
         taskRepositoryFactoryProvider.overrideWithValue(
           taskRepositoryFactory ?? (_) => const UnavailableTaskRepository(),

@@ -1,13 +1,13 @@
 import 'dart:async';
-import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/src/notifications/focus_device_preferences.dart';
 import 'package:pacta/src/notifications/focus_notification_service.dart';
 import 'package:pacta/src/notifications/focus_notification_settings_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/fake_notification_delivery.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -30,9 +30,9 @@ void main() {
     expect(fixture.switchValue(tester), isFalse);
     // 父开关关闭时时间行不可点：时间归属由标题写明，但改时间要先把提醒打开。
     expect(fixture.timeRowEnabled(tester), isFalse);
-    // 每日提醒已迁入 Windows 通知中心：进程退出后仍会按时送达。
+    // 桌面宿主把提醒交给系统通知中心：进程退出后仍会按时送达。
     expect(find.text('写入 Windows 系统通知中心；Pacta 完全退出后仍会按时送达。'), findsOneWidget);
-  }, skip: !Platform.isWindows);
+  });
 
   testWidgets('the first enable asks for a time and keeps the choice', (
     tester,
@@ -54,7 +54,7 @@ void main() {
     expect(find.text('07:40'), findsOneWidget);
     expect(fixture.switchValue(tester), isTrue);
     expect(fixture.timeRowEnabled(tester), isTrue, reason: '父开关打开后时间行恢复可点');
-  }, skip: !Platform.isWindows);
+  });
 
   testWidgets('cancelling the first time choice leaves the reminder off', (
     tester,
@@ -75,7 +75,7 @@ void main() {
     );
     expect(fixture.switchValue(tester), isFalse);
     expect(fixture.notifications, isEmpty);
-  }, skip: !Platform.isWindows);
+  });
 
   testWidgets('a chosen time enables without asking again', (tester) async {
     final fixture = await _Fixture.create(
@@ -100,7 +100,7 @@ void main() {
       isTrue,
     );
     expect(find.text('06:05'), findsOneWidget);
-  }, skip: !Platform.isWindows);
+  });
 
   testWidgets('changing the time keeps the reminder enabled', (tester) async {
     final fixture = await _Fixture.create(
@@ -124,7 +124,7 @@ void main() {
     expect(preferences.dailyOpenReminderMinutesAfterMidnight, 21 * 60 + 15);
     expect(preferences.dailyOpenReminderEnabled, isTrue);
     expect(find.text('21:15'), findsOneWidget);
-  }, skip: !Platform.isWindows);
+  });
 
   testWidgets('turning the reminder off stops scheduling it', (tester) async {
     final fixture = await _Fixture.create(
@@ -152,7 +152,7 @@ void main() {
     expect(fixture.timers.where((timer) => timer.timer.isActive), isEmpty);
     expect(fixture.switchValue(tester), isFalse);
     expect(fixture.timeRowEnabled(tester), isFalse, reason: '父开关关闭后时间行置灰不可点');
-  }, skip: !Platform.isWindows);
+  });
 }
 
 /// 合并后的页面更长：用高视口让三组设置同时参与布局，避免 ListView 懒加载
@@ -202,27 +202,19 @@ class _Fixture {
   );
 
   static Future<_Fixture> create({FocusDevicePreferences? initial}) async {
-    const channel = MethodChannel('issue95/reminder_settings_page');
     final preferences = await SharedPreferences.getInstance();
     final store = FocusDevicePreferencesStore(preferences);
     if (initial != null) await store.save(initial);
     final notifications = <Map<Object?, Object?>>[];
     final timers = <TestTimerRecord>[];
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(channel, (call) async {
-          if (call.method == 'showNotification') {
-            notifications.add(call.arguments as Map<Object?, Object?>);
-          }
-          return null;
-        });
-    addTearDown(
-      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, null),
-    );
     return _Fixture._(
       service: FocusNotificationService(
         preferencesStore: store,
-        windowsChannel: channel,
+        // 桌面时间行文案跟随真机平台；测试宿主固定按桌面呈现。
+        deliveryAdapter: FakeNotificationDeliveryAdapter(
+          schedulingReady: false,
+          onShow: notifications.add,
+        ),
         localTimeZone: () async => 'Asia/Shanghai',
         reminderTimers: (delay, callback) {
           // Timers are created outside the widget-test fake zone so an hours

@@ -21,6 +21,7 @@ import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../support/disabled_notifications.dart';
 import '../support/fake_auth_repository.dart';
 
 void main() {
@@ -336,7 +337,7 @@ void main() {
       final database = PactaDatabase(NativeDatabase.memory());
       final auth = FakeAuthRepository()..signedInUser = 'reader';
       final remote = _Remote();
-      final notifications = _DelayedNotificationCleanup();
+      final notifications = DelayedCleanupNotificationService();
       final repository = CloudSnapshotRepository(
         database: database,
         remote: remote,
@@ -983,19 +984,5 @@ class _RaceRemote extends InMemoryCloudSnapshotRemote {
       await gate.future;
     }
     return snapshot;
-  }
-}
-
-class _DelayedNotificationCleanup extends DisabledFocusNotificationService {
-  bool armed = false;
-  final release = Completer<void>();
-
-  @override
-  Future<void> sync({
-    AppointmentPreparation? appointment,
-    FocusSession? session,
-    required String taskTitle,
-  }) async {
-    if (armed && appointment == null && session == null) await release.future;
   }
 }

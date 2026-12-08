@@ -1,11 +1,11 @@
 import 'dart:async';
-import 'dart:io' show Platform;
 
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/src/notifications/focus_device_preferences.dart';
 import 'package:pacta/src/notifications/focus_notification_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/fake_notification_delivery.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -44,7 +44,6 @@ void main() {
         reason: 'A recorded decision must not prompt again.',
       );
     },
-    skip: !Platform.isWindows,
   );
 
   test('concurrent user actions share one permission request', () async {
@@ -70,7 +69,7 @@ void main() {
 
     expect(service.requestCalls, 1);
     expect((await store.load()).notificationPermissionRequested, isTrue);
-  }, skip: !Platform.isWindows);
+  });
 
   test('a permission answered after a user switch is not recorded for the new '
       'user and leaves their settings intact', () async {
@@ -113,7 +112,7 @@ void main() {
       reason: 'Other settings of the new user must stay untouched.',
     );
     expect((await userA.load()).notificationPermissionRequested, isFalse);
-  }, skip: !Platform.isWindows);
+  });
 
   test(
     'a failing platform permission does not escape into the user action',
@@ -134,7 +133,6 @@ void main() {
       expect((await store.load()).notificationPermissionRequested, isFalse);
       expect(service.requestCalls, 1);
     },
-    skip: !Platform.isWindows,
   );
 }
 
@@ -147,7 +145,9 @@ Future<void> _settle() async {
 class _PermissionProbe extends FocusNotificationService {
   _PermissionProbe()
     : super(
-        windowsChannel: const MethodChannel('issue95/permission_probe'),
+        // A host that supports delivery, so the real permission flow runs; the
+        // probe overrides the two permission methods it observes.
+        deliveryAdapter: FakeNotificationDeliveryAdapter(),
         localTimeZone: () async => 'Asia/Shanghai',
       );
 

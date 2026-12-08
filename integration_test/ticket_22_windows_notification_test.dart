@@ -5,6 +5,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:pacta/src/focus/focus_models.dart';
 import 'package:pacta/src/notifications/focus_device_preferences.dart';
 import 'package:pacta/src/notifications/focus_notification_service.dart';
+import 'package:pacta/src/notifications/windows_notification_delivery_adapter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -33,7 +34,9 @@ void main() {
     );
     final eventProbeService = FocusNotificationService(
       preferencesStore: preferencesStore,
-      windowsChannel: eventProbeChannel,
+      deliveryAdapter: WindowsNotificationDeliveryAdapter(
+        channel: eventProbeChannel,
+      ),
     );
     addTearDown(() async {
       await service.clear();

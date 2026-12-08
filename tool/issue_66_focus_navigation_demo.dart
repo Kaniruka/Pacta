@@ -9,6 +9,7 @@ import 'package:pacta/src/focus/focus_models.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/notifications/focus_notification_service.dart';
+import 'package:pacta/src/notifications/notification_delivery.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
@@ -209,7 +210,9 @@ class _Issue66DemoHostState extends State<_Issue66DemoHost>
       data: media,
       child: PactaApp(
         authRepository: FakeAuthRepository()..signedInUser = _userId,
-        focusNotificationService: DisabledFocusNotificationService(),
+        focusNotificationService: FocusNotificationService(
+          deliveryAdapter: const NoopNotificationDeliveryAdapter(),
+        ),
         taskRepositoryFactory: (_) => widget.tasks,
         focusRepositoryFactory: (_) => widget.focus,
         nationalFocusRepositoryFactory: (_) => widget.nationalFocus,

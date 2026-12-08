@@ -1,8 +1,6 @@
 import 'dart:async';
-import 'dart:io' show Platform;
 
 import 'package:drift/native.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/src/notifications/focus_device_preferences.dart';
 import 'package:pacta/src/notifications/focus_notification_service.dart';
@@ -13,38 +11,30 @@ import 'package:pacta/src/schedules/schedule_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../support/fake_windows_notifications.dart';
+import '../support/fake_notification_delivery.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late PactaDatabase database;
   late LocalScheduleRepository repository;
-  late FakeWindowsNotificationAdapter fake;
+  late FakeNotificationDeliveryAdapter fake;
   late FocusNotificationService service;
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
-    const channel = MethodChannel('ticket06/sync_race');
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(channel, (call) async => null);
-    addTearDown(
-      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, null),
-    );
     database = PactaDatabase(NativeDatabase.memory());
     repository = LocalScheduleRepository(
       database: database,
       userId: 'sync-user',
       now: () => DateTime.utc(2026, 11, 15, 1),
     );
-    fake = FakeWindowsNotificationAdapter();
+    fake = FakeNotificationDeliveryAdapter();
     service = FocusNotificationService(
       preferencesStore: FocusDevicePreferencesStore(
         await SharedPreferences.getInstance(),
       ),
-      windowsNotifications: fake,
-      windowsChannel: channel,
+      deliveryAdapter: fake,
       now: () => DateTime.utc(2026, 11, 15, 1),
     );
     await service.updatePreferences(
@@ -94,7 +84,7 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 30));
 
     expect(fake.scheduleCalls, isEmpty);
-  }, skip: !Platform.isWindows);
+  });
 
   test(
     'a resumed window re-reads rows that were outside the old horizon',
@@ -135,6 +125,5 @@ void main() {
         hasLength(1),
       );
     },
-    skip: !Platform.isWindows,
   );
 }

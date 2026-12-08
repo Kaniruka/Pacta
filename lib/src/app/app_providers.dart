@@ -11,6 +11,7 @@ import '../focus/focus_time_zones.dart';
 import '../national_focus/national_focus_ai_access.dart';
 import '../national_focus/national_focus_repository.dart';
 import '../notifications/focus_notification_service.dart';
+import '../notifications/notification_delivery.dart';
 import '../notifications/schedule_reminder_plan.dart';
 import '../personal_memory/personal_memory_repository.dart';
 import '../profile/account_time_zone.dart';
@@ -206,10 +207,14 @@ final personalMemoryRepositoryProvider =
 final userPurgeCleanupRepositoryProvider =
     Provider<UserPurgeCleanupRepository?>((ref) => null);
 
+/// The real service; a fixture overrides it. The default has no platform behind
+/// it, so every notification action is a safe no-op instead of a second class.
 final focusNotificationServiceProvider = Provider<FocusNotificationService>((
   ref,
 ) {
-  return DisabledFocusNotificationService();
+  return FocusNotificationService(
+    deliveryAdapter: const NoopNotificationDeliveryAdapter(),
+  );
 });
 
 /// Opens one ordinary schedule reminder.

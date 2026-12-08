@@ -17,8 +17,8 @@ class ScheduledWindowsNotification {
   final String? payload;
 }
 
-/// Fake at the Windows platform boundary: it only mimics what the OS queue
-/// would report, so tests observe scheduling behavior, not internals.
+/// Fake at the Windows OS-queue seam: it only mimics what the OS queue would
+/// report, so tests observe scheduling behavior, not internals.
 class FakeWindowsNotificationAdapter implements WindowsNotificationAdapter {
   FakeWindowsNotificationAdapter({
     this.ready = true,

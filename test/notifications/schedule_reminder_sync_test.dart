@@ -1,7 +1,4 @@
-import 'dart:io' show Platform;
-
 import 'package:drift/native.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/src/notifications/focus_device_preferences.dart';
 import 'package:pacta/src/notifications/focus_notification_service.dart';
@@ -12,7 +9,7 @@ import 'package:pacta/src/schedules/schedule_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../support/fake_windows_notifications.dart';
+import '../support/fake_notification_delivery.dart';
 
 Future<void> _settle(ScheduleReminderSync sync) async {
   await Future<void>.delayed(const Duration(milliseconds: 40));
@@ -24,13 +21,6 @@ void main() {
 
   test('repository changes reconcile the OS queue once per sync', () async {
     SharedPreferences.setMockInitialValues({});
-    const channel = MethodChannel('ticket06/sync_status');
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(channel, (call) async => null);
-    addTearDown(
-      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, null),
-    );
     final clock = DateTime.utc(2026, 11, 15, 1);
     final database = PactaDatabase(NativeDatabase.memory());
     final repository = LocalScheduleRepository(
@@ -38,13 +28,12 @@ void main() {
       userId: 'sync-user',
       now: () => clock,
     );
-    final fake = FakeWindowsNotificationAdapter();
+    final fake = FakeNotificationDeliveryAdapter();
     final service = FocusNotificationService(
       preferencesStore: FocusDevicePreferencesStore(
         await SharedPreferences.getInstance(),
       ),
-      windowsNotifications: fake,
-      windowsChannel: channel,
+      deliveryAdapter: fake,
       now: () => clock,
     );
     await service.updatePreferences(
@@ -103,5 +92,5 @@ void main() {
       fake.scheduled.keys.where(ScheduleReminderPlanner.ownsNotificationId),
       isEmpty,
     );
-  }, skip: !Platform.isWindows);
+  });
 }

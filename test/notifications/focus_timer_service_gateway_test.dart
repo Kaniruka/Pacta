@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pacta/src/notifications/android_notification_adapter.dart';
 import 'package:pacta/src/notifications/focus_device_preferences.dart';
 import 'package:pacta/src/notifications/focus_notification_service.dart';
 import 'package:pacta/src/notifications/focus_timer_service_gateway.dart';
@@ -165,13 +166,14 @@ void main() {
   test('切号与登出都会停止前台进度服务', () async {
     // 切号/登出只走 releaseUser -> setUserId(null) -> _cancelOwnedNotifications，
     // 不会经过 clear()：漏掉这一步，上一位用户的倒计时通知会留在通知栏。
+    // 前台服务属于 Android 投递适配器，所以在桌面宿主上直接驱动该适配器。
     final gateway = _RecordingTimerServiceGateway();
+    final adapter = AndroidNotificationDeliveryAdapter(timerService: gateway);
     final service = FocusNotificationService(
       preferencesStore: FocusDevicePreferencesStore(
         await SharedPreferences.getInstance(),
       ),
-      windowsChannel: const MethodChannel('focus_timer_test/release_status'),
-      timerServiceGateway: gateway,
+      deliveryAdapter: adapter,
     );
     addTearDown(service.dispose);
 
@@ -214,13 +216,13 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(statusChannel, null));
 
     final gateway = _RecordingTimerServiceGateway();
+    final adapter = AndroidNotificationDeliveryAdapter(timerService: gateway);
     final store = _SuspendingPreferencesStore(
       FocusDevicePreferencesStore(await SharedPreferences.getInstance()),
     );
     final service = FocusNotificationService(
       preferencesStore: store,
-      windowsChannel: statusChannel,
-      timerServiceGateway: gateway,
+      deliveryAdapter: adapter,
     );
     addTearDown(service.dispose);
 

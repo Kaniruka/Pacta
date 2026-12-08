@@ -10,7 +10,6 @@ import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_shared_widgets.dart';
 import 'package:pacta/src/national_focus/national_focus_strengthening_page.dart';
 import 'package:pacta/src/national_focus/national_focus_tree_page.dart';
-import 'package:pacta/src/notifications/focus_notification_service.dart';
 import 'package:pacta/src/notifications/focus_notification_settings_page.dart';
 import 'package:pacta/src/profile/avatar_picker.dart';
 import 'package:pacta/src/profile/profile_edit_page.dart';
@@ -21,6 +20,7 @@ import 'package:pacta/src/ui/pacta_grouped_list.dart';
 import 'package:pacta/src/ui/pacta_page_header.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../support/disabled_notifications.dart';
 import '../support/fake_auth_repository.dart';
 import '../support/plan_navigation.dart';
 import '../support/test_database.dart';

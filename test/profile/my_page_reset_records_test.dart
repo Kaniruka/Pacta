@@ -3,48 +3,24 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/src/app/app_providers.dart';
-import 'package:pacta/src/notifications/focus_notification_service.dart';
 import 'package:pacta/src/profile/my_page.dart';
 import 'package:pacta/src/profile/profile_edit_page.dart';
 import 'package:pacta/src/profile/profile_repository.dart';
-import 'package:pacta/src/schedules/schedule_models.dart';
 import 'package:pacta/src/sync/cloud_snapshot_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../support/disabled_notifications.dart';
 import '../support/fake_auth_repository.dart';
 import '../support/test_database.dart';
 
 const _userId = 'my-page-user';
 
-/// 只记录「重置记录」相关调用的通知服务：提醒的取消是这次清理的可观察结果。
-class _RecordingNotificationService extends DisabledFocusNotificationService {
-  bool? pendingConfirmations;
-  List<Schedule>? schedules;
-  String? timeZoneId;
-
-  @override
-  Future<void> syncNationalFocusReminder({
-    required bool hasPendingConfirmations,
-  }) async {
-    pendingConfirmations = hasPendingConfirmations;
-  }
-
-  @override
-  Future<void> syncScheduleReminders({
-    required List<Schedule> schedules,
-    required String timeZoneId,
-  }) async {
-    this.schedules = schedules;
-    this.timeZoneId = timeZoneId;
-  }
-}
-
 void main() {
   late PactaDatabase database;
   late CloudSnapshotRepository cloud;
-  late _RecordingNotificationService notifications;
+  late RecordingNotificationLifecycleService notifications;
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
@@ -59,7 +35,7 @@ void main() {
       deviceName: 'Phone A',
       now: () => DateTime.utc(2026, 11, 20, 4),
     );
-    notifications = _RecordingNotificationService();
+    notifications = RecordingNotificationLifecycleService();
     await _seed(database);
   });
 

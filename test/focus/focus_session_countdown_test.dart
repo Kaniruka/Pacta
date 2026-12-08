@@ -9,12 +9,13 @@ import 'package:pacta/src/focus/focus_models.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
 import 'package:pacta/src/focus/focus_session_pages.dart';
 import 'package:pacta/src/focus/focus_setup_dialog.dart';
-import 'package:pacta/src/notifications/focus_notification_service.dart';
 import 'package:pacta/src/tasks/task_database.dart' hide FocusSession;
 import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
 import 'package:pacta/src/theme/pacta_spacing.dart';
 import 'package:pacta/src/ui/pacta_date_format.dart';
+
+import '../support/disabled_notifications.dart';
 
 const _taskTitle = '整理今天需要完成的长中文任务并记录思路';
 
@@ -547,30 +548,6 @@ Finder _preparationField() => find.byWidgetPredicate(
 String _preparationText(WidgetTester tester) =>
     tester.widget<TextField>(_preparationField()).controller!.text;
 
-class _RecordingFocusNotifications extends DisabledFocusNotificationService {
-  int syncCalls = 0;
-  int sessionEndedCalls = 0;
-
-  @override
-  Future<void> sync({
-    AppointmentPreparation? appointment,
-    FocusSession? session,
-    required String taskTitle,
-  }) async {
-    syncCalls++;
-  }
-
-  @override
-  Future<void> sessionEnded({
-    required String sessionId,
-    String? appointmentId,
-    required String taskTitle,
-    required FocusSessionStatus status,
-  }) async {
-    sessionEndedCalls++;
-  }
-}
-
 /// 记录轮询次数的仓储：结算后页面不应再读库。
 class _CountingFocusRepository extends LocalFocusRepository {
   _CountingFocusRepository({
@@ -609,7 +586,7 @@ class _SlowPrecheckFocusRepository extends LocalFocusRepository {
 class _Fixture {
   var now = DateTime.utc(2026, 11, 15, 8);
   final db = PactaDatabase(NativeDatabase.memory());
-  final notifications = _RecordingFocusNotifications();
+  final notifications = RecordingFocusNotificationService();
   late final tasks = LocalTaskRepository(database: db, userId: 't09');
   late final focus = _CountingFocusRepository(
     database: db,

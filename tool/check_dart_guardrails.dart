@@ -107,7 +107,10 @@ void main() {
           path: path,
           unit: parsed.unit,
           lineInfo: parsed.lineInfo,
-          allowedSkipExpressions: const <String>{'!Platform.isWindows'},
+          // A unit test that only runs on one desktop OS hides behavior behind
+          // the host instead of testing the seam; the notification suites run
+          // cross-platform through their delivery adapters.
+          allowedSkipExpressions: const <String>{},
         ),
       );
     }

@@ -1,7 +1,6 @@
-import 'dart:io' show Platform;
-
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pacta/src/notifications/android_notification_adapter.dart';
 import 'package:pacta/src/notifications/focus_device_preferences.dart';
 import 'package:pacta/src/notifications/focus_notification_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -17,13 +16,11 @@ void main() {
 
   test('倒计时状态通知开启 showWhen 与 usesChronometer', () {
     final endAt = DateTime.utc(2026, 9, 26, 14);
-    final service = FocusNotificationService(
+    final adapter = AndroidNotificationDeliveryAdapter(
       now: () => DateTime.utc(2026, 9, 26, 13),
     );
-    addTearDown(service.dispose);
-
-    final android = service
-        .statusNotificationDetails(endAt: endAt, timeoutAt: endAt)
+    final android = adapter
+        .statusDetails(endAt: endAt, timeoutAt: endAt)
         .android!;
     expect(android.importance, Importance.defaultImportance);
     expect(android.priority, Priority.defaultPriority);
@@ -41,12 +38,10 @@ void main() {
   });
 
   test('暂停状态没有结束时刻时不显示计时器', () {
-    final service = FocusNotificationService(
+    final adapter = AndroidNotificationDeliveryAdapter(
       now: () => DateTime.utc(2026, 9, 26, 13),
     );
-    addTearDown(service.dispose);
-
-    final android = service.statusNotificationDetails().android!;
+    final android = adapter.statusDetails().android!;
     expect(android.showWhen, isFalse);
     expect(android.usesChronometer, isFalse);
     expect(android.chronometerCountDown, isFalse);
@@ -77,5 +72,5 @@ void main() {
       ),
     );
     expect(await service.ensureNotificationPermissionForUse(), isFalse);
-  }, skip: !Platform.isWindows);
+  });
 }
