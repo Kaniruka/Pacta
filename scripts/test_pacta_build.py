@@ -336,7 +336,30 @@ class CommandAssemblyTests(unittest.TestCase):
                     {'LIB': '{};lib\\um\\x64'.format(keep_directory)},
                     require_release_signing=False,
                 )
-        self.assertEqual(keep_directory, environment['LIB'])
+            self.assertTrue(Path(keep_directory).samefile(environment['LIB']))
+
+    def test_build_env_keeps_quoted_lib_entries(self):
+        with tempfile.TemporaryDirectory() as keep_directory:
+            with unittest.mock.patch.object(subject.sys, 'platform', 'win32'):
+                environment = subject.build_env(
+                    {'LIB': '"{}"'.format(keep_directory)},
+                    require_release_signing=False,
+                )
+            self.assertTrue(Path(keep_directory).samefile(environment['LIB']))
+
+    def test_build_env_resolves_relative_lib_entries(self):
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / 'native-lib').mkdir()
+            previous = Path.cwd()
+            try:
+                os.chdir(directory)
+                with unittest.mock.patch.object(subject.sys, 'platform', 'win32'):
+                    environment = subject.build_env(
+                        {'LIB': 'native-lib'}, require_release_signing=False
+                    )
+            finally:
+                os.chdir(previous)
+            self.assertTrue((Path(directory) / 'native-lib').samefile(environment['LIB']))
 
     def test_build_env_removes_fully_invalid_lib(self):
         with unittest.mock.patch.object(subject.sys, 'platform', 'win32'):
@@ -392,11 +415,16 @@ class BuildExecutionTests(unittest.TestCase):
             'TEST_PASSWORD=%s\n' % (SECRET_URL, SECRET_KEY, SECRET_VALUE, SECRET_VALUE),
         )
 
-    def _run_build(self, argv, *, hook=None):
+    def _run_build(self, argv, *, hook=None, environ=None):
         runner = FakeRunner(hook=hook)
         out, err = io.StringIO(), io.StringIO()
         code = subject.main(
-            argv, runner=runner, environ={'PATH': 'x'}, out=out, err=err, repo=self.repo
+            argv,
+            runner=runner,
+            environ={'PATH': 'x', **(environ or {})},
+            out=out,
+            err=err,
+            repo=self.repo,
         )
         return code, out.getvalue(), err.getvalue(), runner
 
@@ -442,6 +470,18 @@ class BuildExecutionTests(unittest.TestCase):
             ['build', '--target', 'windows', '--skip-fonts', '--skip-pub-get']
         )
         self.assertEqual(1, len(runner.commands))
+
+    def test_prepare_steps_receive_sanitized_lib(self):
+        with tempfile.TemporaryDirectory() as keep_directory:
+            with unittest.mock.patch.object(subject.sys, 'platform', 'win32'):
+                code, _, err, runner = self._run_build(
+                    ['build', '--target', 'apk', '--release'],
+                    environ={'LIB': '{};missing-lib'.format(keep_directory)},
+                )
+            self.assertEqual(subject.EXIT_OK, code, err)
+            self.assertEqual(3, len(runner.environments))
+            for environment in runner.environments:
+                self.assertTrue(Path(keep_directory).samefile(environment['LIB']))
 
     def test_prepare_step_failure_returns_one_and_runs_nothing_else(self):
         runner = FakeRunner(responses=[subject.CommandResult(1, '', 'font boom')])
@@ -531,6 +571,28 @@ class RunExecutionTests(unittest.TestCase):
         self.addCleanup(self._directory.cleanup)
         self.repo = Path(self._directory.name)
         dotenv_path(self.repo, 'SUPABASE_URL=%s\nSUPABASE_PUBLISHABLE_KEY=%s\n' % (SECRET_URL, SECRET_KEY))
+
+    def test_device_query_receives_sanitized_lib(self):
+        with tempfile.TemporaryDirectory() as keep_directory:
+            runner = FakeRunner(
+                devices=[
+                    {'id': 'emulator-5554', 'targetPlatform': 'android-x64', 'isSupported': True}
+                ]
+            )
+            with unittest.mock.patch.object(subject.sys, 'platform', 'win32'):
+                code = subject.main(
+                    ['run', '--target', 'android', '--skip-fonts', '--skip-pub-get'],
+                    runner=runner,
+                    environ={'PATH': 'x', 'LIB': '{};missing-lib'.format(keep_directory)},
+                    out=io.StringIO(),
+                    err=io.StringIO(),
+                    repo=self.repo,
+                )
+            self.assertEqual(subject.EXIT_OK, code)
+            device_env = next(
+                env for command, env in zip(runner.commands, runner.environments) if 'devices' in command
+            )
+            self.assertTrue(Path(keep_directory).samefile(device_env['LIB']))
 
     def test_dotenv_toolchain_keys_reach_flutter_devices_env(self):
         dotenv_path(

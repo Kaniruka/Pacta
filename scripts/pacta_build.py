@@ -389,7 +389,7 @@ def flutter_run_command(*, device: str, defines_path: object, mode: str = 'debug
 
 
 def sanitized_lib_value(value: str) -> str:
-    """Keep only existing LIB directories; missing or relative entries make csc warn."""
+    """Keep LIB entries that resolve to existing directories, made absolute."""
     kept: list = []
     for raw_entry in value.split(';'):
         entry = raw_entry.strip().strip('"')
@@ -406,8 +406,8 @@ def sanitized_lib_value(value: str) -> str:
     return ';'.join(kept)
 
 
-def build_env(environ: Mapping[str, str], *, require_release_signing: bool) -> dict:
-    """Process environment for a build; adds the Gradle signing requirement."""
+def sanitized_process_env(environ: Mapping[str, str]) -> dict:
+    """Copy a process environment with invalid LIB entries removed on Windows."""
     environment = dict(environ)
     if sys.platform == 'win32' and environment.get('LIB'):
         cleaned = sanitized_lib_value(environment['LIB'])
@@ -415,6 +415,12 @@ def build_env(environ: Mapping[str, str], *, require_release_signing: bool) -> d
             environment['LIB'] = cleaned
         else:
             environment.pop('LIB', None)
+    return environment
+
+
+def build_env(environ: Mapping[str, str], *, require_release_signing: bool) -> dict:
+    """Process environment for a build; adds the storage mirror and signing flags."""
+    environment = sanitized_process_env(environ)
     if not (environment.get('FLUTTER_STORAGE_BASE_URL') or '').strip():
         environment['FLUTTER_STORAGE_BASE_URL'] = DEFAULT_FLUTTER_STORAGE_BASE_URL
     if require_release_signing:
@@ -3033,9 +3039,11 @@ def main(
     try:
         context = dataclasses.replace(
             context,
-            environ=resolve_toolchain_env(
-                context.environ,
-                read_env_file(_env_file_path(arguments, context)),
+            environ=sanitized_process_env(
+                resolve_toolchain_env(
+                    context.environ,
+                    read_env_file(_env_file_path(arguments, context)),
+                )
             ),
         )
         return HANDLERS[command](arguments, context)
