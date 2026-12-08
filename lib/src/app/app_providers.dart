@@ -19,6 +19,7 @@ import '../profile/avatar_picker.dart';
 import '../profile/profile_overview.dart';
 import '../profile/profile_repository.dart';
 import '../schedules/schedule_repository.dart';
+import '../sync/cloud_access_gate.dart';
 import '../sync/cloud_auto_upload.dart';
 import '../sync/cloud_auto_upload_preference.dart';
 import '../sync/cloud_auto_upload_queue.dart';
@@ -68,21 +69,16 @@ final cloudVersionCheckProvider = Provider.autoDispose<CloudVersionCheck?>((
   final lifecycle = ref.watch(userLifecycleStatusRepositoryProvider);
   final auth = ref.watch(authRepositoryProvider);
   final userId = repository.userId;
+  final gate = CloudAccessGate(
+    userId: userId,
+    auth: auth,
+    lifecycle: lifecycle,
+  );
   final check = CloudVersionCheck(
     repository: repository,
     now: ref.watch(cloudCheckClockProvider),
-    canAccess: () async {
-      if (auth.currentUserId != userId) return false;
-      final status = await lifecycle.refresh();
-      return auth.currentUserId == userId && !status.isSuspended;
-    },
-    isAccessible: () async {
-      if (auth.currentUserId != userId) return false;
-      final status = await lifecycle.readCachedStatus();
-      return auth.currentUserId == userId &&
-          status != null &&
-          !status.isSuspended;
-    },
+    canAccess: gate.canAccess,
+    isAccessible: gate.isAccessible,
   );
   ref.onDispose(check.dispose);
   return check;
@@ -104,6 +100,11 @@ final cloudAutoUploadCoordinatorProvider =
       final lifecycle = ref.watch(userLifecycleStatusRepositoryProvider);
       final auth = ref.watch(authRepositoryProvider);
       final userId = repository.userId;
+      final gate = CloudAccessGate(
+        userId: userId,
+        auth: auth,
+        lifecycle: lifecycle,
+      );
       final coordinator = CloudAutoUploadCoordinator(
         userId: userId,
         repository: repository,
@@ -111,18 +112,8 @@ final cloudAutoUploadCoordinatorProvider =
         queueStore: ref.watch(cloudAutoUploadQueueStoreProvider),
         versionCheck: ref.watch(cloudVersionCheckProvider),
         now: ref.watch(cloudCheckClockProvider),
-        canAccess: () async {
-          if (auth.currentUserId != userId) return false;
-          final status = await lifecycle.refresh();
-          return auth.currentUserId == userId && !status.isSuspended;
-        },
-        isAccessible: () async {
-          if (auth.currentUserId != userId) return false;
-          final status = await lifecycle.readCachedStatus();
-          return auth.currentUserId == userId &&
-              status != null &&
-              !status.isSuspended;
-        },
+        canAccess: gate.canAccess,
+        isAccessible: gate.isAccessible,
       );
       ref.onDispose(coordinator.dispose);
       return coordinator;

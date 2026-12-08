@@ -2205,10 +2205,10 @@ class InspectSnapshotTest(Harness):
             / 'lib'
             / 'src'
             / 'sync'
-            / 'cloud_snapshot_repository.dart'
+            / 'cloud_snapshot_payload_codec.dart'
         ).read_text(encoding='utf-8')
         block = re.search(
-            r'static const _businessTables = <String>\[(.*?)\];',
+            r'static const businessTables = <String>\[(.*?)\];',
             source,
             re.DOTALL,
         )
