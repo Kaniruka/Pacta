@@ -589,7 +589,9 @@ class ScreenshotSubcommandTests(unittest.TestCase):
             target = repo / '.scratch' / 'avd-smoke' / 'nested' / 'shot.png'
             self.assertTrue(target.is_file())
             self.assertEqual(VALID_PNG, target.read_bytes())
-            self.assertEqual(str(target) + '\n', out.getvalue())
+            printed = out.getvalue()
+            self.assertTrue(printed.endswith('\n'))
+            self.assertTrue(target.samefile(printed.strip()))
 
     def test_screenshot_default_path_uses_timestamp_and_label(self):
         with tempfile.TemporaryDirectory() as tmp:
