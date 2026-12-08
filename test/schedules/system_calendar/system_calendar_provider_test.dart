@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pacta/src/calendar/calendar_models.dart';
-import 'package:pacta/src/calendar/calendar_provider.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_models.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_provider.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

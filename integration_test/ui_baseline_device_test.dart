@@ -25,6 +25,7 @@ import 'package:pacta/src/notifications/focus_notification_settings_page.dart'
 import 'package:pacta/src/personal_memory/personal_memory_repository.dart';
 import 'package:pacta/src/schedules/schedule_models.dart';
 import 'package:pacta/src/schedules/schedule_repository.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_import_page.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
@@ -1005,6 +1006,26 @@ void main() {
           );
           await settle();
           await shot('notifications-$suffix');
+          // 系统日历导入来源页：设备权限状态、说明与导入入口。
+          final calendarSources = find.byKey(
+            const Key('open-calendar-sources'),
+          );
+          await reveal(calendarSources);
+          await tester.tap(calendarSources);
+          await settle();
+          await waitFor(
+            find.byType(SystemCalendarImportPage),
+            reason: '点系统日历导入应进入来源页',
+          );
+          await settle();
+          await shot('system-calendar-import-$suffix');
+          Navigator.of(tester.element(find.byType(SystemCalendarImportPage)))
+              .pop();
+          await settle();
+          await waitFor(
+            find.byType(FocusNotificationSettingsPage),
+            reason: '截完系统日历导入应回到设备级设置页',
+          );
           Navigator.of(
             tester.element(find.byType(FocusNotificationSettingsPage)),
           ).pop();

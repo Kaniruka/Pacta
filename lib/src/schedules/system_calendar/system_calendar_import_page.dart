@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 
-import '../notifications/device_permission_gateway.dart';
-import '../schedules/schedule_repository.dart';
-import '../theme/pacta_spacing.dart';
-import 'calendar_models.dart';
-import 'calendar_repository.dart';
-import 'manual_calendar_import.dart';
+import '../../notifications/device_permission_gateway.dart';
+import '../../theme/pacta_spacing.dart';
+import '../schedule_repository.dart';
+import 'manual_system_calendar_import.dart';
+import 'system_calendar_models.dart';
+import 'system_calendar_repository.dart';
 
-class CalendarSourcesPage extends StatefulWidget {
-  const CalendarSourcesPage({
+class SystemCalendarImportPage extends StatefulWidget {
+  const SystemCalendarImportPage({
     super.key,
     required this.repository,
     required this.isAndroid,
@@ -17,7 +17,7 @@ class CalendarSourcesPage extends StatefulWidget {
     this.permissionGateway,
   });
 
-  final CalendarRepository repository;
+  final SystemCalendarImportRepository repository;
   final bool isAndroid;
 
   /// 手动导入使用的账号显示时区；页面不读取设备时区。
@@ -31,10 +31,11 @@ class CalendarSourcesPage extends StatefulWidget {
   final DevicePermissionGateway? permissionGateway;
 
   @override
-  State<CalendarSourcesPage> createState() => _CalendarSourcesPageState();
+  State<SystemCalendarImportPage> createState() =>
+      _SystemCalendarImportPageState();
 }
 
-class _CalendarSourcesPageState extends State<CalendarSourcesPage> {
+class _SystemCalendarImportPageState extends State<SystemCalendarImportPage> {
   CalendarImportState? _state;
   bool _loading = true;
   bool _working = false;

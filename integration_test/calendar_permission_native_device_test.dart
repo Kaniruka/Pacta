@@ -5,9 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:pacta/main.dart' show pactaTheme;
-import 'package:pacta/src/calendar/calendar_models.dart';
-import 'package:pacta/src/calendar/calendar_provider.dart';
 import 'package:pacta/src/notifications/device_permission_gateway.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_models.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_provider.dart';
 
 const _expectDenied = bool.fromEnvironment('CALENDAR_EXPECT_DENIED');
 const _openSettings = bool.fromEnvironment('CALENDAR_OPEN_SETTINGS');

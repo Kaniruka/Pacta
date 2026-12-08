@@ -1,38 +1,28 @@
-import 'package:drift/drift.dart' show Value;
-import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pacta/src/calendar/calendar_models.dart';
-import 'package:pacta/src/calendar/calendar_page.dart';
-import 'package:pacta/src/calendar/calendar_repository.dart';
-import 'package:pacta/src/tasks/task_database.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_import_page.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_models.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_repository.dart';
 
-import '../support/fake_calendar_provider.dart';
+import '../../support/fake_calendar_provider.dart';
 
 void main() {
-  late PactaDatabase database;
-  late LocalCalendarRepository repository;
+  late LocalSystemCalendarImportRepository repository;
 
   setUp(() {
-    database = PactaDatabase(NativeDatabase.memory());
-    repository = LocalCalendarRepository(
-      database: database,
-      userId: 'user-a',
+    repository = LocalSystemCalendarImportRepository(
       provider: FakeCalendarProvider.unsupported(),
     );
   });
 
-  tearDown(() async {
-    await repository.dispose();
-    await database.close();
-  });
+  tearDown(() async {});
 
   testWidgets(
     'Windows states that reading the system calendar is unavailable',
     (tester) async {
       await tester.pumpWidget(
         MaterialApp(
-          home: CalendarSourcesPage(
+          home: SystemCalendarImportPage(
             repository: repository,
             isAndroid: false,
             displayTimeZoneIdLoader: () async => 'Etc/UTC',
@@ -50,10 +40,7 @@ void main() {
   testWidgets('Android offers the manual import entry and no refresh control', (
     tester,
   ) async {
-    await repository.dispose();
-    repository = LocalCalendarRepository(
-      database: database,
-      userId: 'user-a',
+    repository = LocalSystemCalendarImportRepository(
       provider: FakeCalendarProvider(
         sources: const [],
         permission: CalendarPermissionState.granted,
@@ -62,7 +49,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: CalendarSourcesPage(
+        home: SystemCalendarImportPage(
           repository: repository,
           isAndroid: true,
           displayTimeZoneIdLoader: () async => 'Etc/UTC',
@@ -77,10 +64,7 @@ void main() {
   });
 
   testWidgets('未授权日历时说明原因并保留核心功能提示', (tester) async {
-    await repository.dispose();
-    repository = LocalCalendarRepository(
-      database: database,
-      userId: 'user-a',
+    repository = LocalSystemCalendarImportRepository(
       provider: FakeCalendarProvider(
         sources: const [],
         permission: CalendarPermissionState.denied,
@@ -89,7 +73,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: CalendarSourcesPage(
+        home: SystemCalendarImportPage(
           repository: repository,
           isAndroid: true,
           displayTimeZoneIdLoader: () async => 'Etc/UTC',
@@ -103,40 +87,7 @@ void main() {
     expect(find.text('导入系统日历'), findsOneWidget);
   });
 
-  testWidgets('Windows keeps synced cache visible without a refresh control', (
-    tester,
-  ) async {
-    await database
-        .into(database.localCalendarSources)
-        .insert(
-          LocalCalendarSourcesCompanion.insert(
-            userId: 'user-a',
-            sourceId: 'stale-source',
-            displayName: '未更新的日历',
-            timeZoneId: 'Asia/Shanghai',
-            isStale: const Value(true),
-            updatedAt: DateTime.utc(2026, 9, 25, 8),
-          ),
-        );
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: CalendarSourcesPage(
-          repository: repository,
-          isAndroid: false,
-          displayTimeZoneIdLoader: () async => 'Etc/UTC',
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('Windows 暂不支持读取系统日历'), findsOneWidget);
-    expect(find.text('刷新本机日历'), findsNothing);
-    expect(find.text('日历数据未更新'), findsNothing);
-  });
-
-  testWidgets('撤销设备权限后保留缓存，且不再提供来源删除入口', (tester) async {
-    await repository.dispose();
+  testWidgets('撤销设备权限后提供系统设置入口且没有来源删除入口', (tester) async {
     final provider = FakeCalendarProvider(
       sources: const [
         CalendarSource(
@@ -162,18 +113,12 @@ void main() {
         ),
       ],
     );
-    repository = LocalCalendarRepository(
-      database: database,
-      userId: 'user-a',
-      provider: provider,
-    );
-    await repository.requestAccess();
-    await repository.importCalendars({'revoked-source'});
+    repository = LocalSystemCalendarImportRepository(provider: provider);
     provider.permission = CalendarPermissionState.denied;
 
     await tester.pumpWidget(
       MaterialApp(
-        home: CalendarSourcesPage(
+        home: SystemCalendarImportPage(
           repository: repository,
           isAndroid: true,
           displayTimeZoneIdLoader: () async => 'Etc/UTC',
@@ -183,12 +128,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('设备日历权限已关闭'), findsOneWidget);
-    expect(find.text('仍保留的缓存活动'), findsNothing);
-    expect(find.text('确认撤权并移除所有来源'), findsNothing);
     expect(find.text('去系统设置开启日历权限'), findsOneWidget);
-    expect(
-      await database.select(database.localCalendarBlocks).get(),
-      hasLength(1),
-    );
   });
 }

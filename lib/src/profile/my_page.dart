@@ -3,11 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/app_providers.dart';
-import '../calendar/calendar_page.dart';
 import '../national_focus/national_focus_ai_access.dart';
 import '../national_focus/national_focus_ai_analysis_page.dart';
 import '../notifications/focus_notification_settings_page.dart';
 import '../schedules/schedule_models.dart';
+import '../schedules/system_calendar/system_calendar_import_page.dart';
 import '../sync/cloud_sync_card.dart';
 import '../theme/pacta_spacing.dart';
 import '../ui/pacta_grouped_list.dart';
@@ -103,7 +103,7 @@ class MyPage extends ConsumerWidget {
                     accountTimeZoneIdLoader: () async =>
                         (await ref.read(profileRepositoryProvider).getProfile())
                             .displayTimeZoneId,
-                    calendarSourcesBuilder: (_) => CalendarSourcesPage(
+                    calendarSourcesBuilder: (_) => SystemCalendarImportPage(
                       repository: calendarRepository,
                       isAndroid: isAndroid,
                       scheduleRepository: scheduleRepository,

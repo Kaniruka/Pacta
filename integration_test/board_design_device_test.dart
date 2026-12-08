@@ -10,13 +10,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:pacta/main.dart';
-import 'package:pacta/src/calendar/calendar_models.dart';
-import 'package:pacta/src/calendar/calendar_repository.dart';
 import 'package:pacta/src/focus/focus_models.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
 import 'package:pacta/src/focus/focus_session_store.dart';
 import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_models.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart' hide FocusSession;
 import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
@@ -76,11 +76,8 @@ void main() {
         ),
       ],
     );
-    final calendar = LocalCalendarRepository(
-      database: database,
-      userId: userId,
+    final calendar = LocalSystemCalendarImportRepository(
       provider: calendarProvider,
-      now: () => now,
     );
     final semantics = tester.ensureSemantics();
     try {
@@ -127,7 +124,6 @@ void main() {
       );
       await nationalFocus.placeCard(cardId: card.id, parentId: null);
       await nationalFocus.lightCard(card.id);
-      await calendar.importCalendars({source.id});
 
       final initialPixelRatio = tester.view.devicePixelRatio;
       if (!Platform.isWindows) {
@@ -416,7 +412,6 @@ void main() {
       await tester.pumpAndSettle();
       await focus.dispose();
       await nationalFocus.dispose();
-      await calendar.dispose();
       await database.close();
     }
   });

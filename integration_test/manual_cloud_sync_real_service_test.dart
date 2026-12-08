@@ -10,12 +10,12 @@ import 'package:integration_test/integration_test.dart';
 import 'package:pacta/main.dart';
 import 'package:pacta/src/auth/supabase_auth_repository.dart';
 import 'package:pacta/src/auth/user_lifecycle.dart';
-import 'package:pacta/src/calendar/calendar_provider.dart';
-import 'package:pacta/src/calendar/calendar_repository.dart';
 import 'package:pacta/src/focus/focus_models.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_provider.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_repository.dart';
 import 'package:pacta/src/sync/cloud_snapshot_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart' show PactaDatabase;
 import 'package:pacta/src/tasks/task_models.dart';
@@ -158,9 +158,7 @@ void main() {
             userId: userId,
             now: () => clock,
           ),
-          calendarRepositoryFactory: (_) => LocalCalendarRepository(
-            database: database,
-            userId: userId,
+          calendarRepositoryFactory: (_) => LocalSystemCalendarImportRepository(
             provider: const UnsupportedCalendarProvider(),
           ),
           userLifecycleRepositoryFactory: (_) => UserLifecycleRepository(

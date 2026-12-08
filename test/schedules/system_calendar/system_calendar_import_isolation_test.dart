@@ -1,17 +1,17 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pacta/src/calendar/calendar_models.dart';
-import 'package:pacta/src/calendar/calendar_repository.dart';
 import 'package:pacta/src/schedules/calendar_import_models.dart';
 import 'package:pacta/src/schedules/schedule_repository.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_models.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 
-import '../support/fake_calendar_provider.dart';
+import '../../support/fake_calendar_provider.dart';
 
 void main() {
   late PactaDatabase database;
   late FakeCalendarProvider provider;
-  late LocalCalendarRepository calendarRepository;
+  late LocalSystemCalendarImportRepository calendarRepository;
   late LocalScheduleRepository scheduleRepository;
 
   final startsAt = DateTime.utc(2026, 11, 16, 9);
@@ -56,9 +56,7 @@ void main() {
       permission: CalendarPermissionState.granted,
       events: [occurrence()],
     );
-    calendarRepository = LocalCalendarRepository(
-      database: database,
-      userId: 'user-a',
+    calendarRepository = LocalSystemCalendarImportRepository(
       provider: provider,
     );
     scheduleRepository = LocalScheduleRepository(
@@ -70,23 +68,7 @@ void main() {
 
   tearDown(() async {
     await scheduleRepository.dispose();
-    await calendarRepository.dispose();
     await database.close();
-  });
-
-  test('removing a calendar source keeps imported copies intact', () async {
-    await calendarRepository.requestAccess();
-    final preview = await scheduleRepository.previewCalendarImport(request());
-    final outcome = await scheduleRepository.confirmCalendarImport(preview);
-    expect(outcome.createdCount, 1);
-
-    await calendarRepository.removeSources({'source-a'});
-
-    final copies = await scheduleRepository.getSchedules();
-    expect(copies, hasLength(1));
-    expect(copies.single.title, '周会');
-    expect(copies.single.origin.name, 'calendarImport');
-    expect(await database.select(database.localCalendarSources).get(), isEmpty);
   });
 
   test('a later source change or deletion never rewrites the copy', () async {

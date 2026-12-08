@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 
-import 'calendar_models.dart';
+import 'system_calendar_models.dart';
 
 abstract interface class CalendarProvider {
   bool get isSupported;

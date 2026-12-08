@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/main.dart';
-import 'package:pacta/src/calendar/calendar_models.dart';
-import 'package:pacta/src/calendar/calendar_repository.dart';
-import 'package:pacta/src/calendar/manual_calendar_import.dart';
 import 'package:pacta/src/plan/plan_calendar_view.dart';
 import 'package:pacta/src/schedules/schedule_repository.dart';
+import 'package:pacta/src/schedules/system_calendar/manual_system_calendar_import.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_models.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_repository.dart';
 
-import '../support/fake_calendar_provider.dart';
-import '../support/test_database.dart';
+import '../../support/fake_calendar_provider.dart';
+import '../../support/test_database.dart';
 
 const _user = 'manual-import-zone';
 
@@ -165,11 +165,7 @@ void main() {
       ],
     );
     final database = openTestDatabase();
-    final calendar = LocalCalendarRepository(
-      database: database,
-      userId: _user,
-      provider: provider,
-    );
+    final calendar = LocalSystemCalendarImportRepository(provider: provider);
     final schedules = LocalScheduleRepository(
       database: database,
       userId: _user,
@@ -181,7 +177,6 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(milliseconds: 20));
       await schedules.dispose();
-      await calendar.dispose();
       await database.close();
       await tester.pump(const Duration(milliseconds: 20));
     });

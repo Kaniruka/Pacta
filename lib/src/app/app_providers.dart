@@ -4,7 +4,6 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import '../auth/auth_repository.dart';
 import '../auth/supabase_auth_repository.dart';
 import '../auth/user_lifecycle.dart';
-import '../calendar/calendar_repository.dart';
 import '../focus/chain_signals_repository.dart';
 import '../focus/focus_repository.dart';
 import '../focus/focus_time_zones.dart';
@@ -19,6 +18,7 @@ import '../profile/avatar_picker.dart';
 import '../profile/profile_overview.dart';
 import '../profile/profile_repository.dart';
 import '../schedules/schedule_repository.dart';
+import '../schedules/system_calendar/system_calendar_repository.dart';
 import '../sync/cloud_access_gate.dart';
 import '../sync/cloud_auto_upload.dart';
 import '../sync/cloud_auto_upload_preference.dart';
@@ -258,19 +258,18 @@ final nationalFocusRepositoryProvider =
     });
 
 final calendarRepositoryFactoryProvider =
-    Provider<CalendarRepository Function(String userId)>((ref) {
-      return (_) => const UnavailableCalendarRepository();
+    Provider<SystemCalendarImportRepository Function(String userId)>((ref) {
+      return (_) => const UnavailableSystemCalendarImportRepository();
     });
 
-final calendarRepositoryProvider = Provider.autoDispose<CalendarRepository>((
-  ref,
-) {
-  final userId = ref.watch(authUserIdProvider);
-  if (userId == null) return const UnavailableCalendarRepository();
-  final repository = ref.watch(calendarRepositoryFactoryProvider)(userId);
-  ref.onDispose(repository.dispose);
-  return repository;
-});
+final calendarRepositoryProvider =
+    Provider.autoDispose<SystemCalendarImportRepository>((ref) {
+      final userId = ref.watch(authUserIdProvider);
+      if (userId == null) {
+        return const UnavailableSystemCalendarImportRepository();
+      }
+      return ref.watch(calendarRepositoryFactoryProvider)(userId);
+    });
 
 final scheduleRepositoryFactoryProvider =
     Provider<ScheduleRepository Function(String userId)>((ref) {

@@ -1,19 +1,19 @@
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pacta/src/calendar/calendar_models.dart';
-import 'package:pacta/src/calendar/calendar_page.dart';
-import 'package:pacta/src/calendar/calendar_repository.dart';
 import 'package:pacta/src/schedules/calendar_import_models.dart';
 import 'package:pacta/src/schedules/schedule_models.dart';
 import 'package:pacta/src/schedules/schedule_repository.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_import_page.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_models.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 
-import '../support/fake_calendar_provider.dart';
+import '../../support/fake_calendar_provider.dart';
 
 void main() {
   late PactaDatabase database;
-  late LocalCalendarRepository calendarRepository;
+  late LocalSystemCalendarImportRepository calendarRepository;
   late LocalScheduleRepository scheduleRepository;
   late FakeCalendarProvider provider;
 
@@ -61,9 +61,7 @@ void main() {
         ),
       ],
     );
-    calendarRepository = LocalCalendarRepository(
-      database: database,
-      userId: 'user-a',
+    calendarRepository = LocalSystemCalendarImportRepository(
       provider: provider,
     );
     scheduleRepository = LocalScheduleRepository(
@@ -75,14 +73,13 @@ void main() {
 
   tearDown(() async {
     await scheduleRepository.dispose();
-    await calendarRepository.dispose();
     await database.close();
   });
 
   Future<void> pumpPage(WidgetTester tester, {required bool isAndroid}) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: CalendarSourcesPage(
+        home: SystemCalendarImportPage(
           repository: calendarRepository,
           isAndroid: isAndroid,
           displayTimeZoneIdLoader: () async => 'Etc/UTC',

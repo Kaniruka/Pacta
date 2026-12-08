@@ -8,14 +8,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/main.dart';
 import 'package:pacta/src/auth/user_lifecycle.dart';
-import 'package:pacta/src/calendar/calendar_provider.dart';
-import 'package:pacta/src/calendar/calendar_repository.dart';
 import 'package:pacta/src/focus/focus_models.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/schedules/schedule_models.dart';
 import 'package:pacta/src/schedules/schedule_repeat.dart';
 import 'package:pacta/src/schedules/schedule_repository.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_provider.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_repository.dart';
 import 'package:pacta/src/sync/cloud_snapshot_repository.dart';
 import 'package:pacta/src/sync/cloud_sync_result.dart';
 import 'package:pacta/src/tasks/task_database.dart';
@@ -79,11 +79,10 @@ void main() {
                     database: database,
                     userId: userId,
                   ),
-              calendarRepositoryFactory: (userId) => LocalCalendarRepository(
-                database: database,
-                userId: userId,
-                provider: const UnsupportedCalendarProvider(),
-              ),
+              calendarRepositoryFactory: (userId) =>
+                  LocalSystemCalendarImportRepository(
+                    provider: const UnsupportedCalendarProvider(),
+                  ),
               userLifecycleRepositoryFactory: (id) => UserLifecycleRepository(
                 authRepository: auth,
                 localAccess: LocalUserLifecycleAccess(
@@ -211,11 +210,10 @@ void main() {
                   database: database,
                   userId: userId,
                 ),
-            calendarRepositoryFactory: (userId) => LocalCalendarRepository(
-              database: database,
-              userId: userId,
-              provider: const UnsupportedCalendarProvider(),
-            ),
+            calendarRepositoryFactory: (userId) =>
+                LocalSystemCalendarImportRepository(
+                  provider: const UnsupportedCalendarProvider(),
+                ),
             userLifecycleRepositoryFactory: (id) => UserLifecycleRepository(
               authRepository: auth,
               localAccess: LocalUserLifecycleAccess(
@@ -329,11 +327,10 @@ void main() {
                       database: database,
                       userId: userId,
                     ),
-                calendarRepositoryFactory: (userId) => LocalCalendarRepository(
-                  database: database,
-                  userId: userId,
-                  provider: const UnsupportedCalendarProvider(),
-                ),
+                calendarRepositoryFactory: (userId) =>
+                    LocalSystemCalendarImportRepository(
+                      provider: const UnsupportedCalendarProvider(),
+                    ),
                 userLifecycleRepositoryFactory: (id) => UserLifecycleRepository(
                   authRepository: auth,
                   localAccess: LocalUserLifecycleAccess(
@@ -606,11 +603,10 @@ void main() {
               LocalFocusRepository(database: database, userId: userId),
           nationalFocusRepositoryFactory: (userId) =>
               LocalNationalFocusRepository(database: database, userId: userId),
-          calendarRepositoryFactory: (userId) => LocalCalendarRepository(
-            database: database,
-            userId: userId,
-            provider: const UnsupportedCalendarProvider(),
-          ),
+          calendarRepositoryFactory: (userId) =>
+              LocalSystemCalendarImportRepository(
+                provider: const UnsupportedCalendarProvider(),
+              ),
           userLifecycleRepositoryFactory: (id) => UserLifecycleRepository(
             authRepository: auth,
             localAccess: LocalUserLifecycleAccess(

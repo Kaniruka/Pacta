@@ -7,12 +7,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/main.dart';
 import 'package:pacta/src/auth/user_lifecycle.dart';
 import 'package:pacta/src/auth/user_lifecycle_models.dart';
-import 'package:pacta/src/calendar/calendar_provider.dart';
-import 'package:pacta/src/calendar/calendar_repository.dart';
 import 'package:pacta/src/focus/focus_models.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/notifications/focus_notification_service.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_provider.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_repository.dart';
 import 'package:pacta/src/sync/cloud_snapshot_history.dart';
 import 'package:pacta/src/sync/cloud_snapshot_repository.dart';
 import 'package:pacta/src/sync/cloud_sync_result.dart';
@@ -946,9 +946,7 @@ PactaApp _app(
       focusRepository ?? LocalFocusRepository(database: database, userId: id),
   nationalFocusRepositoryFactory: (id) =>
       LocalNationalFocusRepository(database: database, userId: id),
-  calendarRepositoryFactory: (id) => LocalCalendarRepository(
-    database: database,
-    userId: id,
+  calendarRepositoryFactory: (id) => LocalSystemCalendarImportRepository(
     provider: const UnsupportedCalendarProvider(),
   ),
   userLifecycleRepositoryFactory: (id) => UserLifecycleRepository(

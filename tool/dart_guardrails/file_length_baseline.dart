@@ -8,7 +8,6 @@
 const int defaultMaxProductionFileLines = 600;
 
 const Map<String, int> productionFileLengthBaseline = <String, int>{
-  'lib/src/calendar/calendar_repository.dart': 664,
   'lib/src/focus/chain_signals_card.dart': 809,
   'lib/src/focus/focus_chain_page.dart': 2724,
   'lib/src/focus/focus_repository.dart': 1019,

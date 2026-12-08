@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pacta/src/calendar/calendar_models.dart';
 import 'package:pacta/src/schedules/calendar_import_models.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_models.dart';
 
 void main() {
   CalendarEventOccurrence occurrence({

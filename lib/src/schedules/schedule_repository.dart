@@ -6,13 +6,13 @@ import 'package:timezone/timezone.dart' as tz;
 import 'package:uuid/uuid.dart';
 
 import '../auth/user_lifecycle.dart';
-import '../calendar/calendar_models.dart';
 import '../focus/focus_time_zones.dart';
 import '../tasks/task_database.dart';
 import 'calendar_import_models.dart';
 import 'schedule_migration.dart';
 import 'schedule_models.dart';
 import 'schedule_repeat.dart';
+import 'system_calendar/system_calendar_models.dart';
 
 /// Pacta-owned schedules. Every write goes through the local database and is
 /// carried by the whole-account business snapshot; there is no per-entity

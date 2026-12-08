@@ -1,5 +1,5 @@
-import 'package:pacta/src/calendar/calendar_models.dart';
-import 'package:pacta/src/calendar/calendar_provider.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_models.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_provider.dart';
 
 class FakeCalendarProvider implements CalendarProvider {
   FakeCalendarProvider({

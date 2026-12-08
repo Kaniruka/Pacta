@@ -12,8 +12,6 @@ import 'src/auth/auth_repository.dart';
 import 'src/auth/auth_screen.dart';
 import 'src/auth/supabase_auth_repository.dart';
 import 'src/auth/user_lifecycle.dart';
-import 'src/calendar/calendar_provider.dart';
-import 'src/calendar/calendar_repository.dart';
 import 'src/focus/chain_signals_repository.dart';
 import 'src/focus/focus_repository.dart';
 import 'src/national_focus/national_focus_ai_access.dart';
@@ -25,6 +23,8 @@ import 'src/personal_memory/personal_memory_repository.dart';
 import 'src/profile/profile_remote.dart';
 import 'src/profile/profile_repository.dart';
 import 'src/schedules/schedule_repository.dart';
+import 'src/schedules/system_calendar/system_calendar_provider.dart';
+import 'src/schedules/system_calendar/system_calendar_repository.dart';
 import 'src/sync/cloud_snapshot_repository.dart';
 import 'src/sync/source_device_info.dart';
 import 'src/tasks/task_database.dart';
@@ -129,17 +129,16 @@ Future<void> main() async {
           userId: userId,
         ),
       ),
-      calendarRepositoryFactory: (userId) => LocalCalendarRepository(
-        database: database,
-        userId: userId,
-        provider: Platform.isAndroid
-            ? const AndroidCalendarProvider()
-            : const UnsupportedCalendarProvider(),
-        lifecycleAccess: LocalUserLifecycleAccess(
-          database: database,
-          userId: userId,
-        ),
-      ),
+      calendarRepositoryFactory: (userId) =>
+          LocalSystemCalendarImportRepository(
+            provider: Platform.isAndroid
+                ? const AndroidCalendarProvider()
+                : const UnsupportedCalendarProvider(),
+            lifecycleAccess: LocalUserLifecycleAccess(
+              database: database,
+              userId: userId,
+            ),
+          ),
       scheduleRepositoryFactory: (userId) => LocalScheduleRepository(
         database: database,
         userId: userId,
@@ -250,7 +249,8 @@ class PactaApp extends StatelessWidget {
   final FocusRepository Function(String userId)? focusRepositoryFactory;
   final NationalFocusRepository Function(String userId)?
   nationalFocusRepositoryFactory;
-  final CalendarRepository Function(String userId)? calendarRepositoryFactory;
+  final SystemCalendarImportRepository Function(String userId)?
+  calendarRepositoryFactory;
   final ScheduleRepository Function(String userId)? scheduleRepositoryFactory;
 
   /// Opens an ordinary schedule reminder once the Plan destination is wired.
@@ -306,7 +306,7 @@ class PactaApp extends StatelessWidget {
         ),
         calendarRepositoryFactoryProvider.overrideWithValue(
           calendarRepositoryFactory ??
-              (_) => const UnavailableCalendarRepository(),
+              (_) => const UnavailableSystemCalendarImportRepository(),
         ),
         scheduleRepositoryFactoryProvider.overrideWithValue(
           scheduleRepositoryFactory ??

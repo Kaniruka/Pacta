@@ -2,10 +2,10 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/main.dart';
-import 'package:pacta/src/calendar/calendar_models.dart';
-import 'package:pacta/src/calendar/calendar_repository.dart';
 import 'package:pacta/src/schedules/schedule_models.dart';
 import 'package:pacta/src/schedules/schedule_repository.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_models.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 
 import '../support/fake_auth_repository.dart';
@@ -18,7 +18,7 @@ class _Harness {
 
   final PactaDatabase database;
   final DateTime Function() clock;
-  final LocalCalendarRepository? calendar;
+  final LocalSystemCalendarImportRepository? calendar;
   late LocalScheduleRepository schedules;
 
   Future<void> pump(WidgetTester tester) async {
@@ -104,9 +104,7 @@ void main() {
 
   testWidgets('手动导入先预览再复制；重复导入跳过且不覆盖已改过的副本', (tester) async {
     final database = PactaDatabase(NativeDatabase.memory());
-    final calendar = LocalCalendarRepository(
-      database: database,
-      userId: _user,
+    final calendar = LocalSystemCalendarImportRepository(
       provider: FakeCalendarProvider(
         sources: const [
           CalendarSource(

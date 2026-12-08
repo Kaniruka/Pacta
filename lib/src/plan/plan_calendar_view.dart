@@ -4,14 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:timezone/timezone.dart' as timezone;
 
-import '../calendar/calendar_repository.dart';
-import '../calendar/manual_calendar_import.dart';
 import '../focus/focus_time_zones.dart';
 import '../national_focus/national_focus_models.dart';
 import '../schedules/schedule_models.dart';
 import '../schedules/schedule_repeat.dart';
 import '../schedules/schedule_repeat_editor.dart';
 import '../schedules/schedule_repository.dart';
+import '../schedules/system_calendar/manual_system_calendar_import.dart';
+import '../schedules/system_calendar/system_calendar_repository.dart';
 import '../tasks/task_models.dart';
 import '../theme/pacta_calendar_colors.dart';
 import '../theme/pacta_icon_sizes.dart';
@@ -69,7 +69,7 @@ class PlanCalendarView extends StatefulWidget {
   final ValueChanged<String>? onOpenNationalFocusCard;
 
   /// 手动导入的来源读取入口；为 null 时页面不显示导入入口。
-  final CalendarRepository? calendarRepository;
+  final SystemCalendarImportRepository? calendarRepository;
 
   /// 打开时先选中的日历日（账号显示时区）；通知点击用它定位到具体安排。
   final DateTime? initialDay;

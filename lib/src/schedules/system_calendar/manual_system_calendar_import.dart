@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:timezone/timezone.dart' as timezone;
 
-import '../focus/focus_time_zones.dart';
-import '../schedules/calendar_import_models.dart';
-import '../schedules/schedule_repository.dart';
-import 'calendar_models.dart';
-import 'calendar_repository.dart';
+import '../../focus/focus_time_zones.dart';
+import '../calendar_import_models.dart';
+import '../schedule_repository.dart';
+import 'system_calendar_models.dart';
+import 'system_calendar_repository.dart';
 
 /// 手动导入系统日历的共享流程：计划页与“我的 → 日历块”使用同一套来源选择、
 /// 预览、确认与文案。
@@ -21,7 +21,7 @@ import 'calendar_repository.dart';
 /// 返回给用户看的结果文案；用户取消或无事可做时返回 null。
 Future<String?> runManualCalendarImport(
   BuildContext context, {
-  required CalendarRepository calendar,
+  required SystemCalendarImportRepository calendar,
   required ScheduleRepository schedules,
   required String displayTimeZoneId,
   required DateTime now,
