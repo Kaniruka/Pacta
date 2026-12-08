@@ -727,7 +727,9 @@ class _NationalFocusAiAnalysisPageState
     final inactiveLabel = expired ? '已过期' : '已撤销';
     final preset =
         NationalFocusAgentPreset.fromStorage(grant.agentPreset) ??
-        NationalFocusAgentPreset.genericHttp;
+        (grant.allowQueryToken
+            ? NationalFocusAgentPreset.urlToken
+            : NationalFocusAgentPreset.genericHttp);
     final String timeMetaText;
     if (grant.revokedAt != null) {
       timeMetaText =
@@ -744,11 +746,7 @@ class _NationalFocusAiAnalysisPageState
     final lastUsedText = grant.lastUsedAt == null
         ? '尚未使用'
         : '最近调用 ${formatPactaRelativePast(grant.lastUsedAt!, now: now, timeZoneId: _displayTimeZoneId)}';
-    final metaSegments = <String>[
-      if (grant.allowQueryToken) 'URL 令牌，',
-      '$timeMetaText，',
-      lastUsedText,
-    ];
+    final metaSegments = <String>['$timeMetaText，', lastUsedText];
     final metaText = metaSegments.join();
     final metaStyle = theme.textTheme.bodySmall?.copyWith(
       color: colors.onSurfaceVariant,

@@ -15,7 +15,7 @@ const Map<String, int> productionFileLengthBaseline = <String, int>{
   'lib/src/focus/focus_chain_page.dart': 2724,
   'lib/src/focus/focus_repository.dart': 1019,
   'lib/src/focus/focus_session_pages.dart': 1165,
-  'lib/src/national_focus/national_focus_ai_analysis_page.dart': 1473,
+  'lib/src/national_focus/national_focus_ai_analysis_page.dart': 1471,
   'lib/src/national_focus/national_focus_failure_pages.dart': 1469,
   'lib/src/national_focus/national_focus_group_dialogs.dart': 1226,
   'lib/src/national_focus/national_focus_group_widgets.dart': 797,

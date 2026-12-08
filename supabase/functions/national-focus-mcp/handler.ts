@@ -241,7 +241,12 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
             : '2025-11-25';
         return jsonRpcResult(id, {
           protocolVersion,
-          serverInfo: { name: 'pacta-national-focus', version: '5.0.0' },
+          serverInfo: {
+            name: 'kaniruka-pacta',
+            title: 'Kaniruka Pacta',
+            version: '5.0.0',
+            websiteUrl: 'https://github.com/Kaniruka/Pacta',
+          },
           capabilities: { tools: {}, resources: {}, prompts: {} },
           instructions: buildInstructions(mode, memoryAccess),
         });

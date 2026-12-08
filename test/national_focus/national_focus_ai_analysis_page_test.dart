@@ -812,7 +812,7 @@ void main() {
     expect(sourceRect.top - titleRect.bottom, 4);
   });
 
-  testWidgets('创建 URL 令牌连接：展示风险提示、生成直连地址并标注列表行', (tester) async {
+  testWidgets('创建 URL 令牌连接：展示风险提示、生成直连地址并以钥匙图标区分列表行', (tester) async {
     final grants = _FakeNationalFocusAiGrantRepository();
 
     await tester.pumpWidget(
@@ -877,15 +877,21 @@ void main() {
     await tester.tap(doneButton);
     await tester.pumpAndSettle();
 
-    // 4. 列表行在元信息前标出「URL 令牌，」，且就地修改记忆权限后仍保留该标识。
-    expect(find.text('URL 令牌，'), findsOneWidget);
+    // 4. 列表行仅以钥匙图标区分 URL 令牌，不在元信息前重复拼「URL 令牌，」；
+    // 就地修改记忆权限后仍保留 allowQueryToken。
+    expect(find.text('URL 令牌，'), findsNothing);
+    final icon = tester.widget<NationalFocusClientIcon>(
+      find.byKey(const ValueKey('national-focus-ai-client-icon-grant-1')),
+    );
+    expect(icon.preset, NationalFocusAgentPreset.urlToken);
     await tester.tap(
       find.byKey(const ValueKey('national-focus-ai-memory-access-grant-1')),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('仅读记忆').last);
     await tester.pumpAndSettle();
-    expect(find.text('URL 令牌，'), findsOneWidget);
+    expect(grants.grants.single.allowQueryToken, isTrue);
+    expect(find.text('URL 令牌，'), findsNothing);
   });
 
   testWidgets('360dp 窄屏下 URL 令牌建连、结果页并排按钮与列表行均无溢出', (tester) async {
@@ -931,7 +937,11 @@ void main() {
     await tester.tap(done);
     await tester.pumpAndSettle();
 
-    expect(find.text('URL 令牌，'), findsOneWidget);
+    expect(find.text('URL 令牌，'), findsNothing);
+    final icon = tester.widget<NationalFocusClientIcon>(
+      find.byKey(const ValueKey('national-focus-ai-client-icon-grant-1')),
+    );
+    expect(icon.preset, NationalFocusAgentPreset.urlToken);
     expect(tester.takeException(), isNull);
   });
 

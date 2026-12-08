@@ -757,6 +757,12 @@ test('strictly validates ?token= format, rejects conflicts/duplicates/aliases, a
 test('readonly token works on /mcp and /mcp/readonly, and is rejected with 403 on /mcp/readwrite', async () => {
   const f = fixture();
   const initAlias = await (await f.post(aliasUrl, rpc('initialize'))).json();
+  assert.deepEqual(initAlias.result.serverInfo, {
+    name: 'kaniruka-pacta',
+    title: 'Kaniruka Pacta',
+    version: '5.0.0',
+    websiteUrl: 'https://github.com/Kaniruka/Pacta',
+  });
   assert.match(initAlias.result.instructions, /Endpoint mode: readonly/);
   assert.match(initAlias.result.instructions, /better-national-focus/);
   assert.match(initAlias.result.instructions, /list_national_focus_icons/);
