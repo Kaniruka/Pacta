@@ -24,7 +24,7 @@ final class GuardrailViolation {
 }
 
 const String _calendarIndicatorSlotSource =
-    'lib/src/plan/plan_calendar_view.dart';
+    'lib/src/plan/plan_calendar_build_part.dart';
 const String _checkCircleSource = 'lib/src/ui/pacta_check_circle.dart';
 const String _todayLabelSource = 'lib/src/ui/pacta_calendar_day_cell.dart';
 const String _sharedDisclosureSource =

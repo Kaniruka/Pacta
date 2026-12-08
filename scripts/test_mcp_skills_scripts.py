@@ -17,8 +17,10 @@ import sync_mcp_skills  # noqa: E402
 
 
 def _dart_lucide_keys() -> set[str]:
-    source = (ROOT / 'lib/src/national_focus/national_focus_icons.dart').read_text(encoding='utf-8')
-    return set(re.findall(r"key:\s*'(lucide:[a-z0-9-]+)'", source))
+    icons_dir = ROOT / 'lib/src/national_focus'
+    sources = [icons_dir / 'national_focus_icons.dart', *sorted(icons_dir.glob('national_focus_icons_*_part.dart'))]
+    text = ''.join(source.read_text(encoding='utf-8') for source in sources)
+    return set(re.findall(r"key:\s*'(lucide:[a-z0-9-]+)'", text))
 
 
 class McpSkillsScriptsTest(unittest.TestCase):
