@@ -37,7 +37,8 @@ enum NationalFocusAgentPreset {
   codex,
   dsh,
   cursor,
-  genericHttp;
+  genericHttp,
+  urlToken;
 
   String get storageValue => switch (this) {
     NationalFocusAgentPreset.antigravity => 'antigravity',
@@ -46,6 +47,7 @@ enum NationalFocusAgentPreset {
     NationalFocusAgentPreset.dsh => 'dsh',
     NationalFocusAgentPreset.cursor => 'cursor',
     NationalFocusAgentPreset.genericHttp => 'generic_http',
+    NationalFocusAgentPreset.urlToken => 'url_token',
   };
 
   String get label => switch (this) {
@@ -55,6 +57,7 @@ enum NationalFocusAgentPreset {
     NationalFocusAgentPreset.dsh => 'DSH',
     NationalFocusAgentPreset.cursor => 'Cursor',
     NationalFocusAgentPreset.genericHttp => '通用 HTTP MCP',
+    NationalFocusAgentPreset.urlToken => 'URL 令牌',
   };
 
   String get defaultConnectionName => switch (this) {
@@ -64,7 +67,11 @@ enum NationalFocusAgentPreset {
     NationalFocusAgentPreset.dsh => 'DSH',
     NationalFocusAgentPreset.cursor => 'Cursor',
     NationalFocusAgentPreset.genericHttp => 'HTTP MCP',
+    NationalFocusAgentPreset.urlToken => 'URL 令牌',
   };
+
+  /// 是否按连接显式开启 URL 查询参数 `?token=` 鉴权。
+  bool get allowsQueryToken => this == NationalFocusAgentPreset.urlToken;
 
   static NationalFocusAgentPreset? fromStorage(String? value) =>
       switch (value) {
@@ -74,6 +81,7 @@ enum NationalFocusAgentPreset {
         'dsh' => NationalFocusAgentPreset.dsh,
         'cursor' => NationalFocusAgentPreset.cursor,
         'generic_http' => NationalFocusAgentPreset.genericHttp,
+        'url_token' => NationalFocusAgentPreset.urlToken,
         _ => null,
       };
 }
@@ -186,6 +194,7 @@ class NationalFocusAiGrant {
     this.lastUsedAt,
     this.revokedAt,
     this.memoryAccess = GrantMemoryAccess.none,
+    this.allowQueryToken = false,
   });
 
   final String id;
@@ -198,6 +207,7 @@ class NationalFocusAiGrant {
   final DateTime? lastUsedAt;
   final DateTime? revokedAt;
   final GrantMemoryAccess memoryAccess;
+  final bool allowQueryToken;
 
   bool isExpiredAt(DateTime now) {
     final expiry = expiresAt;
@@ -220,6 +230,7 @@ class NationalFocusAiGrant {
     lastUsedAt: lastUsedAt,
     revokedAt: revokedAt ?? this.revokedAt,
     memoryAccess: memoryAccess ?? this.memoryAccess,
+    allowQueryToken: allowQueryToken,
   );
 
   factory NationalFocusAiGrant.fromJson(Map<String, dynamic> json) {
@@ -241,6 +252,7 @@ class NationalFocusAiGrant {
       memoryAccess: GrantMemoryAccess.fromStorage(
         json['memory_access'] as String?,
       ),
+      allowQueryToken: json['allow_query_token'] as bool? ?? false,
     );
   }
 }
@@ -349,6 +361,8 @@ String buildNationalFocusAgentConfig({
           },
         },
       });
+    case NationalFocusAgentPreset.urlToken:
+      return '$endpointUrl?token=$token';
   }
 }
 
@@ -361,6 +375,7 @@ abstract interface class NationalFocusAiGrantRepository {
     Duration? ttl,
     String? agentPreset,
     GrantMemoryAccess memoryAccess = GrantMemoryAccess.none,
+    bool allowQueryToken = false,
   });
 
   /// 就地调整生效中连接的个人记忆权限；下一次 MCP 请求即时生效。
@@ -418,6 +433,7 @@ class SupabaseNationalFocusAiGrantRepository
     Duration? ttl,
     String? agentPreset,
     GrantMemoryAccess memoryAccess = GrantMemoryAccess.none,
+    bool allowQueryToken = false,
   }) async {
     _assertCurrentUser();
     try {
@@ -429,6 +445,7 @@ class SupabaseNationalFocusAiGrantRepository
           'p_ttl_seconds': ttl?.inSeconds,
           'p_agent_preset': agentPreset,
           'p_memory_access': memoryAccess.storageValue,
+          'p_allow_query_token': allowQueryToken,
         },
       );
       if (result is! Map) throw const FormatException();

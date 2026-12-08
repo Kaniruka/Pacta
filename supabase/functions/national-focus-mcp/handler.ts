@@ -49,6 +49,7 @@ export interface Config {
 }
 
 const PROTOCOL_VERSIONS = ['2025-03-26', '2025-06-18', '2025-11-25'] as const;
+const RAW_TOKEN_PATTERN = /^pacta_mcp_[a-f0-9]{64}$/;
 const BEARER_TOKEN_PATTERN = /^Bearer (pacta_mcp_[a-f0-9]{64})$/;
 
 function reply(status: number, body: unknown, extra: Record<string, string> = {}): Response {
@@ -82,6 +83,36 @@ const forbiddenMemoryScope = () =>
     recovery:
       'This connection has no Personal Memory access. Enable memory access (read or readwrite) for it in Pacta App: Open Capabilities.',
   });
+
+const forbiddenQueryToken = () =>
+  reply(403, {
+    error: 'query_token_not_allowed',
+    recovery:
+      'This connection only allows Authorization Bearer headers. Create a URL-token connection in Pacta App: Open Capabilities.',
+  });
+
+function extractCredential(
+  request: Request,
+  url: URL,
+): { token: string; viaQuery: boolean } | null {
+  const queryTokens = url.searchParams.getAll('token');
+  if (queryTokens.length > 1) return null;
+
+  const authHeader = request.headers.get('Authorization');
+  if (authHeader !== null) {
+    const headerToken = authHeader.match(BEARER_TOKEN_PATTERN)?.[1];
+    if (!headerToken) return null;
+    if (queryTokens.length === 1 && queryTokens[0] !== headerToken) return null;
+    // If the token also appears in ?token=, still require allow_query_token so
+    // header-only grants fail fast instead of silently accepting leaked URLs.
+    return { token: headerToken, viaQuery: queryTokens.length === 1 };
+  }
+
+  if (queryTokens.length === 1 && RAW_TOKEN_PATTERN.test(queryTokens[0])) {
+    return { token: queryTokens[0], viaQuery: true };
+  }
+  return null;
+}
 
 function resolveEndpointMode(url: URL, issuer: string): McpEndpointMode | null {
   const fullPrefix = new URL(issuer).pathname;
@@ -129,6 +160,7 @@ function mapHttpError(error: unknown): Response {
   if (error instanceof StoreError) {
     if (error.code === 'PT429') return reply(429, { error: 'temporarily_unavailable' });
     if (error.code === '28000') return unauthorized();
+    if (error.code === 'PT431') return forbiddenQueryToken();
     if (error.code === 'PT403') return forbiddenMemoryScope();
     if (error.code === '42501') return forbiddenScope();
     if (error.code === 'PT426') {
@@ -174,14 +206,15 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
       const mode = resolveEndpointMode(url, issuer);
       if (!mode) return reply(404, { error: 'not_found' });
 
-      const token = request.headers.get('Authorization')?.match(BEARER_TOKEN_PATTERN)?.[1];
-      if (!token) return unauthorized();
+      const credential = extractCredential(request, url);
+      if (!credential) return unauthorized();
 
       const requiredScope = mode === 'readwrite' ? READWRITE_SCOPE : READONLY_SCOPE;
-      const tokenHash = await hash(token);
+      const tokenHash = await hash(credential.token);
       const metadata = await store.rpc('read_national_focus_mcp_metadata', {
         p_token_hash: tokenHash,
         p_required_scope: requiredScope,
+        p_via_query: credential.viaQuery,
       });
       const memoryAccess = parseMemoryAccess(metadata);
 

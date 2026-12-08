@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/main.dart';
 import 'package:pacta/src/national_focus/national_focus_ai_access.dart';
+import 'package:pacta/src/national_focus/national_focus_ai_analysis_page.dart';
 import 'package:pacta/src/national_focus/national_focus_client_icons.dart';
 import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
@@ -63,6 +64,9 @@ void main() {
     expect(find.text('连接已创建'), findsOneWidget);
     expect(grants.createdCalls.length, 1);
     expect(grants.createdCalls.first.scope, NationalFocusAiScope.read);
+    expect(grants.createdCalls.first.allowQueryToken, isFalse);
+    // 请求头连接的结果页不提供切换到「URL 令牌」，避免复制出服务端必拒的地址。
+    expect(find.widgetWithText(ChoiceChip, 'URL 令牌'), findsNothing);
 
     // 切换到 Claude Code 并复制配置
     await tester.tap(find.widgetWithText(ChoiceChip, 'Claude Code').last);
@@ -808,7 +812,147 @@ void main() {
     expect(sourceRect.top - titleRect.bottom, 4);
   });
 
-  testWidgets('六款客户端预设均能绘制专属矢量图标', (tester) async {
+  testWidgets('创建 URL 令牌连接：展示风险提示、生成直连地址并标注列表行', (tester) async {
+    final grants = _FakeNationalFocusAiGrantRepository();
+
+    await tester.pumpWidget(
+      PactaApp(
+        authRepository: FakeAuthRepository()..signedInUser = 'user@example.com',
+        nationalFocusMcpUrl: mcpUrl,
+        nationalFocusAiGrantRepositoryFactory: (_) => grants,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await _openMyAiPage(tester);
+
+    // 1. 打开建连抽屉，默认请求头预设不显示 URL 令牌风险提示。
+    await tester.tap(find.byKey(const ValueKey('national-focus-ai-create')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('national-focus-ai-url-token-warning')),
+      findsNothing,
+    );
+
+    // 2. 选择「URL 令牌」预设并选「读写」，展示风险提示且自动填充连接名称。
+    await tester.tap(find.widgetWithText(ChoiceChip, 'URL 令牌'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('national-focus-ai-url-token-warning')),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('读写'));
+    await tester.pumpAndSettle();
+
+    final submitButton = find.byKey(
+      const ValueKey('national-focus-ai-submit-create'),
+    );
+    await tester.ensureVisible(submitButton);
+    await tester.pumpAndSettle();
+    await tester.tap(submitButton);
+    await tester.pumpAndSettle();
+
+    expect(grants.createdCalls.length, 1);
+    expect(grants.createdCalls.first.agentPreset, 'url_token');
+    expect(grants.createdCalls.first.scope, NationalFocusAiScope.readWrite);
+    expect(grants.createdCalls.first.allowQueryToken, isTrue);
+
+    // 3. 结果页直接展示含 ?token= 的完整直连地址，不混入请求头预设切换芯片。
+    expect(find.text('连接已创建'), findsOneWidget);
+    expect(find.text('切换客户端配置格式'), findsNothing);
+    expect(find.widgetWithText(ChoiceChip, 'Claude Code'), findsNothing);
+    expect(find.text('复制连接地址'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const ValueKey('national-focus-ai-copy-config')),
+    );
+    await tester.pumpAndSettle();
+    expect(copiedText, startsWith('$mcpUrl/readwrite?token=pacta_mcp_'));
+
+    final doneButton = find.byKey(
+      const ValueKey('national-focus-ai-sheet-done'),
+    );
+    await tester.ensureVisible(doneButton);
+    await tester.pumpAndSettle();
+    await tester.tap(doneButton);
+    await tester.pumpAndSettle();
+
+    // 4. 列表行在元信息前标出「URL 令牌，」，且就地修改记忆权限后仍保留该标识。
+    expect(find.text('URL 令牌，'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey('national-focus-ai-memory-access-grant-1')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('仅读记忆').last);
+    await tester.pumpAndSettle();
+    expect(find.text('URL 令牌，'), findsOneWidget);
+  });
+
+  testWidgets('360dp 窄屏下 URL 令牌建连、结果页并排按钮与列表行均无溢出', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final grants = _FakeNationalFocusAiGrantRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: pactaTheme(Brightness.light),
+        home: NationalFocusAiAnalysisPage(mcpUrl: mcpUrl, repository: grants),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('national-focus-ai-create')));
+    await tester.pumpAndSettle();
+
+    final urlChip = find.widgetWithText(ChoiceChip, 'URL 令牌');
+    await tester.ensureVisible(urlChip);
+    await tester.pumpAndSettle();
+    await tester.tap(urlChip);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('national-focus-ai-url-token-warning')),
+      findsOneWidget,
+    );
+
+    final submit = find.byKey(
+      const ValueKey('national-focus-ai-submit-create'),
+    );
+    await tester.ensureVisible(submit);
+    await tester.pumpAndSettle();
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.text('复制令牌'), findsOneWidget);
+    expect(find.text('复制连接地址'), findsOneWidget);
+
+    final done = find.byKey(const ValueKey('national-focus-ai-sheet-done'));
+    await tester.ensureVisible(done);
+    await tester.pumpAndSettle();
+    await tester.tap(done);
+    await tester.pumpAndSettle();
+
+    expect(find.text('URL 令牌，'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('NationalFocusAiGrant.fromJson 解析 allow_query_token 并默认 false', () {
+    final base = <String, dynamic>{
+      'id': 'g-1',
+      'label': 'URL 令牌',
+      'agent_preset': 'url_token',
+      'scope': 'national_focus:readwrite',
+      'token_prefix': 'pacta_mcp_aaaa...',
+      'created_at': '2026-12-08T00:00:00Z',
+    };
+    expect(NationalFocusAiGrant.fromJson(base).allowQueryToken, isFalse);
+    expect(
+      NationalFocusAiGrant.fromJson({...base, 'allow_query_token': true})
+          .allowQueryToken,
+      isTrue,
+    );
+  });
+
+  testWidgets('七款客户端预设均能绘制专属矢量图标', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: pactaTheme(Brightness.light),
@@ -822,7 +966,7 @@ void main() {
         ),
       ),
     );
-    expect(find.byType(NationalFocusClientIcon), findsNWidgets(6));
+    expect(find.byType(NationalFocusClientIcon), findsNWidgets(7));
     expect(tester.takeException(), isNull);
   });
 
@@ -928,12 +1072,14 @@ class _CreatedArgs {
     this.ttl,
     this.agentPreset,
     this.memoryAccess,
+    this.allowQueryToken,
   );
   final String label;
   final NationalFocusAiScope scope;
   final Duration? ttl;
   final String? agentPreset;
   final GrantMemoryAccess memoryAccess;
+  final bool allowQueryToken;
 }
 
 class _FakeNationalFocusAiGrantRepository
@@ -965,9 +1111,17 @@ class _FakeNationalFocusAiGrantRepository
     Duration? ttl,
     String? agentPreset,
     GrantMemoryAccess memoryAccess = GrantMemoryAccess.none,
+    bool allowQueryToken = false,
   }) async {
     createdCalls.add(
-      _CreatedArgs(label, scope, ttl, agentPreset, memoryAccess),
+      _CreatedArgs(
+        label,
+        scope,
+        ttl,
+        agentPreset,
+        memoryAccess,
+        allowQueryToken,
+      ),
     );
     final now = DateTime.now().toUtc();
     final id = 'grant-${grants.length + 1}';
@@ -981,6 +1135,7 @@ class _FakeNationalFocusAiGrantRepository
       createdAt: now,
       expiresAt: ttl == null ? null : now.add(ttl),
       memoryAccess: memoryAccess,
+      allowQueryToken: allowQueryToken,
     );
     grants.insert(0, grant);
     return CreatedNationalFocusAiGrant(grant: grant, token: token);

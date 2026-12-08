@@ -15,6 +15,8 @@ const readwriteUrl = `${issuer}/mcp/readwrite`;
 const aliasUrl = `${issuer}/mcp`;
 const roToken = `pacta_mcp_${'a'.repeat(64)}`;
 const rwToken = `pacta_mcp_${'b'.repeat(64)}`;
+const urlRoToken = `pacta_mcp_${'c'.repeat(64)}`;
+const urlRwToken = `pacta_mcp_${'d'.repeat(64)}`;
 const ownerId = '11111111-1111-1111-1111-111111111111';
 
 const epoch = (value: string) => Math.floor(Date.parse(value) / 1000);
@@ -512,28 +514,39 @@ function fixture() {
   const auditLogs: Array<Record<string, unknown>> = [];
   let nextCardIndex = 1;
 
-  const checkToken = async (tokenHash: unknown, requiredScope: unknown) => {
+  const checkToken = async (
+    tokenHash: unknown,
+    requiredScope: unknown,
+    viaQuery: unknown = false,
+  ) => {
     const roHash = await hash(roToken);
     const rwHash = await hash(rwToken);
+    const urlRoHash = await hash(urlRoToken);
+    const urlRwHash = await hash(urlRwToken);
     if (denied) throw new StoreError('28000');
-    if (tokenHash === rwHash) {
-      return { grant_id: 'grant-rw', user_id: ownerId, label: 'Antigravity RW', scope: 'national_focus:readwrite' };
+    const grants = new Map([
+      [rwHash, { grant_id: 'grant-rw', user_id: ownerId, label: 'Antigravity RW', scope: 'national_focus:readwrite', allow_query_token: false }],
+      [roHash, { grant_id: 'grant-ro', user_id: ownerId, label: 'Codex Read', scope: 'national_focus:read', allow_query_token: false }],
+      [urlRwHash, { grant_id: 'grant-url-rw', user_id: ownerId, label: 'URL RW', scope: 'national_focus:readwrite', allow_query_token: true }],
+      [urlRoHash, { grant_id: 'grant-url-ro', user_id: ownerId, label: 'URL Read', scope: 'national_focus:read', allow_query_token: true }],
+    ]);
+    const grant = typeof tokenHash === 'string' ? grants.get(tokenHash) : undefined;
+    if (!grant) throw new StoreError('28000');
+    if (viaQuery === true && !grant.allow_query_token) throw new StoreError('PT431');
+    if (requiredScope === 'national_focus:readwrite' && grant.scope !== 'national_focus:readwrite') {
+      throw new StoreError('42501');
     }
-    if (tokenHash === roHash) {
-      if (requiredScope === 'national_focus:readwrite') throw new StoreError('42501');
-      return { grant_id: 'grant-ro', user_id: ownerId, label: 'Codex Read', scope: 'national_focus:read' };
-    }
-    throw new StoreError('28000');
+    return grant;
   };
 
   const store: Store = {
     async rpc(name, args) {
       if (unavailable) throw new StoreError('unavailable');
       if (name === 'verify_national_focus_mcp_grant') {
-        return checkToken(args.p_token_hash, args.p_required_scope);
+        return checkToken(args.p_token_hash, args.p_required_scope, args.p_via_query);
       }
       if (name === 'read_national_focus_mcp_metadata') {
-        await checkToken(args.p_token_hash, args.p_required_scope);
+        await checkToken(args.p_token_hash, args.p_required_scope, args.p_via_query);
         if (args.p_expected_revision !== undefined && args.p_expected_revision !== snapshot.revision) {
           throw new StoreError('PT409');
         }
@@ -641,6 +654,104 @@ test('rejects unauthenticated requests and legacy OAuth DCR endpoints', async ()
 
   const legacyOAuth = await f.handle(new Request(`${issuer}/register`, { method: 'POST', body: '{}' }));
   assert.equal(legacyOAuth.status, 404);
+});
+
+test('opt-in URL query token authenticates on /mcp, /mcp/readonly and /mcp/readwrite while header-only grants reject ?token= with 403', async () => {
+  const f = fixture();
+  const postQuery = (endpoint: string, token: string, body: unknown) =>
+    f.handle(
+      new Request(`${endpoint}?token=${token}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    );
+
+  // Opt-in readonly token works on /mcp and /mcp/readonly via ?token=, and is
+  // rejected with 403 insufficient_scope on /mcp/readwrite.
+  const aliasResp = await postQuery(aliasUrl, urlRoToken, rpc('initialize'));
+  assert.equal(aliasResp.status, 200);
+  assert.match((await aliasResp.json()).result.instructions, /Endpoint mode: readonly/);
+
+  const roResp = await postQuery(readonlyUrl, urlRoToken, rpc('tools/list'));
+  assert.equal(roResp.status, 200);
+
+  const escalated = await postQuery(readwriteUrl, urlRoToken, rpc('tools/list'));
+  assert.equal(escalated.status, 403);
+  assert.equal((await escalated.json()).error, 'insufficient_scope');
+
+  // Opt-in readwrite token works on /mcp/readwrite via ?token= AND still works
+  // via Authorization: Bearer header.
+  const rwQueryResp = await postQuery(readwriteUrl, urlRwToken, rpc('initialize'));
+  assert.equal(rwQueryResp.status, 200);
+  assert.match((await rwQueryResp.json()).result.instructions, /Endpoint mode: readwrite/);
+
+  const rwHeaderResp = await f.post(readwriteUrl, rpc('ping'), urlRwToken);
+  assert.equal(rwHeaderResp.status, 200);
+
+  // Header-only grant presented via ?token= is rejected with 403 query_token_not_allowed.
+  const headerOnlyViaQuery = await postQuery(readonlyUrl, roToken, rpc('ping'));
+  assert.equal(headerOnlyViaQuery.status, 403);
+  assert.equal((await headerOnlyViaQuery.json()).error, 'query_token_not_allowed');
+});
+
+test('strictly validates ?token= format, rejects conflicts/duplicates/aliases, and keeps Origin blocked', async () => {
+  const f = fixture();
+  const send = (url: string, headers: Record<string, string> = {}) =>
+    f.handle(
+      new Request(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify(rpc('ping')),
+      }),
+    );
+
+  // Unknown query param alias and malformed token value both fail with 401.
+  assert.equal((await send(`${readonlyUrl}?api_key=${urlRoToken}`)).status, 401);
+  assert.equal((await send(`${readonlyUrl}?token=not-a-valid-token`)).status, 401);
+
+  // Duplicate token params fail with 401 even when both values match.
+  assert.equal(
+    (await send(`${readonlyUrl}?token=${urlRoToken}&token=${urlRoToken}`)).status,
+    401,
+  );
+
+  // Invalid Authorization header never falls back to a valid ?token=.
+  assert.equal(
+    (await send(`${readonlyUrl}?token=${urlRoToken}`, { Authorization: 'Bearer invalid' })).status,
+    401,
+  );
+
+  // Conflicting Authorization header and ?token= fail with 401.
+  assert.equal(
+    (await send(`${readonlyUrl}?token=${urlRoToken}`, { Authorization: `Bearer ${roToken}` })).status,
+    401,
+  );
+
+  // Matching Authorization header and ?token= succeeds for opt-in URL grants,
+  // but still rejects header-only grants with 403 query_token_not_allowed.
+  assert.equal(
+    (await send(`${readonlyUrl}?token=${urlRoToken}`, { Authorization: `Bearer ${urlRoToken}` })).status,
+    200,
+  );
+  const leakedHeaderOnly = await send(`${readonlyUrl}?token=${roToken}`, {
+    Authorization: `Bearer ${roToken}`,
+  });
+  assert.equal(leakedHeaderOnly.status, 403);
+  assert.equal((await leakedHeaderOnly.json()).error, 'query_token_not_allowed');
+
+  // Browser Origin header remains blocked even with an opt-in query token.
+  const withOrigin = await send(`${readonlyUrl}?token=${urlRoToken}`, {
+    Origin: 'https://gemini.google.com',
+  });
+  assert.equal(withOrigin.status, 403);
+  assert.equal((await withOrigin.json()).error, 'origin_denied');
+
+  // Revoked/suspended opt-in token returns 401 invalid_token, not 403.
+  f.setDenied();
+  const deniedResp = await send(`${readonlyUrl}?token=${urlRoToken}`);
+  assert.equal(deniedResp.status, 401);
+  assert.equal((await deniedResp.json()).error, 'invalid_token');
 });
 
 test('readonly token works on /mcp and /mcp/readonly, and is rejected with 403 on /mcp/readwrite', async () => {

@@ -203,6 +203,7 @@ class _FakeBaselineGrantRepository implements NationalFocusAiGrantRepository {
     Duration? ttl,
     String? agentPreset,
     GrantMemoryAccess memoryAccess = GrantMemoryAccess.none,
+    bool allowQueryToken = false,
   }) => throw UnimplementedError();
 
   @override

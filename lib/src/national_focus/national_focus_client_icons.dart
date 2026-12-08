@@ -68,6 +68,10 @@ NationalFocusClientBrand nationalFocusClientBrandColors(
       dark
           ? (background: Color(0xff2b2e36), foreground: Color(0xffc4c7c5))
           : (background: Color(0xffe3eaf5), foreground: Color(0xff444746)),
+    NationalFocusAgentPreset.urlToken =>
+      dark
+          ? (background: Color(0xff422d11), foreground: Color(0xfffbbf24))
+          : (background: Color(0xfffef3c7), foreground: Color(0xffb45309)),
   };
 }
 
@@ -250,6 +254,16 @@ final Map<NationalFocusAgentPreset, _ClientGlyphSpec> _clientGlyphs = {
       _ClientGlyphLayer(
         'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71 '
         'M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71',
+      ),
+    ],
+  ),
+  NationalFocusAgentPreset.urlToken: _ClientGlyphSpec(
+    viewBox: const Size(24, 24),
+    stroked: true,
+    layers: [
+      _ClientGlyphLayer(
+        'M7.5 13a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7 '
+        'M10 14L19.5 4.5 M16 8l2.5 2.5 M18.5 5.5l2 2',
       ),
     ],
   ),

@@ -27,7 +27,7 @@ Legacy OAuth DCR endpoints (`/register`, `/authorize`, `/token`, `/resource-meta
 
 ## Deploy
 
-Apply `supabase/migrations/202612040002_cloud_snapshot_schema_v6_and_mcp_card_edits.sql` and the Personal Memory migrations (`202612060001_personal_memory.sql` for account-level tables, history and `memory_access`; `202612060002_personal_memory_writes.sql` for CAS write core, rollback, clear-all and history RPCs) after existing snapshot migrations, regenerate the bundled skill module when `skills/` changes, and deploy:
+Apply `supabase/migrations/202612040002_cloud_snapshot_schema_v6_and_mcp_card_edits.sql`, the Personal Memory migrations (`202612060001_personal_memory.sql`, `202612060002_personal_memory_writes.sql`, `202612070001_personal_memory_audit_separator.sql`), and the per-connection URL query token migration (`202612080001_mcp_opt_in_query_token.sql`) after existing snapshot migrations, regenerate the bundled skill module when `skills/` changes, and deploy:
 
 ```powershell
 python scripts/sync_mcp_skills.py
@@ -38,11 +38,18 @@ supabase functions deploy national-focus-mcp --no-verify-jwt
 
 `PACTA_MCP_PUBLIC_URL` is the canonical HTTPS issuer without trailing `/mcp`. The runtime reads `SUPABASE_URL` and server-only `SUPABASE_SERVICE_ROLE_KEY` (or `SUPABASE_SECRET_KEYS`). Gateway JWT verification is disabled for this function only because clients authenticate with opaque `pacta_mcp_...` Scoped Bearer Tokens validated via SHA-256 hash in PostgreSQL on every request.
 
+### Authentication Transport (`Authorization` Header & Opt-In `?token=`)
+
+- By default, connections require `Authorization: Bearer pacta_mcp_<64hex>` (`allow_query_token = false`).
+- Connections created with the **URL 令牌** (`url_token`) preset persist `allow_query_token = true` (immutable after creation) so headerless clients such as Gemini Web can connect via `https://.../mcp/{readonly|readwrite}?token=pacta_mcp_<64hex>` (and `/mcp?token=...`). Opt-in connections still accept `Authorization: Bearer` headers as well.
+- Parsing is strict: only the exact `token` query parameter is recognized; multiple `token` parameters return `401 invalid_token`; when an `Authorization` header is present it never falls back to `?token=`, and a conflicting `?token=` returns `401 invalid_token`.
+- A valid active grant with `allow_query_token = false` accessed via `?token=` returns HTTP `403 query_token_not_allowed` (PostgreSQL `PT431`), while invalid, expired, revoked, or suspended tokens return `401 invalid_token`. Browser `Origin` headers remain rejected with `403 origin_denied`.
+
 ## Connect & Manage Tokens
 
 1. Sign in to Pacta App and open **My → National Focus AI Analysis** (or **National Focus Tree → More → National Focus AI Analysis**).
-2. Tap **Create Connection**, select an Agent preset (**Antigravity**, **Claude Code**, **Codex**, **DSH**, **Cursor**, or **Generic HTTP MCP**), choose **Read-only** or **Read-write**, and pick an expiry (`30m`, `24h`, `7d`, `30d`, or **Never expires**).
-3. Copy the one-time generated Bearer token or ready-to-paste client configuration. Tokens are stored only as SHA-256 hashes and are never shown again.
+2. Tap **Create Connection**, select an Agent preset (**Antigravity**, **Claude Code**, **Codex**, **DSH**, **Cursor**, **Generic HTTP MCP**, or **URL 令牌** for headerless clients like Gemini Web), choose **Read-only** or **Read-write**, and pick an expiry (`30m`, `24h`, `7d`, `30d`, **Never expires**, or a custom duration).
+3. Copy the one-time generated Bearer token, client configuration, or (for **URL 令牌** connections) the complete `?token=` endpoint URL. Tokens are stored only as SHA-256 hashes and are never shown again; treat URL-token endpoints as secrets and never share or screenshot them.
 4. Review recent reads/writes in the audit log section, or revoke one / all active connections at any time. Revocation and user suspension take effect immediately on the next MCP call.
 
 ## National Focus Group & Card Edit History Model (Cloud Snapshot v6)
