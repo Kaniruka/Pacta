@@ -329,6 +329,22 @@ class CommandAssemblyTests(unittest.TestCase):
         )
         self.assertEqual('https://example.test', plain['FLUTTER_STORAGE_BASE_URL'])
 
+    def test_build_env_drops_missing_lib_entries(self):
+        with tempfile.TemporaryDirectory() as keep_directory:
+            with unittest.mock.patch.object(subject.sys, 'platform', 'win32'):
+                environment = subject.build_env(
+                    {'LIB': '{};lib\\um\\x64'.format(keep_directory)},
+                    require_release_signing=False,
+                )
+        self.assertEqual(keep_directory, environment['LIB'])
+
+    def test_build_env_removes_fully_invalid_lib(self):
+        with unittest.mock.patch.object(subject.sys, 'platform', 'win32'):
+            environment = subject.build_env(
+                {'LIB': 'lib\\um\\x64;'}, require_release_signing=False
+            )
+        self.assertNotIn('LIB', environment)
+
 
 class ToolchainEnvTests(unittest.TestCase):
     def test_overlays_only_toolchain_keys(self):

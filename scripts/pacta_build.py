@@ -388,9 +388,33 @@ def flutter_run_command(*, device: str, defines_path: object, mode: str = 'debug
     )
 
 
+def sanitized_lib_value(value: str) -> str:
+    """Keep only existing LIB directories; missing or relative entries make csc warn."""
+    kept: list = []
+    for raw_entry in value.split(';'):
+        entry = raw_entry.strip().strip('"')
+        if not entry:
+            continue
+        path = Path(entry)
+        try:
+            if not path.is_absolute():
+                path = path.resolve()
+        except OSError:
+            continue
+        if path.is_dir():
+            kept.append(str(path))
+    return ';'.join(kept)
+
+
 def build_env(environ: Mapping[str, str], *, require_release_signing: bool) -> dict:
     """Process environment for a build; adds the Gradle signing requirement."""
     environment = dict(environ)
+    if sys.platform == 'win32' and environment.get('LIB'):
+        cleaned = sanitized_lib_value(environment['LIB'])
+        if cleaned:
+            environment['LIB'] = cleaned
+        else:
+            environment.pop('LIB', None)
     if not (environment.get('FLUTTER_STORAGE_BASE_URL') or '').strip():
         environment['FLUTTER_STORAGE_BASE_URL'] = DEFAULT_FLUTTER_STORAGE_BASE_URL
     if require_release_signing:
