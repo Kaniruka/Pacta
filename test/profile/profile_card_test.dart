@@ -12,8 +12,6 @@ import 'package:pacta/src/focus/focus_chain_page.dart';
 import 'package:pacta/src/focus/focus_models.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_models.dart';
-import 'package:pacta/src/notifications/focus_notification_service.dart';
-import 'package:pacta/src/profile/account_time_zone.dart';
 import 'package:pacta/src/profile/avatar_image.dart';
 import 'package:pacta/src/profile/avatar_picker.dart';
 import 'package:pacta/src/profile/change_password_page.dart';
@@ -25,8 +23,10 @@ import 'package:pacta/src/profile/profile_repository.dart';
 import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
+import 'package:pacta/src/time/account_time_zone.dart';
 import 'package:pacta/src/ui/pacta_grouped_list.dart';
 
+import '../support/disabled_notifications.dart';
 import '../support/fake_auth_repository.dart';
 
 class _FakeProfileRepository implements ProfileRepository {
@@ -1077,7 +1077,7 @@ void main() {
       account: ProfileAccount(userId: 'user-a', displayName: '小林'),
     );
     final auth = FakeAuthRepository()..signedInUser = 'user-a';
-    final notifications = _RecordingNotificationService();
+    final notifications = RecordingNotificationLifecycleService();
     await tester.pumpWidget(
       MaterialApp(
         theme: pactaTheme(Brightness.light),
@@ -1252,14 +1252,6 @@ Future<void> tapSaveButton(WidgetTester tester) async {
 }
 
 /// 只记录显式登出时释放了哪个账号的提醒绑定。
-class _RecordingNotificationService extends DisabledFocusNotificationService {
-  final releasedUserIds = <String?>[];
-
-  @override
-  Future<void> releaseUser(String? userId) async {
-    releasedUserIds.add(userId);
-  }
-}
 
 /// 从编辑页进入「显示时区」二级页并选中一颗城市胶囊。
 ///

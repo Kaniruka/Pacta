@@ -1,13 +1,12 @@
 import 'dart:async';
-import 'dart:io' show Platform;
 
-import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pacta/src/notifications/daily_open_reminder_state.dart';
 import 'package:pacta/src/notifications/focus_device_preferences.dart';
 import 'package:pacta/src/notifications/focus_notification_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/fake_notification_delivery.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -31,7 +30,7 @@ void main() {
     expect(scheduled?.dayKey, '2026-11-13');
     expect(scheduled?.timeZoneId, 'Asia/Shanghai');
     expect(fixture.notifications, isEmpty);
-  }, skip: !Platform.isWindows);
+  });
 
   test(
     'a due daily reminder notifies once and plans the next local day',
@@ -53,7 +52,6 @@ void main() {
       expect(fixture.pendingTimers.single.delay, const Duration(hours: 24));
       expect(fixture.state.loadScheduled()?.dayKey, '2026-11-14');
     },
-    skip: !Platform.isWindows,
   );
 
   test('repeating reconciliation keeps one pending daily timer', () async {
@@ -68,7 +66,7 @@ void main() {
 
     expect(fixture.pendingTimers, hasLength(1));
     expect(fixture.notifications, isEmpty);
-  }, skip: !Platform.isWindows);
+  });
 
   test('changing the local time replaces the pending reminder once', () async {
     final fixture = await _Fixture.create(
@@ -86,7 +84,7 @@ void main() {
       DateTime(2026, 11, 13, 9, 15),
     );
     expect(fixture.notifications, isEmpty);
-  }, skip: !Platform.isWindows);
+  });
 
   test('turning the daily reminder off cancels the pending reminder', () async {
     final fixture = await _Fixture.create(
@@ -101,7 +99,7 @@ void main() {
     expect(fixture.pendingTimers, isEmpty);
     expect(fixture.state.loadScheduled(), isNull);
     expect(fixture.notifications, isEmpty);
-  }, skip: !Platform.isWindows);
+  });
 
   test(
     'a restart reuses the existing plan without a second reminder',
@@ -122,16 +120,16 @@ void main() {
         sharedPreferences: fixture.preferences,
         timers: fixture.timers,
         seedPreferences: false,
-        channelName: 'issue95/restarted_reminder_status',
       );
       addTearDown(restarted.dispose);
       await restarted.service.syncDailyOpenReminder();
 
+      // The in-process timer survives the restart, and the restarted service
+      // recognises the stored occurrence instead of stacking a second one.
       expect(fixture.pendingTimers, hasLength(1));
       expect(fixture.notifications, isEmpty);
       expect(fixture.state.loadScheduled()?.dayKey, '2026-11-13');
     },
-    skip: !Platform.isWindows,
   );
 
   test('days closed while the app was off are never replayed', () async {
@@ -153,7 +151,6 @@ void main() {
       sharedPreferences: fixture.preferences,
       timers: fixture.timers,
       seedPreferences: false,
-      channelName: 'issue95/reopened_reminder_status',
     );
     addTearDown(restarted.dispose);
     await restarted.service.syncDailyOpenReminder();
@@ -167,7 +164,7 @@ void main() {
       fixture.state.loadScheduled()!.scheduledAt.toLocal(),
       DateTime(2026, 11, 17, 8),
     );
-  }, skip: !Platform.isWindows);
+  });
 
   test('a changed device time zone replans the reminder', () async {
     final fixture = await _Fixture.create(
@@ -183,7 +180,7 @@ void main() {
 
     expect(fixture.state.loadScheduled()?.timeZoneId, 'Europe/Berlin');
     expect(fixture.pendingTimers, hasLength(1));
-  }, skip: !Platform.isWindows);
+  });
 
   test('each user keeps their own daily reminder choice', () async {
     final fixture = await _OwnedFixture.create(now: DateTime(2026, 11, 13, 7));
@@ -345,37 +342,30 @@ void main() {
     },
   );
 
-  test('a Windows tray click forwards the reminder payload', () async {
-    final fixture = await _Fixture.create(
-      now: DateTime(2026, 11, 13, 7),
-      minuteOfDay: 8 * 60,
+  test('a platform click forwards the reminder payload', () async {
+    final fake = FakeNotificationDeliveryAdapter(schedulingReady: false);
+    final service = FocusNotificationService(
+      preferencesStore: FocusDevicePreferencesStore(
+        await SharedPreferences.getInstance(),
+      ),
+      deliveryAdapter: fake,
+      localTimeZone: () async => 'Asia/Shanghai',
     );
-    addTearDown(fixture.dispose);
-    await fixture.service.initialize();
+    addTearDown(service.dispose);
+    await service.initialize();
 
     final requests = <String>[];
-    final subscription = fixture.service.openFlowRequests.listen(requests.add);
+    final subscription = service.openFlowRequests.listen(requests.add);
     addTearDown(subscription.cancel);
 
-    await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .handlePlatformMessage(
-          'issue95/daily_reminder_status',
-          const StandardMethodCodec().encodeMethodCall(
-            const MethodCall(
-              'notificationClicked',
-              'daily-open-reminder:2026-11-13',
-            ),
-          ),
-          (_) {},
-        );
+    fake.activate(
+      const NotificationActivation(payload: 'daily-open-reminder:2026-11-13'),
+    );
     await Future<void>.delayed(Duration.zero);
 
     expect(requests, ['daily-open-reminder:2026-11-13']);
-    expect(
-      fixture.service.takePendingOpenRequest(),
-      'daily-open-reminder:2026-11-13',
-    );
-  }, skip: !Platform.isWindows);
+    expect(service.takePendingOpenRequest(), 'daily-open-reminder:2026-11-13');
+  });
 
   test('the daily reminder payload opens the board', () async {
     final fixture = await _Fixture.create(
@@ -402,7 +392,7 @@ void main() {
       fixture.service.takePendingOpenRequest(),
       'daily-open-reminder:2026-11-13',
     );
-  }, skip: !Platform.isWindows);
+  });
 }
 
 /// A service that resolves its own per-user stores from shared preferences.
@@ -413,12 +403,17 @@ Future<void> _settle() async {
 }
 
 class _OwnedFixture {
-  _OwnedFixture._(this.service, this.preferences, this.timers);
+  _OwnedFixture._(
+    this.service,
+    this.preferences,
+    this.timers,
+    this.notifications,
+  );
 
   final FocusNotificationService service;
   final SharedPreferences preferences;
   final List<_RecordedTimer> timers;
-  final List<Map<Object?, Object?>> notifications = [];
+  final List<Map<Object?, Object?>> notifications;
 
   List<_RecordedTimer> get pendingTimers =>
       timers.where((recorded) => recorded.timer.isActive).toList();
@@ -430,35 +425,23 @@ class _OwnedFixture {
       DailyOpenReminderStateStore(preferences, userId: userId);
 
   static Future<_OwnedFixture> create({required DateTime now}) async {
-    const channel = MethodChannel('issue95/owned_reminder_status');
     final preferences = await SharedPreferences.getInstance();
     final timers = <_RecordedTimer>[];
-    final fixture = _OwnedFixture._(
-      FocusNotificationService(
-        windowsChannel: channel,
-        now: () => now,
-        localTimeZone: () async => 'Asia/Shanghai',
-        reminderTimers: (delay, callback) {
-          final timer = Timer(delay, callback);
-          timers.add(_RecordedTimer(delay, callback, timer));
-          return timer;
-        },
+    final notifications = <Map<Object?, Object?>>[];
+    final service = FocusNotificationService(
+      deliveryAdapter: FakeNotificationDeliveryAdapter(
+        schedulingReady: false,
+        onShow: notifications.add,
       ),
-      preferences,
-      timers,
+      now: () => now,
+      localTimeZone: () async => 'Asia/Shanghai',
+      reminderTimers: (delay, callback) {
+        final timer = Timer(delay, callback);
+        timers.add(_RecordedTimer(delay, callback, timer));
+        return timer;
+      },
     );
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(channel, (call) async {
-          if (call.method == 'showNotification') {
-            fixture.notifications.add(call.arguments as Map<Object?, Object?>);
-          }
-          return null;
-        });
-    addTearDown(
-      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, null),
-    );
-    return fixture;
+    return _OwnedFixture._(service, preferences, timers, notifications);
   }
 
   Future<void> dispose() async {
@@ -489,6 +472,7 @@ class _Fixture {
     required this.state,
     required this.preferences,
     required this.timers,
+    required this.notifications,
     required this._setNow,
     required this._setTimeZone,
   });
@@ -500,7 +484,7 @@ class _Fixture {
   final List<_RecordedTimer> timers;
   final void Function(DateTime) _setNow;
   final void Function(String) _setTimeZone;
-  final List<Map<Object?, Object?>> notifications = [];
+  final List<Map<Object?, Object?>> notifications;
 
   List<_RecordedTimer> get pendingTimers =>
       timers.where((recorded) => recorded.timer.isActive).toList();
@@ -515,9 +499,8 @@ class _Fixture {
     SharedPreferences? sharedPreferences,
     List<_RecordedTimer>? timers,
     bool seedPreferences = true,
-    String channelName = 'issue95/daily_reminder_status',
+    bool schedulingReady = false,
   }) async {
-    final channel = MethodChannel(channelName);
     final preferences =
         sharedPreferences ?? await SharedPreferences.getInstance();
     final recordedTimers = timers ?? <_RecordedTimer>[];
@@ -525,10 +508,14 @@ class _Fixture {
     var zone = 'Asia/Shanghai';
     late final _Fixture fixture;
 
+    final notifications = <Map<Object?, Object?>>[];
     final service = FocusNotificationService(
       preferencesStore: FocusDevicePreferencesStore(preferences),
       dailyOpenReminderStateStore: DailyOpenReminderStateStore(preferences),
-      windowsChannel: channel,
+      deliveryAdapter: FakeNotificationDeliveryAdapter(
+        schedulingReady: schedulingReady,
+        onShow: notifications.add,
+      ),
       now: () => clock,
       localTimeZone: () async => zone,
       reminderTimers: (delay, callback) {
@@ -543,20 +530,9 @@ class _Fixture {
       state: DailyOpenReminderStateStore(preferences),
       preferences: preferences,
       timers: recordedTimers,
+      notifications: notifications,
       setNow: (value) => clock = value,
       setTimeZone: (value) => zone = value,
-    );
-
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(channel, (call) async {
-          if (call.method == 'showNotification') {
-            fixture.notifications.add(call.arguments as Map<Object?, Object?>);
-          }
-          return null;
-        });
-    addTearDown(
-      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, null),
     );
     if (seedPreferences) {
       await fixture.store.save(

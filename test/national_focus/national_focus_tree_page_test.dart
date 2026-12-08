@@ -11,8 +11,6 @@ import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_shared_widgets.dart';
 import 'package:pacta/src/national_focus/national_focus_tree_page.dart';
 import 'package:pacta/src/tasks/task_database.dart';
-import 'package:pacta/src/theme/pacta_icon_sizes.dart';
-import 'package:pacta/src/theme/pacta_spacing.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
 import 'package:pacta/src/ui/pacta_page_header.dart';
 import 'package:pacta/src/ui/pacta_popup_menu_button.dart';
@@ -28,7 +26,6 @@ void main() {
     repository = LocalNationalFocusRepository(
       database: database,
       userId: 'user-a',
-      cloudSyncEnabled: false,
       now: () => now,
     );
   });

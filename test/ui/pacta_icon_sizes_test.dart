@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pacta/src/theme/pacta_calendar_colors.dart';
-import 'package:pacta/src/theme/pacta_icon_sizes.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
 import 'package:pacta/src/ui/pacta_focus_heat_legend.dart';
 

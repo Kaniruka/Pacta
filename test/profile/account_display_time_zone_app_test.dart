@@ -124,19 +124,16 @@ void main() {
     tasks = LocalTaskRepository(
       database: database,
       userId: 'user-a',
-      remote: InMemoryTaskRemote(),
       now: () => now,
     );
     focus = LocalFocusRepository(
       database: database,
       userId: 'user-a',
-      remote: InMemoryFocusRemote(),
       now: () => now,
     );
     tree = LocalNationalFocusRepository(
       database: database,
       userId: 'user-a',
-      cloudSyncEnabled: false,
       now: () => now,
     );
     profile = LocalProfileRepository(
@@ -330,13 +327,11 @@ void main() {
     final tasksB = LocalTaskRepository(
       database: database,
       userId: 'user-b',
-      remote: InMemoryTaskRemote(),
       now: () => secondaryNow,
     );
     final focusB = LocalFocusRepository(
       database: database,
       userId: 'user-b',
-      remote: InMemoryFocusRemote(),
       now: () => secondaryNow,
     );
     await _seedSession(

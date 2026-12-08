@@ -474,6 +474,8 @@ begin
   -- the titles this write actually affected — never the requested change
   -- summary, core summary or any body text. An unchanged entry title must not
   -- be listed.
+  -- Titles are joined with the full-width semicolon so a title containing the
+  -- Chinese enumeration comma stays one item instead of being split apart.
   if not exists (
     select 1 from public.national_focus_mcp_audit_logs
     where user_id = current_setting('pmw_test.user_id')::uuid
@@ -482,6 +484,8 @@ begin
       and summary like '写入个人记忆（条目 2 条：%'
       and summary like '%新条目%'
       and summary like '%精力低谷%'
+      and summary like '%；%'
+      and summary not like '%、%'
       and summary not like '%作息边界%'
       and summary not like '%更新摘要并新增条目%'
   ) then

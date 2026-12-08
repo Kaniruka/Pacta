@@ -34,15 +34,9 @@ class _Harness {
       LocalTaskRepository(
         database: database,
         userId: _user,
-        remote: InMemoryTaskRemote(),
         now: () => clock = clock.add(const Duration(seconds: 1)),
       ),
-      LocalFocusRepository(
-        database: database,
-        userId: _user,
-        remote: InMemoryFocusRemote(),
-        cloudSyncEnabled: false,
-      ),
+      LocalFocusRepository(database: database, userId: _user),
     );
   }
 

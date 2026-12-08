@@ -17,7 +17,6 @@ void main() {
     repository = LocalNationalFocusRepository(
       database: database,
       userId: 'exception-user',
-      cloudSyncEnabled: false,
       now: () => now,
     );
   });

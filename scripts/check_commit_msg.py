@@ -26,18 +26,24 @@ EXIT_READ_ERROR = 2
 ATTRIBUTION_RULES = (
     (
         re.compile(
-            r'^\s*Co-Authored-By\s*:\s*.*(?:Claude|Anthropic|Codex|Gemini|Copilot)',
+            r'^\s*Co-Authored-By\s*:\s*.*(?:Claude|Anthropic|Codex|OpenAI|Gemini|Copilot|DeepSeek|Cursor|Antigravity|Windsurf|Aider)',
             re.IGNORECASE,
         ),
         'AI co-author trailer',
     ),
     (
-        re.compile(r'Generated with\s+(?:\[Claude Code\]|Claude Code)', re.IGNORECASE),
-        'generated-with-Claude attribution',
+        re.compile(
+            r'Generated (?:with|by)\s+\[?(?:Claude(?:\s+Code)?|Codex|Gemini|Copilot|DeepSeek|Cursor|Antigravity|AI\b)',
+            re.IGNORECASE,
+        ),
+        'AI generated-with attribution',
     ),
     (
-        re.compile(r'^\s*Co-Authored-By\s*:\s*.*noreply@anthropic\.com', re.IGNORECASE),
-        'Anthropic co-author address',
+        re.compile(
+            r'^\s*Co-Authored-By\s*:\s*.*noreply@(?:anthropic|openai)\.com',
+            re.IGNORECASE,
+        ),
+        'AI vendor co-author address',
     ),
 )
 

@@ -12,7 +12,6 @@ import 'package:pacta/src/focus/focus_session_pages.dart';
 import 'package:pacta/src/focus/focus_setup_dialog.dart';
 import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
-import 'package:pacta/src/theme/pacta_surfaces.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
 import 'package:pacta/src/ui/pacta_grouped_list.dart';
 

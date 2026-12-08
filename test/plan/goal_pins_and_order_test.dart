@@ -18,8 +18,6 @@ void main() {
     tasks = LocalTaskRepository(
       database: database,
       userId: 'user-a',
-      remote: InMemoryTaskRemote(),
-      cloudSyncEnabled: false,
       now: clock,
     );
     schedules = LocalScheduleRepository(
@@ -53,8 +51,6 @@ void main() {
       final reopened = LocalTaskRepository(
         database: database,
         userId: 'user-a',
-        remote: InMemoryTaskRemote(),
-        cloudSyncEnabled: false,
       );
       final ordered = await reopened.getGoals();
       expect(ordered.map((item) => item.id).toList(), [

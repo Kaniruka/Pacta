@@ -31,22 +31,9 @@ class _Harness {
     final database = PactaDatabase(NativeDatabase.memory());
     return _Harness(
       database,
-      LocalTaskRepository(
-        database: database,
-        userId: _user,
-        remote: InMemoryTaskRemote(),
-      ),
-      LocalFocusRepository(
-        database: database,
-        userId: _user,
-        remote: InMemoryFocusRemote(),
-        cloudSyncEnabled: false,
-      ),
-      LocalNationalFocusRepository(
-        database: database,
-        userId: _user,
-        cloudSyncEnabled: false,
-      ),
+      LocalTaskRepository(database: database, userId: _user),
+      LocalFocusRepository(database: database, userId: _user),
+      LocalNationalFocusRepository(database: database, userId: _user),
     );
   }
 

@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../theme/pacta_spacing.dart';
 import '../theme/pacta_theme.dart';
 
 /// 目的地页头：所有一级页面共用同一行高、内边距、字号与尾部操作区。

@@ -15,7 +15,6 @@ void main() {
     repository = LocalNationalFocusRepository(
       database: database,
       userId: 'unsaved-user',
-      cloudSyncEnabled: false,
       now: () => DateTime.utc(2026, 11, 25, 9),
     );
   });

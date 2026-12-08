@@ -32,20 +32,11 @@ class _Harness {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    tasks = LocalTaskRepository(
-      database: database,
-      userId: _user,
-      remote: InMemoryTaskRemote(),
-    );
-    focus = LocalFocusRepository(
-      database: database,
-      userId: _user,
-      remote: InMemoryFocusRemote(),
-    );
+    tasks = LocalTaskRepository(database: database, userId: _user);
+    focus = LocalFocusRepository(database: database, userId: _user);
     nationalFocus = LocalNationalFocusRepository(
       database: database,
       userId: _user,
-      cloudSyncEnabled: false,
     );
     schedules = LocalScheduleRepository(database: database, userId: _user);
     await tester.pumpWidget(

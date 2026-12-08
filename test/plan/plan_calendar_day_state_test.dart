@@ -11,7 +11,6 @@ import 'package:pacta/src/schedules/schedule_models.dart';
 import 'package:pacta/src/schedules/schedule_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
-import 'package:pacta/src/theme/pacta_calendar_colors.dart';
 
 import '../support/fake_auth_repository.dart';
 
@@ -444,8 +443,6 @@ void main() {
     final tasks = LocalTaskRepository(
       database: database,
       userId: 'calendar-app',
-      remote: InMemoryTaskRemote(),
-      cloudSyncEnabled: false,
       now: () => fixed,
     );
     try {

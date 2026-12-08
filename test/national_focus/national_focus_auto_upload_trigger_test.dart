@@ -19,7 +19,6 @@ void main() {
     repository = LocalNationalFocusRepository(
       database: database,
       userId: 'auto-upload-trigger-user',
-      cloudSyncEnabled: false,
       now: () => now,
     );
   });

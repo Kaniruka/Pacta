@@ -9,6 +9,7 @@ import 'package:pacta/src/focus/focus_models.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/notifications/focus_notification_service.dart';
+import 'package:pacta/src/notifications/notification_delivery.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
@@ -37,24 +38,11 @@ Future<void> main() async {
     '${directory.path}${Platform.pathSeparator}issue66.sqlite',
   );
   final database = PactaDatabase(NativeDatabase(databaseFile));
-  final taskRemote = InMemoryTaskRemote();
-  final focusRemote = InMemoryFocusRemote();
-  final tasks = LocalTaskRepository(
-    database: database,
-    userId: _userId,
-    remote: taskRemote,
-    cloudSyncEnabled: false,
-  );
-  final focus = LocalFocusRepository(
-    database: database,
-    userId: _userId,
-    remote: focusRemote,
-    cloudSyncEnabled: false,
-  );
+  final tasks = LocalTaskRepository(database: database, userId: _userId);
+  final focus = LocalFocusRepository(database: database, userId: _userId);
   final nationalFocus = LocalNationalFocusRepository(
     database: database,
     userId: _userId,
-    cloudSyncEnabled: false,
   );
   final chainSignals = ChainSignalsRepository(
     database: database,
@@ -222,7 +210,9 @@ class _Issue66DemoHostState extends State<_Issue66DemoHost>
       data: media,
       child: PactaApp(
         authRepository: FakeAuthRepository()..signedInUser = _userId,
-        focusNotificationService: DisabledFocusNotificationService(),
+        focusNotificationService: FocusNotificationService(
+          deliveryAdapter: const NoopNotificationDeliveryAdapter(),
+        ),
         taskRepositoryFactory: (_) => widget.tasks,
         focusRepositoryFactory: (_) => widget.focus,
         nationalFocusRepositoryFactory: (_) => widget.nationalFocus,

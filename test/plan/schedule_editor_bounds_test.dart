@@ -38,7 +38,6 @@ class _Fixture {
       LocalTaskRepository(
         database: database,
         userId: _user,
-        remote: InMemoryTaskRemote(),
         now: () => _fixtureNow,
       ),
       LocalScheduleRepository(
@@ -49,14 +48,11 @@ class _Fixture {
       LocalFocusRepository(
         database: database,
         userId: _user,
-        remote: InMemoryFocusRemote(),
-        cloudSyncEnabled: false,
         now: () => _fixtureNow,
       ),
       LocalNationalFocusRepository(
         database: database,
         userId: _user,
-        cloudSyncEnabled: false,
         now: () => _fixtureNow,
       ),
     );

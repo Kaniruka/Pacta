@@ -28,12 +28,10 @@ void main() {
     final taskRepository = LocalTaskRepository(
       database: database,
       userId: _userId,
-      remote: InMemoryTaskRemote(),
     );
     final focusRepository = LocalFocusRepository(
       database: database,
       userId: _userId,
-      remote: InMemoryFocusRemote(),
     );
     final goal = await taskRepository.createGoal(
       const GoalDraft(
@@ -54,15 +52,12 @@ void main() {
     final notifications = FlutterLocalNotificationsPlugin();
     final service = FocusNotificationService(
       preferencesStore: preferencesStore,
-      androidNotifications: notifications,
     );
     final restartedService = FocusNotificationService(
       preferencesStore: preferencesStore,
-      androidNotifications: FlutterLocalNotificationsPlugin(),
     );
     final responseService = FocusNotificationService(
       preferencesStore: preferencesStore,
-      androidNotifications: FlutterLocalNotificationsPlugin(),
     );
     addTearDown(() async {
       await service.clear();

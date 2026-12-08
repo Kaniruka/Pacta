@@ -128,12 +128,7 @@ void main() {
         final previousResult = preferences.getString(resultKey);
 
         final database = PactaDatabase(NativeDatabase.memory());
-        final tasks = LocalTaskRepository(
-          database: database,
-          userId: userId,
-          remote: const UnavailableTaskRemoteDataSource(),
-          cloudSyncEnabled: false,
-        );
+        final tasks = LocalTaskRepository(database: database, userId: userId);
         final guarded = _GuardedRemote(SupabaseCloudSnapshotRemote(client));
         final sync = CloudSnapshotRepository(
           database: database,

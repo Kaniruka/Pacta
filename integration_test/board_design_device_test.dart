@@ -10,12 +10,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:pacta/main.dart';
-import 'package:pacta/src/calendar/calendar_models.dart';
-import 'package:pacta/src/calendar/calendar_repository.dart';
 import 'package:pacta/src/focus/focus_models.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
+import 'package:pacta/src/focus/focus_session_store.dart';
 import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_models.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart' hide FocusSession;
 import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
@@ -40,20 +41,16 @@ void main() {
     final tasks = LocalTaskRepository(
       database: database,
       userId: userId,
-      remote: InMemoryTaskRemote(),
       now: () => now,
     );
     final focus = LocalFocusRepository(
       database: database,
       userId: userId,
-      remote: InMemoryFocusRemote(),
-      cloudSyncEnabled: false,
       now: () => now,
     );
     final nationalFocus = LocalNationalFocusRepository(
       database: database,
       userId: userId,
-      cloudSyncEnabled: false,
     );
     final source = CalendarSource(
       id: 'board-design-calendar',
@@ -79,13 +76,8 @@ void main() {
         ),
       ],
     );
-    final calendar = LocalCalendarRepository(
-      database: database,
-      userId: userId,
+    final calendar = LocalSystemCalendarImportRepository(
       provider: calendarProvider,
-      remote: InMemoryCalendarRemote(),
-      cloudSyncEnabled: false,
-      now: () => now,
     );
     final semantics = tester.ensureSemantics();
     try {
@@ -132,7 +124,6 @@ void main() {
       );
       await nationalFocus.placeCard(cardId: card.id, parentId: null);
       await nationalFocus.lightCard(card.id);
-      await calendar.importCalendars({source.id});
 
       final initialPixelRatio = tester.view.devicePixelRatio;
       if (!Platform.isWindows) {
@@ -421,7 +412,6 @@ void main() {
       await tester.pumpAndSettle();
       await focus.dispose();
       await nationalFocus.dispose();
-      await calendar.dispose();
       await database.close();
     }
   });
@@ -439,13 +429,11 @@ void _boardPilot(IntegrationTestWidgetsFlutterBinding binding) {
     const directory = String.fromEnvironment('FOCUS_PILOT_DIR');
     const light = bool.fromEnvironment('FOCUS_PILOT_LIGHT');
     final database = PactaDatabase(NativeDatabase.memory());
-    final remote = InMemoryFocusRemote();
     var now = DateTime(2026, 11, 12, 10);
     var taskNow = now;
     final tasks = LocalTaskRepository(
       database: database,
       userId: userId,
-      remote: InMemoryTaskRemote(),
       now: () {
         final timestamp = taskNow;
         taskNow = taskNow.add(const Duration(seconds: 1));
@@ -455,13 +443,11 @@ void _boardPilot(IntegrationTestWidgetsFlutterBinding binding) {
     final focus = LocalFocusRepository(
       database: database,
       userId: userId,
-      remote: remote,
       now: () => now,
     );
     final tree = LocalNationalFocusRepository(
       database: database,
       userId: userId,
-      cloudSyncEnabled: false,
       now: () => now,
     );
     final boundaryKey = GlobalKey();
@@ -610,18 +596,21 @@ void _boardPilot(IntegrationTestWidgetsFlutterBinding binding) {
         // 测试阶段不再保留多端 pendingReview 语义：只灌当前设备可见的
         // 已接受记录，看板/专注链的基线由 beforeOpen 的本地状态决定。
         if (support) {
-          await remote.upsertSessions(
+          final sessionStore = FocusSessionStore(
+            database: database,
             userId: userId,
-            sessions: [
-              for (var day = 0; day < (scenario == 'few' ? 1 : 7); day++)
-                session(
-                  'support-$day',
-                  8,
-                  FocusRecordDisposition.accepted,
-                  12 - day,
-                ),
-            ],
+            now: DateTime.now,
           );
+          for (var day = 0; day < (scenario == 'few' ? 1 : 7); day++) {
+            await sessionStore.saveSession(
+              session(
+                'support-$day',
+                8,
+                FocusRecordDisposition.accepted,
+                12 - day,
+              ),
+            );
+          }
           final card = await tree.createCard(
             const NationalFocusCardDraft(
               name: '开始前先写一步',

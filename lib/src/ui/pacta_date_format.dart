@@ -1,6 +1,6 @@
 import 'package:timezone/timezone.dart' as timezone;
 
-import '../focus/focus_time_zones.dart';
+import '../time/pacta_time_zones.dart';
 
 /// 全站统一的日期/时间/钟表文本。
 ///
@@ -101,10 +101,10 @@ String formatPactaCompactRemaining(Duration remaining) {
 }
 
 DateTime _inZone(DateTime value, String? timeZoneId) {
-  if (timeZoneId != null && FocusTimeZones.contains(timeZoneId)) {
+  if (timeZoneId != null && PactaTimeZones.contains(timeZoneId)) {
     return timezone.TZDateTime.from(
       value.toUtc(),
-      FocusTimeZones.location(timeZoneId),
+      PactaTimeZones.location(timeZoneId),
     );
   }
   return value.toLocal();

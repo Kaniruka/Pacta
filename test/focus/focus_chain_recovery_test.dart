@@ -244,18 +244,11 @@ class _Fixture {
   static Future<_Fixture> create() async {
     const userId = 'focus-chain-recovery';
     final database = PactaDatabase(NativeDatabase.memory());
-    final tasks = LocalTaskRepository(
-      database: database,
-      userId: userId,
-      remote: InMemoryTaskRemote(),
-      cloudSyncEnabled: false,
-    );
+    final tasks = LocalTaskRepository(database: database, userId: userId);
     var now = DateTime(2026, 11, 15, 9);
     final focus = LocalFocusRepository(
       database: database,
       userId: userId,
-      remote: InMemoryFocusRemote(),
-      cloudSyncEnabled: false,
       now: () => now,
     );
     await focus.createPrecedentRule(text: _rule);

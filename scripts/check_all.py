@@ -6,9 +6,9 @@ quoting. This script owns the sequence instead: every step is a plain argument
 list, so `python scripts/check_all.py --fast` works unchanged in any shell.
 
 `--fast` runs the cheap static layers first (hygiene, version sync, generated
-skill bundle, Python tooling tests, Node MCP tests, formatting, analyzer, static
-Dart guardrails under `test/quality/`, which includes the source-level UI AST
-guards). `--full` adds the complete `flutter test --no-pub` suite.
+skill bundle, Python tooling tests, Node MCP tests, formatting, analyzer,
+single-pass static Dart guardrails in `tool/check_dart_guardrails.dart`, and
+guardrail self-tests). `--full` adds the complete `flutter test --no-pub` suite.
 
 Exit codes
   0  every check passed
@@ -24,13 +24,22 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-NODE_MCP_TESTS = (
-    'supabase/functions/national-focus-mcp/handler.test.ts',
-    'supabase/functions/national-focus-mcp/history.test.ts',
-    'supabase/functions/national-focus-mcp/card_edits.test.ts',
-    'supabase/functions/national-focus-mcp/personal_memory.test.ts',
-)
-DART_FORMAT_PATHS = ('lib', 'test', 'integration_test', 'test_driver')
+MCP_DIR_RELATIVE = Path('supabase/functions/national-focus-mcp')
+DART_FORMAT_PATHS = ('lib', 'test', 'integration_test', 'test_driver', 'tool')
+
+
+def discover_node_mcp_tests(root=ROOT):
+    """Return sorted POSIX relative paths for every `*.test.ts` MCP suite."""
+    mcp_dir = Path(root) / MCP_DIR_RELATIVE
+    if not mcp_dir.is_dir():
+        return ()
+    return tuple(
+        sorted(
+            path.relative_to(root).as_posix()
+            for path in mcp_dir.glob('*.test.ts')
+            if path.is_file()
+        )
+    )
 
 
 def run(title, command):
@@ -72,8 +81,14 @@ def build_steps(
     dart='dart',
     flutter='flutter',
     concurrency=None,
+    root=ROOT,
 ):
     """Build the ordered check command list for `--fast` or `--full`."""
+    mcp_tests = discover_node_mcp_tests(root)
+    if not mcp_tests:
+        raise RuntimeError(
+            'no MCP Node tests found under {}'.format(Path(root) / MCP_DIR_RELATIVE)
+        )
     steps = [
         (
             'repository hygiene',
@@ -100,7 +115,7 @@ def build_steps(
                 'test_*.py',
             ],
         ),
-        ('Node MCP tests', [node, '--test', *NODE_MCP_TESTS]),
+        ('Node MCP tests', [node, '--test', *mcp_tests]),
         (
             'Dart formatting',
             [
@@ -114,7 +129,11 @@ def build_steps(
         ('Dart analyzer', [flutter, 'analyze', '--no-pub']),
         (
             'static Dart guardrails',
-            [flutter, 'test', '--no-pub', 'test/quality'],
+            [dart, 'run', 'tool/check_dart_guardrails.dart'],
+        ),
+        (
+            'guardrail self-tests',
+            [flutter, 'test', '--no-pub', 'test/tool/dart_guardrails_test.dart'],
         ),
     ]
     if full:
@@ -146,11 +165,37 @@ def main(argv=None):
         action='store_true',
         help='also run the complete flutter test suite',
     )
+    mode.add_argument(
+        '--mcp-tests-only',
+        action='store_true',
+        help='run only the auto-discovered Node MCP contract tests',
+    )
     arguments = parser.parse_args(argv)
     if arguments.concurrency is not None and arguments.concurrency < 1:
         parser.error('--concurrency must be a positive integer')
 
     started = time.monotonic()
+    if arguments.mcp_tests_only:
+        node = find_tool('node')
+        if node is None:
+            return 2
+        mcp_tests = discover_node_mcp_tests(ROOT)
+        if not mcp_tests:
+            print(
+                'check_all: no MCP Node tests found under {}'.format(
+                    ROOT / MCP_DIR_RELATIVE
+                ),
+                file=sys.stderr,
+            )
+            return 2
+        print('Pacta checks: mcp-tests-only ({} suite(s))'.format(len(mcp_tests)))
+        code = run('Node MCP tests', [node, '--test', *mcp_tests])
+        if code != 0:
+            return code
+        elapsed = time.monotonic() - started
+        print('\nAll checks passed in {:.1f}s'.format(elapsed))
+        return 0
+
     print('Pacta checks: {}'.format('full' if arguments.full else 'fast'))
 
     node = find_tool('node')

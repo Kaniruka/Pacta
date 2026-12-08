@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io' show Platform;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +8,7 @@ import 'package:pacta/src/notifications/focus_notification_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fake_auth_repository.dart';
+import '../support/fake_notification_delivery.dart';
 
 const _userA = 'issue95-signout-a';
 const _userB = 'issue95-signout-b';
@@ -36,14 +36,6 @@ void main() {
   testWidgets('signing out through the shell releases the daily reminder', (
     tester,
   ) async {
-    const channel = MethodChannel('issue95/signout_reminder');
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(channel, (call) async => null);
-    addTearDown(
-      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, null),
-    );
-
     final preferences = await SharedPreferences.getInstance();
     final hourAhead = DateTime.now().add(const Duration(hours: 1));
     await FocusDevicePreferencesStore(preferences, userId: _userA).save(
@@ -60,7 +52,7 @@ void main() {
     final timers = <_RecordedTimer>[];
     final auth = _SwitchableAuthRepository()..signedInUser = _userA;
     final service = FocusNotificationService(
-      windowsChannel: channel,
+      deliveryAdapter: FakeNotificationDeliveryAdapter(schedulingReady: false),
       localTimeZone: () async => 'Asia/Shanghai',
       reminderTimers: (delay, callback) {
         final timer = Zone.root.createTimer(delay, callback);
@@ -68,6 +60,9 @@ void main() {
         return timer;
       },
     );
+    // Widget-test teardown runs outside the fake-async body; awaiting the
+    // service's own disposal there avoids a fake-zone await that never resumes.
+    addTearDown(service.dispose);
 
     await tester.pumpWidget(
       PactaApp(authRepository: auth, focusNotificationService: service),
@@ -104,9 +99,7 @@ void main() {
       isTrue,
       reason: "Signing out must not erase the first user's own choice.",
     );
-
-    await service.dispose();
-  }, skip: !Platform.isWindows);
+  });
 }
 
 Future<void> _pumpFrames(WidgetTester tester, {int frames = 30}) async {

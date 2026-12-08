@@ -33,15 +33,9 @@ class _Harness {
       LocalTaskRepository(
         database: database,
         userId: _user,
-        remote: InMemoryTaskRemote(),
         lifecycleAccess: lifecycle,
       ),
-      LocalFocusRepository(
-        database: database,
-        userId: _user,
-        remote: InMemoryFocusRemote(),
-        cloudSyncEnabled: false,
-      ),
+      LocalFocusRepository(database: database, userId: _user),
       lifecycle,
     );
   }

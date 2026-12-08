@@ -8,7 +8,7 @@ import 'package:pacta/src/notifications/device_permission_gateway.dart';
 import 'package:pacta/src/notifications/focus_device_preferences.dart';
 import 'package:pacta/src/notifications/focus_notification_service.dart';
 import 'package:pacta/src/notifications/focus_notification_settings_page.dart';
-import 'package:pacta/src/theme/pacta_icon_sizes.dart';
+import 'package:pacta/src/notifications/notification_delivery.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
 import 'package:pacta/src/ui/pacta_grouped_list.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -23,7 +23,6 @@ void main() {
       preferencesStore: FocusDevicePreferencesStore(
         await SharedPreferences.getInstance(),
       ),
-      windowsChannel: const MethodChannel('sections_test/notifications'),
     );
     addTearDown(service.dispose);
     final permissions = _RecordingPermissionGateway();
@@ -494,7 +493,6 @@ void main() {
       preferencesStore: FocusDevicePreferencesStore(
         await SharedPreferences.getInstance(),
       ),
-      windowsChannel: const MethodChannel('sections_test/desktop'),
     );
     addTearDown(service.dispose);
 
@@ -578,7 +576,7 @@ Future<void> _pumpPage(WidgetTester tester, Widget page) async {
 /// 只记录权限申请次数：让注入 isAndroid 的分支在桌面宿主上真实执行。
 class _StubNotificationService extends FocusNotificationService {
   _StubNotificationService(this.preferences)
-    : super(windowsChannel: const MethodChannel('sections_test/stub'));
+    : super(deliveryAdapter: const NoopNotificationDeliveryAdapter());
 
   FocusDevicePreferences preferences;
   int permissionRequests = 0;

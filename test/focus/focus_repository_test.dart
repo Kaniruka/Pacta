@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:drift/native.dart';
@@ -12,26 +11,20 @@ import 'package:pacta/src/tasks/task_repository.dart';
 
 void main() {
   late PactaDatabase database;
-  late InMemoryTaskRemote taskRemote;
-  late InMemoryFocusRemote focusRemote;
   late LocalTaskRepository taskRepository;
   late LocalFocusRepository focusRepository;
   var now = DateTime.utc(2026, 9, 22, 8);
 
   setUp(() {
     database = PactaDatabase(NativeDatabase.memory());
-    taskRemote = InMemoryTaskRemote();
-    focusRemote = InMemoryFocusRemote();
     taskRepository = LocalTaskRepository(
       database: database,
       userId: 'user-a',
-      remote: taskRemote,
       now: () => now,
     );
     focusRepository = LocalFocusRepository(
       database: database,
       userId: 'user-a',
-      remote: focusRemote,
       now: () => now,
     );
   });
@@ -110,22 +103,16 @@ void main() {
     var owner = LocalFocusRepository(
       database: persistent,
       userId: 'mode-owner',
-      remote: InMemoryFocusRemote(),
-      cloudSyncEnabled: false,
       now: () => now,
     );
     final other = LocalFocusRepository(
       database: persistent,
       userId: 'other-user',
-      remote: InMemoryFocusRemote(),
-      cloudSyncEnabled: false,
       now: () => now,
     );
     final tasks = LocalTaskRepository(
       database: persistent,
       userId: 'mode-owner',
-      remote: InMemoryTaskRemote(),
-      cloudSyncEnabled: false,
     );
     try {
       expect(await owner.getLastMode(), FocusChainMode.regular);
@@ -150,8 +137,6 @@ void main() {
       owner = LocalFocusRepository(
         database: persistent,
         userId: 'mode-owner',
-        remote: InMemoryFocusRemote(),
-        cloudSyncEnabled: false,
         now: () => now,
       );
       expect(await owner.getLastMode(), FocusChainMode.elite);
@@ -949,7 +934,6 @@ void main() {
     focusRepository = LocalFocusRepository(
       database: database,
       userId: 'user-a',
-      remote: focusRemote,
       now: () => now,
     );
     await focusRepository.settleDueAppointments();
@@ -989,7 +973,6 @@ void main() {
     focusRepository = LocalFocusRepository(
       database: database,
       userId: 'user-a',
-      remote: focusRemote,
       now: () => now,
     );
 
@@ -1036,7 +1019,6 @@ void main() {
     focusRepository = LocalFocusRepository(
       database: database,
       userId: 'user-a',
-      remote: focusRemote,
       now: () => now,
     );
 
@@ -1063,8 +1045,6 @@ void main() {
   test('关闭并重新打开本地 SQLite 后仍能恢复预约时间线', () async {
     final directory = await Directory.systemTemp.createTemp('pacta-t07-');
     final file = File('${directory.path}${Platform.pathSeparator}pacta.sqlite');
-    final persistentTaskRemote = InMemoryTaskRemote();
-    final persistentFocusRemote = InMemoryFocusRemote();
     PactaDatabase? persistentDatabase;
     LocalTaskRepository? persistentTaskRepository;
     LocalFocusRepository? persistentFocusRepository;
@@ -1074,13 +1054,11 @@ void main() {
       persistentTaskRepository = LocalTaskRepository(
         database: persistentDatabase,
         userId: 'user-a',
-        remote: persistentTaskRemote,
         now: () => now,
       );
       persistentFocusRepository = LocalFocusRepository(
         database: persistentDatabase,
         userId: 'user-a',
-        remote: persistentFocusRemote,
         now: () => now,
       );
       final goal = await persistentTaskRepository.createGoal(
@@ -1111,13 +1089,11 @@ void main() {
       persistentTaskRepository = LocalTaskRepository(
         database: persistentDatabase,
         userId: 'user-a',
-        remote: persistentTaskRemote,
         now: () => now,
       );
       persistentFocusRepository = LocalFocusRepository(
         database: persistentDatabase,
         userId: 'user-a',
-        remote: persistentFocusRemote,
         now: () => now,
       );
 
@@ -1175,13 +1151,11 @@ void main() {
       persistentTaskRepository = LocalTaskRepository(
         database: persistentDatabase,
         userId: 'user-a',
-        remote: persistentTaskRemote,
         now: () => now,
       );
       persistentFocusRepository = LocalFocusRepository(
         database: persistentDatabase,
         userId: 'user-a',
-        remote: persistentFocusRemote,
         now: () => now,
       );
 
@@ -1338,59 +1312,4 @@ void main() {
       const Duration(minutes: 5).inSeconds,
     );
   });
-}
-
-class BlockingInMemoryFocusRemote extends InMemoryFocusRemote {
-  Completer<void>? _pullStarted;
-  Completer<void>? _releasePull;
-  var _holdNextPull = false;
-  var _activePulls = 0;
-  var maxConcurrentPulls = 0;
-
-  Future<void> get firstPullStarted => _pullStarted!.future;
-
-  void holdNextPull() {
-    _pullStarted = Completer<void>();
-    _releasePull = Completer<void>();
-    _holdNextPull = true;
-  }
-
-  void releaseBlockedPull() {
-    final release = _releasePull;
-    if (release != null && !release.isCompleted) release.complete();
-  }
-
-  @override
-  Future<FocusRemoteSnapshot> pull({required String userId}) async {
-    _activePulls++;
-    if (_activePulls > maxConcurrentPulls) {
-      maxConcurrentPulls = _activePulls;
-    }
-    final snapshot = await super.pull(userId: userId);
-    if (_holdNextPull) {
-      _holdNextPull = false;
-      _pullStarted!.complete();
-      await _releasePull!.future;
-    }
-    _activePulls--;
-    return snapshot;
-  }
-}
-
-class FailOnceInMemoryFocusRemote extends InMemoryFocusRemote {
-  var _shouldFailSourceUpload = true;
-  List<FocusSyncSource>? failedUploadSources;
-
-  @override
-  Future<void> upsertSources({
-    required String userId,
-    required List<FocusSyncSource> sources,
-  }) async {
-    if (_shouldFailSourceUpload) {
-      _shouldFailSourceUpload = false;
-      failedUploadSources = List.unmodifiable(sources);
-      throw StateError('simulated offline');
-    }
-    await super.upsertSources(userId: userId, sources: sources);
-  }
 }

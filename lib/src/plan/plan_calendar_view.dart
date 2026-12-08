@@ -4,17 +4,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:timezone/timezone.dart' as timezone;
 
-import '../calendar/calendar_repository.dart';
-import '../calendar/manual_calendar_import.dart';
-import '../focus/focus_time_zones.dart';
 import '../national_focus/national_focus_models.dart';
 import '../schedules/schedule_models.dart';
 import '../schedules/schedule_repeat.dart';
 import '../schedules/schedule_repeat_editor.dart';
 import '../schedules/schedule_repository.dart';
+import '../schedules/system_calendar/manual_system_calendar_import.dart';
+import '../schedules/system_calendar/system_calendar_repository.dart';
 import '../tasks/task_models.dart';
 import '../theme/pacta_calendar_colors.dart';
 import '../theme/pacta_icon_sizes.dart';
+import '../time/pacta_time_zones.dart';
 import '../ui/pacta_calendar_day_cell.dart';
 import '../ui/pacta_check_circle.dart';
 import '../ui/pacta_date_format.dart';
@@ -25,7 +25,12 @@ import 'schedule_editor_dialogs.dart';
 
 export 'schedule_editor_dialogs.dart';
 
+part 'plan_calendar_actions_part.dart';
+part 'plan_calendar_build_part.dart';
+
 /// 日期格的三档安排状态：无安排 / 仍有未完成 / 当天全部完成。
+part 'plan_calendar_stream_part.dart';
+
 enum _DayScheduleState { none, hasIncomplete, allComplete }
 
 String _dayStorageKey(DateTime day) =>
@@ -69,7 +74,7 @@ class PlanCalendarView extends StatefulWidget {
   final ValueChanged<String>? onOpenNationalFocusCard;
 
   /// 手动导入的来源读取入口；为 null 时页面不显示导入入口。
-  final CalendarRepository? calendarRepository;
+  final SystemCalendarImportRepository? calendarRepository;
 
   /// 打开时先选中的日历日（账号显示时区）；通知点击用它定位到具体安排。
   final DateTime? initialDay;
@@ -128,12 +133,7 @@ class _PlanCalendarViewState extends State<PlanCalendarView> {
   StreamSubscription<List<Schedule>>? _scheduleSubscription;
 
   timezone.Location get _location =>
-      FocusTimeZones.location(widget.displayTimeZoneId);
-
-  DateTime _nowInZone() => timezone.TZDateTime.from(
-    (widget.now ?? DateTime.now)().toUtc(),
-    _location,
-  );
+      PactaTimeZones.location(widget.displayTimeZoneId);
 
   @override
   void initState() {
@@ -146,12 +146,6 @@ class _PlanCalendarViewState extends State<PlanCalendarView> {
     _almanac = widget.almanac;
     if (_almanac == null) unawaited(_loadAlmanac());
     unawaited(_resolveHighlightedSchedule());
-  }
-
-  Future<void> _loadAlmanac() async {
-    final almanac = await loadCalendarAlmanac();
-    if (!mounted || almanac.isEmpty) return;
-    setState(() => _almanac = almanac);
   }
 
   @override
@@ -179,69 +173,6 @@ class _PlanCalendarViewState extends State<PlanCalendarView> {
     }
   }
 
-  /// 用户自己换了日子/月份：通知带来的强调与在途请求一起失效。
-  void _clearHighlightedSchedule() {
-    _highlightedScheduleId = null;
-    _targetRequest += 1;
-  }
-
-  /// 通知指向的安排若被改期，就跟它当前所在的账号时区日走。
-  ///
-  /// 月视图只订阅当前月的窗口，所以这里按 id 做一次**只读**的全量读取：
-  /// 命中当前账号的安排就移到它所在的那一天；id 已不存在（删除或不属于
-  /// 本账号）时保留负载日期，不猜、不写、不建专注。
-  Future<void> _resolveHighlightedSchedule() async {
-    final id = _highlightedScheduleId;
-    if (id == null) return;
-    // 捕获本次请求的来源与代次：等待期间仓储/账号所有者/时区/目标日可能
-    // 已经换掉，旧结果即使命中同一个 id 也不能改写新账号的日期。
-    final repository = widget.repository;
-    final zoneId = widget.displayTimeZoneId;
-    final request = ++_targetRequest;
-    final List<Schedule> schedules;
-    try {
-      schedules = await repository.getSchedules();
-    } catch (_) {
-      return;
-    }
-    if (!mounted || request != _targetRequest) return;
-    if (_highlightedScheduleId != id) return;
-    if (!identical(widget.repository, repository)) return;
-    if (widget.displayTimeZoneId != zoneId) return;
-    Schedule? match;
-    for (final schedule in schedules) {
-      if (schedule.id != id) continue;
-      match = schedule;
-      break;
-    }
-    if (match == null) return;
-    final days = scheduleDays(match, widget.displayTimeZoneId);
-    if (days.isEmpty || days.contains(_selectedDay)) return;
-    final sorted = days.toList()..sort();
-    final day = sorted.firstWhere(
-      (candidate) =>
-          candidate.year == _selectedDay.year &&
-          candidate.month == _selectedDay.month,
-      orElse: () => sorted.first,
-    );
-    setState(() {
-      _selectedDay = day;
-      _visibleMonth = DateTime(day.year, day.month);
-    });
-  }
-
-  timezone.TZDateTime _zoned(DateTime date, {int hour = 0, int minute = 0}) =>
-      timezone.TZDateTime(
-        _location,
-        date.year,
-        date.month,
-        date.day,
-        hour,
-        minute,
-      );
-
-  DateTime _utcStart(DateTime date) => _zoned(date).toUtc();
-
   @override
   void dispose() {
     _scheduleSubscription?.cancel();
@@ -249,828 +180,10 @@ class _PlanCalendarViewState extends State<PlanCalendarView> {
     super.dispose();
   }
 
+  void updateState(void Function() mutate) => setState(mutate);
+
   @override
-  Widget build(BuildContext context) {
-    // 订阅身份只从渲染输入推导：仓储、显示时区、月窗口任何一处变了，这里
-    // 都会先清掉旧数据再订阅新流，不依赖每个改月入口各自记得刷新。
-    _ensureScheduleStream(_sourceFor(_visibleMonth));
-    final schedules = _schedules;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _buildHeader(context),
-        const SizedBox(height: 8),
-        _buildMonthGrid(context, schedules),
-        const SizedBox(height: 16),
-        _buildDaySection(context, schedules),
-      ],
-    );
-  }
-
-  _ScheduleSource _sourceFor(DateTime month) {
-    final nextMonth = DateTime(month.year, month.month + 1);
-    return _ScheduleSource(
-      repository: widget.repository,
-      month: month,
-      // 前后各留一天，覆盖时区偏移与全天日程的 UTC 午夜边界。
-      from: _utcStart(month).subtract(const Duration(days: 1)),
-      to: _utcStart(nextMonth).add(const Duration(days: 2)),
-    );
-  }
-
-  /// 同一个仓储、同一个月窗口沿用一份订阅；否则换源。
-  void _ensureScheduleStream(_ScheduleSource source) {
-    final current = _scheduleSource;
-    if (current != null && current.matches(source)) return;
-    _scheduleSource = source;
-    // 旧 rows 属于上一 owner/窗口：新流首个事件到达前不得继续显示。
-    _schedules = const <Schedule>[];
-    _schedulesError = null;
-    _loadingSchedules = true;
-    _subscribe(source);
-  }
-
-  void _subscribe(_ScheduleSource source) {
-    final previous = _scheduleSubscription;
-    _sourceGeneration += 1;
-    final generation = _sourceGeneration;
-    try {
-      _scheduleSubscription = source.repository
-          .watchSchedules(from: source.from, to: source.to)
-          .listen(
-            (rows) => _applySchedules(generation, rows),
-            onError: (Object error, StackTrace stackTrace) =>
-                _applySchedulesError(generation, error),
-            onDone: () => _applySchedulesDone(generation),
-          );
-    } catch (error) {
-      // 已释放或不可用的仓储会在调用时就抛：同样要给可见失败，而不是空安排。
-      _scheduleSubscription = null;
-      _applySchedulesError(generation, error);
-    }
-    unawaited(previous?.cancel());
-  }
-
-  /// 只接受当前代次的结果：换源后的迟到事件不得回显。
-  void _applySchedules(int generation, List<Schedule> rows) =>
-      _mutateSchedules(generation, () {
-        _schedules = rows;
-        _schedulesError = null;
-        _loadingSchedules = false;
-      });
-
-  void _applySchedulesError(int generation, Object error) =>
-      _mutateSchedules(generation, () {
-        // 失败不是空内容：清掉上一源的行，把错误留给可见的重试入口。
-        _schedules = const <Schedule>[];
-        _schedulesError = error;
-        _loadingSchedules = false;
-      });
-
-  void _applySchedulesDone(int generation) => _mutateSchedules(generation, () {
-    _loadingSchedules = false;
-  });
-
-  void _mutateSchedules(int generation, VoidCallback change) {
-    if (!mounted || generation != _sourceGeneration) return;
-    // 同步流可能在 build 期间回灌：推到本帧之后再 setState。
-    final binding = WidgetsBinding.instance;
-    if (binding.schedulerPhase == SchedulerPhase.persistentCallbacks) {
-      binding.addPostFrameCallback((_) {
-        if (!mounted || generation != _sourceGeneration) return;
-        setState(change);
-      });
-      return;
-    }
-    setState(change);
-  }
-
-  /// 只读重试：重新订阅当前源，不改动任何安排。
-  void _retrySchedules() {
-    final source = _scheduleSource;
-    if (source == null) return;
-    setState(() {
-      _schedules = const <Schedule>[];
-      _schedulesError = null;
-      _loadingSchedules = true;
-    });
-    _subscribe(source);
-  }
-
-  static const double _narrowHeaderWidth = 480;
-
-  Widget _buildHeader(BuildContext context) {
-    final monthLabel = Text(
-      formatPactaChineseYearMonth(_visibleMonth),
-      key: const ValueKey('plan-month-label'),
-      style: Theme.of(context).textTheme.titleMedium,
-      maxLines: 1,
-      softWrap: false,
-      overflow: TextOverflow.ellipsis,
-    );
-    final previous = IconButton(
-      tooltip: '上个月',
-      onPressed: () => setState(() {
-        _visibleMonth = DateTime(_visibleMonth.year, _visibleMonth.month - 1);
-        _selectedDay = DateTime(_visibleMonth.year, _visibleMonth.month, 1);
-        _clearHighlightedSchedule();
-      }),
-      icon: const Icon(Icons.chevron_left, size: PactaIconSizes.md),
-    );
-    final next = IconButton(
-      tooltip: '下个月',
-      onPressed: () => setState(() {
-        _visibleMonth = DateTime(_visibleMonth.year, _visibleMonth.month + 1);
-        _selectedDay = DateTime(_visibleMonth.year, _visibleMonth.month, 1);
-        _clearHighlightedSchedule();
-      }),
-      icon: const Icon(Icons.chevron_right, size: PactaIconSizes.md),
-    );
-    final import = widget.calendarRepository == null
-        ? null
-        : IconButton(
-            key: const ValueKey('plan-import-open'),
-            tooltip: '从系统日历导入',
-            onPressed: _importFromCalendar,
-            icon: const Icon(Icons.download_outlined, size: PactaIconSizes.md),
-          );
-    final create = FilledButton.icon(
-      onPressed: _createSchedule,
-      icon: const Icon(Icons.add, size: PactaIconSizes.sm),
-      label: const Text('新建安排'),
-    );
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        // 窄屏把导航和操作分成两行：年月要整段单行可读。挤在同一行会被折成
-        // 「2026年11」+「月」，看起来像两个不相干的标签。
-        if (constraints.maxWidth < _narrowHeaderWidth) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  previous,
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: Align(
-                        alignment: Alignment.center,
-                        child: monthLabel,
-                      ),
-                    ),
-                  ),
-                  next,
-                ],
-              ),
-              const SizedBox(height: 4),
-              Row(
-                children: [
-                  if (import != null) import else const SizedBox(width: 8),
-                  const Spacer(),
-                  create,
-                ],
-              ),
-            ],
-          );
-        }
-        return Row(
-          children: [
-            previous,
-            monthLabel,
-            next,
-            const Spacer(),
-            ?import,
-            const SizedBox(width: 8),
-            create,
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildMonthGrid(BuildContext context, List<Schedule> schedules) {
-    final dayStates = _dayStates(schedules);
-    final firstWeekday = DateTime(
-      _visibleMonth.year,
-      _visibleMonth.month,
-      1,
-    ).weekday;
-    final daysInMonth = DateTime(
-      _visibleMonth.year,
-      _visibleMonth.month + 1,
-      0,
-    ).day;
-    final leading = firstWeekday - 1;
-    final cells = <Widget>[];
-    const labels = ['一', '二', '三', '四', '五', '六', '日'];
-    for (final label in labels) {
-      cells.add(
-        Center(
-          child: Text(
-            label,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-      );
-    }
-    for (var index = 0; index < leading + daysInMonth; index++) {
-      if (index < leading) {
-        cells.add(const SizedBox.shrink());
-        continue;
-      }
-      final day = DateTime(
-        _visibleMonth.year,
-        _visibleMonth.month,
-        index - leading + 1,
-      );
-      cells.add(_buildDayCell(context, day, dayStates[day]));
-    }
-    final rows = <Widget>[];
-    for (var start = 0; start < cells.length; start += 7) {
-      rows.add(
-        Row(
-          children: [
-            for (var offset = 0; offset < 7; offset++)
-              Expanded(
-                child: start + offset < cells.length
-                    ? cells[start + offset]
-                    : const SizedBox.shrink(),
-              ),
-          ],
-        ),
-      );
-    }
-    return Column(children: rows);
-  }
-
-  /// 三层语义的日格：背景只表达业务（全部完成/有安排/放假日），没有业务
-  /// 数据的普通有效日统一铺看板同款 heat0 中性圆角底块；选中与今天都只改
-  /// 描边，因此颜色永远不会被选区覆写，今天另有居中的独立 '今' 微字。
-  ///
-  /// 与看板热力月历共用同一套几何：顶部 12dp 的 '今' 行、底部 2dp 间隔 +
-  /// 8dp 指示槽；农历/节气第二行恒定占 20dp，所以加载前后、有无副标签都
-  /// 不会推动公历数字的垂直基线。
-  Widget _buildDayCell(
-    BuildContext context,
-    DateTime day,
-    _DayScheduleState? dayState,
-  ) {
-    final theme = Theme.of(context);
-    final selected = day == _selectedDay;
-    final today = day == _todayKey();
-    final calendarColors = PactaCalendarColors.of(context);
-    final info = _almanac?.describe(day);
-    final holiday = info?.kind == CalendarDayKind.holiday;
-    final state = dayState ?? _DayScheduleState.none;
-    final hasPlans = state != _DayScheduleState.none;
-    final allComplete = state == _DayScheduleState.allComplete;
-    final hasIncomplete = state == _DayScheduleState.hasIncomplete;
-    // 背景色的唯一优先级：当日安排全部完成 > 有安排 > 放假日兜底 > 普通日
-    // 的 heat0 中性底块。选中与今天都不参与背景，蓝/中性语义全部交给单层
-    // 描边与 '今' 微字。
-    final Color background;
-    final Color foreground;
-    if (allComplete) {
-      background = calendarColors.allCompleteBackground;
-      foreground = calendarColors.allCompleteForeground;
-    } else if (hasPlans) {
-      background = calendarColors.hasPlansBackground;
-      foreground = calendarColors.hasPlansForeground;
-    } else if (holiday) {
-      background = calendarColors.holidayBackground;
-      foreground = calendarColors.holidayForeground;
-    } else {
-      // 普通有效日不再留白：与看板热力 0 档同款中性圆角底块，七列网格
-      // 的圆角、间隙与视觉重量才能完全一致。
-      background = calendarColors.heat0Background;
-      foreground = calendarColors.heat0Foreground;
-    }
-    final almanacColor = holiday
-        ? calendarColors.holidayForeground
-        : foreground;
-    final markerColor = foreground;
-    final stateLabel = switch (state) {
-      _DayScheduleState.none => '',
-      _DayScheduleState.hasIncomplete => '，有安排',
-      _DayScheduleState.allComplete => '，安排已全部完成',
-    };
-    final todayLabel = today ? '，今天' : '';
-    final storageKey = _dayStorageKey(day);
-    // 未完成圆点与全部完成勾都收进底部居中指示槽，右上角不再挂任何孤立
-    // 标记；Key 保持稳定，读屏由日格 semanticLabel 统一播报。
-    final Widget? bottomDot = allComplete
-        ? ExcludeSemantics(
-            child: Icon(
-              Icons.check,
-              key: ValueKey('plan-day-check-$storageKey'),
-              // 底部槽只有 8dp：勾也用 8dp，完整落在槽内，避免在 8dp
-              // 高度里上下各溢出 1dp。
-              size: 8,
-              color: markerColor,
-            ),
-          )
-        : hasIncomplete
-        ? ExcludeSemantics(
-            child: Container(
-              key: ValueKey('plan-day-dot-$storageKey'),
-              width: 5,
-              height: 5,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: markerColor,
-              ),
-            ),
-          )
-        : null;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        // 与看板热力月历同一条间隙规则：≥46dp 让出 2dp 视觉间隙，更窄
-        // 收到 1dp；360dp 七列（48dp/列）与 320dp（42.3dp/列）都不溢出。
-        final gap = constraints.maxWidth >= 46 ? 2.0 : 1.0;
-        return Padding(
-          padding: EdgeInsets.all(gap),
-          child: PactaCalendarDayBox(
-            cellKey: ValueKey('plan-day-$storageKey'),
-            dayNumber: '${day.day}',
-            selected: selected,
-            today: today,
-            backgroundColor: background,
-            foregroundColor: foreground,
-            // 定案：日期格第二行 48→64dp，短标签最多 4 字。
-            minHeight: 64,
-            borderRadius: 12,
-            onTap: () => setState(() {
-              _selectedDay = day;
-              // 用户自己换了日子，就不再强调通知带来的那一条。
-              _clearHighlightedSchedule();
-            }),
-            // 第二行恒定占 20dp：加载前后、有无农历/节气标签都不会推动
-            // 公历数字的垂直基线。字号最多放到 1.15x，单行省略不换行，
-            // 320dp × 2.0 系统字号下也留在槽内。
-            subLabel: SizedBox(
-              height: 20,
-              child: info == null
-                  ? null
-                  : Center(
-                      child: Text(
-                        info.shortLabel,
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        textScaler: MediaQuery.textScalerOf(context)
-                            .clamp(minScaleFactor: 1.0, maxScaleFactor: 1.15),
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: almanacColor,
-                        ),
-                      ),
-                    ),
-            ),
-            // 统一看板热力月历的排版：'今' 居中置顶；未完成点/完成勾全部
-            // 收进底部居中指示槽，右上角不再挂孤立标记。
-            centerTodayLabel: true,
-            reserveBottomSlot: true,
-            topRightMarker: null,
-            bottomDot: bottomDot,
-            semanticLabel:
-                '${formatPactaChineseMonthDay(day)}'
-                '${info == null ? '' : ' ${info.shortLabel}'}'
-                '$stateLabel$todayLabel',
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildDaySection(BuildContext context, List<Schedule> schedules) {
-    final daySchedules = schedulesOnDay(
-      schedules,
-      _selectedDay,
-      widget.displayTimeZoneId,
-    );
-    final dayLabel = formatPactaChineseMonthDay(_selectedDay);
-    // 失败/加载都不冒充"0 项安排"：那不是空内容，是还没读到或读不到。
-    final String summary;
-    if (_schedulesError != null) {
-      summary = '$dayLabel，读取失败';
-    } else if (_loadingSchedules) {
-      summary = '$dayLabel，正在读取';
-    } else {
-      summary = '$dayLabel（${daySchedules.length} 项安排）';
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(summary, style: Theme.of(context).textTheme.titleSmall),
-        if (_almanac != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Text(
-              _almanac!.describe(_selectedDay).detail,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-        if (_schedulesError != null)
-          _buildSchedulesError(context)
-        else if (_loadingSchedules)
-          _buildSchedulesLoading(context)
-        else if (daySchedules.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Text(
-              '这一天还没有安排。用上方「新建安排」添加。',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-          )
-        else
-          for (final schedule in daySchedules)
-            _ScheduleTile(
-              key: ValueKey('schedule-${schedule.id}'),
-              schedule: schedule,
-              highlighted: schedule.id == _highlightedScheduleId,
-              timeLabel: scheduleTimeLabel(schedule, widget.displayTimeZoneId),
-              taskLabel: _taskLabel(schedule.taskId),
-              cardLabel: _cardLabel(schedule.nationalFocusCardId),
-              onToggleCompletion: (value) => _setCompletion(schedule, value),
-              onEdit: () => _editSchedule(schedule),
-              onReschedule: () => _reschedule(schedule),
-              onDelete: () => _confirmDelete(schedule),
-            ),
-      ],
-    );
-  }
-
-  /// 读取失败：说明没有删除数据，重试只重新读取。
-  Widget _buildSchedulesError(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      key: const ValueKey('plan-schedules-error'),
-      margin: const EdgeInsets.only(top: 8),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: scheme.errorContainer,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                Icons.error_outline,
-                color: scheme.onErrorContainer,
-                size: PactaIconSizes.md,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '暂时不能读取安排。',
-                  style: Theme.of(context).textTheme.titleSmall
-                      ?.copyWith(color: scheme.onErrorContainer),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            '安排本身没有被删除；重试只重新读取，不会改动任何安排。',
-            style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: scheme.onErrorContainer),
-          ),
-          const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: FilledButton.tonalIcon(
-              key: const ValueKey('plan-schedules-retry'),
-              onPressed: _retrySchedules,
-              icon: const Icon(Icons.refresh, size: PactaIconSizes.sm),
-              label: const Text('重试'),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// 新源首个事件到达前：明确在读取，不显示上一源的行。
-  Widget _buildSchedulesLoading(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const LinearProgressIndicator(minHeight: 2),
-          const SizedBox(height: 12),
-          Text(
-            '正在读取安排…',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  DateTime _todayKey() {
-    final now = _nowInZone();
-    return DateTime(now.year, now.month, now.day);
-  }
-
-  String? _taskLabel(String? taskId) {
-    if (taskId == null) return null;
-    for (final goal in widget.goals) {
-      for (final task in goal.tasks) {
-        if (task.id != taskId) continue;
-        // 任务被删除（墓碑）时链接仍然保留：用可读名称说明它已删除。
-        return task.isDeleted ? '已删除的任务：${task.title}' : task.title;
-      }
-    }
-    return '已删除的任务';
-  }
-
-  /// 关联国策卡的显示名。
-  ///
-  /// 卡被软删除时链接仍然保留：用可读名称说明它已删除，不静默退回"独立
-  /// 事项"，否则用户会以为关联丢了。
-  String? _cardLabel(String? cardId) {
-    if (cardId == null) return null;
-    final card = _nationalFocusCardById(cardId);
-    if (card == null) return '已删除的国策卡';
-    return card.isDeleted ? '已删除的国策卡：${card.name}' : card.name;
-  }
-
-  NationalFocusCard? _nationalFocusCardById(String cardId) {
-    for (final card in widget.nationalFocusCards) {
-      if (card.id == cardId) return card;
-    }
-    return null;
-  }
-
-  /// 每天只保留三档事实：无安排、仍有未完成、当天全部完成。
-  /// 背景色、微标识与 Semantics 都从这一份投影出，避免每个日期格各自重算。
-  Map<DateTime, _DayScheduleState> _dayStates(List<Schedule> schedules) {
-    final states = <DateTime, _DayScheduleState>{};
-    for (final schedule in schedules) {
-      for (final day in scheduleDays(schedule, widget.displayTimeZoneId)) {
-        final previous = states[day] ?? _DayScheduleState.none;
-        final completed =
-            previous != _DayScheduleState.hasIncomplete && schedule.isCompleted;
-        states[day] = completed
-            ? _DayScheduleState.allComplete
-            : _DayScheduleState.hasIncomplete;
-      }
-    }
-    return states;
-  }
-
-  Future<void> _importFromCalendar() async {
-    final calendar = widget.calendarRepository;
-    if (calendar == null) return;
-    final message = await runManualCalendarImport(
-      context,
-      calendar: calendar,
-      schedules: widget.repository,
-      now: (widget.now ?? DateTime.now)(),
-      displayTimeZoneId: widget.displayTimeZoneId,
-      initialDay: _selectedDay,
-    );
-    if (message == null || !mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  Future<void> _setCompletion(Schedule schedule, bool value) async {
-    try {
-      await widget.repository.setScheduleCompletion(
-        schedule.id,
-        isCompleted: value,
-      );
-    } catch (_) {
-      if (!mounted) return;
-      _showError(context, '安排没有更新，请稍后重试。');
-    }
-  }
-
-  Future<void> _createSchedule({DateTime? day}) async {
-    final result = await showScheduleEditor(
-      context,
-      goals: widget.goals,
-      displayTimeZoneId: widget.displayTimeZoneId,
-      initialDay: day ?? _selectedDay,
-      now: widget.now,
-      nationalFocusCards: widget.nationalFocusCards,
-    );
-    if (result == null) return;
-    // 带提醒的安排在保存前先确认权限：否则用户以为设了提醒，系统却排不下。
-    await _ensureReminderPermissions(result.reminderMinutesBefore);
-    if (!mounted) return;
-    try {
-      final spec = result.repeat.spec;
-      if (spec != null) {
-        // 重复规则自带时区、窗口模板与提醒偏移；实例由仓储按规则生成。
-        await widget.repository.createRecurringSchedule(
-          draft: result.draft,
-          repeat: spec,
-          timeZoneId: widget.displayTimeZoneId,
-          reminderMinutesBefore: result.reminderMinutesBefore,
-        );
-        return;
-      }
-      final created = await widget.repository.createSchedule(result.draft);
-      await widget.repository.setScheduleReminder(
-        created.id,
-        minutesBefore: result.reminderMinutesBefore,
-      );
-    } catch (_) {
-      if (!mounted) return;
-      _showError(context, '安排没有保存，请稍后重试。');
-    }
-  }
-
-  /// 创建或编辑带提醒的安排时主动申请通知权限。
-  ///
-  /// 权限不可用不写任何失败：安排照样保存，用户收到一条非阻塞提示，提示里
-  /// 有直达系统设置的入口。没有注入回调时这里什么都不做。
-  Future<void> _ensureReminderPermissions(int? reminderMinutesBefore) async {
-    if (reminderMinutesBefore == null) return;
-    final request = widget.onReminderPermissionNeeded;
-    if (request == null) return;
-    bool granted;
-    try {
-      granted = await request();
-    } catch (_) {
-      granted = false;
-    }
-    if (granted || !mounted) return;
-    _showReminderPermissionNotice();
-  }
-
-  /// 非阻塞提示：提醒已保存，但系统还没允许它按时送达。
-  void _showReminderPermissionNotice() {
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    if (messenger == null) return;
-    messenger.showSnackBar(
-      SnackBar(
-        content: const Text('安排已保存。系统还未允许通知或精确提醒，这条提醒可能不会按时送达。'),
-        action: SnackBarAction(
-          label: '前往设置',
-          onPressed: () {
-            // 直达系统设置：通知与精确闹钟都在同一个应用设置页里。
-            widget.onOpenNotificationSettings?.call();
-          },
-        ),
-      ),
-    );
-  }
-
-  /// 既有重复实例所属规则：重复设置与规则级提醒；规则缺失时返回 null。
-  Future<({ScheduleRepeatSelection selection, int? reminder})?> _ruleStateFor(
-    Schedule schedule,
-  ) async {
-    if (!schedule.isRecurring) return null;
-    try {
-      final rules = await widget.repository.getRecurrenceRules();
-      for (final rule in rules) {
-        if (rule.id != schedule.recurrenceId) continue;
-        return (
-          selection: ScheduleRepeatSelection.repeating(
-            frequency: rule.frequency,
-            weekdays: rule.weekdays,
-            endDate: rule.endDate,
-          ),
-          reminder: rule.reminderMinutesBefore,
-        );
-      }
-    } catch (_) {
-      return null;
-    }
-    return null;
-  }
-
-  Future<void> _editSchedule(Schedule schedule) async {
-    final ruleState = await _ruleStateFor(schedule);
-    if (!mounted) return;
-    if (schedule.isRecurring && ruleState == null) {
-      _showError(context, '这条重复安排的规则暂时读不到，请稍后再试。');
-      return;
-    }
-    final result = await showScheduleEditor(
-      context,
-      goals: widget.goals,
-      displayTimeZoneId: widget.displayTimeZoneId,
-      initial: schedule,
-      initialDay: _selectedDay,
-      now: widget.now,
-      existingRepeat: ruleState?.selection,
-      existingRuleReminder: ruleState?.reminder,
-      nationalFocusCards: widget.nationalFocusCards,
-    );
-    if (result == null) return;
-    await _ensureReminderPermissions(result.reminderMinutesBefore);
-    if (!mounted) return;
-    if (schedule.isRecurring) {
-      try {
-        // 界面总是显式提交可见的提醒选择：整数或清除，从不依赖省略。
-        await widget.repository.editRecurringSchedule(
-          schedule.id,
-          draft: result.draft,
-          scope: result.scope,
-          repeat: result.scope == ScheduleRepeatScope.thisAndFuture
-              ? result.repeat.spec
-              : null,
-          reminderMinutesBefore: result.reminderMinutesBefore,
-          clearReminder: result.reminderMinutesBefore == null,
-        );
-      } catch (_) {
-        if (!mounted) return;
-        _showError(context, '安排没有更新，请稍后重试。');
-      }
-      return;
-    }
-    try {
-      await widget.repository.updateSchedule(schedule.id, result.draft);
-      await widget.repository.setScheduleReminder(
-        schedule.id,
-        minutesBefore: result.reminderMinutesBefore,
-      );
-    } catch (_) {
-      if (!mounted) return;
-      _showError(context, '安排没有更新，请稍后重试。');
-    }
-  }
-
-  Future<void> _reschedule(Schedule schedule) async {
-    var scope = ScheduleRepeatScope.onlyThis;
-    if (schedule.isRecurring) {
-      final chosen = await showRepeatScopeDialog(context);
-      if (chosen == null || !mounted) return;
-      scope = chosen;
-    }
-    final window = await showRescheduleDialog(
-      context,
-      schedule: schedule,
-      displayTimeZoneId: widget.displayTimeZoneId,
-    );
-    if (window == null) return;
-    try {
-      if (schedule.isRecurring) {
-        // 重复实例改期同样走实例/系列编辑：仅本次会留下持久例外，
-        // 本次及以后才截断规则，历史实例不被当前规则重算。
-        await widget.repository.editRecurringSchedule(
-          schedule.id,
-          draft: ScheduleDraft(
-            title: schedule.title,
-            notes: schedule.notes,
-            window: window,
-            taskId: schedule.taskId,
-            nationalFocusCardId: schedule.nationalFocusCardId,
-          ),
-          scope: scope,
-        );
-      } else {
-        await widget.repository.rescheduleSchedule(schedule.id, window);
-      }
-    } catch (_) {
-      if (!mounted) return;
-      _showError(context, '新的时间没有保存，请稍后重试。');
-    }
-  }
-
-  Future<void> _confirmDelete(Schedule schedule) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('删除这条安排？'),
-        content: Text(
-          '“${schedule.title}”将从计划日历移除。'
-          '任务、专注记录和链记录都不受影响，已完成的专注仍然保留。',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('删除'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-    try {
-      await widget.repository.deleteSchedule(schedule.id);
-    } catch (_) {
-      if (!mounted) return;
-      _showError(context, '安排没有删除，请稍后重试。');
-    }
-  }
+  Widget build(BuildContext context) => buildCalendar(context);
 }
 
 void _showError(BuildContext context, String message) {
@@ -1303,7 +416,7 @@ List<DateTime> scheduleDays(Schedule schedule, String displayTimeZoneId) {
     }
     return result;
   }
-  final location = FocusTimeZones.location(displayTimeZoneId);
+  final location = PactaTimeZones.location(displayTimeZoneId);
   final start = timezone.TZDateTime.from(schedule.startsAt.toUtc(), location);
   var end = timezone.TZDateTime.from(schedule.endsAt.toUtc(), location);
   if (!end.isAfter(start)) end = start;
@@ -1343,7 +456,7 @@ List<Schedule> schedulesOnDay(
 /// 日程时间标签（账号显示时区）。
 String scheduleTimeLabel(Schedule schedule, String displayTimeZoneId) {
   if (schedule.allDay) return '全天';
-  final location = FocusTimeZones.location(displayTimeZoneId);
+  final location = PactaTimeZones.location(displayTimeZoneId);
   final start = timezone.TZDateTime.from(schedule.startsAt.toUtc(), location);
   final end = timezone.TZDateTime.from(schedule.endsAt.toUtc(), location);
   return formatScheduleTime(start, end);
@@ -1351,7 +464,7 @@ String scheduleTimeLabel(Schedule schedule, String displayTimeZoneId) {
 
 /// 账号显示时区里的“今天”（仅日期部分）。
 DateTime scheduleToday(String displayTimeZoneId, {DateTime? now}) {
-  final location = FocusTimeZones.location(displayTimeZoneId);
+  final location = PactaTimeZones.location(displayTimeZoneId);
   final zoned = timezone.TZDateTime.from(
     (now ?? DateTime.now()).toUtc(),
     location,
@@ -1364,7 +477,7 @@ DateTime scheduleToday(String displayTimeZoneId, {DateTime? now}) {
   DateTime day,
   String displayTimeZoneId,
 ) {
-  final location = FocusTimeZones.location(displayTimeZoneId);
+  final location = PactaTimeZones.location(displayTimeZoneId);
   final start = timezone.TZDateTime(
     location,
     day.year,

@@ -33,11 +33,7 @@ class _Harness {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    tasks = LocalTaskRepository(
-      database: database,
-      userId: _user,
-      remote: InMemoryTaskRemote(),
-    );
+    tasks = LocalTaskRepository(database: database, userId: _user);
     await tester.pumpWidget(
       PactaApp(
         authRepository: FakeAuthRepository()..signedInUser = _user,

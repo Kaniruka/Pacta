@@ -3,11 +3,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/src/auth/user_lifecycle.dart';
 import 'package:pacta/src/auth/user_lifecycle_models.dart';
-import 'package:pacta/src/focus/focus_repository.dart';
-import 'package:pacta/src/national_focus/national_focus_models.dart';
-import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart';
-import 'package:pacta/src/tasks/task_repository.dart';
 
 import '../support/fake_auth_repository.dart';
 
@@ -83,60 +79,5 @@ class MutableUserLifecycleAccess implements UserLifecycleAccess {
   @override
   Future<void> requireActive() async {
     if (suspended) throw const UserOperationsSuspendedException();
-  }
-}
-
-class OfflineAwareTaskRemote extends InMemoryTaskRemote {
-  bool offline = false;
-  int pullCount = 0;
-
-  @override
-  Future<TaskRemoteSnapshot> pull({required String userId}) async {
-    pullCount++;
-    if (offline) throw StateError('network unavailable');
-    return super.pull(userId: userId);
-  }
-}
-
-class CountingFocusRemote extends InMemoryFocusRemote {
-  int pullCount = 0;
-
-  @override
-  Future<FocusRemoteSnapshot> pull({required String userId}) {
-    pullCount++;
-    return super.pull(userId: userId);
-  }
-}
-
-class CountingNationalFocusRemote
-    extends InMemoryNationalFocusRemoteDataSource {
-  int pullCount = 0;
-
-  @override
-  Future<List<NationalFocusSyncSource>> pull({required String userId}) {
-    pullCount++;
-    return super.pull(userId: userId);
-  }
-}
-
-class OfflineAwareNationalFocusRemote
-    extends InMemoryNationalFocusRemoteDataSource {
-  bool offline = false;
-  int pullCount = 0;
-
-  @override
-  Future<List<NationalFocusSyncSource>> pull({required String userId}) async {
-    pullCount++;
-    if (offline) throw StateError('network unavailable');
-    return super.pull(userId: userId);
-  }
-
-  @override
-  Future<void> upsertSources({
-    required String userId,
-    required List<NationalFocusSyncSource> sources,
-  }) async {
-    if (offline) throw StateError('network unavailable');
-    await super.upsertSources(userId: userId, sources: sources);
   }
 }

@@ -14,22 +14,14 @@ import '../support/fake_auth_repository.dart';
 void main() {
   testWidgets('专注主页不预览任务，二级页筛选并保留取消设置后的筛选', (tester) async {
     final database = PactaDatabase(NativeDatabase.memory());
-    final tasks = LocalTaskRepository(
-      database: database,
-      userId: 'navigation',
-      remote: InMemoryTaskRemote(),
-      cloudSyncEnabled: false,
-    );
+    final tasks = LocalTaskRepository(database: database, userId: 'navigation');
     final focus = LocalFocusRepository(
-      remote: InMemoryFocusRemote(),
       database: database,
       userId: 'navigation',
-      cloudSyncEnabled: false,
     );
     final tree = LocalNationalFocusRepository(
       database: database,
       userId: 'navigation',
-      cloudSyncEnabled: false,
     );
     addTearDown(database.close);
     final goal = await tasks.createGoal(
@@ -433,20 +425,15 @@ class _Harness {
     database: database,
     userId: 'flows',
     now: () => now,
-    remote: InMemoryTaskRemote(),
-    cloudSyncEnabled: false,
   );
   late final focus = LocalFocusRepository(
     database: database,
     userId: 'flows',
-    remote: InMemoryFocusRemote(),
-    cloudSyncEnabled: false,
     now: () => now,
   );
   late final tree = LocalNationalFocusRepository(
     database: database,
     userId: 'flows',
-    cloudSyncEnabled: false,
   );
   Future<void> show(WidgetTester tester) async {
     await tester.pumpWidget(

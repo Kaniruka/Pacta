@@ -6,7 +6,6 @@ import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/notifications/focus_device_preferences.dart';
 import 'package:pacta/src/notifications/focus_notification_service.dart';
-import 'package:pacta/src/notifications/national_focus_reminder_state.dart';
 import 'package:pacta/src/tasks/task_database.dart' hide FocusSession;
 import 'package:shared_preferences/shared_preferences.dart';
 

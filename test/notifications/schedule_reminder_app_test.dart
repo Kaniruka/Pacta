@@ -1,5 +1,3 @@
-import 'dart:io' show Platform;
-
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -15,14 +13,14 @@ import 'package:pacta/src/tasks/task_database.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fake_auth_repository.dart';
-import '../support/fake_windows_notifications.dart';
+import '../support/fake_notification_delivery.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late PactaDatabase database;
   late LocalScheduleRepository repository;
-  late FakeWindowsNotificationAdapter fake;
+  late FakeNotificationDeliveryAdapter fake;
   late FocusNotificationService service;
   final now = DateTime.utc(2026, 11, 15, 1);
 
@@ -33,12 +31,7 @@ void main() {
           const MethodChannel('dev.fluttercommunity.plus/connectivity_status'),
           (_) async => null,
         );
-    const channel = MethodChannel('ticket06/focus_status');
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(channel, (call) async => null);
     addTearDown(() {
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, null);
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(
             const MethodChannel(
@@ -54,13 +47,12 @@ void main() {
       userId: 'schedule-user',
       now: () => now,
     );
-    fake = FakeWindowsNotificationAdapter();
+    fake = FakeNotificationDeliveryAdapter();
     service = FocusNotificationService(
       preferencesStore: FocusDevicePreferencesStore(
         await SharedPreferences.getInstance(),
       ),
-      windowsNotifications: fake,
-      windowsChannel: channel,
+      deliveryAdapter: fake,
       now: () => now,
     );
     await service.updatePreferences(
@@ -148,7 +140,6 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await _settle(tester);
     },
-    skip: !Platform.isWindows,
     timeout: const Timeout(Duration(minutes: 2)),
   );
 
@@ -187,37 +178,33 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await _settle(tester);
     },
-    skip: !Platform.isWindows,
     timeout: const Timeout(Duration(minutes: 2)),
   );
 
-  testWidgets(
-    'leaving the shell keeps future OS reminders queued',
-    (tester) async {
-      await createReminder(tester, minutes: 10);
-      await tester.pumpWidget(
-        PactaApp(
-          authRepository: FakeAuthRepository()..signedInUser = 'schedule-user',
-          displayClock: () => now,
-          focusNotificationService: service,
-          scheduleRepositoryFactory: (_) => repository,
-        ),
-      );
-      await _settle(tester);
-      final id = fake.scheduled.keys.singleWhere(
-        ScheduleReminderPlanner.ownsNotificationId,
-      );
-      fake.cancelled.clear();
+  testWidgets('leaving the shell keeps future OS reminders queued', (
+    tester,
+  ) async {
+    await createReminder(tester, minutes: 10);
+    await tester.pumpWidget(
+      PactaApp(
+        authRepository: FakeAuthRepository()..signedInUser = 'schedule-user',
+        displayClock: () => now,
+        focusNotificationService: service,
+        scheduleRepositoryFactory: (_) => repository,
+      ),
+    );
+    await _settle(tester);
+    final id = fake.scheduled.keys.singleWhere(
+      ScheduleReminderPlanner.ownsNotificationId,
+    );
+    fake.cancelled.clear();
 
-      await tester.pumpWidget(const SizedBox());
-      await _settle(tester);
+    await tester.pumpWidget(const SizedBox());
+    await _settle(tester);
 
-      expect(fake.cancelled, isEmpty);
-      expect(fake.scheduled, contains(id));
-    },
-    skip: !Platform.isWindows,
-    timeout: const Timeout(Duration(minutes: 2)),
-  );
+    expect(fake.cancelled, isEmpty);
+    expect(fake.scheduled, contains(id));
+  }, timeout: const Timeout(Duration(minutes: 2)));
 }
 
 Future<void> _settle(WidgetTester tester) async {

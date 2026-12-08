@@ -1,7 +1,7 @@
 import 'dart:convert';
 
-import '../calendar/calendar_models.dart';
 import 'schedule_models.dart';
+import 'system_calendar/system_calendar_models.dart';
 
 /// Serialized identity version for an imported occurrence.
 ///

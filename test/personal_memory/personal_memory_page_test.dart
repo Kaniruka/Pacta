@@ -274,6 +274,12 @@ void main() {
       tester.widget<TextField>(field).maxLength,
       personalMemoryCoreSummaryHardLimit,
     );
+    expect(find.byKey(const ValueKey('personal-memory-save')), findsOneWidget);
+    expect(find.byTooltip('保存核心摘要'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('personal-memory-core-summary-count')),
+      findsOneWidget,
+    );
 
     await tester.enterText(field, '新的核心摘要');
     await tester.pumpAndSettle();
@@ -289,6 +295,46 @@ void main() {
     expect(repository.saveCalls.single.expectedRevision, 4);
     expect(repository.saveCalls.single.coreSummary, '新的核心摘要');
     expect(repository.saveCalls.single.entries, hasLength(2));
+  });
+
+  testWidgets('核心摘要计数唯一并按 trim 长度联动软硬上限配色', (tester) async {
+    final repository = _FakePersonalMemoryRepository(initial: _populated());
+
+    await pumpPage(tester, repository);
+    await tester.tap(
+      find.byKey(const ValueKey('personal-memory-core-summary')),
+    );
+    await tester.pumpAndSettle();
+    final field = find.byKey(
+      const ValueKey('personal-memory-core-summary-field'),
+    );
+    final counter = find.byKey(
+      const ValueKey('personal-memory-core-summary-count'),
+    );
+    final colors = Theme.of(tester.element(field)).colorScheme;
+
+    await tester.enterText(
+      field,
+      'a' * (personalMemoryCoreSummarySoftLimit + 1),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Text>(counter).data,
+      '${personalMemoryCoreSummarySoftLimit + 1} / $personalMemoryCoreSummaryHardLimit',
+    );
+    expect(tester.widget<Text>(counter).style?.color, colors.primary);
+
+    await tester.enterText(
+      field,
+      'a' * (personalMemoryCoreSummaryWarnLimit + 1),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(counter).style?.color, colors.tertiary);
+
+    tester.widget<TextField>(field).controller?.text =
+        'a' * (personalMemoryCoreSummaryHardLimit + 1);
+    await tester.pump();
+    expect(tester.widget<Text>(counter).style?.color, colors.error);
   });
 
   testWidgets('新增、编辑与删除条目都走同一批完整集合保存', (tester) async {
@@ -722,8 +768,20 @@ void main() {
     final entry = find.byKey(const ValueKey('personal-memory-entry'));
     await tester.ensureVisible(entry);
     await tester.pumpAndSettle();
+    expect(find.text('记忆与上下文'), findsOneWidget);
     expect(
       find.descendant(of: entry, matching: find.textContaining('2 条主题')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: entry, matching: find.text('2 条')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: entry,
+        matching: find.byIcon(Icons.psychology_outlined),
+      ),
       findsOneWidget,
     );
 
@@ -751,6 +809,32 @@ void main() {
     );
     expect(
       find.descendant(of: entry, matching: find.text('核心摘要与主题记忆，按连接授权给外部 AI')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('入口卡空态只保留中性未建立微标与箭头', (tester) async {
+    final repository = _FakePersonalMemoryRepository();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: pactaTheme(Brightness.light),
+        home: Scaffold(body: PersonalMemoryEntryCard(repository: repository)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final entry = find.byKey(const ValueKey('personal-memory-entry'));
+    expect(
+      find.descendant(of: entry, matching: find.text('未建立')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: entry, matching: find.text('尚无内容，可从 AI 对话梳理或手动新建')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: entry, matching: find.text('0 条')),
       findsNothing,
     );
   });

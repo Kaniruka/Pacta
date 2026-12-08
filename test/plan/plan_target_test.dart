@@ -3,17 +3,16 @@ import 'dart:async';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/main.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
-import 'package:pacta/src/notifications/focus_notification_service.dart';
 import 'package:pacta/src/plan/plan_calendar_view.dart';
 import 'package:pacta/src/plan/plan_target.dart';
 import 'package:pacta/src/schedules/schedule_models.dart';
 import 'package:pacta/src/schedules/schedule_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 
+import '../support/disabled_notifications.dart';
 import '../support/fake_auth_repository.dart';
 import '../support/test_database.dart';
 
@@ -68,18 +67,6 @@ Future<void> _insertSchedule(
           updatedAt: DateTime.utc(2026, 11, 1),
         ),
       );
-}
-
-/// 只借用通知点击这条真实入口，其余通知能力全部关闭：不读设备偏好、
-/// 不碰平台通道，因此 dispose 立即返回（真实服务的 dispose 会等待后台工作）。
-class _NotificationTapProbe extends DisabledFocusNotificationService {
-  void tap(String payload) => handleNotificationResponse(
-    NotificationResponse(
-      notificationResponseType: NotificationResponseType.selectedNotification,
-      id: 2206,
-      payload: payload,
-    ),
-  );
 }
 
 void main() {
@@ -455,8 +442,6 @@ void main() {
     final focus = LocalFocusRepository(
       database: database,
       userId: _user,
-      remote: InMemoryFocusRemote(),
-      cloudSyncEnabled: false,
       now: () => DateTime.utc(2026, 11, 15, 9),
     );
     addTearDown(() async {
@@ -477,7 +462,7 @@ void main() {
         ),
       ),
     );
-    final service = _NotificationTapProbe();
+    final service = NotificationTapProbe();
 
     await tester.pumpWidget(
       PactaApp(

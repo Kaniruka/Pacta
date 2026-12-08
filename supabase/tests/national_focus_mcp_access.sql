@@ -998,4 +998,95 @@ begin
 end
 $no_op_probe$;
 
+-- Opt-in URL query-parameter token probe: default grants stay header-only and
+-- raise PT431 when presented via ?token=; opt-in grants accept both query and
+-- header transport, preserve allow_query_token across memory_access updates,
+-- and still honor scope + revocation checks.
+do $query_token_probe$
+declare
+  owner_id text := current_setting('nf_mcp_test.user_id');
+  header_only_hash text := current_setting('nf_mcp_test.rw_hash');
+  url_grant jsonb;
+  url_grant_id uuid;
+  url_hash text;
+  updated_grant jsonb;
+  listed_allow boolean;
+  meta jsonb;
+begin
+  -- Header-only grant rejects query-parameter transport with PT431.
+  begin
+    perform public.read_national_focus_mcp_metadata(
+      header_only_hash, null, 'national_focus:read', true
+    );
+    raise exception 'header-only grant accepted query-parameter transport';
+  exception when sqlstate 'PT431' then null;
+  end;
+
+  -- Create an opt-in URL-token grant as the authenticated owner.
+  perform set_config('request.jwt.claim.role', 'authenticated', true);
+  perform set_config('request.jwt.claim.sub', owner_id, true);
+  url_grant := public.create_national_focus_mcp_grant(
+    'URL 令牌', 'national_focus:read', 3600, 'url_token', 'none', true
+  );
+  if (url_grant ->> 'allow_query_token')::boolean is distinct from true then
+    raise exception 'opt-in grant did not return allow_query_token=true';
+  end if;
+  url_grant_id := (url_grant ->> 'id')::uuid;
+  url_hash := encode(sha256(convert_to(url_grant ->> 'token', 'UTF8')), 'hex');
+
+  select g.allow_query_token into listed_allow
+  from public.list_national_focus_mcp_grants() as g
+  where g.id = url_grant_id;
+  if listed_allow is distinct from true then
+    raise exception 'list_national_focus_mcp_grants did not return allow_query_token=true';
+  end if;
+
+  updated_grant := public.update_national_focus_mcp_grant_memory_access(
+    url_grant_id, 'read'
+  );
+  if (updated_grant ->> 'allow_query_token')::boolean is distinct from true then
+    raise exception 'memory_access update lost allow_query_token=true';
+  end if;
+
+  -- Opt-in grant succeeds via query transport and via header transport, while
+  -- still enforcing read-only scope on readwrite endpoints.
+  perform set_config('request.jwt.claim.role', 'service_role', true);
+  meta := public.read_national_focus_mcp_metadata(
+    url_hash, null, 'national_focus:read', true
+  );
+  if meta ->> 'status' <> 'available' or meta ->> 'memory_access' <> 'read' then
+    raise exception 'opt-in grant failed query-parameter metadata read: %', meta;
+  end if;
+
+  meta := public.read_national_focus_mcp_metadata(
+    url_hash, null, 'national_focus:read', false
+  );
+  if meta ->> 'status' <> 'available' then
+    raise exception 'opt-in grant failed header metadata read: %', meta;
+  end if;
+
+  begin
+    perform public.read_national_focus_mcp_metadata(
+      url_hash, null, 'national_focus:readwrite', true
+    );
+    raise exception 'read-only opt-in grant passed readwrite scope check';
+  exception when sqlstate '42501' then null;
+  end;
+
+  -- Revoking the opt-in grant immediately fails with 28000 even via ?token=.
+  perform set_config('request.jwt.claim.role', 'authenticated', true);
+  perform set_config('request.jwt.claim.sub', owner_id, true);
+  perform public.revoke_national_focus_mcp_grant(url_grant_id);
+
+  perform set_config('request.jwt.claim.role', 'service_role', true);
+  begin
+    perform public.read_national_focus_mcp_metadata(
+      url_hash, null, 'national_focus:read', true
+    );
+    raise exception 'revoked opt-in grant was accepted via query transport';
+  exception when sqlstate '28000' then null;
+  end;
+end
+$query_token_probe$;
+
 rollback;

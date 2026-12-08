@@ -7,8 +7,6 @@ import 'package:pacta/src/plan/goal_task_cards.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
-import 'package:pacta/src/theme/pacta_spacing.dart';
-import 'package:pacta/src/theme/pacta_surfaces.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
 import 'package:pacta/src/ui/pacta_hold_action_reorder.dart';
 
@@ -24,11 +22,7 @@ void main() {
 
   setUp(() {
     database = PactaDatabase(NativeDatabase.memory());
-    tasks = LocalTaskRepository(
-      database: database,
-      userId: _user,
-      remote: InMemoryTaskRemote(),
-    );
+    tasks = LocalTaskRepository(database: database, userId: _user);
   });
 
   tearDown(() async {

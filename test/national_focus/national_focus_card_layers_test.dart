@@ -10,8 +10,6 @@ import 'package:pacta/src/national_focus/national_focus_shared_widgets.dart';
 import 'package:pacta/src/national_focus/national_focus_strengthening_page.dart';
 import 'package:pacta/src/national_focus/national_focus_tree_page.dart';
 import 'package:pacta/src/tasks/task_database.dart';
-import 'package:pacta/src/theme/pacta_spacing.dart';
-import 'package:pacta/src/theme/pacta_surfaces.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
 
 /// Lightweight layering of the national focus card surfaces: node sheet,
@@ -26,7 +24,6 @@ void main() {
     repository = LocalNationalFocusRepository(
       database: database,
       userId: 'card-layers-user',
-      cloudSyncEnabled: false,
       now: () => DateTime.utc(2026, 11, 13, 9),
     );
   });

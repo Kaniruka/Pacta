@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/src/notifications/device_permission_gateway.dart';
 import 'package:pacta/src/notifications/focus_device_preferences.dart';
 import 'package:pacta/src/notifications/focus_notification_service.dart';
 import 'package:pacta/src/notifications/focus_notification_settings_page.dart';
+import 'package:pacta/src/notifications/notification_delivery.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 渠道被降级（弹出/锁屏被系统抑制）时，权限组必须给出直达渠道设置的整行入口。
@@ -18,7 +18,6 @@ void main() {
       preferencesStore: FocusDevicePreferencesStore(
         await SharedPreferences.getInstance(),
       ),
-      windowsChannel: const MethodChannel('channel_health_page/status'),
     );
     addTearDown(service.dispose);
     final health = _RecordingChannelHealthGateway(
@@ -70,7 +69,6 @@ void main() {
       preferencesStore: FocusDevicePreferencesStore(
         await SharedPreferences.getInstance(),
       ),
-      windowsChannel: const MethodChannel('channel_health_page/healthy'),
     );
     addTearDown(service.dispose);
     final health = _RecordingChannelHealthGateway(
@@ -178,7 +176,7 @@ class _RecordingBatteryGateway implements BatteryOptimizationGateway {
 /// 通知权限被拒：降级提示不该盖过更根本的权限问题。
 class _DeniedPermissionService extends FocusNotificationService {
   _DeniedPermissionService()
-    : super(windowsChannel: const MethodChannel('channel_health_page/denied'));
+    : super(deliveryAdapter: const NoopNotificationDeliveryAdapter());
 
   @override
   Future<FocusDevicePreferences> getPreferences() async =>

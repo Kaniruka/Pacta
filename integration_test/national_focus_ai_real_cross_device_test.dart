@@ -1,6 +1,7 @@
 // Real-service acceptance companion for scripts/issue62_cross_device_demo.py.
 // Supabase sessions/keys arrive through a loopback bridge at runtime. Dart
 // defines contain only its short-lived local test capability and port.
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -12,12 +13,12 @@ import 'package:integration_test/integration_test.dart';
 import 'package:pacta/main.dart';
 import 'package:pacta/src/auth/supabase_auth_repository.dart';
 import 'package:pacta/src/auth/user_lifecycle.dart';
-import 'package:pacta/src/calendar/calendar_provider.dart';
-import 'package:pacta/src/calendar/calendar_repository.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
-import 'package:pacta/src/national_focus/national_focus_ai_access.dart';
 import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
+import 'package:pacta/src/open_capabilities/open_capabilities_access.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_provider.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_repository.dart';
 import 'package:pacta/src/sync/cloud_snapshot_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
@@ -66,7 +67,6 @@ void main() {
       now: () => clock,
       database: database,
       userId: userId,
-      cloudSyncEnabled: false,
     );
     final sync = CloudSnapshotRepository(
       database: database,
@@ -109,24 +109,12 @@ void main() {
                 userId: userId,
               ),
           nationalFocusRepositoryFactory: (_) => national,
-          taskRepositoryFactory: (_) => LocalTaskRepository(
-            remote: const UnavailableTaskRemoteDataSource(),
-            database: database,
-            userId: userId,
-            cloudSyncEnabled: false,
-          ),
-          focusRepositoryFactory: (_) => LocalFocusRepository(
-            remote: const UnavailableFocusRemoteDataSource(),
-            database: database,
-            userId: userId,
-            cloudSyncEnabled: false,
-          ),
-          calendarRepositoryFactory: (_) => LocalCalendarRepository(
-            remote: const UnavailableCalendarRemoteDataSource(),
-            database: database,
-            userId: userId,
+          taskRepositoryFactory: (_) =>
+              LocalTaskRepository(database: database, userId: userId),
+          focusRepositoryFactory: (_) =>
+              LocalFocusRepository(database: database, userId: userId),
+          calendarRepositoryFactory: (_) => LocalSystemCalendarImportRepository(
             provider: const UnsupportedCalendarProvider(),
-            cloudSyncEnabled: false,
           ),
           userLifecycleRepositoryFactory: (_) => UserLifecycleRepository(
             authRepository: SupabaseAuthRepository(client),

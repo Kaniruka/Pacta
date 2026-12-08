@@ -60,17 +60,14 @@ void main() {
 
   testWidgets('看板打开月历：真实入口、账号时区与当前月', (tester) async {
     final database = openTestDatabase();
-    final focusRemote = InMemoryFocusRemote();
     final tasks = LocalTaskRepository(
       database: database,
       userId: 'user-a',
-      remote: InMemoryTaskRemote(),
       now: () => now,
     );
     final focus = LocalFocusRepository(
       database: database,
       userId: 'user-a',
-      remote: focusRemote,
       now: () => now,
     );
     final schedules = LocalScheduleRepository(
@@ -151,13 +148,11 @@ void main() {
     final tasks = LocalTaskRepository(
       database: database,
       userId: 'user-a',
-      remote: InMemoryTaskRemote(),
       now: () => now,
     );
     final focus = LocalFocusRepository(
       database: database,
       userId: 'user-a',
-      remote: InMemoryFocusRemote(),
       now: () => now,
     );
     final schedules = LocalScheduleRepository(
@@ -211,13 +206,11 @@ void main() {
     final tasks = LocalTaskRepository(
       database: database,
       userId: 'user-a',
-      remote: InMemoryTaskRemote(),
       now: () => now,
     );
     final focus = LocalFocusRepository(
       database: database,
       userId: 'user-a',
-      remote: InMemoryFocusRemote(),
       now: () => now,
     );
     final schedules = LocalScheduleRepository(
@@ -284,13 +277,11 @@ void main() {
     final tasks = LocalTaskRepository(
       database: database,
       userId: 'user-a',
-      remote: InMemoryTaskRemote(),
       now: () => now,
     );
     final focus = LocalFocusRepository(
       database: database,
       userId: 'user-a',
-      remote: InMemoryFocusRemote(),
       now: () => now,
     );
     final schedules = LocalScheduleRepository(
@@ -362,7 +353,6 @@ void main() {
     final firstTasks = LocalTaskRepository(
       database: firstDatabase,
       userId: 'user-a',
-      remote: InMemoryTaskRemote(),
       now: () => now,
     );
     final firstSchedules = LocalScheduleRepository(
@@ -375,7 +365,6 @@ void main() {
     final secondTasks = LocalTaskRepository(
       database: firstDatabase,
       userId: 'user-b',
-      remote: InMemoryTaskRemote(),
       now: () => now,
     );
     final secondFocus = _SilentFocusRepository();

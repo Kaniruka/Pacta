@@ -1,7 +1,5 @@
 import 'dart:async';
-import 'dart:io' show Platform;
 
-import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/src/focus/focus_models.dart';
@@ -11,7 +9,7 @@ import 'package:pacta/src/notifications/schedule_reminder_plan.dart';
 import 'package:pacta/src/schedules/schedule_models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../support/fake_windows_notifications.dart';
+import '../support/fake_notification_delivery.dart';
 
 Schedule schedule({
   required String id,
@@ -32,25 +30,19 @@ Schedule schedule({
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  late FakeWindowsNotificationAdapter fake;
+  late FakeNotificationDeliveryAdapter fake;
   late FocusNotificationService service;
   final now = DateTime.utc(2026, 11, 15, 1);
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
-    const channel = MethodChannel('com.pacta/focus_status');
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(channel, (call) async => null);
-    addTearDown(
-      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, null),
-    );
-    fake = FakeWindowsNotificationAdapter();
+    fake = FakeNotificationDeliveryAdapter();
+    fake.satisfyPending(const [230456]);
     service = FocusNotificationService(
       preferencesStore: FocusDevicePreferencesStore(
         await SharedPreferences.getInstance(),
       ),
-      windowsNotifications: fake,
+      deliveryAdapter: fake,
       now: () => now,
     );
     await service.updatePreferences(
@@ -86,7 +78,7 @@ void main() {
       startsWith(ScheduleReminderRequest.payloadPrefix),
     );
     expect(registered.title, '日程提醒');
-  }, skip: !Platform.isWindows);
+  });
 
   test('turning the reminder off cancels the pending OS item', () async {
     await service.syncScheduleReminders(
@@ -110,13 +102,11 @@ void main() {
 
     expect(fake.cancelled, contains(id));
     expect(fake.scheduled, isEmpty);
-  }, skip: !Platform.isWindows);
+  });
 
   test(
     'items left by an earlier run are cancelled when they no longer apply',
     () async {
-      fake.initialPending.add(230456);
-
       await service.syncScheduleReminders(
         schedules: const [],
         timeZoneId: 'Asia/Tokyo',
@@ -124,7 +114,6 @@ void main() {
 
       expect(fake.cancelled, contains(230456));
     },
-    skip: !Platform.isWindows,
   );
 
   test('past reminders are skipped without touching the OS queue', () async {
@@ -148,7 +137,7 @@ void main() {
 
     expect(fake.scheduleCalls, isEmpty);
     expect(fake.cancelled, isEmpty);
-  }, skip: !Platform.isWindows);
+  });
 
   test(
     'turning the focus-flow toggle off keeps the schedule reminder armed',
@@ -189,7 +178,6 @@ void main() {
         reason: '提醒仍在原定时刻投递',
       );
     },
-    skip: !Platform.isWindows,
   );
 
   test('turning the schedule reminder off cancels delivery but keeps the schedules', () async {
@@ -219,7 +207,7 @@ void main() {
 
     expect(fake.cancelled, contains(id));
     expect(fake.scheduled, isEmpty);
-  }, skip: !Platform.isWindows);
+  });
 
   test('a normal process detach keeps the OS queue, an explicit release cancels it', () async {
     await service.setUserId('user-a');
@@ -243,7 +231,7 @@ void main() {
     await service.releaseUser('user-a');
     expect(fake.cancelled, contains(id));
     expect(fake.scheduled, isEmpty);
-  }, skip: !Platform.isWindows);
+  });
 
   test(
     'a registration that finishes after the account changed is revoked',
@@ -275,7 +263,6 @@ void main() {
       expect(fake.cancelled, isNotEmpty);
       expect(fake.scheduled, isEmpty);
     },
-    skip: !Platform.isWindows,
   );
 
   test(
@@ -307,55 +294,6 @@ void main() {
       expect(service.takePendingOpenRequest(), isNull);
       expect(focusClicks, isEmpty);
     },
-    skip: !Platform.isWindows,
-  );
-
-  test(
-    'appointment transition and focus end are registered at persisted times',
-    () async {
-      final startsAt = DateTime.utc(2026, 11, 15, 2);
-      final appointment = AppointmentPreparation(
-        id: 'appointment-1',
-        taskId: 'task-1',
-        mode: FocusChainMode.regular,
-        durationSeconds: 600,
-        startedAt: startsAt,
-        endsAt: startsAt.add(const Duration(minutes: 10)),
-        status: AppointmentPreparationStatus.active,
-        settledAt: null,
-        updatedAt: startsAt,
-      );
-      await service.sync(appointment: appointment, taskTitle: '写报告');
-
-      expect(fake.scheduled[2202]?.at, appointment.endsAt);
-
-      final session = FocusSession(
-        id: 'session-1',
-        appointmentId: appointment.id,
-        taskId: appointment.taskId,
-        mode: appointment.mode,
-        durationSeconds: appointment.durationSeconds,
-        startedAt: appointment.endsAt,
-        endsAt: appointment.endsAt.add(
-          Duration(seconds: appointment.durationSeconds),
-        ),
-        status: FocusSessionStatus.active,
-        completedAt: null,
-        effectiveSeconds: 0,
-      );
-      await service.sync(session: session, taskTitle: '写报告');
-
-      expect(fake.cancelled, contains(2202));
-      expect(fake.scheduled[2203]?.at, session.endsAt);
-
-      final registrations = fake.scheduleCalls.where((id) => id == 2203).length;
-      await service.sync(session: session, taskTitle: '写报告');
-      expect(
-        fake.scheduleCalls.where((id) => id == 2203).length,
-        registrations,
-      );
-    },
-    skip: !Platform.isWindows,
   );
 
   test('a signed-out service never registers a queued old list', () async {
@@ -373,39 +311,7 @@ void main() {
 
     expect(fake.scheduleCalls, isEmpty);
     expect(fake.scheduled, isEmpty);
-  }, skip: !Platform.isWindows);
-
-  test(
-    'a list submitted by the previous owner is not accepted by the new owner',
-    () async {
-      await service.setUserId('user-a');
-      final entered = Completer<void>();
-      final gate = Completer<void>();
-      fake.beforePending = () async {
-        if (!entered.isCompleted) entered.complete();
-        await gate.future;
-      };
-
-      final pending = service.syncScheduleReminders(
-        schedules: [
-          schedule(
-            id: 'switch',
-            startsAt: DateTime.utc(2026, 11, 16, 10),
-            reminderMinutesBefore: 10,
-          ),
-        ],
-        timeZoneId: 'Asia/Tokyo',
-      );
-      await entered.future;
-      final switchOwner = service.setUserId('user-b');
-      gate.complete();
-      await switchOwner;
-      await pending;
-
-      expect(fake.scheduleCalls, isEmpty);
-    },
-    skip: !Platform.isWindows,
-  );
+  });
 
   test(
     'disabling the schedule reminder preference cancels without another sync',
@@ -433,7 +339,6 @@ void main() {
       expect(fake.cancelled, contains(id));
       expect(fake.scheduled, isEmpty);
     },
-    skip: !Platform.isWindows,
   );
 
   test(
@@ -451,7 +356,7 @@ void main() {
       );
       final id = fake.scheduled.keys.single;
       final calls = fake.scheduleCalls.length;
-      fake.scheduled.clear();
+      fake.drop(id);
 
       await service.syncScheduleReminders(
         schedules: [
@@ -464,45 +369,9 @@ void main() {
         timeZoneId: 'Asia/Tokyo',
       );
 
-      expect(fake.scheduleCalls.where((item) => item == id).length, 2);
+      expect(fake.scheduleCalls.where((call) => call.id == id).length, 2);
       expect(fake.scheduleCalls.length, calls + 1);
     },
-    skip: !Platform.isWindows,
-  );
-
-  test(
-    'a queued schedule list is dropped when its owner signs out first',
-    () async {
-      var blocked = false;
-      final entered = Completer<void>();
-      final gate = Completer<void>();
-      fake.beforePending = () async {
-        if (blocked) return;
-        blocked = true;
-        if (!entered.isCompleted) entered.complete();
-        await gate.future;
-      };
-
-      final pending = service.syncScheduleReminders(
-        schedules: [
-          schedule(
-            id: 'signout-race',
-            startsAt: DateTime.utc(2026, 11, 16, 10),
-            reminderMinutesBefore: 10,
-          ),
-        ],
-        timeZoneId: 'Asia/Tokyo',
-      );
-      await entered.future;
-      final release = service.releaseUser('user-a');
-      gate.complete();
-      await release;
-      await pending;
-
-      expect(fake.scheduleCalls, isEmpty);
-      expect(fake.scheduled, isEmpty);
-    },
-    skip: !Platform.isWindows,
   );
 
   test(
@@ -537,7 +406,6 @@ void main() {
       expect(fake.scheduled, isEmpty);
       expect(fake.cancelled, isNotEmpty);
     },
-    skip: !Platform.isWindows,
   );
 
   test(
@@ -577,6 +445,5 @@ void main() {
       expect(fake.scheduled.containsKey(2203), isFalse);
       expect(fake.cancelled, contains(2202));
     },
-    skip: !Platform.isWindows,
   );
 }

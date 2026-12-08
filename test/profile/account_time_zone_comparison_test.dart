@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pacta/src/profile/account_time_zone.dart';
+import 'package:pacta/src/time/account_time_zone.dart';
 
 /// 账号时区是留学生的核心设置：城市名单必须覆盖主流留学地区并按 IANA
 /// 处理夏令时，结算说明必须把账号时区的 04:00 换算成本机设备时间。

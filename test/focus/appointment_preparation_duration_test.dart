@@ -10,7 +10,6 @@ import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
-import 'package:pacta/src/theme/pacta_icon_sizes.dart';
 
 import '../support/fake_auth_repository.dart';
 
@@ -246,24 +245,13 @@ ChoiceChip _preparationChip(WidgetTester tester, String label) =>
 class _Fixture {
   var now = DateTime.utc(2026, 11, 15, 8);
   final db = PactaDatabase(NativeDatabase.memory());
-  late final tasks = LocalTaskRepository(
-    database: db,
-    userId: 't08',
-    remote: InMemoryTaskRemote(),
-    cloudSyncEnabled: false,
-  );
+  late final tasks = LocalTaskRepository(database: db, userId: 't08');
   late final focus = LocalFocusRepository(
     database: db,
     userId: 't08',
-    remote: InMemoryFocusRemote(),
-    cloudSyncEnabled: false,
     now: () => now,
   );
-  late final tree = LocalNationalFocusRepository(
-    database: db,
-    userId: 't08',
-    cloudSyncEnabled: false,
-  );
+  late final tree = LocalNationalFocusRepository(database: db, userId: 't08');
   late final signals = ChainSignalsRepository(database: db, userId: 't08');
 
   Future<void> seed() async {

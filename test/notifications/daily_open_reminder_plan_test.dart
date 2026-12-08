@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pacta/src/notifications/daily_open_reminder_plan.dart';
+import 'package:pacta/src/notifications/reminder_scheduler.dart';
 
 void main() {
   test('a reminder later today keeps the local date', () {

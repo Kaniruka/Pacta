@@ -1,12 +1,11 @@
-import 'dart:io' show Platform;
-
-import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/src/focus/focus_models.dart';
 import 'package:pacta/src/notifications/focus_device_preferences.dart';
 import 'package:pacta/src/notifications/focus_notification_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/fake_notification_delivery.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -18,22 +17,11 @@ void main() {
   test(
     'automatic appointment handoff and session end notify only once',
     () async {
-      const channel = MethodChannel('ticket_22/focus_status');
-      final calls = <MethodCall>[];
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, (call) async {
-            calls.add(call);
-            return null;
-          });
-      addTearDown(
-        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-            .setMockMethodCallHandler(channel, null),
-      );
-
+      final fake = FakeNotificationDeliveryAdapter(schedulingReady: false);
       final preferences = await SharedPreferences.getInstance();
       final service = FocusNotificationService(
         preferencesStore: FocusDevicePreferencesStore(preferences),
-        windowsChannel: channel,
+        deliveryAdapter: fake,
       );
       addTearDown(() async {
         await service.clear();
@@ -93,34 +81,18 @@ void main() {
         status: FocusSessionStatus.completed,
       );
 
-      final notifications = calls
-          .where((call) => call.method == 'showNotification')
-          .map((call) => call.arguments as Map<Object?, Object?>)
-          .toList();
-      expect(notifications, hasLength(2));
-      expect(notifications[0]['title'], '已进入专注');
-      expect(notifications[1]['title'], '专注已完成');
+      expect(fake.shown, hasLength(2));
+      expect(fake.shown[0].title, '已进入专注');
+      expect(fake.shown[1].title, '专注已完成');
     },
-    skip: !Platform.isWindows,
   );
 
   test('opening a scheduled event does not show it again after sync', () async {
-    const channel = MethodChannel('ticket_22/tapped_event_status');
-    final calls = <MethodCall>[];
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(channel, (call) async {
-          calls.add(call);
-          return null;
-        });
-    addTearDown(
-      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, null),
-    );
-
+    final fake = FakeNotificationDeliveryAdapter(schedulingReady: false);
     final preferences = await SharedPreferences.getInstance();
     final service = FocusNotificationService(
       preferencesStore: FocusDevicePreferencesStore(preferences),
-      windowsChannel: channel,
+      deliveryAdapter: fake,
     );
     addTearDown(() async {
       await service.clear();
@@ -174,6 +146,6 @@ void main() {
       status: FocusSessionStatus.completed,
     );
 
-    expect(calls.where((call) => call.method == 'showNotification'), isEmpty);
-  }, skip: !Platform.isWindows);
+    expect(fake.shown, isEmpty);
+  });
 }

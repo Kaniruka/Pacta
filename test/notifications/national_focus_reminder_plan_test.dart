@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pacta/src/notifications/focus_notification_plan.dart';
-import 'package:pacta/src/notifications/national_focus_reminder_plan.dart';
+import 'package:pacta/src/notifications/notification_delivery.dart';
+import 'package:pacta/src/notifications/reminder_scheduler.dart';
 
 void main() {
   test('the default reminder is scheduled at 22:00 Beijing time', () {

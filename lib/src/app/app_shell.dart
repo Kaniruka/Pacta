@@ -10,21 +10,21 @@ import '../focus/focus_chain_page.dart';
 import '../focus/focus_flow_helpers.dart';
 import '../focus/focus_models.dart';
 import '../focus/focus_session_pages.dart';
-import '../national_focus/national_focus_ai_access.dart';
-import '../national_focus/national_focus_ai_analysis_page.dart';
 import '../national_focus/national_focus_checkpoint_scheduler.dart';
 import '../national_focus/national_focus_models.dart';
 import '../national_focus/national_focus_tree_page.dart';
 import '../notifications/focus_notification_service.dart';
 import '../notifications/schedule_reminder_plan.dart';
 import '../notifications/schedule_reminder_sync.dart';
+import '../open_capabilities/open_capabilities_access.dart';
+import '../open_capabilities/open_capabilities_page.dart';
 import '../plan/plan_page.dart';
 import '../plan/plan_target.dart';
-import '../profile/account_time_zone.dart';
 import '../profile/my_page.dart';
 import '../profile/profile_models.dart';
 import '../schedules/schedule_models.dart';
 import '../theme/pacta_spacing.dart';
+import '../time/account_time_zone.dart';
 import 'app_providers.dart';
 
 class AppShell extends ConsumerStatefulWidget {
@@ -102,10 +102,8 @@ class _AppShellState extends ConsumerState<AppShell>
         });
     _scheduleReminderSync = ScheduleReminderSync(
       notificationService: _focusNotificationService,
-      accountTimeZoneId: () async {
-        final profile = await ref.read(profileRepositoryProvider).getProfile();
-        return AccountTimeZones.effectiveId(profile.displayTimeZoneId);
-      },
+      accountTimeZoneId: () =>
+          resolveAccountDisplayTimeZoneId(ref.read(profileRepositoryProvider)),
       // The reminder query window is anchored to the same injected clock the
       // calendar uses, so the system clock cannot drift the window past a
       // schedule that the display clock still considers upcoming.
@@ -470,12 +468,9 @@ class _AppShellState extends ConsumerState<AppShell>
           _focusNotificationService.ensureNotificationPermissionForUse(),
         ),
         // 展示用账号时区；国策结算检查点按账号显示时区 04:00（未设时回落 Asia/Shanghai）。
-        displayTimeZoneLoader: () async {
-          final profile = await ref
-              .read(profileRepositoryProvider)
-              .getProfile();
-          return AccountTimeZones.effectiveId(profile.displayTimeZoneId);
-        },
+        displayTimeZoneLoader: () => resolveAccountDisplayTimeZoneId(
+          ref.read(profileRepositoryProvider),
+        ),
         scheduleRepository: ref.watch(scheduleRepositoryProvider),
         scheduleGoalsLoader: () =>
             ref.read(taskRepositoryProvider).getGoals(includeDeleted: true),

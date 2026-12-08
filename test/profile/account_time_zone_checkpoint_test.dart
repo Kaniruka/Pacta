@@ -1,12 +1,12 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pacta/src/national_focus/national_focus_checkpoints.dart';
 import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/profile/avatar_image.dart';
 import 'package:pacta/src/profile/profile_remote.dart';
 import 'package:pacta/src/profile/profile_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart';
+import 'package:pacta/src/time/national_focus_checkpoints.dart';
 
 /// 账号时区决定国策换天：账号时区当地 04:00 结算，设备时区只影响显示；
 /// 切换账号时区时有 12 小时防回拨保护，既不会重复计日也不会回退已结算进度。
@@ -83,7 +83,6 @@ void main() {
       final tree = LocalNationalFocusRepository(
         database: database,
         userId: _userId,
-        cloudSyncEnabled: false,
         now: () => now,
       );
       try {
@@ -153,7 +152,6 @@ void main() {
     final tree = LocalNationalFocusRepository(
       database: database,
       userId: _userId,
-      cloudSyncEnabled: false,
       now: () => now,
     );
     try {
@@ -225,7 +223,6 @@ void main() {
     final tree = LocalNationalFocusRepository(
       database: database,
       userId: _userId,
-      cloudSyncEnabled: false,
       now: () => now,
     );
     try {

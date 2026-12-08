@@ -1,4 +1,22 @@
 import { isValidNationalFocusIconKey } from './icons.ts';
+import {
+  ancestorsOf,
+  branchOfCard,
+  childCardsOfCard,
+  childCardsOfGroup,
+  childGroupsOfCard,
+  childGroupsOfGroup,
+  effectiveAllowedFailures,
+  hasDirectChildren,
+  hasExtinguishedAncestor,
+  isActiveCardState,
+  isNodeExtinguished,
+  membersOfGroup,
+  validateMixedGraph,
+  type GraphCardNode,
+  type GraphGroupNode,
+  type NationalFocusGraph,
+} from './national_focus_graph.ts';
 
 type JsonObject = Record<string, unknown>;
 
@@ -76,9 +94,6 @@ const isObject = (value: unknown): value is JsonObject =>
 const isTruthyBool = (value: unknown): boolean =>
   value === true || value === 1;
 
-const isLiveTreeCard = (row: JsonObject): boolean =>
-  row.deleted_at === null && isTruthyBool(row.is_in_tree);
-
 function requiredTrimmed(value: unknown, field: string): string {
   if (typeof value !== 'string' || value.trim().length === 0) {
     throw new MutationError('invalid_argument', field + ' must be a non-empty string.');
@@ -121,14 +136,14 @@ function requiredIdList(value: unknown, field: string, minLength: number): strin
  * being silently coerced, so a caller cannot believe it disabled the group.
  */
 function groupAllowedFailures(value: unknown, memberCount: number): number {
-  if (value === undefined || value === null) return Math.min(1, Math.max(0, memberCount - 1));
+  if (value === undefined || value === null) return effectiveAllowedFailures(1, memberCount);
   if (!Number.isSafeInteger(value)) {
     throw new MutationError('invalid_argument', 'allowed_failures must be an integer.');
   }
   if (Number(value) < 0) {
     throw new MutationError('invalid_argument', 'allowed_failures must not be negative.');
   }
-  return Math.min(Number(value), Math.max(0, memberCount - 1));
+  return effectiveAllowedFailures(Number(value), memberCount);
 }
 
 function groupIconKey(value: unknown): string | null {
@@ -267,264 +282,47 @@ function groupParentGroupId(group: JsonObject): string | null {
   return typeof group.parent_group_id === 'string' ? group.parent_group_id : null;
 }
 
-function membersOf(groups: JsonObject[], cards: JsonObject[], groupId: string): JsonObject[] {
-  return cards.filter((card) => card.deleted_at === null && cardGroupId(card) === groupId);
+interface MutableCardNode extends GraphCardNode {
+  readonly row: JsonObject;
 }
 
-function childCardsOfGroup(cards: JsonObject[], groupId: string): JsonObject[] {
-  return cards.filter((card) => isLiveTreeCard(card) && cardParentGroupId(card) === groupId);
+interface MutableGroupNode extends GraphGroupNode {
+  readonly row: JsonObject;
 }
 
-function childGroupsOfGroup(groups: JsonObject[], groupId: string): JsonObject[] {
-  return groups.filter((group) => groupParentGroupId(group) === groupId);
-}
-
-function childCardsOfCard(cards: JsonObject[], cardId: string): JsonObject[] {
-  return cards.filter((card) => isLiveTreeCard(card) && card.parent_id === cardId);
-}
-
-function childGroupsOfCard(groups: JsonObject[], cardId: string): JsonObject[] {
-  return groups.filter((group) => groupParentCardId(group) === cardId);
-}
-
-/** A card may not be a member and a parent at the same time (Q1). */
-function hasDirectChildren(cards: JsonObject[], groups: JsonObject[], cardId: string): boolean {
-  return childCardsOfCard(cards, cardId).length > 0 || childGroupsOfCard(groups, cardId).length > 0;
-}
-
-interface GroupMetrics {
-  memberCount: number;
-  litCount: number;
-  pendingCount: number;
-  extinguishedCount: number;
-  effectiveAllowedFailures: number;
-  minRequiredCount: number;
-  derivedState: 'lit' | 'pending_today_confirmation' | 'extinguished';
-}
-
-function groupMetrics(cards: JsonObject[], group: JsonObject): GroupMetrics {
-  const members = membersOf([group], cards, String(group.id));
-  let litCount = 0;
-  let pendingCount = 0;
-  let extinguishedCount = 0;
-  for (const member of members) {
-    if (member.state === 'lit') litCount += 1;
-    else if (member.state === 'pending_today_confirmation') pendingCount += 1;
-    else extinguishedCount += 1;
-  }
-  const memberCount = members.length;
-  const stored = typeof group.allowed_failures === 'number' && Number.isSafeInteger(group.allowed_failures)
-    ? Number(group.allowed_failures)
-    : 0;
-  const effectiveAllowedFailures = Math.min(Math.max(0, stored), Math.max(0, memberCount - 1));
-  const minRequiredCount = memberCount === 0 ? 0 : Math.max(1, memberCount - effectiveAllowedFailures);
-  let derivedState: GroupMetrics['derivedState'] = 'extinguished';
-  if (litCount >= minRequiredCount) derivedState = 'lit';
-  else if (litCount + pendingCount >= minRequiredCount) derivedState = 'pending_today_confirmation';
-  return {
-    memberCount,
-    litCount,
-    pendingCount,
-    extinguishedCount,
-    effectiveAllowedFailures,
-    minRequiredCount,
-    derivedState,
-  };
-}
-
-/**
- * Everything below a group except its own members: downstream cards, downstream
- * groups, and the members of every downstream child group (Q9/Q10 — a group's
- * cascade crosses nested containers, but never its own siblings).
- */
-function downstreamOfGroup(
+function toMutationGraph(
   cards: JsonObject[],
   groups: JsonObject[],
-  groupId: string,
-): { cards: JsonObject[]; groups: JsonObject[] } {
-  const seenCards = new Set<string>();
-  const seenGroups = new Set<string>();
-  const resultCards: JsonObject[] = [];
-  const resultGroups: JsonObject[] = [];
-  const queue: Array<{ kind: 'card' | 'group'; id: string; isStart: boolean }> = [
-    { kind: 'group', id: groupId, isStart: true },
-  ];
-  const visited = new Set<string>();
-  while (queue.length > 0) {
-    const node = queue.pop()!;
-    const key = node.kind + ':' + node.id;
-    if (visited.has(key)) continue;
-    visited.add(key);
-    if (node.kind === 'group') {
-      for (const child of childGroupsOfGroup(groups, node.id)) {
-        const id = String(child.id);
-        if (!seenGroups.has(id)) {
-          seenGroups.add(id);
-          resultGroups.push(child);
-        }
-        queue.push({ kind: 'group', id, isStart: false });
-      }
-      for (const child of childCardsOfGroup(cards, node.id)) {
-        const id = String(child.id);
-        if (!seenCards.has(id)) {
-          seenCards.add(id);
-          resultCards.push(child);
-        }
-        queue.push({ kind: 'card', id, isStart: false });
-      }
-      if (!node.isStart) {
-        for (const member of membersOf(groups, cards, node.id)) {
-          const id = String(member.id);
-          if (!seenCards.has(id)) {
-            seenCards.add(id);
-            resultCards.push(member);
-          }
-          queue.push({ kind: 'card', id, isStart: false });
-        }
-      }
-    } else {
-      for (const child of childGroupsOfCard(groups, node.id)) {
-        const id = String(child.id);
-        if (!seenGroups.has(id)) {
-          seenGroups.add(id);
-          resultGroups.push(child);
-        }
-        queue.push({ kind: 'group', id, isStart: false });
-      }
-      for (const child of childCardsOfCard(cards, node.id)) {
-        const id = String(child.id);
-        if (!seenCards.has(id)) {
-          seenCards.add(id);
-          resultCards.push(child);
-        }
-        queue.push({ kind: 'card', id, isStart: false });
-      }
-    }
+): NationalFocusGraph<MutableCardNode, MutableGroupNode> {
+  const cardMap = new Map<string, MutableCardNode>();
+  for (const row of cards) {
+    const id = String(row.id);
+    cardMap.set(id, {
+      id,
+      isInTree: isTruthyBool(row.is_in_tree),
+      isDeleted: row.deleted_at !== null,
+      parentId: typeof row.parent_id === 'string' ? row.parent_id : null,
+      groupId: cardGroupId(row),
+      parentGroupId: cardParentGroupId(row),
+      state: String(row.state ?? ''),
+      row,
+    });
   }
-  return { cards: resultCards, groups: resultGroups };
-}
-
-/** A card plus everything below it, crossing group containers. */
-function branchOfCard(
-  cards: JsonObject[],
-  groups: JsonObject[],
-  cardId: string,
-): { cards: JsonObject[]; groups: JsonObject[] } {
-  const root = cards.find((card) => card.id === cardId);
-  const resultCards: JsonObject[] = root ? [root] : [];
-  const seenCards = new Set<string>(root ? [cardId] : []);
-  const resultGroups: JsonObject[] = [];
-  const seenGroups = new Set<string>();
-  const queue: JsonObject[] = root ? [root] : [];
-  while (queue.length > 0) {
-    const node = queue.pop()!;
-    const id = String(node.id);
-    for (const child of childCardsOfCard(cards, id)) {
-      const childId = String(child.id);
-      if (seenCards.has(childId)) continue;
-      seenCards.add(childId);
-      resultCards.push(child);
-      queue.push(child);
-    }
-    for (const child of childGroupsOfCard(groups, id)) {
-      const childId = String(child.id);
-      if (seenGroups.has(childId)) continue;
-      seenGroups.add(childId);
-      resultGroups.push(child);
-      for (const member of membersOf(groups, cards, childId)) {
-        const memberId = String(member.id);
-        if (seenCards.has(memberId)) continue;
-        seenCards.add(memberId);
-        resultCards.push(member);
-        queue.push(member);
-      }
-    }
+  const groupMap = new Map<string, MutableGroupNode>();
+  for (const row of groups) {
+    const id = String(row.id);
+    const stored = typeof row.allowed_failures === 'number' && Number.isSafeInteger(row.allowed_failures)
+      ? Number(row.allowed_failures)
+      : 0;
+    groupMap.set(id, {
+      id,
+      parentCardId: groupParentCardId(row),
+      parentGroupId: groupParentGroupId(row),
+      allowedFailures: stored,
+      row,
+    });
   }
-  return { cards: resultCards, groups: resultGroups };
-}
-
-interface AncestorWalk {
-  chain: Array<{ kind: 'card' | 'group'; node: JsonObject }>;
-  broken: boolean;
-}
-
-/** Walk every parent edge upward, mixing card and group nodes. */
-function ancestorsOf(
-  cards: JsonObject[],
-  groups: JsonObject[],
-  start: { kind: 'card' | 'group'; node: JsonObject },
-  stopAtNode?: string,
-): AncestorWalk {
-  const chain: AncestorWalk['chain'] = [];
-  const visited = new Set<string>();
-  let current: { kind: 'card' | 'group'; node: JsonObject } | null = start;
-  while (current) {
-    const id = String(current.node.id);
-    if (stopAtNode !== undefined && id === stopAtNode) return { chain, broken: true };
-    const key = current.kind + ':' + id;
-    if (visited.has(key)) return { chain, broken: true };
-    visited.add(key);
-    chain.push(current);
-    if (current.kind === 'card') {
-      const parentGroup = cardParentGroupId(current.node);
-      if (parentGroup !== null) {
-        const group = groups.find((row) => row.id === parentGroup);
-        if (!group) return { chain, broken: true };
-        current = { kind: 'group', node: group };
-        continue;
-      }
-      const parentId = typeof current.node.parent_id === 'string' ? current.node.parent_id : null;
-      if (parentId === null) break;
-      const parent = cards.find((row) => row.id === parentId);
-      if (!parent) return { chain, broken: true };
-      current = { kind: 'card', node: parent };
-      continue;
-    }
-    const parentGroupId = groupParentGroupId(current.node);
-    if (parentGroupId !== null) {
-      const parent = groups.find((row) => row.id === parentGroupId);
-      if (!parent) return { chain, broken: true };
-      current = { kind: 'group', node: parent };
-      continue;
-    }
-    const parentCardId = groupParentCardId(current.node);
-    if (parentCardId === null) break;
-    const parent = cards.find((row) => row.id === parentCardId);
-    if (!parent) return { chain, broken: true };
-    current = { kind: 'card', node: parent };
-  }
-  return { chain, broken: false };
-}
-
-function isExtinguishedNode(cards: JsonObject[], node: { kind: 'card' | 'group'; node: JsonObject }): boolean {
-  if (node.kind === 'card') return node.node.state === 'extinguished';
-  return groupMetrics(cards, node.node).derivedState === 'extinguished';
-}
-
-function hasActiveDownstream(cards: JsonObject[], groups: JsonObject[], groupId: string): boolean {
-  const downstream = downstreamOfGroup(cards, groups, groupId);
-  return downstream.cards.some(
-    (card) => card.state === 'lit' || card.state === 'pending_today_confirmation',
-  );
-}
-
-/**
- * A parent that already cascaded onto everything below it cannot later adopt a
- * lit/pending node: the runtime only ever reaches that state by extinguishing
- * downstream, so MCP refuses to invent the opposite ordering.
- */
-function hasExtinguishedAncestor(
-  cards: JsonObject[],
-  groups: JsonObject[],
-  parent: { kind: 'card' | 'group'; node: JsonObject },
-): boolean {
-  const walk = ancestorsOf(cards, groups, parent);
-  if (walk.broken) return true;
-  return walk.chain.some((node) => isExtinguishedNode(cards, node));
-}
-
-function isActiveCard(card: JsonObject): boolean {
-  return card.state === 'lit' || card.state === 'pending_today_confirmation';
+  return { cards: cardMap, groups: groupMap };
 }
 
 /**
@@ -532,118 +330,13 @@ function isActiveCard(card: JsonObject): boolean {
  * running them here keeps a rejected mutation from ever leaving the client.
  */
 function validateGroupTree(cards: JsonObject[], groups: JsonObject[]): void {
-  const liveCards = cards.filter((card) => card.deleted_at === null);
-  const memberIds = new Set<string>();
-  for (const card of liveCards) {
-    const groupId = cardGroupId(card);
-    if (groupId !== null) {
-      if (!isTruthyBool(card.is_in_tree) || card.parent_id !== null || cardParentGroupId(card) !== null) {
-        throw new MutationError(
-          'invalid_group_member',
-          'A group member must be an atomic tree card with no private parent.',
-        );
-      }
-      if (!groups.some((group) => group.id === groupId)) {
-        throw new MutationError('group_not_found', 'Group "' + groupId + '" does not exist.');
-      }
-      memberIds.add(String(card.id));
-    }
-    if (typeof card.parent_id === 'string' && typeof card.parent_group_id === 'string') {
-      throw new MutationError('invalid_tree_placement', 'A card cannot hang under a card and a group at once.');
-    }
-    if (typeof card.parent_group_id === 'string'
-      && !groups.some((group) => group.id === card.parent_group_id)) {
-      throw new MutationError('group_not_found', 'Parent group "' + card.parent_group_id + '" does not exist.');
-    }
+  const violation = validateMixedGraph(toMutationGraph(cards, groups), {
+    checkToleranceBounds: true,
+    checkExtinguishedDownstream: true,
+  });
+  if (violation !== null) {
+    throw new MutationError(violation.code, violation.message);
   }
-  for (const card of liveCards) {
-    if (typeof card.parent_id === 'string' && memberIds.has(card.parent_id)) {
-      throw new MutationError('invalid_group_member', 'A group member card cannot have children.');
-    }
-  }
-  for (const group of groups) {
-    const id = String(group.id);
-    const parentCardId = groupParentCardId(group);
-    const parentGroupId = groupParentGroupId(group);
-    if (parentCardId !== null && parentGroupId !== null) {
-      throw new MutationError('invalid_tree_placement', 'A group cannot hang under a card and a group at once.');
-    }
-    if (parentCardId !== null) {
-      const parent = liveCards.find((card) => card.id === parentCardId);
-      if (!parent || !isTruthyBool(parent.is_in_tree) || cardGroupId(parent) !== null) {
-        throw new MutationError(
-          'invalid_tree_placement',
-          'Group "' + id + '" must hang under a tree card that is not itself a group member.',
-        );
-      }
-      if (memberIds.has(parentCardId)) {
-        throw new MutationError('invalid_group_member', 'A group member card cannot have children.');
-      }
-    }
-    if (parentGroupId !== null && !groups.some((row) => row.id === parentGroupId)) {
-      throw new MutationError('group_not_found', 'Parent group "' + parentGroupId + '" does not exist.');
-    }
-    const metrics = groupMetrics(cards, group);
-    if (metrics.memberCount < 1) {
-      throw new MutationError(
-        'invalid_group_member',
-        'Group "' + id + '" requires at least one member card; use disband_national_focus_group instead.',
-      );
-    }
-    if (Number(group.allowed_failures) > metrics.memberCount - 1) {
-      throw new MutationError(
-        'invalid_group_state',
-        'Group "' + id + '" tolerance exceeds its member count.',
-      );
-    }
-    // Q10: an extinguished group never keeps lit/pending downstream cards.
-    if (metrics.derivedState === 'extinguished' && hasActiveDownstream(cards, groups, id)) {
-      throw new MutationError(
-        'invalid_group_state',
-        'Group "' + id + '" would be extinguished while lit or pending cards stay downstream; '
-        + 'light the members first or detach the downstream branch.',
-      );
-    }
-  }
-  // Acyclic over the mixed card/group parent graph.
-  const settled = new Set<string>();
-  const walk = (kind: 'card' | 'group', node: JsonObject, path: Set<string>): void => {
-    const key = kind + ':' + String(node.id);
-    if (settled.has(key)) return;
-    if (path.has(key)) {
-      throw new MutationError('invalid_tree_placement', 'The National Focus tree would contain a cycle.');
-    }
-    path.add(key);
-    const next: Array<{ kind: 'card' | 'group'; node: JsonObject }> = [];
-    if (kind === 'card') {
-      const parentGroup = cardParentGroupId(node);
-      if (parentGroup !== null) {
-        const group = groups.find((row) => row.id === parentGroup);
-        if (group) next.push({ kind: 'group', node: group });
-      }
-      const parentId = typeof node.parent_id === 'string' ? node.parent_id : null;
-      if (parentId !== null) {
-        const parent = cards.find((row) => row.id === parentId);
-        if (parent) next.push({ kind: 'card', node: parent });
-      }
-    } else {
-      const parentGroupId = groupParentGroupId(node);
-      if (parentGroupId !== null) {
-        const group = groups.find((row) => row.id === parentGroupId);
-        if (group) next.push({ kind: 'group', node: group });
-      }
-      const parentCardId = groupParentCardId(node);
-      if (parentCardId !== null) {
-        const parent = cards.find((row) => row.id === parentCardId);
-        if (parent) next.push({ kind: 'card', node: parent });
-      }
-    }
-    for (const item of next) walk(item.kind, item.node, path);
-    path.delete(key);
-    settled.add(key);
-  };
-  for (const card of cards) walk('card', card, new Set());
-  for (const group of groups) walk('group', group, new Set());
 }
 
 function groupRow(
@@ -843,24 +536,29 @@ export function applyMoveCard(
     );
   }
 
+  const graph = toMutationGraph(cards, groups);
+
   if (args.is_in_tree) {
     const parentId = optionalTrimmed(args.parent_id, 'parent_id');
     const parentGroupId = optionalTrimmed(args.parent_group_id, 'parent_group_id');
     if (parentId !== null && parentGroupId !== null) {
       throw new MutationError('invalid_argument', 'parent_id and parent_group_id are mutually exclusive.');
     }
-    const byId = new Map(cards.map((row) => [String(row.id), row]));
-    let hasExtinguishedAncestor = false;
-    let startNode: { kind: 'card' | 'group'; node: JsonObject } | null = null;
+    let hasExtinguished = false;
+    let parentGroupName: string | null = null;
+    let startNode:
+      | { kind: 'card'; node: MutableCardNode }
+      | { kind: 'group'; node: MutableGroupNode }
+      | null = null;
     if (parentId !== null) {
       if (parentId === cardId) {
         throw new MutationError('invalid_tree_placement', 'A card cannot be its own parent.');
       }
-      const parent = byId.get(parentId);
-      if (!parent || parent.deleted_at !== null || !isTruthyBool(parent.is_in_tree)) {
+      const parent = graph.cards.get(parentId);
+      if (!parent || parent.isDeleted || !parent.isInTree) {
         throw new MutationError('invalid_tree_placement', 'Target parent must exist in the current tree.');
       }
-      if (cardGroupId(parent) !== null) {
+      if (parent.groupId !== null) {
         throw new MutationError(
           'invalid_group_member',
           'A group member card cannot be a parent; attach under the group instead.',
@@ -868,34 +566,32 @@ export function applyMoveCard(
       }
       startNode = { kind: 'card', node: parent };
     } else if (parentGroupId !== null) {
-      const parentGroup = groups.find((row) => row.id === parentGroupId);
+      const parentGroup = graph.groups.get(parentGroupId);
       if (!parentGroup) {
         throw new MutationError('invalid_tree_placement', 'Target parent group must exist in the current tree.');
       }
+      parentGroupName = String(parentGroup.row.name);
       startNode = { kind: 'group', node: parentGroup };
     }
 
     if (startNode !== null) {
       // 卡片与组混排的父链一起走：card -> parent_group_id -> ... -> card 也是环。
-      const walk = ancestorsOf(cards, groups, startNode, cardId);
+      const walk = ancestorsOf(graph, startNode, cardId);
       if (walk.broken) {
         throw new MutationError('invalid_tree_placement', 'Cannot place a card under its own descendant.');
       }
       for (const node of walk.chain) {
-        if (node.kind === 'card' && !isTruthyBool(node.node.is_in_tree)) {
+        if (node.kind === 'card' && (!node.node.isInTree || node.node.isDeleted)) {
           throw new MutationError('invalid_tree_placement', 'Target ancestor chain is invalid.');
         }
-        if (node.kind === 'card' && node.node.deleted_at !== null) {
-          throw new MutationError('invalid_tree_placement', 'Target ancestor chain is invalid.');
-        }
-        if (isExtinguishedNode(cards, node)) hasExtinguishedAncestor = true;
+        if (isNodeExtinguished(graph, node)) hasExtinguished = true;
       }
     }
 
-    if (hasExtinguishedAncestor) {
+    if (hasExtinguished) {
       // Q10: 熄灭父节点下不能出现点亮的整支（含沿途子组成员）。
-      const branch = branchOfCard(cards, groups, cardId);
-      if (branch.cards.some((node) => node.state === 'lit' || node.state === 'pending_today_confirmation')) {
+      const branch = branchOfCard(graph, cardId);
+      if (branch.cards.some((node) => isActiveCardState(node.state))) {
         throw new MutationError(
           'invalid_tree_placement',
           'Cannot move a lit or pending branch under an extinguished parent.',
@@ -909,10 +605,10 @@ export function applyMoveCard(
     card.updated_at = nextEpochSeconds(card.updated_at, nowEpoch);
     validateGroupTree(cards, groups);
     const summary = parentGroupId !== null
-      ? '将「' + card.name + '」挂到国策组下游'
+      ? '挂到国策组「' + (parentGroupName ?? parentGroupId) + '」'
       : parentId === null
-        ? '将「' + card.name + '」设为国策树根节点'
-        : '将「' + card.name + '」移入国策树';
+        ? '设为根节点「' + card.name + '」'
+        : '移入国策树「' + card.name + '」';
     return {
       cards,
       groups,
@@ -929,14 +625,13 @@ export function applyMoveCard(
   // pointing at a group row that no longer exists.
   const affected: string[] = [];
   if (isTruthyBool(card.is_in_tree) || card.parent_id !== null || cardParentGroupId(card) !== null) {
-    const branch = branchOfCard(cards, groups, cardId);
-    const removedGroupIds = new Set(branch.groups.map((group) => String(group.id)));
-    for (const node of branch.cards) {
+    const branch = branchOfCard(graph, cardId);
+    const removedGroupIds = new Set(branch.groups.map((group) => group.id));
+    for (const branchNode of branch.cards) {
+      const node = branchNode.row;
       const needsRelight =
-        node.state === 'lit'
-        || node.state === 'pending_today_confirmation'
-        || node.cascade_prior_state === 'lit'
-        || node.cascade_prior_state === 'pending_today_confirmation';
+        isActiveCardState(node.state)
+        || isActiveCardState(node.cascade_prior_state);
       node.is_in_tree = 0;
       node.parent_id = null;
       node.parent_group_id = null;
@@ -962,7 +657,7 @@ export function applyMoveCard(
     mutatedCardId: cardId,
     mutatedGroupId: null,
     affectedCardIds: affected.length > 0 ? affected : [cardId],
-    summary: '将「' + card.name + '」移回卡片库',
+    summary: '移回卡片库「' + card.name + '」',
   };
 }
 
@@ -989,7 +684,8 @@ export function applySetCardDeleted(
     if (isTruthyBool(card.is_in_tree)) {
       throw new MutationError('invalid_card_state', 'Move the card to library before deleting.');
     }
-    if (childCardsOfCard(cards, cardId).length > 0 || childGroupsOfCard(groups, cardId).length > 0) {
+    const graph = toMutationGraph(cards, groups);
+    if (childCardsOfCard(graph, cardId).length > 0 || childGroupsOfCard(graph, cardId).length > 0) {
       throw new MutationError('invalid_card_state', 'Move child branch to library before deleting.');
     }
     if (card.deleted_at === null) {
@@ -1059,6 +755,7 @@ export function applyCreateGroup(
   const allowedFailures = groupAllowedFailures(args.allowed_failures, memberCardIds.length);
 
   const { cards, groups, levels } = cloneTables(rawTables);
+  const graph = toMutationGraph(cards, groups);
   const memberSet = new Set(memberCardIds);
   for (const memberId of memberCardIds) {
     const member = findCard(cards, memberId);
@@ -1068,7 +765,7 @@ export function applyCreateGroup(
     if (cardGroupId(member) !== null) {
       throw new MutationError('invalid_group_member', 'Card "' + memberId + '" already belongs to another group.');
     }
-    if (hasDirectChildren(cards, groups, memberId)) {
+    if (hasDirectChildren(graph, memberId)) {
       throw new MutationError(
         'invalid_group_member',
         'Card "' + memberId + '" still has downstream nodes; move them out first or upgrade the card to a group.',
@@ -1079,26 +776,26 @@ export function applyCreateGroup(
     throw new MutationError('invalid_group_member', 'A member card cannot also be the group parent.');
   }
   if (parentCardId !== null) {
-    const parent = cards.find((row) => row.id === parentCardId);
-    if (!parent || parent.deleted_at !== null || !isTruthyBool(parent.is_in_tree)) {
+    const parent = graph.cards.get(parentCardId);
+    if (!parent || parent.isDeleted || !parent.isInTree) {
       throw new MutationError('invalid_tree_placement', 'Parent card must exist in the current tree.');
     }
-    if (cardGroupId(parent) !== null) {
+    if (parent.groupId !== null) {
       throw new MutationError('invalid_tree_placement', 'A group member card cannot be a group parent.');
     }
   }
-  if (parentGroupId !== null && !groups.some((row) => row.id === parentGroupId)) {
+  if (parentGroupId !== null && !graph.groups.has(parentGroupId)) {
     throw new MutationError('invalid_tree_placement', 'Parent group does not exist.');
   }
   const parentNode = parentGroupId !== null
-    ? { kind: 'group' as const, node: groups.find((row) => row.id === parentGroupId)! }
+    ? { kind: 'group' as const, node: graph.groups.get(parentGroupId)! }
     : parentCardId !== null
-      ? { kind: 'card' as const, node: cards.find((row) => row.id === parentCardId)! }
+      ? { kind: 'card' as const, node: graph.cards.get(parentCardId)! }
       : null;
   const activeMembers = memberCardIds
-    .map((memberId) => cards.find((row) => row.id === memberId)!)
-    .filter(isActiveCard);
-  if (parentNode !== null && activeMembers.length > 0 && hasExtinguishedAncestor(cards, groups, parentNode)) {
+    .map((memberId) => graph.cards.get(memberId)!)
+    .filter((member) => isActiveCardState(member.state));
+  if (parentNode !== null && activeMembers.length > 0 && hasExtinguishedAncestor(graph, parentNode)) {
     throw new MutationError(
       'invalid_group_state',
       'Cannot place lit or pending members under an extinguished parent; light the ancestors first.',
@@ -1148,7 +845,8 @@ export function applyUpdateGroup(
   const groupId = requiredTrimmed(args.group_id, 'group_id');
   const { cards, groups, levels } = cloneTables(rawTables);
   const group = findGroup(groups, groupId);
-  const members = membersOf(groups, cards, groupId);
+  const graph = toMutationGraph(cards, groups);
+  const members = membersOfGroup(graph, groupId);
   if (members.length === 0) {
     throw new MutationError('invalid_group_state', 'Group "' + groupId + '" has no member card left.');
   }
@@ -1159,10 +857,7 @@ export function applyUpdateGroup(
     : (group.icon_key as string | null);
   const nextAllowedFailures = args.allowed_failures !== undefined
     ? groupAllowedFailures(args.allowed_failures, members.length)
-    : Math.min(
-        Number(group.allowed_failures),
-        Math.max(0, members.length - 1),
-      );
+    : effectiveAllowedFailures(Number(group.allowed_failures), members.length);
 
   const clearParent = args.clear_parent === true;
   if (args.clear_parent !== undefined && typeof args.clear_parent !== 'boolean') {
@@ -1186,11 +881,11 @@ export function applyUpdateGroup(
     nextParentGroupId = null;
   } else if (rawParentCardId !== null || rawParentGroupId !== null) {
     if (rawParentCardId !== null) {
-      const parent = cards.find((row) => row.id === rawParentCardId);
-      if (!parent || parent.deleted_at !== null || !isTruthyBool(parent.is_in_tree)) {
+      const parent = graph.cards.get(rawParentCardId);
+      if (!parent || parent.isDeleted || !parent.isInTree) {
         throw new MutationError('invalid_tree_placement', 'Parent card must exist in the current tree.');
       }
-      if (cardGroupId(parent) !== null) {
+      if (parent.groupId !== null) {
         throw new MutationError('invalid_tree_placement', 'A group member card cannot be a group parent.');
       }
       if (members.some((member) => member.id === rawParentCardId)) {
@@ -1201,7 +896,7 @@ export function applyUpdateGroup(
       if (rawParentGroupId === groupId) {
         throw new MutationError('invalid_tree_placement', 'A group cannot be its own parent.');
       }
-      if (!groups.some((row) => row.id === rawParentGroupId)) {
+      if (!graph.groups.has(rawParentGroupId)) {
         throw new MutationError('invalid_tree_placement', 'Parent group does not exist.');
       }
     }
@@ -1210,9 +905,9 @@ export function applyUpdateGroup(
     nextParentGroupId = rawParentGroupId;
     if (reparented) {
       const start = nextParentGroupId !== null
-        ? { kind: 'group' as const, node: groups.find((row) => row.id === nextParentGroupId)! }
-        : { kind: 'card' as const, node: cards.find((row) => row.id === nextParentCardId)! };
-      const walk = ancestorsOf(cards, groups, start, groupId);
+        ? { kind: 'group' as const, node: graph.groups.get(nextParentGroupId)! }
+        : { kind: 'card' as const, node: graph.cards.get(nextParentCardId!)! };
+      const walk = ancestorsOf(graph, start, groupId);
       if (walk.broken) {
         throw new MutationError(
           'invalid_tree_placement',
@@ -1222,7 +917,11 @@ export function applyUpdateGroup(
       group.parent_card_id = nextParentCardId;
       group.parent_group_id = nextParentGroupId;
       // 重新挂载后父链变了，Q10 必须按新位置重判。
-      if (members.some(isActiveCard) && hasExtinguishedAncestor(cards, groups, { kind: 'group', node: group })) {
+      const updatedGraph = toMutationGraph(cards, groups);
+      if (
+        members.some((member) => isActiveCardState(member.state))
+        && hasExtinguishedAncestor(updatedGraph, { kind: 'group', node: updatedGraph.groups.get(groupId)! })
+      ) {
         throw new MutationError(
           'invalid_group_state',
           'Cannot place a group holding lit or pending members under an extinguished parent.',
@@ -1246,7 +945,7 @@ export function applyUpdateGroup(
     strengtheningLevels: levels,
     mutatedCardId: groupId,
     mutatedGroupId: groupId,
-    affectedCardIds: members.map((member) => String(member.id)),
+    affectedCardIds: members.map((member) => member.id),
     summary: '更新国策组「' + nextName + '」',
   };
 }
@@ -1268,12 +967,14 @@ export function applySetGroupMembers(
   const memberCardIds = requiredIdList(args.member_card_ids, 'member_card_ids', 1);
   const { cards, groups, levels } = cloneTables(rawTables);
   const group = findGroup(groups, groupId);
-  const previousMembers = membersOf(groups, cards, groupId);
+  const graph = toMutationGraph(cards, groups);
+  const groupNode = graph.groups.get(groupId)!;
+  const previousMembers = membersOfGroup(graph, groupId);
   const nextMemberSet = new Set(memberCardIds);
 
-  const ancestorWalk = ancestorsOf(cards, groups, { kind: 'group', node: group });
+  const ancestorWalk = ancestorsOf(graph, { kind: 'group', node: groupNode });
   const ancestorCardIds = new Set(
-    ancestorWalk.chain.filter((node) => node.kind === 'card').map((node) => String(node.node.id)),
+    ancestorWalk.chain.filter((node) => node.kind === 'card').map((node) => node.node.id),
   );
 
   for (const memberId of memberCardIds) {
@@ -1285,7 +986,7 @@ export function applySetGroupMembers(
     if (currentGroupId !== null && currentGroupId !== groupId) {
       throw new MutationError('invalid_group_member', 'Card "' + memberId + '" already belongs to another group.');
     }
-    if (hasDirectChildren(cards, groups, memberId)) {
+    if (hasDirectChildren(graph, memberId)) {
       throw new MutationError(
         'invalid_group_member',
         'Card "' + memberId + '" still has downstream nodes; move them out first or upgrade the card to a group.',
@@ -1300,11 +1001,10 @@ export function applySetGroupMembers(
   }
 
   const addingActive = memberCardIds.some((memberId) => {
-    const card = cards.find((row) => row.id === memberId)!;
-    return cardGroupId(card) !== groupId
-      && (card.state === 'lit' || card.state === 'pending_today_confirmation');
+    const card = graph.cards.get(memberId)!;
+    return card.groupId !== groupId && isActiveCardState(card.state);
   });
-  if (addingActive && hasExtinguishedAncestor(cards, groups, { kind: 'group', node: group })) {
+  if (addingActive && hasExtinguishedAncestor(graph, { kind: 'group', node: groupNode })) {
     throw new MutationError(
       'invalid_group_state',
       'Cannot add a lit or pending card to a group under an extinguished ancestor.',
@@ -1316,14 +1016,14 @@ export function applySetGroupMembers(
   // Both the members that leave and the members that join changed position, so
   // the outcome reports the union: a caller can verify what was promoted.
   const affected: string[] = [];
-  for (const member of previousMembers) {
-    const memberId = String(member.id);
-    if (nextMemberSet.has(memberId)) continue;
+  for (const memberNode of previousMembers) {
+    if (nextMemberSet.has(memberNode.id)) continue;
+    const member = memberNode.row;
     member.group_id = null;
     member.parent_id = parentCardId;
     member.parent_group_id = parentGroupId;
     member.updated_at = nextEpochSeconds(member.updated_at, ctx.nowEpoch);
-    affected.push(memberId);
+    affected.push(memberNode.id);
   }
   for (const memberId of memberCardIds) {
     const card = cards.find((row) => row.id === memberId)!;
@@ -1334,9 +1034,9 @@ export function applySetGroupMembers(
     card.group_id = groupId;
     card.updated_at = nextEpochSeconds(card.updated_at, ctx.nowEpoch);
   }
-  group.allowed_failures = Math.min(
+  group.allowed_failures = effectiveAllowedFailures(
     Number(group.allowed_failures),
-    Math.max(0, memberCardIds.length - 1),
+    memberCardIds.length,
   );
   group.updated_at = nextEpochSeconds(group.updated_at, ctx.nowEpoch);
   for (const memberId of memberCardIds) {
@@ -1351,7 +1051,7 @@ export function applySetGroupMembers(
     mutatedCardId: groupId,
     mutatedGroupId: groupId,
     affectedCardIds: affected,
-    summary: '将国策组「' + String(group.name) + '」成员调整为 ' + memberCardIds.length + ' 张',
+    summary: '调整国策组成员「' + String(group.name) + '」（' + memberCardIds.length + ' 张）',
   };
 }
 
@@ -1369,25 +1069,29 @@ export function applyDisbandGroup(
   const groupId = requiredTrimmed(args.group_id, 'group_id');
   const { cards, groups, levels } = cloneTables(rawTables);
   const group = findGroup(groups, groupId);
+  const graph = toMutationGraph(cards, groups);
   const name = String(group.name);
   const parentCardId = groupParentCardId(group);
   const parentGroupId = groupParentGroupId(group);
   const affected: string[] = [];
 
-  for (const member of membersOf(groups, cards, groupId)) {
+  for (const memberNode of membersOfGroup(graph, groupId)) {
+    const member = memberNode.row;
     member.group_id = null;
     member.parent_id = parentCardId;
     member.parent_group_id = parentGroupId;
     member.updated_at = nextEpochSeconds(member.updated_at, ctx.nowEpoch);
-    affected.push(String(member.id));
+    affected.push(memberNode.id);
   }
-  for (const child of childCardsOfGroup(cards, groupId)) {
+  for (const childNode of childCardsOfGroup(graph, groupId)) {
+    const child = childNode.row;
     child.parent_group_id = parentGroupId;
     child.parent_id = parentCardId;
     child.updated_at = nextEpochSeconds(child.updated_at, ctx.nowEpoch);
-    affected.push(String(child.id));
+    affected.push(childNode.id);
   }
-  for (const childGroup of childGroupsOfGroup(groups, groupId)) {
+  for (const childGroupNode of childGroupsOfGroup(graph, groupId)) {
+    const childGroup = childGroupNode.row;
     childGroup.parent_card_id = parentCardId;
     childGroup.parent_group_id = parentGroupId;
     childGroup.updated_at = nextEpochSeconds(childGroup.updated_at, ctx.nowEpoch);
@@ -1403,7 +1107,7 @@ export function applyDisbandGroup(
     mutatedCardId: groupId,
     mutatedGroupId: groupId,
     affectedCardIds: affected,
-    summary: '解散国策组「' + name + '」并上移其成员与下游',
+    summary: '解散国策组「' + name + '」',
   };
 }
 
@@ -1614,7 +1318,7 @@ export function applyBatchMutations(
   validateGroupTree(finalCards, finalGroups);
 
   const normalizedSummary = optionalTrimmed(customSummary, 'summary');
-  const autoSummary = '批量执行 ' + operations.length + ' 项：'
+  const autoSummary = '批量修改国策（' + operations.length + ' 项）：'
     + stepSummaries.slice(0, 3).join('；')
     + (stepSummaries.length > 3 ? '…' : '');
   const finalSummary = Array.from(normalizedSummary ?? autoSummary).slice(0, 240).join('');

@@ -10,8 +10,6 @@ import 'package:pacta/src/focus/focus_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart' show PactaDatabase;
 import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
-import 'package:pacta/src/theme/pacta_spacing.dart';
-import 'package:pacta/src/theme/pacta_surfaces.dart';
 import 'package:pacta/src/ui/pacta_popup_menu_button.dart';
 
 import '../support/fake_auth_repository.dart';
@@ -926,8 +924,6 @@ class _Fixture {
     final tasks = LocalTaskRepository(
       database: database,
       userId: userId,
-      remote: InMemoryTaskRemote(),
-      cloudSyncEnabled: false,
       // 排序偏好依赖插件通道；本用例只验卡片间距，直接走内存兜底。
       taskOrderStore: GoalTaskOrderStore(
         preferencesLoader: () async =>
@@ -938,15 +934,11 @@ class _Fixture {
         ? _SuspendedWriteFocusRepository(
             database: database,
             userId: userId,
-            remote: InMemoryFocusRemote(),
-            cloudSyncEnabled: false,
             now: () => clock.value,
           )
         : LocalFocusRepository(
             database: database,
             userId: userId,
-            remote: InMemoryFocusRemote(),
-            cloudSyncEnabled: false,
             now: () => clock.value,
           );
     final goal = await tasks.createGoal(
@@ -990,8 +982,6 @@ class _SuspendedWriteFocusRepository extends LocalFocusRepository {
   _SuspendedWriteFocusRepository({
     required super.database,
     required super.userId,
-    required super.remote,
-    super.cloudSyncEnabled,
     super.now,
   });
 

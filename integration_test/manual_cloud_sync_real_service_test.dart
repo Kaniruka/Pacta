@@ -10,12 +10,12 @@ import 'package:integration_test/integration_test.dart';
 import 'package:pacta/main.dart';
 import 'package:pacta/src/auth/supabase_auth_repository.dart';
 import 'package:pacta/src/auth/user_lifecycle.dart';
-import 'package:pacta/src/calendar/calendar_provider.dart';
-import 'package:pacta/src/calendar/calendar_repository.dart';
 import 'package:pacta/src/focus/focus_models.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_provider.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_repository.dart';
 import 'package:pacta/src/sync/cloud_snapshot_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart' show PactaDatabase;
 import 'package:pacta/src/tasks/task_models.dart';
@@ -82,22 +82,16 @@ void main() {
     final seedTasks = LocalTaskRepository(
       database: database,
       userId: userId,
-      remote: const UnavailableTaskRemoteDataSource(),
-      cloudSyncEnabled: false,
       now: () => clock,
     );
     final seedFocus = LocalFocusRepository(
       database: database,
       userId: userId,
-      remote: const UnavailableFocusRemoteDataSource(),
-      cloudSyncEnabled: false,
       now: () => clock,
     );
     final seedNational = LocalNationalFocusRepository(
       database: database,
       userId: userId,
-      remote: const UnavailableNationalFocusRemoteDataSource(),
-      cloudSyncEnabled: false,
       now: () => clock,
     );
     var databaseClosed = false;
@@ -152,30 +146,20 @@ void main() {
           taskRepositoryFactory: (_) => LocalTaskRepository(
             database: database,
             userId: userId,
-            remote: const UnavailableTaskRemoteDataSource(),
-            cloudSyncEnabled: false,
             now: () => clock,
           ),
           focusRepositoryFactory: (_) => LocalFocusRepository(
             database: database,
             userId: userId,
-            remote: const UnavailableFocusRemoteDataSource(),
-            cloudSyncEnabled: false,
             now: () => clock,
           ),
           nationalFocusRepositoryFactory: (_) => LocalNationalFocusRepository(
             database: database,
             userId: userId,
-            remote: const UnavailableNationalFocusRemoteDataSource(),
-            cloudSyncEnabled: false,
             now: () => clock,
           ),
-          calendarRepositoryFactory: (_) => LocalCalendarRepository(
-            database: database,
-            userId: userId,
+          calendarRepositoryFactory: (_) => LocalSystemCalendarImportRepository(
             provider: const UnsupportedCalendarProvider(),
-            remote: const UnavailableCalendarRemoteDataSource(),
-            cloudSyncEnabled: false,
           ),
           userLifecycleRepositoryFactory: (_) => UserLifecycleRepository(
             authRepository: SupabaseAuthRepository(client),
@@ -399,12 +383,7 @@ void main() {
           deviceName: 'Windows SDK conflict probe',
           now: () => syncClock,
         );
-        final tasks = LocalTaskRepository(
-          database: database,
-          userId: userId,
-          remote: const UnavailableTaskRemoteDataSource(),
-          cloudSyncEnabled: false,
-        );
+        final tasks = LocalTaskRepository(database: database, userId: userId);
         final goal = await tasks.createGoal(
           const GoalDraft(
             title: 'Retain through offline transport',

@@ -11,7 +11,6 @@ import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
-import 'package:pacta/src/theme/pacta_spacing.dart';
 
 import '../support/fake_auth_repository.dart';
 
@@ -70,15 +69,11 @@ void main() {
     final tasks = LocalTaskRepository(
       database: database,
       userId: _user,
-      remote: InMemoryTaskRemote(),
-      cloudSyncEnabled: false,
       now: () => now,
     );
     final focus = LocalFocusRepository(
       database: database,
       userId: _user,
-      remote: InMemoryFocusRemote(),
-      cloudSyncEnabled: false,
       now: () => now,
     );
     // Provider 的 autoDispose 会在应用卸载时释放仓储；这里只关数据库，
@@ -182,7 +177,6 @@ void main() {
     final repository = LocalNationalFocusRepository(
       database: database,
       userId: _user,
-      cloudSyncEnabled: false,
       now: () => DateTime.utc(2026, 11, 12, 10),
     );
     addTearDown(database.close);

@@ -6,18 +6,18 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/main.dart';
 import 'package:pacta/src/auth/user_lifecycle.dart';
-import 'package:pacta/src/calendar/calendar_provider.dart';
-import 'package:pacta/src/calendar/calendar_repository.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
-import 'package:pacta/src/national_focus/national_focus_checkpoints.dart';
 import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_provider.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_repository.dart';
 import 'package:pacta/src/sync/cloud_auto_upload.dart';
 import 'package:pacta/src/sync/cloud_auto_upload_preference.dart';
 import 'package:pacta/src/sync/cloud_auto_upload_queue.dart';
 import 'package:pacta/src/sync/cloud_snapshot_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
+import 'package:pacta/src/time/national_focus_checkpoints.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fake_auth_repository.dart';
@@ -64,7 +64,6 @@ void main() {
     final seeding = LocalNationalFocusRepository(
       database: database,
       userId: _userId,
-      cloudSyncEnabled: false,
       now: () => marker,
     );
     await seeding.settleDueCheckpoints();
@@ -81,7 +80,6 @@ void main() {
     final settling = LocalNationalFocusRepository(
       database: database,
       userId: _userId,
-      cloudSyncEnabled: false,
       now: DateTime.now,
     );
     await settling.settleDueCheckpoints();
@@ -94,7 +92,6 @@ void main() {
     final repo = LocalNationalFocusRepository(
       database: database,
       userId: _userId,
-      cloudSyncEnabled: false,
       now: () => next,
     );
     await repo.settleDueCheckpoints();
@@ -105,7 +102,6 @@ void main() {
     final repo = LocalNationalFocusRepository(
       database: database,
       userId: _userId,
-      cloudSyncEnabled: false,
     );
     final card = await repo.createCard(
       NationalFocusCardDraft(name: name, action: '执行「$name」'),
@@ -123,29 +119,14 @@ void main() {
   }) => PactaApp(
     authRepository: auth,
     cloudCheckClock: clock ?? () => DateTime.utc(2026, 11, 13, 12),
-    taskRepositoryFactory: (id) => LocalTaskRepository(
-      database: database,
-      userId: id,
-      remote: InMemoryTaskRemote(),
-      cloudSyncEnabled: false,
-    ),
-    focusRepositoryFactory: (id) => LocalFocusRepository(
-      database: database,
-      userId: id,
-      remote: InMemoryFocusRemote(),
-      cloudSyncEnabled: false,
-    ),
-    nationalFocusRepositoryFactory: (id) => LocalNationalFocusRepository(
-      database: database,
-      userId: id,
-      cloudSyncEnabled: false,
-    ),
-    calendarRepositoryFactory: (id) => LocalCalendarRepository(
-      database: database,
-      userId: id,
+    taskRepositoryFactory: (id) =>
+        LocalTaskRepository(database: database, userId: id),
+    focusRepositoryFactory: (id) =>
+        LocalFocusRepository(database: database, userId: id),
+    nationalFocusRepositoryFactory: (id) =>
+        LocalNationalFocusRepository(database: database, userId: id),
+    calendarRepositoryFactory: (id) => LocalSystemCalendarImportRepository(
       provider: const UnsupportedCalendarProvider(),
-      remote: InMemoryCalendarRemote(),
-      cloudSyncEnabled: false,
     ),
     userLifecycleRepositoryFactory: (id) => UserLifecycleRepository(
       authRepository: auth,

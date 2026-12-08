@@ -2,9 +2,6 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pacta/src/calendar/calendar_models.dart';
-import 'package:pacta/src/calendar/calendar_page.dart';
-import 'package:pacta/src/calendar/calendar_repository.dart';
 import 'package:pacta/src/focus/focus_clock_review_page.dart';
 import 'package:pacta/src/focus/focus_models.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
@@ -14,7 +11,11 @@ import 'package:pacta/src/national_focus/national_focus_strengthening_page.dart'
 import 'package:pacta/src/notifications/focus_device_preferences.dart';
 import 'package:pacta/src/notifications/focus_notification_service.dart';
 import 'package:pacta/src/notifications/focus_notification_settings_page.dart';
+import 'package:pacta/src/notifications/windows_notification_delivery_adapter.dart';
 import 'package:pacta/src/schedules/schedule_repository.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_import_page.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_models.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -32,7 +33,7 @@ void main() {
       preferencesStore: FocusDevicePreferencesStore(
         await SharedPreferences.getInstance(),
       ),
-      windowsChannel: channel,
+      deliveryAdapter: WindowsNotificationDeliveryAdapter(channel: channel),
     );
     addTearDown(() async {
       await service.dispose();
@@ -58,9 +59,7 @@ void main() {
     tester,
   ) async {
     final database = PactaDatabase(NativeDatabase.memory());
-    final repository = LocalCalendarRepository(
-      database: database,
-      userId: 'layout-user',
+    final repository = LocalSystemCalendarImportRepository(
       provider: FakeCalendarProvider(
         sources: const [
           CalendarSource(
@@ -72,7 +71,6 @@ void main() {
         ],
         permission: CalendarPermissionState.granted,
       ),
-      remote: InMemoryCalendarRemote(),
     );
     final schedules = LocalScheduleRepository(
       database: database,
@@ -80,12 +78,11 @@ void main() {
     );
     addTearDown(() async {
       await schedules.dispose();
-      await repository.dispose();
       await database.close();
     });
     await _mount(
       tester,
-      CalendarSourcesPage(
+      SystemCalendarImportPage(
         repository: repository,
         isAndroid: true,
         displayTimeZoneIdLoader: () async => 'Etc/UTC',

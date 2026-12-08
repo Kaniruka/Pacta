@@ -80,7 +80,6 @@ void main() {
     final repository = LocalTaskRepository(
       database: database,
       userId: 'user@example.com',
-      remote: InMemoryTaskRemote(),
     );
     final auth = FakeAuthRepository()..signedInUser = 'user@example.com';
 
@@ -118,12 +117,10 @@ void main() {
     final taskRepository = LocalTaskRepository(
       database: database,
       userId: 'user@example.com',
-      remote: InMemoryTaskRemote(),
     );
     final focusRepository = LocalFocusRepository(
       database: database,
       userId: 'user@example.com',
-      remote: InMemoryFocusRemote(),
     );
     final goal = await taskRepository.createGoal(
       const GoalDraft(
@@ -191,7 +188,6 @@ void main() {
     final repository = LocalTaskRepository(
       database: database,
       userId: 'user@example.com',
-      remote: InMemoryTaskRemote(),
     );
     final goal = await repository.createGoal(
       const GoalDraft(
@@ -225,16 +221,13 @@ void main() {
   testWidgets('专注设置界面选择模式和时长后启动会话', (tester) async {
     final database = PactaDatabase(NativeDatabase.memory());
     addTearDown(database.close);
-    final focusRemote = InMemoryFocusRemote();
     final taskRepository = LocalTaskRepository(
       database: database,
       userId: 'user@example.com',
-      remote: InMemoryTaskRemote(),
     );
     final focusRepository = LocalFocusRepository(
       database: database,
       userId: 'user@example.com',
-      remote: focusRemote,
     );
     final goal = await taskRepository.createGoal(
       const GoalDraft(title: '交付', classification: TaskClassification.regular),
@@ -283,13 +276,11 @@ void main() {
     final taskRepository = LocalTaskRepository(
       database: database,
       userId: 'user@example.com',
-      remote: InMemoryTaskRemote(),
       now: () => now,
     );
     final focusRepository = LocalFocusRepository(
       database: database,
       userId: 'user@example.com',
-      remote: InMemoryFocusRemote(),
       now: () => now,
     );
     addTearDown(focusRepository.dispose);
@@ -377,7 +368,6 @@ void main() {
     final focusRepository = LocalFocusRepository(
       database: database,
       userId: 'user@example.com',
-      remote: InMemoryFocusRemote(),
     );
     addTearDown(focusRepository.dispose);
     await tester.pumpWidget(
@@ -424,13 +414,11 @@ void main() {
     final taskRepository = LocalTaskRepository(
       database: database,
       userId: 'user@example.com',
-      remote: InMemoryTaskRemote(),
       now: () => now,
     );
     final focusRepository = LocalFocusRepository(
       database: database,
       userId: 'user@example.com',
-      remote: InMemoryFocusRemote(),
       now: () => now,
     );
     addTearDown(focusRepository.dispose);

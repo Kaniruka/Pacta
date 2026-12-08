@@ -136,12 +136,7 @@ Future<void> _verifyBusinessSnapshotRestoreKeepsProfile({
   required PactaDatabase database,
   required LocalProfileRepository profile,
 }) async {
-  final tasks = LocalTaskRepository(
-    database: database,
-    userId: userId,
-    remote: const UnavailableTaskRemoteDataSource(),
-    cloudSyncEnabled: false,
-  );
+  final tasks = LocalTaskRepository(database: database, userId: userId);
   final sync = CloudSnapshotRepository(
     database: database,
     remote: SupabaseCloudSnapshotRemote(client),

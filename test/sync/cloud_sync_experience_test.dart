@@ -158,8 +158,6 @@ class _SyncHarness {
     final desktopTasks = LocalTaskRepository(
       database: desktop,
       userId: userId,
-      remote: InMemoryTaskRemote(),
-      cloudSyncEnabled: false,
       now: () => _desktopUploadedAt,
     );
     await desktopTasks.createGoal(
@@ -183,8 +181,6 @@ class _SyncHarness {
     final tasks = LocalTaskRepository(
       database: phone,
       userId: userId,
-      remote: InMemoryTaskRemote(),
-      cloudSyncEnabled: false,
       now: () => _localDataUpdatedAt,
     );
     await tasks.createGoal(
@@ -557,15 +553,11 @@ void main() {
     final taskSeeder = LocalTaskRepository(
       database: harness.phone,
       userId: harness.userId,
-      remote: InMemoryTaskRemote(),
-      cloudSyncEnabled: false,
       now: () => _localDataUpdatedAt,
     );
     final focusRepository = LocalFocusRepository(
       database: harness.phone,
       userId: harness.userId,
-      remote: InMemoryFocusRemote(),
-      cloudSyncEnabled: false,
       now: () => _localDataUpdatedAt,
     );
     try {

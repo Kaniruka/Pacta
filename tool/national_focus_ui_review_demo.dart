@@ -14,7 +14,6 @@ Future<void> main() async {
   final repository = LocalNationalFocusRepository(
     database: database,
     userId: 'isolated-ui-review',
-    cloudSyncEnabled: false,
     now: () => now,
   );
   Future<NationalFocusCard> card(

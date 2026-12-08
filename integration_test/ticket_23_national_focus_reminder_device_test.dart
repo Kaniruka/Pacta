@@ -10,7 +10,6 @@ import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/notifications/focus_device_preferences.dart';
 import 'package:pacta/src/notifications/focus_notification_service.dart';
-import 'package:pacta/src/notifications/national_focus_reminder_state.dart';
 import 'package:pacta/src/tasks/task_database.dart' hide FocusSession;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -36,7 +35,6 @@ void main() {
     final nationalFocus = LocalNationalFocusRepository(
       database: database,
       userId: _userId,
-      remote: InMemoryNationalFocusRemoteDataSource(),
       now: () => nationalFocusNow,
     );
     final preferences = await SharedPreferences.getInstance();
@@ -48,7 +46,6 @@ void main() {
     final notifications = FlutterLocalNotificationsPlugin();
     final service = FocusNotificationService(
       preferencesStore: preferencesStore,
-      androidNotifications: notifications,
       now: () => DateTime.utc(2037, 1, 2, 14),
     );
     FocusNotificationService? flowServiceForCleanup;
@@ -133,7 +130,6 @@ void main() {
         var reminderNow = DateTime.utc(2037, 1, 3, 13, 59);
         final flowService = FocusNotificationService(
           preferencesStore: preferencesStore,
-          androidNotifications: notifications,
           now: () => reminderNow,
         );
         flowServiceForCleanup = flowService;

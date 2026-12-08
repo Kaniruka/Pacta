@@ -60,12 +60,7 @@ void main() {
         final resultKey = 'pacta.device.cloud_sync.result.$userId';
         final previousResult = preferences.getString(resultKey);
         final database = PactaDatabase(NativeDatabase.memory());
-        final tasks = LocalTaskRepository(
-          database: database,
-          userId: userId,
-          remote: const UnavailableTaskRemoteDataSource(),
-          cloudSyncEnabled: false,
-        );
+        final tasks = LocalTaskRepository(database: database, userId: userId);
         final sync = CloudSnapshotRepository(
           database: database,
           remote: SupabaseCloudSnapshotRemote(client),

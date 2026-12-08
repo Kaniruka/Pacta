@@ -14,8 +14,6 @@ import 'package:pacta/src/tasks/task_repository.dart';
 /// 时钟分开注入，先复现 1499 秒的红态，再守住修复后的 1500 秒口径。
 void main() {
   late PactaDatabase database;
-  late InMemoryTaskRemote taskRemote;
-  late InMemoryFocusRemote focusRemote;
   late LocalTaskRepository taskRepository;
   late LocalFocusRepository focusRepository;
   late DateTime wallTime;
@@ -25,20 +23,14 @@ void main() {
     wallTime = DateTime.utc(2026, 11, 18, 9);
     monotonicTime = Duration.zero;
     database = PactaDatabase(NativeDatabase.memory());
-    taskRemote = InMemoryTaskRemote();
-    focusRemote = InMemoryFocusRemote();
     taskRepository = LocalTaskRepository(
       database: database,
       userId: 'exact-duration',
-      remote: taskRemote,
-      cloudSyncEnabled: false,
       now: () => wallTime,
     );
     focusRepository = LocalFocusRepository(
       database: database,
       userId: 'exact-duration',
-      remote: focusRemote,
-      cloudSyncEnabled: false,
       now: () => wallTime,
       monotonicNow: () => monotonicTime,
     );

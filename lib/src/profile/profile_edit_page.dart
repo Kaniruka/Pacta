@@ -9,10 +9,11 @@ import '../sync/cloud_snapshot_repository.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
+import '../time/account_time_zone.dart';
 import '../ui/pacta_error_text.dart';
+import '../ui/pacta_form_controls.dart';
 import '../ui/pacta_grouped_list.dart';
 import '../ui/pacta_hold_action_reorder.dart';
-import 'account_time_zone.dart';
 import 'avatar_crop_page.dart';
 import 'avatar_image.dart';
 import 'avatar_picker.dart';
@@ -548,7 +549,11 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                       onChanged: (_) => setState(() => _nameEdited = true),
                       enabled: !_busy,
                       maxLength: maxDisplayNameLength,
-                      decoration: const InputDecoration(labelText: '昵称'),
+                      decoration: pactaCardInputDecoration(
+                        context,
+                        labelText: '昵称',
+                        enabled: !_busy,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     TextField(
@@ -557,10 +562,12 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                       // 让未保存判定在打字时就能生效（PopScope.canPop 依赖它）。
                       onChanged: (_) => setState(() {}),
                       enabled: !_busy,
-                      decoration: const InputDecoration(
+                      decoration: pactaCardInputDecoration(
+                        context,
                         labelText: '个性签名',
                         hintText: '写一句提醒或激励自己的话（选填）',
                         counterText: '',
+                        enabled: !_busy,
                       ),
                       maxLength: maxPersonalSignatureLength,
                       maxLines: 2,
@@ -751,7 +758,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   }
 
   /// 账号级时区：各设备共享同一值；这里只放可编辑的常见城市，完整的 IANA
-  /// 校验仍由 FocusTimeZones 承担（导入事件的原始时区不因此收窄）。
+  /// 校验仍由 PactaTimeZones 承担（导入事件的原始时区不因此收窄）。
   ///
   /// 摘要严格单行，规则（结算点跟着账号时区走）折进行内 ⓘ；选择器下方另有
   /// 一行账号结算点与本机墙钟的实时对照。

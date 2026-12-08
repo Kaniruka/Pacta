@@ -15,16 +15,17 @@ import 'package:pacta/main.dart';
 import 'package:pacta/src/focus/chain_signals_repository.dart';
 import 'package:pacta/src/focus/focus_models.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
-import 'package:pacta/src/national_focus/national_focus_ai_access.dart';
 import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_tree_page.dart'
     show NationalFocusTreePage;
 import 'package:pacta/src/notifications/focus_notification_settings_page.dart'
     show FocusNotificationSettingsPage;
+import 'package:pacta/src/open_capabilities/open_capabilities_access.dart';
 import 'package:pacta/src/personal_memory/personal_memory_repository.dart';
 import 'package:pacta/src/schedules/schedule_models.dart';
 import 'package:pacta/src/schedules/schedule_repository.dart';
+import 'package:pacta/src/schedules/system_calendar/system_calendar_import_page.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
@@ -87,6 +88,50 @@ class _FakeBaselineGrantRepository implements NationalFocusAiGrantRepository {
           lastUsedAt: now.subtract(const Duration(hours: 2)),
           memoryAccess: GrantMemoryAccess.read,
         ),
+        NationalFocusAiGrant(
+          id: 'baseline-grant-3',
+          label: 'Claude Code',
+          agentPreset: 'claude_code',
+          scope: NationalFocusAiScope.read,
+          tokenPrefix: 'pacta_mcp_cc...',
+          createdAt: now.subtract(const Duration(days: 2)),
+          expiresAt: now.add(const Duration(days: 12)),
+          lastUsedAt: now.subtract(const Duration(hours: 4)),
+          memoryAccess: GrantMemoryAccess.read,
+        ),
+        NationalFocusAiGrant(
+          id: 'baseline-grant-4',
+          label: 'DSH',
+          agentPreset: 'dsh',
+          scope: NationalFocusAiScope.readWrite,
+          tokenPrefix: 'pacta_mcp_ds...',
+          createdAt: now.subtract(const Duration(days: 2)),
+          expiresAt: now.add(const Duration(days: 9)),
+          lastUsedAt: now.subtract(const Duration(hours: 6)),
+          memoryAccess: GrantMemoryAccess.readWrite,
+        ),
+        NationalFocusAiGrant(
+          id: 'baseline-grant-5',
+          label: 'Cursor',
+          agentPreset: 'cursor',
+          scope: NationalFocusAiScope.read,
+          tokenPrefix: 'pacta_mcp_cu...',
+          createdAt: now.subtract(const Duration(days: 1)),
+          expiresAt: now.add(const Duration(days: 7)),
+          lastUsedAt: now.subtract(const Duration(days: 1)),
+          memoryAccess: GrantMemoryAccess.none,
+        ),
+        NationalFocusAiGrant(
+          id: 'baseline-grant-6',
+          label: '自建 Agent',
+          agentPreset: 'generic_http',
+          scope: NationalFocusAiScope.readWrite,
+          tokenPrefix: 'pacta_mcp_ht...',
+          createdAt: now.subtract(const Duration(days: 1)),
+          expiresAt: now.add(const Duration(days: 4)),
+          lastUsedAt: now.subtract(const Duration(days: 2)),
+          memoryAccess: GrantMemoryAccess.read,
+        ),
       ],
       _auditLogs = [
         NationalFocusAiAuditLog(
@@ -109,6 +154,36 @@ class _FakeBaselineGrantRepository implements NationalFocusAiGrantRepository {
           snapshotRevision: 45,
           createdAt: now.subtract(const Duration(days: 5)),
         ),
+        NationalFocusAiAuditLog(
+          id: 'baseline-audit-3',
+          grantId: 'baseline-grant-1',
+          grantLabel: 'Antigravity',
+          toolName: 'mutate_personal_memory',
+          actionKind: 'write',
+          summary: '写入个人记忆（条目 3 条：低能量日；早晨精力最好；信息流灰区）',
+          snapshotRevision: 45,
+          createdAt: now.subtract(const Duration(days: 1)),
+        ),
+        NationalFocusAiAuditLog(
+          id: 'baseline-audit-legacy',
+          grantId: 'baseline-grant-1',
+          grantLabel: 'Antigravity',
+          toolName: 'mutate_personal_memory',
+          actionKind: 'write',
+          summary: '写入个人记忆（条目 2 条：早晨、晚间作息、低能量、社交后恢复）',
+          snapshotRevision: 45,
+          createdAt: now.subtract(const Duration(days: 1, hours: 2)),
+        ),
+        NationalFocusAiAuditLog(
+          id: 'baseline-audit-4',
+          grantId: 'baseline-grant-1',
+          grantLabel: 'Antigravity',
+          toolName: 'batch_mutate_national_focus',
+          actionKind: 'write',
+          summary: '批量修改国策（3 项）：创建国策卡「频道净化」；更新国策卡「源头取关」；设为根节点「起身离场」',
+          snapshotRevision: 44,
+          createdAt: now.subtract(const Duration(days: 2)),
+        ),
       ];
 
   final List<NationalFocusAiGrant> _grants;
@@ -129,6 +204,7 @@ class _FakeBaselineGrantRepository implements NationalFocusAiGrantRepository {
     Duration? ttl,
     String? agentPreset,
     GrantMemoryAccess memoryAccess = GrantMemoryAccess.none,
+    bool allowQueryToken = false,
   }) => throw UnimplementedError();
 
   @override
@@ -318,23 +394,15 @@ void main() {
     final database = PactaDatabase(NativeDatabase.memory());
     final personalMemory = _FakePersonalMemoryRepository();
     var now = DateTime(2026, 11, 18, 9);
-    final tasks = LocalTaskRepository(
-      database: database,
-      userId: userId,
-      remote: InMemoryTaskRemote(),
-      cloudSyncEnabled: false,
-    );
+    final tasks = LocalTaskRepository(database: database, userId: userId);
     final focus = LocalFocusRepository(
       database: database,
       userId: userId,
-      remote: InMemoryFocusRemote(),
-      cloudSyncEnabled: false,
       now: () => now,
     );
     final tree = LocalNationalFocusRepository(
       database: database,
       userId: userId,
-      cloudSyncEnabled: false,
       // 与其余 fixture 共用同一个注入时钟：国策检查点结算不能落到真实今天。
       now: () => now,
     );
@@ -938,6 +1006,26 @@ void main() {
           );
           await settle();
           await shot('notifications-$suffix');
+          // 系统日历导入来源页：设备权限状态、说明与导入入口。
+          final calendarSources = find.byKey(
+            const Key('open-calendar-sources'),
+          );
+          await reveal(calendarSources);
+          await tester.tap(calendarSources);
+          await settle();
+          await waitFor(
+            find.byType(SystemCalendarImportPage),
+            reason: '点系统日历导入应进入来源页',
+          );
+          await settle();
+          await shot('system-calendar-import-$suffix');
+          Navigator.of(tester.element(find.byType(SystemCalendarImportPage)))
+              .pop();
+          await settle();
+          await waitFor(
+            find.byType(FocusNotificationSettingsPage),
+            reason: '截完系统日历导入应回到设备级设置页',
+          );
           Navigator.of(
             tester.element(find.byType(FocusNotificationSettingsPage)),
           ).pop();
@@ -973,10 +1061,6 @@ void main() {
           final memoryEntry = find.byKey(
             const ValueKey('personal-memory-entry'),
           );
-          await waitFor(
-            find.textContaining('已设置核心摘要'),
-            reason: '入口卡应完成摘要读取并展示核心摘要状态与条目数',
-          );
           await shot('my-open-capabilities-top-$suffix');
           await tester.tap(
             find.byKey(const ValueKey('national-focus-ai-builtin-skills')),
@@ -991,15 +1075,40 @@ void main() {
           await shot('my-open-capabilities-skills-dialog-$suffix');
           await tester.tap(find.text('知道了'));
           await settle();
+          final capabilitiesPage = find.byKey(
+            const ValueKey('national-focus-ai-analysis-page'),
+          );
+          await revealInList(capabilitiesPage, find.text('自建 Agent'));
+          await shot('my-open-capabilities-clients-$suffix');
           await revealInList(
-            find.byKey(const ValueKey('national-focus-ai-analysis-page')),
+            capabilitiesPage,
             find.textContaining('查询失败记录（2025-12-02 至 2026-12-01）'),
           );
-          await shot('my-personal-memory-entry-$suffix');
-          await revealInList(
-            find.byKey(const ValueKey('national-focus-ai-analysis-page')),
-            memoryEntry,
+          await shot('my-open-capabilities-audit-collapsed-$suffix');
+          final memoryWriteLog = find.byKey(
+            const ValueKey('national-focus-ai-audit-baseline-audit-3'),
           );
+          await revealInList(capabilitiesPage, memoryWriteLog);
+          await tester.tap(memoryWriteLog);
+          await settle();
+          await shot('my-open-capabilities-log-expanded-$suffix');
+          await tester.tap(memoryWriteLog);
+          await settle();
+          final legacyMemoryWriteLog = find.byKey(
+            const ValueKey('national-focus-ai-audit-baseline-audit-legacy'),
+          );
+          await revealInList(capabilitiesPage, legacyMemoryWriteLog);
+          await tester.tap(legacyMemoryWriteLog);
+          await settle();
+          await shot('my-open-capabilities-log-legacy-unnumbered-$suffix');
+          await tester.tap(legacyMemoryWriteLog);
+          await settle();
+          await revealInList(capabilitiesPage, memoryEntry);
+          await waitFor(
+            find.textContaining('已设置核心摘要'),
+            reason: '入口卡应完成摘要读取并展示核心摘要状态与条目数',
+          );
+          await shot('my-personal-memory-entry-$suffix');
           await tester.tap(memoryEntry);
           await settle();
           await waitFor(
@@ -1012,6 +1121,39 @@ void main() {
           );
           await settle();
           await shot('personal-memory-populated-$suffix');
+
+          final coreSummaryCard = find.byKey(
+            const ValueKey('personal-memory-core-summary'),
+          );
+          await revealInList(
+            find.byKey(const ValueKey('personal-memory-page')),
+            coreSummaryCard,
+          );
+          await tester.tap(coreSummaryCard);
+          await settle();
+          await waitFor(
+            find.byKey(const ValueKey('personal-memory-core-summary-field')),
+            reason: '点核心摘要卡应进入编辑页',
+          );
+          expect(
+            find.byKey(const ValueKey('personal-memory-save')),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(const ValueKey('personal-memory-core-summary-count')),
+            findsOneWidget,
+          );
+          await shot('core-summary-editor-$suffix');
+          Navigator.of(
+            tester.element(
+              find.byKey(const ValueKey('personal-memory-core-summary-field')),
+            ),
+          ).pop();
+          await settle();
+          await waitUntilLoaded(
+            find.byKey(const ValueKey('personal-memory-core-summary')),
+            reason: '返回《个人记忆》后应重新展示核心摘要',
+          );
 
           // 顶栏「历史版本」：列表 → 首条版本的只读预览，逐屏截图后原路返回。
           await tester.tap(
@@ -1141,6 +1283,10 @@ void main() {
           await waitFor(find.text('确认删除'), reason: '删除前应出现确认对话框');
           await tester.tap(find.text('确认删除'));
           await settle();
+          await revealInList(
+            find.byKey(const ValueKey('personal-memory-entry-editor')),
+            find.textContaining('删除条目需要联网'),
+          );
           await waitFor(
             find.textContaining('删除条目需要联网'),
             reason: '离线删除失败应在编辑页保留并提示',
@@ -1382,6 +1528,12 @@ void main() {
               reason: '复位到默认的置顶目标页签',
             );
           }
+          // 日期详情：有效专注与只读安排两块 tonal 容器。
+          await reveal(
+            find.byKey(const ValueKey('board-focus-day-duration-panel')),
+          );
+          await settle();
+          await shot('board-day-detail-$suffix');
           await scrollToTop(
             find.byKey(const ValueKey('board-focus-national-card')),
           );

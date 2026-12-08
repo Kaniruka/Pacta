@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  check:
+  tooling:
     # Matches the currently validated native SQLite test platform.
     runs-on: windows-latest
     timeout-minutes: 30
@@ -55,7 +55,17 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
-      - run: node --test supabase/functions/national-focus-mcp/handler.test.ts supabase/functions/national-focus-mcp/history.test.ts supabase/functions/national-focus-mcp/card_edits.test.ts
+      - run: python scripts/check_all.py --mcp-tests-only
+
+  flutter:
+    # Kept separate so a tooling failure cannot hide analyzer/test results.
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, Node 24
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0, Node 24
+        with:
+          python-version: '3.x'
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.47.2'
@@ -64,6 +74,7 @@ jobs:
       - run: python scripts/fetch_misans.py
       - run: flutter pub get
       # Formatting drift fails before the analyzer, so review diffs stay mechanical.
-      - run: dart format --output=none --set-exit-if-changed lib test integration_test test_driver
+      - run: dart format --output=none --set-exit-if-changed lib test integration_test test_driver tool
       - run: flutter analyze
+      - run: dart run tool/check_dart_guardrails.dart
       - run: flutter test

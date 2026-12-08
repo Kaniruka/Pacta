@@ -4,26 +4,27 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import '../auth/auth_repository.dart';
 import '../auth/supabase_auth_repository.dart';
 import '../auth/user_lifecycle.dart';
-import '../calendar/calendar_repository.dart';
 import '../focus/chain_signals_repository.dart';
 import '../focus/focus_repository.dart';
-import '../focus/focus_time_zones.dart';
-import '../national_focus/national_focus_ai_access.dart';
 import '../national_focus/national_focus_repository.dart';
 import '../notifications/focus_notification_service.dart';
+import '../notifications/notification_delivery.dart';
 import '../notifications/schedule_reminder_plan.dart';
+import '../open_capabilities/open_capabilities_access.dart';
 import '../personal_memory/personal_memory_repository.dart';
-import '../profile/account_time_zone.dart';
 import '../profile/avatar_picker.dart';
 import '../profile/profile_overview.dart';
 import '../profile/profile_repository.dart';
 import '../schedules/schedule_repository.dart';
+import '../schedules/system_calendar/system_calendar_repository.dart';
 import '../sync/cloud_auto_upload.dart';
 import '../sync/cloud_auto_upload_preference.dart';
 import '../sync/cloud_auto_upload_queue.dart';
 import '../sync/cloud_snapshot_repository.dart';
 import '../sync/cloud_version_check.dart';
 import '../tasks/task_repository.dart';
+import '../time/account_time_zone.dart';
+import '../time/pacta_time_zones.dart';
 
 final _authUserIdChangesProvider = StreamProvider<String?>((ref) {
   final auth = ref.watch(authRepositoryProvider);
@@ -67,21 +68,16 @@ final cloudVersionCheckProvider = Provider.autoDispose<CloudVersionCheck?>((
   final lifecycle = ref.watch(userLifecycleStatusRepositoryProvider);
   final auth = ref.watch(authRepositoryProvider);
   final userId = repository.userId;
+  final gate = CloudAccessGate(
+    userId: userId,
+    auth: auth,
+    lifecycle: lifecycle,
+  );
   final check = CloudVersionCheck(
     repository: repository,
     now: ref.watch(cloudCheckClockProvider),
-    canAccess: () async {
-      if (auth.currentUserId != userId) return false;
-      final status = await lifecycle.refresh();
-      return auth.currentUserId == userId && !status.isSuspended;
-    },
-    isAccessible: () async {
-      if (auth.currentUserId != userId) return false;
-      final status = await lifecycle.readCachedStatus();
-      return auth.currentUserId == userId &&
-          status != null &&
-          !status.isSuspended;
-    },
+    canAccess: gate.canAccess,
+    isAccessible: gate.isAccessible,
   );
   ref.onDispose(check.dispose);
   return check;
@@ -103,6 +99,11 @@ final cloudAutoUploadCoordinatorProvider =
       final lifecycle = ref.watch(userLifecycleStatusRepositoryProvider);
       final auth = ref.watch(authRepositoryProvider);
       final userId = repository.userId;
+      final gate = CloudAccessGate(
+        userId: userId,
+        auth: auth,
+        lifecycle: lifecycle,
+      );
       final coordinator = CloudAutoUploadCoordinator(
         userId: userId,
         repository: repository,
@@ -110,18 +111,8 @@ final cloudAutoUploadCoordinatorProvider =
         queueStore: ref.watch(cloudAutoUploadQueueStoreProvider),
         versionCheck: ref.watch(cloudVersionCheckProvider),
         now: ref.watch(cloudCheckClockProvider),
-        canAccess: () async {
-          if (auth.currentUserId != userId) return false;
-          final status = await lifecycle.refresh();
-          return auth.currentUserId == userId && !status.isSuspended;
-        },
-        isAccessible: () async {
-          if (auth.currentUserId != userId) return false;
-          final status = await lifecycle.readCachedStatus();
-          return auth.currentUserId == userId &&
-              status != null &&
-              !status.isSuspended;
-        },
+        canAccess: gate.canAccess,
+        isAccessible: gate.isAccessible,
       );
       ref.onDispose(coordinator.dispose);
       return coordinator;
@@ -164,7 +155,7 @@ final deviceTimeZoneIdReaderProvider = Provider<Future<String?> Function()>(
 Future<String?> readDeviceTimeZoneId() async {
   try {
     final zone = await FlutterTimezone.getLocalTimezone();
-    return FocusTimeZones.contains(zone.identifier) ? zone.identifier : null;
+    return PactaTimeZones.contains(zone.identifier) ? zone.identifier : null;
   } catch (_) {
     return null;
   }
@@ -206,10 +197,14 @@ final personalMemoryRepositoryProvider =
 final userPurgeCleanupRepositoryProvider =
     Provider<UserPurgeCleanupRepository?>((ref) => null);
 
+/// The real service; a fixture overrides it. The default has no platform behind
+/// it, so every notification action is a safe no-op instead of a second class.
 final focusNotificationServiceProvider = Provider<FocusNotificationService>((
   ref,
 ) {
-  return DisabledFocusNotificationService();
+  return FocusNotificationService(
+    deliveryAdapter: const NoopNotificationDeliveryAdapter(),
+  );
 });
 
 /// Opens one ordinary schedule reminder.
@@ -262,19 +257,18 @@ final nationalFocusRepositoryProvider =
     });
 
 final calendarRepositoryFactoryProvider =
-    Provider<CalendarRepository Function(String userId)>((ref) {
-      return (_) => const UnavailableCalendarRepository();
+    Provider<SystemCalendarImportRepository Function(String userId)>((ref) {
+      return (_) => const UnavailableSystemCalendarImportRepository();
     });
 
-final calendarRepositoryProvider = Provider.autoDispose<CalendarRepository>((
-  ref,
-) {
-  final userId = ref.watch(authUserIdProvider);
-  if (userId == null) return const UnavailableCalendarRepository();
-  final repository = ref.watch(calendarRepositoryFactoryProvider)(userId);
-  ref.onDispose(repository.dispose);
-  return repository;
-});
+final calendarRepositoryProvider =
+    Provider.autoDispose<SystemCalendarImportRepository>((ref) {
+      final userId = ref.watch(authUserIdProvider);
+      if (userId == null) {
+        return const UnavailableSystemCalendarImportRepository();
+      }
+      return ref.watch(calendarRepositoryFactoryProvider)(userId);
+    });
 
 final scheduleRepositoryFactoryProvider =
     Provider<ScheduleRepository Function(String userId)>((ref) {
@@ -316,4 +310,54 @@ Future<String> resolveAccountDisplayTimeZoneId(
 ) async {
   final profile = await profileRepository.getProfile();
   return AccountTimeZones.effectiveId(profile.displayTimeZoneId);
+}
+
+/// 当前账号的显示时区；未设置或读不到时为 null，调用方回退设备本地时间。
+///
+/// 纯显示层：不参与倒计时计算，也不写回任何偏好。
+Future<String?> readAccountDisplayTimeZone(WidgetRef ref) async {
+  try {
+    final zoneId = (await ref.read(profileRepositoryProvider).getProfile())
+        .displayTimeZoneId;
+    return zoneId != null && AccountTimeZones.isKnown(zoneId) ? zoneId : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Decides whether a cloud module may still act for [userId].
+///
+/// One gate serves version inspection, automatic upload and manual transfer, so
+/// every path agrees on what "the account may touch the cloud" means. Both
+/// checks re-read the account identity after the lifecycle read: an account
+/// switch that lands mid-read denies access instead of letting the previous
+/// account's work continue.
+///
+/// [canAccess] refreshes lifecycle state before work that writes or reads cloud
+/// data; [isAccessible] trusts the cached state for background scheduling that
+/// must not wait on the network.
+class CloudAccessGate {
+  const CloudAccessGate({
+    required this.userId,
+    required this.auth,
+    required this.lifecycle,
+  });
+
+  final String userId;
+  final AuthRepository auth;
+  final UserLifecycleStatusRepository lifecycle;
+
+  Future<bool> canAccess() async {
+    if (auth.currentUserId != userId) return false;
+    final status = await lifecycle.refresh();
+    return auth.currentUserId == userId && !status.isSuspended;
+  }
+
+  Future<bool> isAccessible() async {
+    if (auth.currentUserId != userId) return false;
+    final status = await lifecycle.readCachedStatus();
+    return auth.currentUserId == userId &&
+        status != null &&
+        !status.isSuspended;
+  }
 }
