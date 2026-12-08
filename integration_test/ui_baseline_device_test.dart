@@ -1507,6 +1507,12 @@ void main() {
               reason: '复位到默认的置顶目标页签',
             );
           }
+          // 日期详情：有效专注与只读安排两块 tonal 容器。
+          await reveal(
+            find.byKey(const ValueKey('board-focus-day-duration-panel')),
+          );
+          await settle();
+          await shot('board-day-detail-$suffix');
           await scrollToTop(
             find.byKey(const ValueKey('board-focus-national-card')),
           );

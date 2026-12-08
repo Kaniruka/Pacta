@@ -2,14 +2,18 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pacta/src/board/board_calendar_controller.dart';
 import 'package:pacta/src/board/focus_national_calendar_card.dart';
 import 'package:pacta/src/focus/focus_chain_page.dart' show FocusHistoryPage;
 import 'package:pacta/src/focus/focus_models.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
+import 'package:pacta/src/profile/profile_models.dart';
+import 'package:pacta/src/profile/profile_repository.dart';
 import 'package:pacta/src/schedules/schedule_models.dart';
 import 'package:pacta/src/schedules/schedule_repository.dart';
+import 'package:pacta/src/tasks/task_repository.dart';
 import 'package:pacta/src/theme/pacta_calendar_colors.dart';
 import 'package:pacta/src/theme/pacta_spacing.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
@@ -23,6 +27,70 @@ import 'package:pacta/src/ui/pacta_grouped_list.dart';
 const _zone = 'Asia/Shanghai';
 
 DateTime get _now => DateTime(2026, 11, 12, 10);
+
+class _ZoneProfileRepository extends UnavailableProfileRepository {
+  const _ZoneProfileRepository(this.zoneId);
+
+  final String? zoneId;
+
+  @override
+  Stream<ProfileAccount> watchProfile() => zoneId == null
+      ? const Stream<ProfileAccount>.empty()
+      : Stream.value(
+          ProfileAccount(userId: 'board-user', displayTimeZoneId: zoneId),
+        );
+}
+
+BoardCalendarController _controllerFor(
+  FocusRepository focus,
+  NationalFocusRepository national, {
+  ScheduleRepository? schedules,
+  String? displayTimeZoneId = _zone,
+  DateTime? initialMonth,
+}) {
+  final controller = BoardCalendarController(
+    profileRepository: _ZoneProfileRepository(displayTimeZoneId),
+    taskRepository: const UnavailableTaskRepository(),
+    focusRepository: focus,
+    nationalFocusRepository: national,
+    scheduleRepository: schedules,
+    now: () => _now,
+    initialMonth: initialMonth,
+  );
+  return controller;
+}
+
+class _BoardCardHost extends StatefulWidget {
+  const _BoardCardHost({required this.controller, required this.builder});
+
+  final BoardCalendarController controller;
+  final Widget Function(BoardCalendarController controller) builder;
+
+  @override
+  State<_BoardCardHost> createState() => _BoardCardHostState();
+}
+
+class _BoardCardHostState extends State<_BoardCardHost> {
+  late BoardCalendarController _controller = widget.controller;
+
+  @override
+  void didUpdateWidget(covariant _BoardCardHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.dispose();
+      _controller = widget.controller;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(_controller);
+}
 
 class _Harness {
   _Harness({
@@ -58,15 +126,19 @@ class _Harness {
         body: SingleChildScrollView(
           child: SizedBox(
             width: width,
-            child: FocusNationalCalendarCard(
-              focusRepository: focus,
-              nationalFocusRepository: national,
-              scheduleRepository: schedules,
-              displayTimeZoneId: displayTimeZoneId,
-              now: () => _now,
-              onOpenNationalFocus: () => openedTree += 1,
-              onRetryProjection: () => retries += 1,
-              onOpenPlanDay: (day) => openedPlanDay = day,
+            child: _BoardCardHost(
+              controller: _controllerFor(
+                focus,
+                national,
+                schedules: schedules,
+                displayTimeZoneId: displayTimeZoneId,
+              ),
+              builder: (controller) => FocusNationalCalendarCard(
+                controller: controller,
+                onOpenNationalFocus: () => openedTree += 1,
+                onRetryProjection: () => retries += 1,
+                onOpenPlanDay: (day) => openedPlanDay = day,
+              ),
             ),
           ),
         ),
@@ -575,13 +647,16 @@ void main() {
           body: SingleChildScrollView(
             child: SizedBox(
               width: 420,
-              child: FocusNationalCalendarCard(
-                focusRepository: focus,
-                nationalFocusRepository: _FailingNationalFocusRepository(),
-                displayTimeZoneId: _zone,
-                now: () => _now,
-                onOpenNationalFocus: () {},
-                onRetryProjection: () {},
+              child: _BoardCardHost(
+                controller: _controllerFor(
+                  focus,
+                  _FailingNationalFocusRepository(),
+                ),
+                builder: (controller) => FocusNationalCalendarCard(
+                  controller: controller,
+                  onOpenNationalFocus: () {},
+                  onRetryProjection: () {},
+                ),
               ),
             ),
           ),
@@ -618,13 +693,13 @@ void main() {
           body: SingleChildScrollView(
             child: SizedBox(
               width: 420,
-              child: FocusNationalCalendarCard(
-                focusRepository: focus,
-                nationalFocusRepository: pending,
-                displayTimeZoneId: _zone,
-                now: () => _now,
-                onOpenNationalFocus: () {},
-                onRetryProjection: () {},
+              child: _BoardCardHost(
+                controller: _controllerFor(focus, pending),
+                builder: (controller) => FocusNationalCalendarCard(
+                  controller: controller,
+                  onOpenNationalFocus: () {},
+                  onRetryProjection: () {},
+                ),
               ),
             ),
           ),
@@ -679,13 +754,13 @@ void main() {
         body: SingleChildScrollView(
           child: SizedBox(
             width: 420,
-            child: FocusNationalCalendarCard(
-              focusRepository: focus,
-              nationalFocusRepository: national,
-              displayTimeZoneId: _zone,
-              now: () => _now,
-              onOpenNationalFocus: () {},
-              onRetryProjection: () {},
+            child: _BoardCardHost(
+              controller: _controllerFor(focus, national),
+              builder: (controller) => FocusNationalCalendarCard(
+                controller: controller,
+                onOpenNationalFocus: () {},
+                onRetryProjection: () {},
+              ),
             ),
           ),
         ),

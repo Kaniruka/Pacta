@@ -11,7 +11,6 @@ import '../national_focus/national_focus_models.dart';
 import '../national_focus/national_focus_repository.dart';
 import '../national_focus/national_focus_tree_page.dart';
 import '../profile/account_time_zone.dart';
-import '../profile/profile_models.dart';
 import '../profile/profile_repository.dart';
 import '../schedules/schedule_repository.dart';
 import '../tasks/task_models.dart';
@@ -20,6 +19,7 @@ import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../ui/pacta_hold_action_reorder.dart';
 import '../ui/pacta_page_header.dart';
+import 'board_calendar_controller.dart';
 import 'board_pinned_goal_actions.dart';
 import 'focus_national_calendar_card.dart';
 
@@ -154,13 +154,52 @@ class BoardPage extends ConsumerStatefulWidget {
 }
 
 class _BoardPageState extends ConsumerState<BoardPage> {
-  /// 重试只换订阅：递增代次让带 key 的 StreamBuilder 换元素，旧的读取随元素
-  /// 释放，重新订阅一次当前仓储与时区。它不写任何数据，也不改仓储实例。
+  /// 重试只换控制器：新代次重新订阅当前仓储与时区。它不写任何数据，
+  /// 也不改仓储实例。
   var _projectionGeneration = 0;
+  BoardCalendarController? _controller;
+  Object? _controllerKey;
 
   void _retryProjection() {
     if (!mounted) return;
     setState(() => _projectionGeneration += 1);
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  BoardCalendarController _controllerFor({
+    required ProfileRepository profileRepository,
+    required TaskRepository taskRepository,
+    required FocusRepository focusRepository,
+    required NationalFocusRepository nationalFocusRepository,
+    required ScheduleRepository scheduleRepository,
+  }) {
+    final key = (
+      profileRepository,
+      taskRepository,
+      focusRepository,
+      nationalFocusRepository,
+      scheduleRepository,
+      _projectionGeneration,
+    );
+    final existing = _controller;
+    if (existing != null && key == _controllerKey) return existing;
+    existing?.dispose();
+    final controller = BoardCalendarController(
+      profileRepository: profileRepository,
+      taskRepository: taskRepository,
+      focusRepository: focusRepository,
+      nationalFocusRepository: nationalFocusRepository,
+      scheduleRepository: scheduleRepository,
+      now: ref.read(displayClockProvider),
+    );
+    _controller = controller;
+    _controllerKey = key;
+    return controller;
   }
 
   @override
@@ -170,247 +209,53 @@ class _BoardPageState extends ConsumerState<BoardPage> {
     final nationalFocusRepository = ref.watch(nationalFocusRepositoryProvider);
     final scheduleRepository = ref.watch(scheduleRepositoryProvider);
     final profileRepository = ref.watch(profileRepositoryProvider);
-    // 看板是只读投影：一个（资料, 目标, 专注仓储 + 重试代次）对应一次显式订阅，
-    // 身份一变就换 key，旧状态连同订阅一起释放；因此上一账号/上一时区的数字
-    // 不会留在屏上，也不需要通用回放层。读取失败交给状态里可见的错误与重试。
-    return _BoardProjectionScope(
-      key: ValueKey<Object>((
-        'board-projection',
-        profileRepository,
-        taskRepository,
-        focusRepository,
-        _projectionGeneration,
-      )),
+    // 看板是只读投影：一个（资料, 目标, 专注, 国策, 安排仓储 + 重试代次）对应
+    // 一台控制器，身份一变就换实例，旧订阅随控制器释放；因此上一账号/上一
+    // 时区的数字不会留在屏上，也不需要通用回放层。读取失败交给状态里可见的
+    // 错误与重试。
+    final controller = _controllerFor(
       profileRepository: profileRepository,
       taskRepository: taskRepository,
-      builder: (context, projection) => _BoardContent(
-        displayTimeZoneId: projection.displayTimeZoneId,
-        checkpointTimeZoneId: projection.checkpointTimeZoneId,
-        zoneResolved: projection.zoneResolved,
-        now: ref.read(displayClockProvider),
-        repository: taskRepository,
-        focusRepository: focusRepository,
-        nationalFocusRepository: nationalFocusRepository,
-        scheduleRepository: scheduleRepository,
-        onOpenNationalFocus: widget.onOpenNationalFocus,
-        onOpenPlan: widget.onOpenPlan,
-        onOpenPlanDay: widget.onOpenPlanDay,
-        goals: projection.goals,
-        accountFailed: projection.accountFailed,
-        goalsFailed: projection.goalsFailed,
-        onRetryProjection: _retryProjection,
-      ),
+      focusRepository: focusRepository,
+      nationalFocusRepository: nationalFocusRepository,
+      scheduleRepository: scheduleRepository,
     );
-  }
-}
-
-/// 看板一次读取的结果：账号时区门禁、目标与失败标记。
-///
-/// 专注月投影不再由看板订阅：融合卡片拿到 [zoneResolved] 与账号时区后
-/// 自己按展示月份查询，因此换仓储/换时区时旧数字不会留在屏上。
-class _BoardProjection {
-  const _BoardProjection({
-    required this.displayTimeZoneId,
-    required this.checkpointTimeZoneId,
-    required this.zoneResolved,
-    required this.goals,
-    required this.accountFailed,
-    required this.goalsFailed,
-  });
-
-  final String displayTimeZoneId;
-  final String checkpointTimeZoneId;
-
-  /// 账号时区是否已经解析（首次值或首次错误都算解析完成）。
-  ///
-  /// 为 false 时看板不发起任何专注投影查询，也不画兜底 UTC 的数字。
-  final bool zoneResolved;
-
-  final List<Goal> goals;
-
-  /// 账号资料读取失败：时区按统一兜底值显示，但屏幕必须说明这一点。
-  final bool accountFailed;
-
-  /// 目标列表读取失败：不能渲染成"还没有置顶目标"。
-  final bool goalsFailed;
-}
-
-/// 看板的只读订阅宿主。
-///
-/// 身份由外层 key 决定：仓储或重试代次一变就是新的 State，旧订阅随
-/// [dispose] 一起取消。这里不缓存旧快照——换时区时先清空投影再订阅，所以
-/// 屏上不会出现上一个账号/时区的数字，也不需要一层通用回放流；读取失败
-/// 以可见标记上报，重试只是换 key 重新订阅，不写任何数据。
-class _BoardProjectionScope extends StatefulWidget {
-  const _BoardProjectionScope({
-    super.key,
-    required this.profileRepository,
-    required this.taskRepository,
-    required this.builder,
-  });
-
-  final ProfileRepository profileRepository;
-  final TaskRepository taskRepository;
-  final Widget Function(BuildContext context, _BoardProjection projection)
-  builder;
-
-  @override
-  State<_BoardProjectionScope> createState() => _BoardProjectionScopeState();
-}
-
-class _BoardProjectionScopeState extends State<_BoardProjectionScope> {
-  StreamSubscription<ProfileAccount>? _profileSubscription;
-  StreamSubscription<List<Goal>>? _goalsSubscription;
-  String _displayTimeZoneId = AccountTimeZones.fallbackId;
-  String _checkpointTimeZoneId =
-      AccountTimeZones.defaultNationalFocusTimeZoneId;
-  List<Goal> _goals = const [];
-  bool _accountFailed = false;
-  bool _goalsFailed = false;
-  bool _hasBuilt = false;
-
-  /// Whether the account profile produced its first value or error.
-  ///
-  /// Until then the display zone is unknown, and querying the projection with
-  /// the fallback zone would paint UTC-allocated bars before the account's own
-  /// zone arrives. The board waits instead of showing a number it cannot stand
-  /// behind.
-  bool _profileResolved = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _subscribeProfile();
-    _subscribeGoals();
-  }
-
-  @override
-  void dispose() {
-    unawaited(_profileSubscription?.cancel());
-    unawaited(_goalsSubscription?.cancel());
-    super.dispose();
-  }
-
-  /// 首帧之前的同步事件直接改字段，避免在挂载途中 setState。
-  void _apply(VoidCallback change) {
-    if (!mounted) return;
-    if (_hasBuilt) {
-      setState(change);
-    } else {
-      change();
-    }
-  }
-
-  void _subscribeProfile() {
-    _profileSubscription = widget.profileRepository.watchProfile().listen(
-      (profile) {
-        final nextZone = AccountTimeZones.effectiveId(
-          profile.displayTimeZoneId,
-        );
-        final nextCheckpointZone = AccountTimeZones.checkpointTimeZoneId(
-          profile.displayTimeZoneId,
-        );
-        _apply(() {
-          _accountFailed = false;
-          _profileResolved = true;
-          // 换时区时只更新门禁与账号时区：融合卡片以 (时区, 月份) 为订阅
-          // 身份，自己丢弃上一个时区的投影，屏上不会出现旧数字。
-          _displayTimeZoneId = nextZone;
-          _checkpointTimeZoneId = nextCheckpointZone;
-        });
-      },
-      onError: (Object error, StackTrace stackTrace) {
-        _apply(() {
-          _accountFailed = true;
-          _profileResolved = true;
-        });
-      },
-    );
-  }
-
-  void _subscribeGoals() {
-    _goalsSubscription = widget.taskRepository.watchGoals().listen(
-      (goals) => _apply(() {
-        _goals = goals;
-        _goalsFailed = false;
-      }),
-      onError: (Object error, StackTrace stackTrace) {
-        _apply(() {
-          _goals = const [];
-          _goalsFailed = true;
-        });
-      },
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    _hasBuilt = true;
-    return widget.builder(
-      context,
-      _BoardProjection(
-        displayTimeZoneId: _displayTimeZoneId,
-        checkpointTimeZoneId: _checkpointTimeZoneId,
-        zoneResolved: _profileResolved,
-        goals: _goals,
-        accountFailed: _accountFailed,
-        goalsFailed: _goalsFailed,
-      ),
+    return _BoardContent(
+      controller: controller,
+      onOpenNationalFocus: widget.onOpenNationalFocus,
+      onOpenPlan: widget.onOpenPlan,
+      onOpenPlanDay: widget.onOpenPlanDay,
+      onRetryProjection: _retryProjection,
     );
   }
 }
 
 class _BoardContent extends StatelessWidget {
   const _BoardContent({
-    required this.displayTimeZoneId,
-    required this.checkpointTimeZoneId,
-    required this.zoneResolved,
-    required this.now,
-    required this.repository,
-    required this.focusRepository,
-    required this.nationalFocusRepository,
-    required this.scheduleRepository,
+    required this.controller,
     required this.onOpenNationalFocus,
     required this.onOpenPlan,
     required this.onOpenPlanDay,
-    required this.goals,
-    required this.accountFailed,
-    required this.goalsFailed,
     required this.onRetryProjection,
   });
 
-  final String displayTimeZoneId;
-  final String checkpointTimeZoneId;
-
-  /// 账号时区是否已解析；未解析时融合卡片不查询、也不画兜底数字。
-  final bool zoneResolved;
-
-  /// Shared display clock: the board's "today" must be the same day the Plan
-  /// calendar starts on, so an injected clock fixes both surfaces at once.
-  final DateTime Function() now;
-  final TaskRepository repository;
-  final FocusRepository focusRepository;
-  final NationalFocusRepository nationalFocusRepository;
-  final ScheduleRepository scheduleRepository;
+  final BoardCalendarController controller;
   final VoidCallback onOpenNationalFocus;
   final VoidCallback onOpenPlan;
   final ValueChanged<DateTime>? onOpenPlanDay;
-  final List<Goal> goals;
-
-  /// 账号资料读取失败：时区退回统一兜底值，卡片里要说明这一点。
-  final bool accountFailed;
-
-  /// 目标列表读取失败；同样不能静默显示成"没有置顶目标"。
-  final bool goalsFailed;
-
   final VoidCallback onRetryProjection;
 
   @override
   Widget build(BuildContext context) {
-    final pinned = [
-      for (final goal in goals)
-        if (goal.isPinned) goal,
-    ];
+    final state = controller.state;
+    final pinned = state.pinnedGoals;
+    final displayTimeZoneId = state.zoneResolved
+        ? state.displayTimeZoneId ?? AccountTimeZones.fallbackId
+        : AccountTimeZones.fallbackId;
+    final checkpointTimeZoneId = state.zoneResolved
+        ? state.checkpointTimeZoneId ??
+              AccountTimeZones.defaultNationalFocusTimeZoneId
+        : AccountTimeZones.defaultNationalFocusTimeZoneId;
     final gutter = PactaSpacing.gutterFor(MediaQuery.sizeOf(context).width);
     final header = PactaPageHeader(
       title: '看板',
@@ -423,13 +268,13 @@ class _BoardContent extends StatelessWidget {
     // 宽屏左栏的置顶摘要：没有置顶、也没有读取失败时，整块「置顶目标」
     // 标题、「管理」入口与空卡片都不存在，融合卡直接贴着页头。单栏不用
     // 这个区块——置顶目标并进了融合卡顶槽的胶囊切换。
-    final showPinnedSection = pinned.isNotEmpty || goalsFailed;
+    final showPinnedSection = pinned.isNotEmpty || state.goalsFailed;
     final pinnedSection = showPinnedSection
         ? _PinnedGoalSummarySection(
-            repository: repository,
+            repository: controller.taskRepository,
             goals: pinned,
             onOpenPlan: onOpenPlan,
-            failed: goalsFailed,
+            failed: state.goalsFailed,
             onRetry: onRetryProjection,
           )
         : null;
@@ -439,11 +284,11 @@ class _BoardContent extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _FocusClockReviewPrompt(
-          repository: focusRepository,
+          repository: controller.focusRepository,
           displayTimeZoneId: displayTimeZoneId,
         ),
         _FailureReviewPrompt(
-          repository: nationalFocusRepository,
+          repository: controller.nationalFocusRepository,
           displayTimeZoneId: displayTimeZoneId,
           checkpointTimeZoneId: checkpointTimeZoneId,
         ),
@@ -461,18 +306,10 @@ class _BoardContent extends StatelessWidget {
         // 单栏：置顶目标并进顶槽，不再压出一块独立超高区块，热力月历因此
         // 仍高居首屏；宽屏：左栏保留独立置顶摘要，右栏融合卡不重复渲染。
         final fusedCard = FocusNationalCalendarCard(
-          focusRepository: focusRepository,
-          nationalFocusRepository: nationalFocusRepository,
-          scheduleRepository: scheduleRepository,
-          displayTimeZoneId: zoneResolved ? displayTimeZoneId : null,
-          checkpointTimeZoneId: zoneResolved ? checkpointTimeZoneId : null,
-          now: now,
-          accountFailed: accountFailed,
+          controller: controller,
+          showPinnedSlot: !twoColumn,
           onOpenNationalFocus: onOpenNationalFocus,
           onRetryProjection: onRetryProjection,
-          pinnedGoals: twoColumn ? const <Goal>[] : pinned,
-          pinnedGoalsFailed: !twoColumn && goalsFailed,
-          goalRepository: twoColumn ? null : repository,
           onOpenPlan: onOpenPlan,
           onOpenPlanDay: onOpenPlanDay,
         );

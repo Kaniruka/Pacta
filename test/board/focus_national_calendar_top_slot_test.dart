@@ -5,11 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/src/auth/user_lifecycle.dart';
+import 'package:pacta/src/board/board_calendar_controller.dart';
 import 'package:pacta/src/board/focus_national_calendar_card.dart';
 import 'package:pacta/src/focus/focus_models.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
+import 'package:pacta/src/profile/profile_models.dart';
+import 'package:pacta/src/profile/profile_repository.dart';
 import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
 import 'package:pacta/src/theme/pacta_spacing.dart';
@@ -29,6 +32,64 @@ DateTime get _now => DateTime(2026, 11, 12, 10);
 const _statusTab = ValueKey('board-top-slot-status');
 const _pinnedTab = ValueKey('board-top-slot-pinned');
 
+class _ZoneProfileRepository extends UnavailableProfileRepository {
+  const _ZoneProfileRepository();
+
+  @override
+  Stream<ProfileAccount> watchProfile() => Stream.value(
+    const ProfileAccount(userId: 'board-user', displayTimeZoneId: _zone),
+  );
+}
+
+BoardCalendarController _controllerFor(
+  FocusRepository focus,
+  NationalFocusRepository national, {
+  required TaskRepository taskRepository,
+  DateTime? initialMonth,
+}) {
+  final controller = BoardCalendarController(
+    profileRepository: const _ZoneProfileRepository(),
+    taskRepository: taskRepository,
+    focusRepository: focus,
+    nationalFocusRepository: national,
+    now: () => _now,
+    initialMonth: initialMonth,
+  );
+  return controller;
+}
+
+class _BoardCardHost extends StatefulWidget {
+  const _BoardCardHost({required this.controller, required this.builder});
+
+  final BoardCalendarController controller;
+  final Widget Function(BoardCalendarController controller) builder;
+
+  @override
+  State<_BoardCardHost> createState() => _BoardCardHostState();
+}
+
+class _BoardCardHostState extends State<_BoardCardHost> {
+  late BoardCalendarController _controller = widget.controller;
+
+  @override
+  void didUpdateWidget(covariant _BoardCardHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.dispose();
+      _controller = widget.controller;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(_controller);
+}
+
 class _Harness {
   _Harness({
     this.cards = const [],
@@ -42,7 +103,7 @@ class _Harness {
          failing: failingCards,
        ),
        focus = _FakeFocusRepository(),
-       tasks = _FakeTaskRepository(pinned);
+       tasks = _FakeTaskRepository(pinned, goalsFailed: goalsFailed);
 
   final List<NationalFocusCard> cards;
   final List<NationalFocusFailure> failures;
@@ -58,31 +119,30 @@ class _Harness {
   var retries = 0;
 
   Widget build({
-    List<Goal>? pinnedGoals,
-    bool? pinnedGoalsFailed,
     double width = 420,
     bool readOnlyPinned = false,
     DateTime? initialMonth,
   }) {
-    final goals = pinnedGoals ?? pinned;
     return MaterialApp(
       theme: pactaTheme(Brightness.light),
       home: Scaffold(
         body: SingleChildScrollView(
           child: SizedBox(
             width: width,
-            child: FocusNationalCalendarCard(
-              focusRepository: focus,
-              nationalFocusRepository: national,
-              displayTimeZoneId: _zone,
-              now: () => _now,
-              onOpenNationalFocus: () => openedTree += 1,
-              onRetryProjection: () => retries += 1,
-              pinnedGoals: goals,
-              pinnedGoalsFailed: pinnedGoalsFailed ?? goalsFailed,
-              initialMonth: initialMonth,
-              goalRepository: readOnlyPinned ? null : tasks,
-              onOpenPlan: () => openedPlan += 1,
+            child: _BoardCardHost(
+              controller: _controllerFor(
+                focus,
+                national,
+                taskRepository: tasks,
+                initialMonth: initialMonth,
+              ),
+              builder: (controller) => FocusNationalCalendarCard(
+                controller: controller,
+                allowPinnedGoalActions: !readOnlyPinned,
+                onOpenNationalFocus: () => openedTree += 1,
+                onRetryProjection: () => retries += 1,
+                onOpenPlan: () => openedPlan += 1,
+              ),
             ),
           ),
         ),
@@ -569,13 +629,17 @@ void main() {
           body: SingleChildScrollView(
             child: SizedBox(
               width: 420,
-              child: FocusNationalCalendarCard(
-                focusRepository: harness.focus,
-                nationalFocusRepository: _FailingFailuresRepository(),
-                displayTimeZoneId: _zone,
-                now: () => _now,
-                onOpenNationalFocus: () {},
-                onRetryProjection: () {},
+              child: _BoardCardHost(
+                controller: _controllerFor(
+                  harness.focus,
+                  _FailingFailuresRepository(),
+                  taskRepository: harness.tasks,
+                ),
+                builder: (controller) => FocusNationalCalendarCard(
+                  controller: controller,
+                  onOpenNationalFocus: () {},
+                  onRetryProjection: () {},
+                ),
               ),
             ),
           ),
@@ -1124,9 +1188,10 @@ class _FailingFailuresRepository extends UnavailableNationalFocusRepository {
 }
 
 class _FakeTaskRepository extends UnavailableTaskRepository {
-  _FakeTaskRepository(this.pinned);
+  _FakeTaskRepository(this.pinned, {this.goalsFailed = false});
 
   final List<Goal> pinned;
+  final bool goalsFailed;
   final reordered = <List<String>>[];
   final unpinned = <String>[];
 
@@ -1134,8 +1199,9 @@ class _FakeTaskRepository extends UnavailableTaskRepository {
   Object? writeError;
 
   @override
-  Stream<List<Goal>> watchGoals({bool includeDeleted = false}) =>
-      Stream.value(pinned);
+  Stream<List<Goal>> watchGoals({bool includeDeleted = false}) => goalsFailed
+      ? Stream.error(StateError('goals failed'))
+      : Stream.value(pinned);
 
   @override
   Future<void> reorderPinnedGoals(List<String> orderedGoalIds) async {

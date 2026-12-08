@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/main.dart';
+import 'package:pacta/src/board/board_calendar_controller.dart';
 import 'package:pacta/src/board/focus_national_calendar_card.dart';
 import 'package:pacta/src/focus/focus_models.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/plan/plan_calendar_view.dart';
+import 'package:pacta/src/profile/profile_models.dart';
+import 'package:pacta/src/profile/profile_repository.dart';
 import 'package:pacta/src/schedules/schedule_models.dart';
 import 'package:pacta/src/schedules/schedule_repository.dart';
 import 'package:pacta/src/tasks/task_models.dart';
@@ -19,6 +22,64 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/plan_navigation.dart';
 import '../support/test_database.dart';
+
+BoardCalendarController _boardController({
+  required FocusRepository focus,
+  required NationalFocusRepository national,
+  ScheduleRepository? schedules,
+  required String zone,
+  required DateTime Function() now,
+}) => BoardCalendarController(
+  profileRepository: _ZoneProfileRepository(zone),
+  taskRepository: const UnavailableTaskRepository(),
+  focusRepository: focus,
+  nationalFocusRepository: national,
+  scheduleRepository: schedules,
+  now: now,
+);
+
+class _ZoneProfileRepository extends UnavailableProfileRepository {
+  const _ZoneProfileRepository(this.zoneId);
+
+  final String zoneId;
+
+  @override
+  Stream<ProfileAccount> watchProfile() => Stream.value(
+    ProfileAccount(userId: 'geometry-user', displayTimeZoneId: zoneId),
+  );
+}
+
+class _BoardCardHost extends StatefulWidget {
+  const _BoardCardHost({required this.controller, required this.builder});
+
+  final BoardCalendarController controller;
+  final Widget Function(BoardCalendarController controller) builder;
+
+  @override
+  State<_BoardCardHost> createState() => _BoardCardHostState();
+}
+
+class _BoardCardHostState extends State<_BoardCardHost> {
+  late BoardCalendarController _controller = widget.controller;
+
+  @override
+  void didUpdateWidget(covariant _BoardCardHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.dispose();
+      _controller = widget.controller;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(_controller);
+}
 
 /// 日历与热力月历的几何与三层语义守卫：
 /// 1. 业务底色、描边与「今」微字三层解耦，绝不出现双层内框或填充胶囊；
@@ -230,13 +291,18 @@ void main() {
             theme: pactaTheme(Brightness.light),
             home: Scaffold(
               body: SingleChildScrollView(
-                child: FocusNationalCalendarCard(
-                  focusRepository: focus,
-                  nationalFocusRepository: nationalFocus,
-                  displayTimeZoneId: 'Asia/Shanghai',
-                  now: () => today,
-                  onOpenNationalFocus: () {},
-                  onRetryProjection: () {},
+                child: _BoardCardHost(
+                  controller: _boardController(
+                    focus: focus,
+                    national: nationalFocus,
+                    zone: 'Asia/Shanghai',
+                    now: () => today,
+                  ),
+                  builder: (controller) => FocusNationalCalendarCard(
+                    controller: controller,
+                    onOpenNationalFocus: () {},
+                    onRetryProjection: () {},
+                  ),
                 ),
               ),
             ),
@@ -645,27 +711,32 @@ void main() {
         body: SingleChildScrollView(
           child: SizedBox(
             width: 360,
-            child: FocusNationalCalendarCard(
-              focusRepository: _ReadOnlyFocusRepository(
-                seconds: {12: 5400, 16: 5400, 18: 9000},
+            child: _BoardCardHost(
+              controller: _boardController(
+                focus: _ReadOnlyFocusRepository(
+                  seconds: {12: 5400, 16: 5400, 18: 9000},
+                ),
+                national: _ReadOnlyNationalFocusRepository(
+                  failures: [
+                    failureOn(DateTime.utc(2026, 11, 12, 4), 'f12'),
+                    failureOn(DateTime.utc(2026, 11, 14, 4), 'f14'),
+                    failureOn(DateTime.utc(2026, 11, 16, 4), 'f16'),
+                    failureOn(DateTime.utc(2026, 11, 20, 4), 'f20'),
+                  ],
+                ),
+                schedules: _ReadOnlyScheduleRepository([
+                  scheduleOn('s16', '周会', DateTime.utc(2026, 11, 16, 4)),
+                  scheduleOn('s18', '与设计评审', DateTime.utc(2026, 11, 18, 3)),
+                  scheduleOn('s19', '复盘', DateTime.utc(2026, 11, 19, 3)),
+                ]),
+                zone: zone,
+                now: () => now,
               ),
-              nationalFocusRepository: _ReadOnlyNationalFocusRepository(
-                failures: [
-                  failureOn(DateTime.utc(2026, 11, 12, 4), 'f12'),
-                  failureOn(DateTime.utc(2026, 11, 14, 4), 'f14'),
-                  failureOn(DateTime.utc(2026, 11, 16, 4), 'f16'),
-                  failureOn(DateTime.utc(2026, 11, 20, 4), 'f20'),
-                ],
+              builder: (controller) => FocusNationalCalendarCard(
+                controller: controller,
+                onOpenNationalFocus: () {},
+                onRetryProjection: () {},
               ),
-              scheduleRepository: _ReadOnlyScheduleRepository([
-                scheduleOn('s16', '周会', DateTime.utc(2026, 11, 16, 4)),
-                scheduleOn('s18', '与设计评审', DateTime.utc(2026, 11, 18, 3)),
-                scheduleOn('s19', '复盘', DateTime.utc(2026, 11, 19, 3)),
-              ]),
-              displayTimeZoneId: zone,
-              now: () => now,
-              onOpenNationalFocus: () {},
-              onRetryProjection: () {},
             ),
           ),
         ),
