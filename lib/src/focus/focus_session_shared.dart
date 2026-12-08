@@ -1,12 +1,9 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../app/app_providers.dart';
 import '../theme/pacta_spacing.dart';
 import '../ui/pacta_date_format.dart';
-import 'focus_time_zones.dart';
 
 String formatClock(int seconds) => formatPactaClock(seconds);
 
@@ -116,20 +113,6 @@ int ceilRemainingSeconds(Duration remaining, int maxSeconds) {
   return (remaining.inMicroseconds / Duration.microsecondsPerSecond)
       .ceil()
       .clamp(0, maxSeconds);
-}
-
-/// 当前账号的显示时区；读不到资料或账号没有有效时区时返回 null。
-///
-/// 这是纯显示层：解析失败只让「预计 HH:mm」退回设备本地时间，
-/// 不参与倒计时计算，也不写回任何偏好。
-Future<String?> readAccountDisplayTimeZone(WidgetRef ref) async {
-  try {
-    final profile = await ref.read(profileRepositoryProvider).getProfile();
-    final zoneId = profile.displayTimeZoneId;
-    return zoneId != null && FocusTimeZones.contains(zoneId) ? zoneId : null;
-  } catch (_) {
-    return null;
-  }
 }
 
 /// 「预计 HH:mm 结束 / 进入专注」行。

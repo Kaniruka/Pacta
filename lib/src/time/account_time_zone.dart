@@ -1,7 +1,7 @@
 import 'package:timezone/timezone.dart' as timezone;
 
-import '../focus/focus_time_zones.dart';
-import '../national_focus/national_focus_checkpoints.dart';
+import './national_focus_checkpoints.dart';
+import './pacta_time_zones.dart';
 
 /// One selectable display time zone in "修改资料".
 ///
@@ -20,7 +20,7 @@ class DisplayTimeZoneCity {
 /// 决定。[fallbackId] 是"账号尚无值时"的统一临时显示值，是固定常量而不是
 /// 按设备推导的回退；设备时区只在首次迁移时作为一次性写入输入。
 ///
-/// [FocusTimeZones] 保留完整 IANA 解析（导入事件原始时区必须原样保留），
+/// [PactaTimeZones] 保留完整 IANA 解析（导入事件原始时区必须原样保留），
 /// 因此可编辑的城市名单 [cities] 单独放在这里，不用于收窄校验。
 class AccountTimeZones {
   AccountTimeZones._();
@@ -58,7 +58,7 @@ class AccountTimeZones {
   /// 是否是时区数据库认识的值。仍接受城市名单以外的 IANA 标识，这样旧数据
   /// 或另一台设备写入的合法时区不会被显示层悄悄改掉。
   static bool isKnown(String? timeZoneId) =>
-      timeZoneId != null && FocusTimeZones.contains(timeZoneId);
+      timeZoneId != null && PactaTimeZones.contains(timeZoneId);
 
   /// 账号时区的显示值；账号尚无有效值时返回 [fallbackId]。
   static String effectiveId(String? accountTimeZoneId) =>
@@ -95,7 +95,7 @@ class AccountTimeZones {
       reference,
       timeZoneId: zoneId,
     );
-    final location = FocusTimeZones.location(zoneId);
+    final location = PactaTimeZones.location(zoneId);
     final accountLocal = timezone.TZDateTime.from(checkpoint, location);
     final accountLabel = _clockLabel(accountLocal);
     final accountOffset = accountLocal.timeZoneOffset;

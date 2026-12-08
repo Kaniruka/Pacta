@@ -9,21 +9,21 @@ import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../theme/pacta_status_colors.dart';
 import '../theme/pacta_surfaces.dart';
+import '../ui/pacta_callouts.dart';
 import '../ui/pacta_date_format.dart';
 import '../ui/pacta_disclosure_section.dart';
 import '../ui/pacta_error_text.dart';
 import '../ui/pacta_grouped_list.dart';
 import '../ui/pacta_popup_menu_button.dart';
-import 'national_focus_ai_access.dart';
-import 'national_focus_ai_create_connection_sheet.dart';
-import 'national_focus_client_icons.dart';
-import 'national_focus_shared_widgets.dart';
+import 'open_capabilities_access.dart';
+import 'open_capabilities_client_icons.dart';
+import 'open_capabilities_connection_sheet.dart';
 
-part 'national_focus_ai_actions_part.dart';
-part 'national_focus_ai_hero_part.dart';
-part 'national_focus_ai_grants_part.dart';
-part 'national_focus_ai_audit_part.dart';
-part 'national_focus_ai_widgets_part.dart';
+part 'open_capabilities_actions_part.dart';
+part 'open_capabilities_audit_part.dart';
+part 'open_capabilities_grants_part.dart';
+part 'open_capabilities_hero_part.dart';
+part 'open_capabilities_widgets_part.dart';
 
 /// 从「不可访问」开启记忆权限后给用户的轻提示：MCP 客户端只在连接时读取
 /// 工具清单，已连接的会话需要重连或刷新才能看到新增工具。

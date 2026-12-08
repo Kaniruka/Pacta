@@ -1,7 +1,7 @@
+import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as timezone_data;
 import 'package:timezone/timezone.dart' as timezone;
 
-import 'device_time_zone_reader.dart';
 import 'reminder_plans.dart';
 
 /// Resolves the zone a reminder's wall clock or label is rendered in.
@@ -96,5 +96,15 @@ class FocusTimeZoneResolver {
         return timezone.getLocation('Etc/UTC');
       }
     }
+  }
+}
+
+/// The device's IANA time zone, read through the platform plugin.
+///
+/// Thin indirection so the orchestrator can fall back to a UTC-offset key when
+/// the host cannot report one, without importing the plugin everywhere.
+abstract final class DeviceLocalTimeZoneId {
+  static Future<String> read() async {
+    return (await FlutterTimezone.getLocalTimezone()).identifier;
   }
 }

@@ -9,7 +9,6 @@ import 'package:pacta/src/plan/calendar_almanac.dart';
 import 'package:pacta/src/plan/plan_calendar_view.dart';
 import 'package:pacta/src/schedules/schedule_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart';
-import 'package:pacta/src/theme/pacta_calendar_colors.dart';
 
 /// T1 的界面断言：日期格第二行与选中日详情都来自随包年度表 + lunar。
 const _user = 'plan-calendar-almanac-ui';

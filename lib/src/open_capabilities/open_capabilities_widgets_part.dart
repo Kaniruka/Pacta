@@ -1,4 +1,4 @@
-part of 'national_focus_ai_analysis_page.dart';
+part of 'open_capabilities_page.dart';
 
 class _BuiltInSkillItem extends StatelessWidget {
   const _BuiltInSkillItem({

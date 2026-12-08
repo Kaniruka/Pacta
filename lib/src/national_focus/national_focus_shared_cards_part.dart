@@ -120,46 +120,6 @@ class NationalFocusCardIconWell extends StatelessWidget {
 ///
 /// 身份卡的连带说明与编辑页的强化档位提示共用这一块，避免两处各写一遍
 /// 底色、圆角、图标尺度与正文样式。
-class NationalFocusInfoCallout extends StatelessWidget {
-  const NationalFocusInfoCallout({super.key, required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(
-              Icons.info_outline,
-              size: PactaIconSizes.sm,
-              color: colors.onSurfaceVariant,
-            ),
-            const SizedBox(width: PactaSpacing.sm),
-            Expanded(
-              child: Text(
-                message,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 /// 卡片状态胶囊：把三态映射到 [PactaStatusBadge] 的语义语气。
 ///
 /// 点亮用成功、待确认用提醒、熄灭用中性；文字始终保留，不靠颜色单独表达状态。
@@ -293,7 +253,7 @@ class NationalFocusCardIdentityCard extends StatelessWidget {
             ),
             if (note != null) ...[
               const SizedBox(height: PactaSpacing.md),
-              NationalFocusInfoCallout(message: note),
+              PactaInfoCallout(message: note),
             ],
           ],
         ),

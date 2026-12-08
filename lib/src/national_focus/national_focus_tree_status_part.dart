@@ -54,7 +54,7 @@ extension _NationalFocusTreeStatus on _NationalFocusTreePageState {
   Future<void> _loadDisplayTimeZone() async {
     try {
       final zoneId = await widget.displayTimeZoneLoader?.call();
-      if (!mounted || zoneId == null || !FocusTimeZones.contains(zoneId)) {
+      if (!mounted || zoneId == null || !PactaTimeZones.contains(zoneId)) {
         return;
       }
       updateState(() => _displayTimeZoneId = zoneId);

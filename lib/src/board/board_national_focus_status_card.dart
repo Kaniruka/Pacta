@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../national_focus/national_focus_models.dart';
-import '../profile/account_time_zone.dart';
 import '../theme/pacta_icon_sizes.dart';
+import '../time/account_time_zone.dart';
 import '../ui/pacta_date_format.dart';
 import '../ui/pacta_grouped_list.dart';
 import 'board_calendar_controller.dart';

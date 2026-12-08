@@ -26,7 +26,7 @@ extension _ScheduleEditorActions on _ScheduleEditorSheetState {
     final minutes = _reminderMinutesBefore;
     if (minutes == null) return false;
     final clock = (widget.now ?? DateTime.now)();
-    final location = FocusTimeZones.location(widget.displayTimeZoneId);
+    final location = PactaTimeZones.location(widget.displayTimeZoneId);
     final DateTime target;
     if (_allDay) {
       // 全天安排没有自己的钟点：基准就是显示时区里的 09:00。

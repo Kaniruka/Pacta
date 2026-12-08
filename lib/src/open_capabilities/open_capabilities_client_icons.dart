@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../theme/pacta_icon_sizes.dart';
-import 'national_focus_ai_access.dart';
+import 'open_capabilities_access.dart';
 
 /// 开放能力连接行的客户端品牌几何图标。
 ///

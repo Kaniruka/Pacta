@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../national_focus/national_focus_shared_widgets.dart';
 import '../theme/pacta_fonts.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
+import '../ui/pacta_callouts.dart';
 import '../ui/pacta_date_format.dart';
 import '../ui/pacta_error_text.dart';
 import '../ui/pacta_grouped_list.dart';
@@ -168,7 +168,7 @@ class _PersonalMemoryHistoryPageState extends State<PersonalMemoryHistoryPage> {
               padding: PactaSpacing.pageInsets(context),
               children: [
                 if (_actionMessage != null) ...[
-                  NationalFocusInfoCallout(message: _actionMessage!),
+                  PactaInfoCallout(message: _actionMessage!),
                   const SizedBox(height: PactaSpacing.md),
                 ],
                 if (_loading)
@@ -231,7 +231,7 @@ class _PersonalMemoryHistoryPageState extends State<PersonalMemoryHistoryPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          NationalFocusInlineError(_error!),
+          PactaInlineError(_error!),
           const SizedBox(height: PactaSpacing.md),
           OutlinedButton.icon(
             key: const ValueKey('personal-memory-history-retry'),
@@ -570,7 +570,7 @@ class _PersonalMemoryHistoryPreviewPageState
                   _buildLoadError(context)
                 else if (version != null) ...[
                   if (_actionMessage != null) ...[
-                    NationalFocusInfoCallout(message: _actionMessage!),
+                    PactaInfoCallout(message: _actionMessage!),
                     const SizedBox(height: PactaSpacing.md),
                     if (_conflict)
                       Align(
@@ -610,9 +610,7 @@ class _PersonalMemoryHistoryPreviewPageState
                     ],
                   ),
                   const SizedBox(height: PactaSpacing.sm),
-                  NationalFocusInfoCallout(
-                    message: '回退会把此版本写回为新的个人记忆版本，不会删除当前内容与历史。',
-                  ),
+                  PactaInfoCallout(message: '回退会把此版本写回为新的个人记忆版本，不会删除当前内容与历史。'),
                   const SizedBox(height: PactaSpacing.md),
                   Card(
                     key: const ValueKey(
@@ -732,7 +730,7 @@ class _PersonalMemoryHistoryPreviewPageState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          NationalFocusInlineError(_loadError!),
+          PactaInlineError(_loadError!),
           const SizedBox(height: PactaSpacing.md),
           OutlinedButton.icon(
             key: const ValueKey('personal-memory-history-preview-retry'),

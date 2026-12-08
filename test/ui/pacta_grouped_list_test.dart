@@ -1,10 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pacta/src/theme/pacta_fonts.dart';
-import 'package:pacta/src/theme/pacta_icon_sizes.dart';
-import 'package:pacta/src/theme/pacta_spacing.dart';
-import 'package:pacta/src/theme/pacta_surfaces.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
 import 'package:pacta/src/ui/pacta_grouped_list.dart';
 

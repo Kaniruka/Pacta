@@ -11,6 +11,7 @@ import 'package:pacta/src/national_focus/national_focus_shared_widgets.dart';
 import 'package:pacta/src/national_focus/national_focus_tree_page.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
+import 'package:pacta/src/ui/pacta_callouts.dart';
 import 'package:pacta/src/ui/pacta_grouped_list.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -168,7 +169,7 @@ void main() {
     );
     expect(reviewRect.top, greaterThanOrEqualTo(titleRect.bottom));
     // 没有共同说明时不出现提示槽。
-    expect(find.byType(NationalFocusInfoCallout), findsNothing);
+    expect(find.byType(PactaInfoCallout), findsNothing);
 
     await repository.updateFailureExplanation(
       batchId: batchId,
@@ -176,7 +177,7 @@ void main() {
     );
     await tester.pumpWidget(page());
     await pumpPage(tester);
-    expect(find.byType(NationalFocusInfoCallout), findsOneWidget);
+    expect(find.byType(PactaInfoCallout), findsOneWidget);
     expect(find.text('共同说明：当天加班'), findsOneWidget);
     expect(find.text('检查点说明'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());

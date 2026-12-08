@@ -4,9 +4,10 @@ import 'package:flutter/services.dart';
 import '../theme/pacta_fonts.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
+import '../ui/pacta_callouts.dart';
 import '../ui/pacta_error_text.dart';
-import 'national_focus_ai_access.dart';
-import 'national_focus_shared_widgets.dart';
+import '../ui/pacta_form_controls.dart';
+import 'open_capabilities_access.dart';
 
 /// 开放能力「创建 MCP 连接」底部抽屉，含表单录入与一次性凭据展示。
 class NationalFocusAiCreateConnectionSheet extends StatefulWidget {
@@ -319,7 +320,7 @@ class _NationalFocusAiCreateConnectionSheetState
         ],
         if (_error != null) ...[
           const SizedBox(height: PactaSpacing.md),
-          NationalFocusInlineError(_error!),
+          PactaInlineError(_error!),
         ],
         const SizedBox(height: PactaSpacing.lg),
         FilledButton.icon(
@@ -370,9 +371,7 @@ class _NationalFocusAiCreateConnectionSheetState
             message: '令牌与连接地址仅展示这一次，且地址内含密钥，请勿分享或截图；如遗失请撤销后重新创建。',
           )
         else
-          const NationalFocusInfoCallout(
-            message: '令牌仅展示这一次，关闭后无法再次查看；如遗失请撤销后重新创建。',
-          ),
+          const PactaInfoCallout(message: '令牌仅展示这一次，关闭后无法再次查看；如遗失请撤销后重新创建。'),
         const SizedBox(height: PactaSpacing.md),
         if (isUrlTokenGrant)
           Text('直连地址（含密钥）', style: theme.textTheme.labelLarge)

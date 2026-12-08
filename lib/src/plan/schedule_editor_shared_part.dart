@@ -125,7 +125,7 @@ ScheduleCalendarBounds scheduleCalendarBounds(
       end: const TimeOfDay(hour: 0, minute: 0),
     );
   }
-  final location = FocusTimeZones.location(displayTimeZoneId);
+  final location = PactaTimeZones.location(displayTimeZoneId);
   final start = timezone.TZDateTime.from(schedule.startsAt.toUtc(), location);
   final end = timezone.TZDateTime.from(schedule.endsAt.toUtc(), location);
   return ScheduleCalendarBounds(
@@ -155,7 +155,7 @@ ScheduleWindow buildScheduleWindow({
       endDateExclusive: _civilDateText(bounds.endDay),
     );
   }
-  final location = FocusTimeZones.location(displayTimeZoneId);
+  final location = PactaTimeZones.location(displayTimeZoneId);
   final startUtc = _localToUtc(location, bounds.startDay, bounds.start);
   final endUtc = _localToUtc(location, bounds.endDay, bounds.end);
   if (!endUtc.isAfter(startUtc)) {

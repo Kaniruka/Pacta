@@ -4,10 +4,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../auth/auth_repository.dart';
 import '../auth/user_lifecycle.dart';
 import '../auth/user_lifecycle_models.dart';
-import '../national_focus/national_focus_shared_widgets.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../ui/pacta_error_text.dart';
+import '../ui/pacta_form_controls.dart';
 
 /// 账号自助修改密码。
 ///

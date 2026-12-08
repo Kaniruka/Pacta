@@ -7,6 +7,13 @@ import 'pacta_spacing.dart';
 import 'pacta_status_colors.dart';
 import 'pacta_surfaces.dart';
 
+export 'pacta_calendar_colors.dart';
+export 'pacta_fonts.dart';
+export 'pacta_icon_sizes.dart';
+export 'pacta_spacing.dart';
+export 'pacta_status_colors.dart';
+export 'pacta_surfaces.dart';
+
 TextTheme _pactaTextTheme(TextTheme theme) {
   TextStyle? weight(TextStyle? style, FontWeight value) =>
       style?.copyWith(fontWeight: value);

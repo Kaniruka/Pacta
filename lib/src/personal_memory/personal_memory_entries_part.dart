@@ -250,7 +250,7 @@ class _EntryEditorPageState extends State<_EntryEditorPage> {
                 ),
                 if (_error != null) ...[
                   const SizedBox(height: PactaSpacing.md),
-                  NationalFocusInlineError(_error!),
+                  PactaInlineError(_error!),
                   if (_conflict) ...[
                     const SizedBox(height: PactaSpacing.sm),
                     Align(

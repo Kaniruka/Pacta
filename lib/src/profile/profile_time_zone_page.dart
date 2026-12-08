@@ -4,8 +4,8 @@ import '../theme/pacta_fonts.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
+import '../time/account_time_zone.dart';
 import '../ui/pacta_grouped_list.dart';
-import 'account_time_zone.dart';
 
 /// 打开账号显示时区的选择页。
 ///

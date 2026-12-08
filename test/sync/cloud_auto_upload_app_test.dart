@@ -7,7 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/main.dart';
 import 'package:pacta/src/auth/user_lifecycle.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
-import 'package:pacta/src/national_focus/national_focus_checkpoints.dart';
 import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/schedules/system_calendar/system_calendar_provider.dart';
@@ -18,6 +17,7 @@ import 'package:pacta/src/sync/cloud_auto_upload_queue.dart';
 import 'package:pacta/src/sync/cloud_snapshot_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
+import 'package:pacta/src/time/national_focus_checkpoints.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fake_auth_repository.dart';

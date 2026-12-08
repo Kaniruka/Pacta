@@ -15,13 +15,13 @@ import 'package:pacta/main.dart';
 import 'package:pacta/src/focus/chain_signals_repository.dart';
 import 'package:pacta/src/focus/focus_models.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
-import 'package:pacta/src/national_focus/national_focus_ai_access.dart';
 import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_tree_page.dart'
     show NationalFocusTreePage;
 import 'package:pacta/src/notifications/focus_notification_settings_page.dart'
     show FocusNotificationSettingsPage;
+import 'package:pacta/src/open_capabilities/open_capabilities_access.dart';
 import 'package:pacta/src/personal_memory/personal_memory_repository.dart';
 import 'package:pacta/src/schedules/schedule_models.dart';
 import 'package:pacta/src/schedules/schedule_repository.dart';

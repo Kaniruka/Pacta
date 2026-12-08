@@ -1,4 +1,4 @@
-part of 'national_focus_ai_analysis_page.dart';
+part of 'open_capabilities_page.dart';
 
 extension _NationalFocusAiAudit on _NationalFocusAiAnalysisPageState {
   Widget _buildAuditSection(BuildContext context, ColorScheme colors) {

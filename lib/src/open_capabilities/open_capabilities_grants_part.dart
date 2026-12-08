@@ -1,4 +1,4 @@
-part of 'national_focus_ai_analysis_page.dart';
+part of 'open_capabilities_page.dart';
 
 extension _NationalFocusAiGrants on _NationalFocusAiAnalysisPageState {
   Widget _buildGrantsSection(
@@ -36,7 +36,7 @@ extension _NationalFocusAiGrants on _NationalFocusAiAnalysisPageState {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              NationalFocusInlineError(_loadError!),
+              PactaInlineError(_loadError!),
               const SizedBox(height: PactaSpacing.md),
               OutlinedButton.icon(
                 onPressed: _loadData,

@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pacta/src/plan/goal_view_preferences.dart';
+import 'package:pacta/src/plan/plan_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 工单 04：按（用户, 目标）独立的"隐藏已完成任务"偏好。

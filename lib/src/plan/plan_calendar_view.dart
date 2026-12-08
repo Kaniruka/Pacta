@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:timezone/timezone.dart' as timezone;
 
-import '../focus/focus_time_zones.dart';
 import '../national_focus/national_focus_models.dart';
 import '../schedules/schedule_models.dart';
 import '../schedules/schedule_repeat.dart';
@@ -15,6 +14,7 @@ import '../schedules/system_calendar/system_calendar_repository.dart';
 import '../tasks/task_models.dart';
 import '../theme/pacta_calendar_colors.dart';
 import '../theme/pacta_icon_sizes.dart';
+import '../time/pacta_time_zones.dart';
 import '../ui/pacta_calendar_day_cell.dart';
 import '../ui/pacta_check_circle.dart';
 import '../ui/pacta_date_format.dart';
@@ -25,10 +25,11 @@ import 'schedule_editor_dialogs.dart';
 
 export 'schedule_editor_dialogs.dart';
 
+part 'plan_calendar_actions_part.dart';
+part 'plan_calendar_build_part.dart';
+
 /// 日期格的三档安排状态：无安排 / 仍有未完成 / 当天全部完成。
 part 'plan_calendar_stream_part.dart';
-part 'plan_calendar_build_part.dart';
-part 'plan_calendar_actions_part.dart';
 
 enum _DayScheduleState { none, hasIncomplete, allComplete }
 
@@ -132,7 +133,7 @@ class _PlanCalendarViewState extends State<PlanCalendarView> {
   StreamSubscription<List<Schedule>>? _scheduleSubscription;
 
   timezone.Location get _location =>
-      FocusTimeZones.location(widget.displayTimeZoneId);
+      PactaTimeZones.location(widget.displayTimeZoneId);
 
   @override
   void initState() {
@@ -415,7 +416,7 @@ List<DateTime> scheduleDays(Schedule schedule, String displayTimeZoneId) {
     }
     return result;
   }
-  final location = FocusTimeZones.location(displayTimeZoneId);
+  final location = PactaTimeZones.location(displayTimeZoneId);
   final start = timezone.TZDateTime.from(schedule.startsAt.toUtc(), location);
   var end = timezone.TZDateTime.from(schedule.endsAt.toUtc(), location);
   if (!end.isAfter(start)) end = start;
@@ -455,7 +456,7 @@ List<Schedule> schedulesOnDay(
 /// 日程时间标签（账号显示时区）。
 String scheduleTimeLabel(Schedule schedule, String displayTimeZoneId) {
   if (schedule.allDay) return '全天';
-  final location = FocusTimeZones.location(displayTimeZoneId);
+  final location = PactaTimeZones.location(displayTimeZoneId);
   final start = timezone.TZDateTime.from(schedule.startsAt.toUtc(), location);
   final end = timezone.TZDateTime.from(schedule.endsAt.toUtc(), location);
   return formatScheduleTime(start, end);
@@ -463,7 +464,7 @@ String scheduleTimeLabel(Schedule schedule, String displayTimeZoneId) {
 
 /// 账号显示时区里的“今天”（仅日期部分）。
 DateTime scheduleToday(String displayTimeZoneId, {DateTime? now}) {
-  final location = FocusTimeZones.location(displayTimeZoneId);
+  final location = PactaTimeZones.location(displayTimeZoneId);
   final zoned = timezone.TZDateTime.from(
     (now ?? DateTime.now()).toUtc(),
     location,
@@ -476,7 +477,7 @@ DateTime scheduleToday(String displayTimeZoneId, {DateTime? now}) {
   DateTime day,
   String displayTimeZoneId,
 ) {
-  final location = FocusTimeZones.location(displayTimeZoneId);
+  final location = PactaTimeZones.location(displayTimeZoneId);
   final start = timezone.TZDateTime(
     location,
     day.year,

@@ -1,8 +1,8 @@
 import 'package:timezone/data/latest.dart' as timezone_data;
 import 'package:timezone/timezone.dart' as timezone;
 
-class FocusTimeZones {
-  FocusTimeZones._();
+class PactaTimeZones {
+  PactaTimeZones._();
 
   static bool _isInitialized = false;
 

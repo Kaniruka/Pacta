@@ -10,8 +10,6 @@ import 'package:pacta/src/national_focus/national_focus_shared_widgets.dart';
 import 'package:pacta/src/national_focus/national_focus_strengthening_page.dart';
 import 'package:pacta/src/national_focus/national_focus_tree_page.dart';
 import 'package:pacta/src/tasks/task_database.dart';
-import 'package:pacta/src/theme/pacta_spacing.dart';
-import 'package:pacta/src/theme/pacta_surfaces.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
 
 /// Lightweight layering of the national focus card surfaces: node sheet,

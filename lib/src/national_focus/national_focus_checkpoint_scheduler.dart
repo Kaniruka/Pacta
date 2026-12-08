@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import '../profile/account_time_zone.dart';
-import 'national_focus_checkpoints.dart';
+import '../time/account_time_zone.dart';
+import '../time/national_focus_checkpoints.dart';
 
 /// Refreshes due National Focus checkpoints while the app stays in foreground.
 ///

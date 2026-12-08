@@ -4,16 +4,16 @@ import 'package:flutter/material.dart';
 
 import '../auth/auth_repository.dart';
 import '../auth/user_lifecycle.dart';
-import '../national_focus/national_focus_shared_widgets.dart';
 import '../notifications/focus_notification_service.dart';
 import '../sync/cloud_snapshot_repository.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
+import '../time/account_time_zone.dart';
 import '../ui/pacta_error_text.dart';
+import '../ui/pacta_form_controls.dart';
 import '../ui/pacta_grouped_list.dart';
 import '../ui/pacta_hold_action_reorder.dart';
-import 'account_time_zone.dart';
 import 'avatar_crop_page.dart';
 import 'avatar_image.dart';
 import 'avatar_picker.dart';
@@ -758,7 +758,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   }
 
   /// 账号级时区：各设备共享同一值；这里只放可编辑的常见城市，完整的 IANA
-  /// 校验仍由 FocusTimeZones 承担（导入事件的原始时区不因此收窄）。
+  /// 校验仍由 PactaTimeZones 承担（导入事件的原始时区不因此收窄）。
   ///
   /// 摘要严格单行，规则（结算点跟着账号时区走）折进行内 ⓘ；选择器下方另有
   /// 一行账号结算点与本机墙钟的实时对照。

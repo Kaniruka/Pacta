@@ -1,10 +1,10 @@
 import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pacta/src/national_focus/national_focus_checkpoints.dart';
 import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart';
+import 'package:pacta/src/time/national_focus_checkpoints.dart';
 
 void main() {
   late PactaDatabase database;

@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pacta/src/app/app_providers.dart';
 import 'package:pacta/src/auth/user_lifecycle.dart';
 import 'package:pacta/src/auth/user_lifecycle_models.dart';
-import 'package:pacta/src/sync/cloud_access_gate.dart';
 
 import '../support/fake_auth_repository.dart';
 

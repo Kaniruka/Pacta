@@ -97,7 +97,7 @@ extension _PersonalMemoryPageView on _PersonalMemoryPageState {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          NationalFocusInlineError(_loadError!),
+          PactaInlineError(_loadError!),
           const SizedBox(height: PactaSpacing.md),
           OutlinedButton.icon(
             onPressed: _reload,
@@ -209,7 +209,7 @@ extension _PersonalMemoryPageView on _PersonalMemoryPageState {
         ),
         if (_actionMessage != null) ...[
           const SizedBox(height: PactaSpacing.md),
-          NationalFocusInfoCallout(message: _actionMessage!),
+          PactaInfoCallout(message: _actionMessage!),
         ],
       ],
     );
@@ -285,7 +285,7 @@ extension _PersonalMemoryPageView on _PersonalMemoryPageState {
           const SizedBox(height: PactaSpacing.md),
         ],
         if (_actionMessage != null) ...[
-          NationalFocusInfoCallout(message: _actionMessage!),
+          PactaInfoCallout(message: _actionMessage!),
           const SizedBox(height: PactaSpacing.md),
         ],
         Card(

@@ -3,9 +3,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-import '../focus/focus_time_zones.dart';
-import '../profile/account_time_zone.dart';
 import '../schedules/schedule_repository.dart';
 import '../tasks/task_models.dart';
 import '../theme/pacta_fonts.dart';
@@ -13,11 +12,14 @@ import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../theme/pacta_status_colors.dart';
 import '../theme/pacta_surfaces.dart';
+import '../time/account_time_zone.dart';
+import '../time/national_focus_checkpoints.dart';
+import '../time/pacta_time_zones.dart';
+import '../ui/pacta_callouts.dart';
 import '../ui/pacta_error_text.dart';
 import '../ui/pacta_grouped_list.dart';
 import '../ui/pacta_page_header.dart';
 import '../ui/pacta_popup_menu_button.dart';
-import 'national_focus_checkpoints.dart';
 import 'national_focus_failure_pages.dart';
 import 'national_focus_group_dialogs.dart';
 import 'national_focus_group_members_page.dart';
@@ -27,23 +29,23 @@ import 'national_focus_library_page.dart';
 import 'national_focus_models.dart';
 import 'national_focus_repository.dart';
 import 'national_focus_shared_widgets.dart';
-import 'national_focus_view_preferences.dart';
 
 export 'national_focus_failure_pages.dart';
 export 'national_focus_library_page.dart';
 
+part 'national_focus_tree_canvas_part.dart';
+part 'national_focus_tree_card_actions_part.dart';
+part 'national_focus_tree_dialogs_part.dart';
+
 /// The National Focus destination body. The app shell owns the app bar and
 /// bottom navigation; this widget owns the tree canvas and its local flows.
 part 'national_focus_tree_geometry_part.dart';
+part 'national_focus_tree_group_actions_part.dart';
+part 'national_focus_tree_node_card_part.dart';
+part 'national_focus_tree_nodes_part.dart';
+part 'national_focus_tree_sheets_part.dart';
 part 'national_focus_tree_snapshot_part.dart';
 part 'national_focus_tree_status_part.dart';
-part 'national_focus_tree_card_actions_part.dart';
-part 'national_focus_tree_group_actions_part.dart';
-part 'national_focus_tree_canvas_part.dart';
-part 'national_focus_tree_sheets_part.dart';
-part 'national_focus_tree_nodes_part.dart';
-part 'national_focus_tree_node_card_part.dart';
-part 'national_focus_tree_dialogs_part.dart';
 
 class NationalFocusTreePage extends StatefulWidget {
   const NationalFocusTreePage({
@@ -192,4 +194,29 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
 
   @override
   Widget build(BuildContext context) => buildCanvas(context);
+}
+
+/// Per-user choices on this installation, outside business-data snapshots.
+class NationalFocusViewPreferences {
+  const NationalFocusViewPreferences({
+    this.preferencesLoader = SharedPreferences.getInstance,
+  });
+
+  final Future<SharedPreferences> Function() preferencesLoader;
+
+  String _key(String userId) => 'pacta.device.national_focus.detailed.$userId';
+
+  Future<bool> load(String userId) async {
+    final preferences = await preferencesLoader();
+    // A failed legacy write can leave its in-memory cache ahead of disk.
+    await preferences.reload();
+    return preferences.getBool(_key(userId)) ?? false;
+  }
+
+  Future<void> save(String userId, bool detailed) async {
+    final preferences = await preferencesLoader();
+    if (!await preferences.setBool(_key(userId), detailed)) {
+      throw StateError('国策视图偏好未保存。');
+    }
+  }
 }

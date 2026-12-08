@@ -1,6 +1,6 @@
 import 'package:timezone/timezone.dart' as timezone;
 
-import '../focus/focus_time_zones.dart';
+import './pacta_time_zones.dart';
 
 /// 结算点小时（账号时区当地墙钟时间）。
 ///
@@ -26,10 +26,10 @@ const nationalFocusDefaultTimeZoneId = 'Asia/Shanghai';
 
 /// 把任意标识收敛成可用的时区：未知或为空一律回到北京时区。
 timezone.Location _checkpointLocation(String? timeZoneId) {
-  final fallback = timeZoneId != null && FocusTimeZones.contains(timeZoneId)
+  final fallback = timeZoneId != null && PactaTimeZones.contains(timeZoneId)
       ? timeZoneId
       : nationalFocusDefaultTimeZoneId;
-  return FocusTimeZones.location(fallback);
+  return PactaTimeZones.location(fallback);
 }
 
 /// 返回不晚于 [instant] 的最近一次 [timeZoneId] 当地 04:00。

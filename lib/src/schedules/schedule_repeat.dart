@@ -1,6 +1,6 @@
 import 'package:timezone/timezone.dart' as tz;
 
-import '../focus/focus_time_zones.dart';
+import '../time/pacta_time_zones.dart';
 import 'schedule_models.dart';
 
 /// 重复日程的频率。只支持用户已确认的两种：每天、每周指定星期。
@@ -95,7 +95,7 @@ class ScheduleRepeatRule {
     this.nationalFocusCardId,
     this.reminderMinutesBefore,
   }) : weekdays = Set.unmodifiable(weekdays) {
-    if (!FocusTimeZones.contains(timeZoneId)) {
+    if (!PactaTimeZones.contains(timeZoneId)) {
       throw ArgumentError('未知的时区：$timeZoneId');
     }
     final first = parseRecurrenceDate(firstDate, '首日');
@@ -368,7 +368,7 @@ ScheduleWindow resolveOccurrenceWindow(ScheduleRepeatRule rule, String date) {
       ),
     );
   }
-  final location = FocusTimeZones.location(rule.timeZoneId);
+  final location = PactaTimeZones.location(rule.timeZoneId);
   final local = tz.TZDateTime(
     location,
     day.year,
@@ -438,7 +438,7 @@ ScheduleRepeatRule buildRepeatRule({
   required ScheduleWindow window,
   required String timeZoneId,
 }) {
-  if (!FocusTimeZones.contains(timeZoneId)) {
+  if (!PactaTimeZones.contains(timeZoneId)) {
     throw ArgumentError('未知的时区：$timeZoneId');
   }
   if (window.allDay) {
@@ -463,7 +463,7 @@ ScheduleRepeatRule buildRepeatRule({
       durationMinutes: 0,
     );
   }
-  final location = FocusTimeZones.location(timeZoneId);
+  final location = PactaTimeZones.location(timeZoneId);
   final local = tz.TZDateTime.from(window.startsAt.toUtc(), location);
   final durationMinutes = window.endsAt
       .toUtc()

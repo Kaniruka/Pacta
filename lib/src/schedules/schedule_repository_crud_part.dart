@@ -305,7 +305,7 @@ extension _ScheduleCrud on LocalScheduleRepository {
           : formatRecurrenceDate(
               _zoneDate(
                 window.startsAt,
-                FocusTimeZones.location(rule.timeZoneId),
+                PactaTimeZones.location(rule.timeZoneId),
               ),
             );
       final shiftDays = parseRecurrenceDate(

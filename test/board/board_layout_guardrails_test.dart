@@ -12,7 +12,6 @@ import 'package:pacta/src/schedules/schedule_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart' show PactaDatabase;
 import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
-import 'package:pacta/src/theme/pacta_spacing.dart';
 import 'package:pacta/src/ui/pacta_grouped_list.dart';
 import 'package:pacta/src/ui/pacta_page_header.dart';
 import 'package:shared_preferences/shared_preferences.dart';

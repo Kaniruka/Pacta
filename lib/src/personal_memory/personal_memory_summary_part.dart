@@ -142,7 +142,7 @@ class _CoreSummaryEditorPageState extends State<_CoreSummaryEditorPage> {
                   ),
                 ),
                 const SizedBox(height: PactaSpacing.md),
-                NationalFocusInfoCallout(
+                PactaInfoCallout(
                   message: length > personalMemoryCoreSummaryWarnLimit
                       ? '已超过 $personalMemoryCoreSummaryWarnLimit 字：摘要过长会稀释 AI 的注意力，'
                             '建议压缩为高杠杆的长期事实，其余细节拆成主题条目。'
@@ -152,7 +152,7 @@ class _CoreSummaryEditorPageState extends State<_CoreSummaryEditorPage> {
                 ),
                 if (_error != null) ...[
                   const SizedBox(height: PactaSpacing.md),
-                  NationalFocusInlineError(_error!),
+                  PactaInlineError(_error!),
                   if (_conflict) ...[
                     const SizedBox(height: PactaSpacing.sm),
                     Align(

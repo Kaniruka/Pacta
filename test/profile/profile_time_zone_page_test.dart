@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pacta/src/profile/account_time_zone.dart';
 import 'package:pacta/src/profile/profile_time_zone_page.dart';
+import 'package:pacta/src/time/account_time_zone.dart';
 
 void main() {
   testWidgets('渲染 4 个大区与全部 17 个预设城市，并高亮初始选中时区', (tester) async {

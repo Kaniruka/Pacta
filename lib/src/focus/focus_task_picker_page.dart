@@ -6,9 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app/app_providers.dart';
 import '../tasks/task_models.dart';
 import '../tasks/task_repository.dart';
-import '../theme/pacta_fonts.dart';
-import '../theme/pacta_icon_sizes.dart';
-import '../theme/pacta_spacing.dart';
 import '../theme/pacta_theme.dart';
 import '../ui/pacta_grouped_list.dart';
 import '../ui/pacta_horizontal_pager.dart';
@@ -18,7 +15,6 @@ import 'focus_flow_helpers.dart';
 import 'focus_models.dart';
 import 'focus_setup_dialog.dart';
 import 'focus_start_selection.dart';
-import 'focus_task_type_well.dart';
 
 class FocusTaskPickerPage extends ConsumerStatefulWidget {
   const FocusTaskPickerPage({
@@ -552,5 +548,44 @@ class _FocusTaskPickerPageState extends ConsumerState<FocusTaskPickerPage> {
     } finally {
       _openingSetup = false;
     }
+  }
+}
+
+/// 任务卡左侧的柔色圆底图标井：精锐 / 普通 / 双模式各一档图标与底色。
+class TaskTypeWell extends StatelessWidget {
+  const TaskTypeWell({super.key, required this.classification});
+
+  final TaskClassification classification;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final (
+      IconData icon,
+      Color background,
+      Color foreground,
+    ) = switch (classification) {
+      TaskClassification.elite => (
+        Icons.shield_outlined,
+        colors.primaryContainer,
+        colors.onPrimaryContainer,
+      ),
+      TaskClassification.regular => (
+        Icons.all_inclusive,
+        colors.secondaryContainer,
+        colors.onSecondaryContainer,
+      ),
+      TaskClassification.both => (
+        Icons.swap_horiz,
+        colors.tertiaryContainer,
+        colors.onTertiaryContainer,
+      ),
+    };
+    return Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(color: background, shape: BoxShape.circle),
+      child: Icon(icon, size: PactaIconSizes.compact, color: foreground),
+    );
   }
 }

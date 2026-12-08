@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/src/focus/effective_duration_text.dart';
-import 'package:pacta/src/national_focus/national_focus_ai_access.dart';
+import 'package:pacta/src/open_capabilities/open_capabilities_access.dart';
 import 'package:pacta/src/ui/pacta_date_format.dart';
 
 void main() {

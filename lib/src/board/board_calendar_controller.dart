@@ -5,16 +5,16 @@ import 'package:timezone/timezone.dart' as timezone;
 
 import '../focus/focus_models.dart';
 import '../focus/focus_repository.dart';
-import '../focus/focus_time_zones.dart';
 import '../national_focus/national_focus_models.dart';
 import '../national_focus/national_focus_repository.dart';
-import '../profile/account_time_zone.dart';
 import '../profile/profile_models.dart';
 import '../profile/profile_repository.dart';
 import '../schedules/schedule_models.dart';
 import '../schedules/schedule_repository.dart';
 import '../tasks/task_models.dart';
 import '../tasks/task_repository.dart';
+import '../time/account_time_zone.dart';
+import '../time/pacta_time_zones.dart';
 
 /// Immutable board projection for one account and one display month.
 ///
@@ -87,7 +87,7 @@ class BoardCalendarState {
     }
     final local = timezone.TZDateTime.from(
       instant.toUtc(),
-      FocusTimeZones.location(zoneId),
+      PactaTimeZones.location(zoneId),
     );
     return DateTime.utc(local.year, local.month, local.day);
   }
@@ -436,7 +436,7 @@ class BoardCalendarController extends ChangeNotifier {
 
     // 与 PlanCalendarView._sourceFor 完全一致的账号时区边界：
     // 月初往前一天、下月初往后两天，覆盖时区偏移与全天日程的 UTC 午夜边界。
-    final location = FocusTimeZones.location(zoneId);
+    final location = PactaTimeZones.location(zoneId);
     final from = timezone.TZDateTime(
       location,
       month.year,

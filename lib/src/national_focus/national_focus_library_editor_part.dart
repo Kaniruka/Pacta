@@ -306,7 +306,7 @@ class _NationalFocusCardEditorPageState
                         ),
                         const SizedBox(height: PactaSpacing.lg),
                         if (activeStrengtheningLevel != null) ...[
-                          NationalFocusInfoCallout(
+                          PactaInfoCallout(
                             message:
                                 '当前正使用强化等级 $activeStrengtheningLevel，此处修改的是基础要求。',
                           ),
@@ -395,7 +395,7 @@ class _NationalFocusCardEditorPageState
                 ),
                 if (_error != null) ...[
                   const SizedBox(height: PactaSpacing.lg),
-                  NationalFocusInlineError(_error!),
+                  PactaInlineError(_error!),
                 ],
               ],
             ),

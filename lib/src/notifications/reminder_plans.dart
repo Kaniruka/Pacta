@@ -1,6 +1,6 @@
 import 'package:timezone/timezone.dart' as timezone;
 
-import '../focus/focus_time_zones.dart';
+import '../time/pacta_time_zones.dart';
 import 'notification_delivery.dart';
 
 /// The next device-local daily reminder that still needs delivery.
@@ -112,8 +112,8 @@ class NationalFocusReminderPlan {
   }
 
   static timezone.Location _locationFor(String timeZoneId) =>
-      FocusTimeZones.location(
-        FocusTimeZones.contains(timeZoneId) ? timeZoneId : defaultTimeZoneId,
+      PactaTimeZones.location(
+        PactaTimeZones.contains(timeZoneId) ? timeZoneId : defaultTimeZoneId,
       );
 
   static DateTime _dateInZone(DateTime instantUtc, timezone.Location location) {

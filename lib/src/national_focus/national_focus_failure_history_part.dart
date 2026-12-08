@@ -139,8 +139,8 @@ class _NationalFocusFailureHistoryPageState
 
   String _formatCheckpoint(DateTime checkpoint) {
     final zoneId = _effectiveDisplayZoneId;
-    final local = FocusTimeZones.contains(zoneId)
-        ? timezone.TZDateTime.from(checkpoint, FocusTimeZones.location(zoneId))
+    final local = PactaTimeZones.contains(zoneId)
+        ? timezone.TZDateTime.from(checkpoint, PactaTimeZones.location(zoneId))
         : checkpoint.toLocal();
     return '${local.year}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')} ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
   }
@@ -382,7 +382,7 @@ class _FailureBatchCardState extends State<_FailureBatchCard> {
             ],
             if (hasExplanation) ...[
               const SizedBox(height: PactaSpacing.sm),
-              NationalFocusInfoCallout(message: explanation),
+              PactaInfoCallout(message: explanation),
             ],
             const SizedBox(height: PactaSpacing.sm),
             _FailureHairline(color: colors.outlineVariant),

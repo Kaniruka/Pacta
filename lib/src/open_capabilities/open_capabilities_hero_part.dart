@@ -1,4 +1,4 @@
-part of 'national_focus_ai_analysis_page.dart';
+part of 'open_capabilities_page.dart';
 
 extension _NationalFocusAiHero on _NationalFocusAiAnalysisPageState {
   Widget buildAnalysis(BuildContext context) {
@@ -51,7 +51,7 @@ extension _NationalFocusAiHero on _NationalFocusAiAnalysisPageState {
                 ),
                 if (_actionMessage != null) ...[
                   const SizedBox(height: PactaSpacing.md),
-                  NationalFocusInfoCallout(message: _actionMessage!),
+                  PactaInfoCallout(message: _actionMessage!),
                 ],
                 PactaSectionHeader(
                   title: '已授权连接',
@@ -196,9 +196,7 @@ extension _NationalFocusAiHero on _NationalFocusAiAnalysisPageState {
             ),
             if (!canManage) ...[
               const SizedBox(height: PactaSpacing.md),
-              const NationalFocusInfoCallout(
-                message: '服务地址或登录会话尚未配置，请联系应用维护者。',
-              ),
+              const PactaInfoCallout(message: '服务地址或登录会话尚未配置，请联系应用维护者。'),
             ],
             const SizedBox(height: PactaSpacing.lg),
             LayoutBuilder(

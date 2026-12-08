@@ -18,7 +18,6 @@ import 'package:pacta/src/schedules/schedule_repository.dart';
 import 'package:pacta/src/sync/cloud_auto_upload_queue.dart';
 import 'package:pacta/src/tasks/task_database.dart' show PactaDatabase;
 import 'package:pacta/src/tasks/task_repository.dart';
-import 'package:pacta/src/theme/pacta_spacing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/disabled_notifications.dart';

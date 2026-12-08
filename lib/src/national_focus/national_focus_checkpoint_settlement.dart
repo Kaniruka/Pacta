@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../tasks/task_database.dart';
-import 'national_focus_checkpoints.dart';
+import '../time/national_focus_checkpoints.dart';
 import 'national_focus_models.dart';
 import 'national_focus_store_helpers.dart';
 import 'national_focus_tree_engine.dart';

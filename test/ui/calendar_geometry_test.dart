@@ -14,8 +14,6 @@ import 'package:pacta/src/schedules/schedule_models.dart';
 import 'package:pacta/src/schedules/schedule_repository.dart';
 import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
-import 'package:pacta/src/theme/pacta_calendar_colors.dart';
-import 'package:pacta/src/theme/pacta_surfaces.dart';
 import 'package:pacta/src/ui/pacta_calendar_day_cell.dart';
 import 'package:pacta/src/ui/pacta_focus_heat_legend.dart';
 import 'package:shared_preferences/shared_preferences.dart';

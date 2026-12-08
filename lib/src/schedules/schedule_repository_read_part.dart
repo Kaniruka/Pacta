@@ -60,7 +60,7 @@ extension _ScheduleRead on LocalScheduleRepository {
       final rules = await getRecurrenceRulesImpl();
       if (rules.isEmpty) return;
       for (final rule in rules) {
-        final location = FocusTimeZones.location(rule.timeZoneId);
+        final location = PactaTimeZones.location(rule.timeZoneId);
         final localFrom = formatRecurrenceDate(_zoneDate(fromUtc, location));
         final localTo = formatRecurrenceDate(_zoneDate(toUtc, location));
         if (localTo.compareTo(localFrom) < 0) continue;

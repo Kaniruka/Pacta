@@ -103,7 +103,7 @@ extension _NationalFocusTreeCanvasSection on _NationalFocusTreePageState {
                             child: Row(
                               children: [
                                 Expanded(
-                                  child: NationalFocusInlineError(
+                                  child: PactaInlineError(
                                     _viewReadFailed
                                         ? '视图偏好读取失败，暂用简洁视图。'
                                         : '视图偏好未保存，请重试。',
@@ -133,7 +133,7 @@ extension _NationalFocusTreeCanvasSection on _NationalFocusTreePageState {
                         if (_error != null)
                           Padding(
                             padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 8),
-                            child: NationalFocusInlineError(_error!),
+                            child: PactaInlineError(_error!),
                           ),
                       ],
                     ),

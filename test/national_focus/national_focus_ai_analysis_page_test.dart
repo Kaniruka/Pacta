@@ -3,11 +3,11 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/main.dart';
-import 'package:pacta/src/national_focus/national_focus_ai_access.dart';
-import 'package:pacta/src/national_focus/national_focus_ai_analysis_page.dart';
-import 'package:pacta/src/national_focus/national_focus_client_icons.dart';
 import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
+import 'package:pacta/src/open_capabilities/open_capabilities_access.dart';
+import 'package:pacta/src/open_capabilities/open_capabilities_client_icons.dart';
+import 'package:pacta/src/open_capabilities/open_capabilities_page.dart';
 
 import '../support/fake_auth_repository.dart';
 

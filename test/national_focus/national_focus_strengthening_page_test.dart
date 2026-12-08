@@ -4,9 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
-import 'package:pacta/src/national_focus/national_focus_shared_widgets.dart';
 import 'package:pacta/src/national_focus/national_focus_strengthening_page.dart';
 import 'package:pacta/src/theme/pacta_surfaces.dart';
+import 'package:pacta/src/ui/pacta_callouts.dart';
 
 void main() {
   testWidgets('读取强化要求期间保留 AppBar 并可返回上一页', (tester) async {
@@ -325,7 +325,7 @@ void main() {
     await tester.tap(select);
     await tester.pumpAndSettle();
 
-    final error = find.byType(NationalFocusInlineError);
+    final error = find.byType(PactaInlineError);
     expect(error, findsOneWidget);
     expect(
       find.descendant(of: error, matching: find.text('切换强化要求失败')),

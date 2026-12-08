@@ -1,8 +1,8 @@
 import 'dart:convert';
 
-import '../focus/focus_time_zones.dart';
 import '../schedules/schedule_models.dart';
 import '../schedules/schedule_repeat.dart';
+import '../time/pacta_time_zones.dart';
 
 /// 快照时间戳列的可接受区间（Unix 秒）：1970-01-01 起，到 9999-12-31 止。
 ///
@@ -520,7 +520,7 @@ class CloudSnapshotReferenceRules {
   bool isSupportedTimeZone(Object? value) {
     if (value is! String || value.trim().isEmpty) return false;
     try {
-      return FocusTimeZones.contains(value);
+      return PactaTimeZones.contains(value);
     } on Object {
       return false;
     }

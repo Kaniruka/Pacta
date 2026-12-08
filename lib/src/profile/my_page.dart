@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/app_providers.dart';
-import '../national_focus/national_focus_ai_access.dart';
-import '../national_focus/national_focus_ai_analysis_page.dart';
 import '../notifications/focus_notification_settings_page.dart';
+import '../open_capabilities/open_capabilities_access.dart';
+import '../open_capabilities/open_capabilities_page.dart';
 import '../schedules/schedule_models.dart';
 import '../schedules/system_calendar/system_calendar_import_page.dart';
 import '../sync/cloud_sync_card.dart';

@@ -2,8 +2,8 @@ import 'dart:convert';
 
 import 'package:timezone/timezone.dart' as timezone;
 
+import '../time/pacta_time_zones.dart';
 import 'focus_models.dart';
-import 'focus_time_zones.dart';
 
 /// Aggregates accepted focus progress seconds per task across [sessions].
 Map<String, int> computeTaskFocusProgressSeconds(
@@ -29,8 +29,8 @@ FocusDashboardMetrics computeFocusDashboardMetrics({
   required String timeZoneId,
   required DateTime nowUtc,
 }) {
-  final zoneId = FocusTimeZones.contains(timeZoneId) ? timeZoneId : 'Etc/UTC';
-  final location = FocusTimeZones.location(zoneId);
+  final zoneId = PactaTimeZones.contains(timeZoneId) ? timeZoneId : 'Etc/UTC';
+  final location = PactaTimeZones.location(zoneId);
   final focusProgressByTask = <String, int>{};
   final secondsByDay = <String, int>{};
   var totalSeconds = 0;
@@ -89,8 +89,8 @@ FocusMonthMetrics computeFocusMonthMetrics({
   required String timeZoneId,
   required DateTime month,
 }) {
-  final zoneId = FocusTimeZones.contains(timeZoneId) ? timeZoneId : 'Etc/UTC';
-  final location = FocusTimeZones.location(zoneId);
+  final zoneId = PactaTimeZones.contains(timeZoneId) ? timeZoneId : 'Etc/UTC';
+  final location = PactaTimeZones.location(zoneId);
   final monthStart = DateTime.utc(month.year, month.month);
   final secondsByDay = <String, int>{};
   for (final session in sessions) {

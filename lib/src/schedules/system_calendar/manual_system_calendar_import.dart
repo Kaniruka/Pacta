@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:timezone/timezone.dart' as timezone;
 
-import '../../focus/focus_time_zones.dart';
+import '../../time/pacta_time_zones.dart';
 import '../calendar_import_models.dart';
 import '../schedule_repository.dart';
 import 'system_calendar_models.dart';
@@ -135,7 +135,7 @@ Future<String?> runManualCalendarImport(
 
 /// 账号显示时区里的“今天”，只取公民日。
 DateTime accountToday(String displayTimeZoneId, DateTime now) {
-  final location = FocusTimeZones.location(displayTimeZoneId);
+  final location = PactaTimeZones.location(displayTimeZoneId);
   final zoned = timezone.TZDateTime.from(now.toUtc(), location);
   return DateTime.utc(zoned.year, zoned.month, zoned.day);
 }
@@ -149,7 +149,7 @@ DateTime accountToday(String displayTimeZoneId, DateTime now) {
   required DateTime firstDay,
   required DateTime lastDayInclusive,
 }) {
-  final location = FocusTimeZones.location(displayTimeZoneId);
+  final location = PactaTimeZones.location(displayTimeZoneId);
   DateTime zonedStart(DateTime civil) =>
       timezone.TZDateTime(location, civil.year, civil.month, civil.day).toUtc();
   final firstCivil = _civilDate(firstDay);

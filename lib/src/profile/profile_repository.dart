@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:drift/drift.dart' as drift;
 
 import '../tasks/task_database.dart';
+import '../time/account_time_zone.dart';
 import '../ui/pacta_error_text.dart';
-import 'account_time_zone.dart';
 import 'avatar_image.dart';
 import 'profile_models.dart';
 import 'profile_remote.dart';
