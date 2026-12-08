@@ -8,8 +8,6 @@
 const int defaultMaxProductionFileLines = 600;
 
 const Map<String, int> productionFileLengthBaseline = <String, int>{
-  'lib/src/board/board_page.dart': 681,
-  'lib/src/board/focus_national_calendar_card.dart': 1949,
   'lib/src/calendar/calendar_repository.dart': 664,
   'lib/src/focus/chain_signals_card.dart': 809,
   'lib/src/focus/focus_chain_page.dart': 2724,
@@ -37,8 +35,6 @@ const Map<String, int> productionFileLengthBaseline = <String, int>{
   'lib/src/profile/profile_edit_page.dart': 820,
   'lib/src/profile/profile_repository.dart': 631,
   'lib/src/schedules/schedule_repository.dart': 1802,
-  'lib/src/sync/cloud_snapshot_repository.dart': 2427,
-  'lib/src/sync/cloud_sync_card.dart': 1691,
   'lib/src/tasks/task_database.dart': 853,
   'lib/src/ui/pacta_hold_action_reorder.dart': 608,
 };
