@@ -81,6 +81,11 @@ class CloudSnapshotRepository {
 
   static const Duration defaultNetworkTimeout = Duration(seconds: 30);
 
+  /// 上传要等整份 v6 载荷校验并落档；服务端该 RPC 放行 60 秒语句超时，
+  /// 客户端必须比它等得更久，否则在 11 MB 级快照上先本地超时、看不到服务端
+  /// 的真实结果。
+  static const Duration defaultUploadTimeout = Duration(seconds: 90);
+
   Future<CloudSyncResult?> loadSyncResult() => syncResultStore.load(userId);
 
   /// 本地数据指纹与指定云端版本上一次成功同步的基线完全一致时返回 true。
@@ -160,7 +165,7 @@ class CloudSnapshotRepository {
     bool Function()? isCancelled,
     CloudSyncCancellationToken? cancellationToken,
     void Function(CloudSyncTransferProgress progress)? onProgress,
-    Duration networkTimeout = defaultNetworkTimeout,
+    Duration networkTimeout = defaultUploadTimeout,
   }) async {
     bool cancelled() =>
         (isCancelled?.call() ?? false) ||

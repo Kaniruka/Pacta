@@ -54,6 +54,16 @@ Email confirmation is disabled because the App does not send verification
 messages. Password resets are handled by the project owner after manual
 identity verification.
 
+## Cloud snapshot upload statement timeout
+
+`public.save_cloud_business_snapshot` overrides the role-level
+`statement_timeout` (`authenticated` is 8s) with `set statement_timeout =
+'60s'`. A complete v6 payload for a real account is about 11 MB of jsonb, and
+validating it plus writing the snapshot and its retained history exceeds 8s.
+Without the override PostgREST answers HTTP 500 / SQLSTATE `57014`, which the
+client used to mask as "接口尚未就绪或网络异常". Keep the client upload timeout
+(`CloudSnapshotRepository.defaultUploadTimeout`, 90s) above this value.
+
 ## Project-owner password reset
 
 The project owner resets any user's password from the local CLI through the

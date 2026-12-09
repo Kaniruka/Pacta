@@ -190,6 +190,7 @@ class SupabaseCloudSnapshotRemote implements CloudSnapshotRemote {
       if (error.code == 'PT422') throw CloudUploadRequestConflict();
       if (error.code == 'PT425') throw CloudUploadRequestEvicted();
       if (error.code == 'PT426') throw CloudSnapshotSchemaOutdated();
+      if (error.code == '57014') throw CloudUploadTimedOut();
       if (error.code == '42501') {
         throw StateError('当前用户无法同步，请检查登录或停用状态。');
       }

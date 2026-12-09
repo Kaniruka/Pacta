@@ -322,6 +322,25 @@ void main() {
     expect(calls, 1);
   });
 
+  test('statement timeout is a typed, retryable stop', () async {
+    var calls = 0;
+    final client = await _authenticatedClient((request) async {
+      calls++;
+      return http.Response(
+        jsonEncode(_oldRpcError()..['code'] = '57014'),
+        500,
+        request: request,
+        headers: {'content-type': 'application/json'},
+      );
+    });
+    addTearDown(client.dispose);
+    await expectLater(
+      _upload(SupabaseCloudSnapshotRemote(client)),
+      throwsA(isA<CloudUploadTimedOut>()),
+    );
+    expect(calls, 1);
+  });
+
   for (final code in ['PT409', '42501', 'PGRST202']) {
     test(
       'old RPC failure $code is not retried again and keeps error mapping',

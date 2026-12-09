@@ -66,6 +66,9 @@ returns public.cloud_business_snapshots
 language plpgsql
 security definer
 set search_path = public, pg_catalog
+-- 整份 v6 载荷要校验 11 MB 级 jsonb 并写快照与 15 份历史；authenticated 角色
+-- 默认 8 秒语句超时会把大快照上传判成 57014。该函数自身限时，放行到 60 秒。
+set statement_timeout = '60s'
 as $$
 declare
   saved public.cloud_business_snapshots;

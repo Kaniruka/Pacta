@@ -27,6 +27,12 @@ class CloudSnapshotSchemaOutdated extends StateError {
     : super('该上传请求使用旧版云端载荷格式，本次没有写入；请更新 Pacta 后重新同步。');
 }
 
+/// 服务端在语句超时内没跑完上传（57014）。大快照的上传是“未写入且可重试”
+/// 的失败：服务端整体回滚，不产生新的版本，也不需要用户改方向。
+class CloudUploadTimedOut extends StateError {
+  CloudUploadTimedOut() : super('云端处理上传超时，本次没有写入；请稍后重试，数据较大时可能需要多次尝试。');
+}
+
 /// 上传在真正发出前被取消（关闭开关、切换账号、恢复备份或用户手动取消）。
 ///
 /// 与“请求已发出但应答丢失”不同：这次请求没有到达服务端，因此不产生新的
