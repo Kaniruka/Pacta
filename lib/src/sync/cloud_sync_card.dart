@@ -111,11 +111,20 @@ class _CloudSyncCardState extends State<CloudSyncCard> {
       });
       _working = false;
     }
-    if (oldWidget.repository != widget.repository ||
-        oldWidget.versionCheck != widget.versionCheck ||
+    if (oldWidget.repository != widget.repository) {
+      _replaceController();
+    } else if (oldWidget.versionCheck != widget.versionCheck ||
         oldWidget.autoUpload != widget.autoUpload ||
         oldWidget.focusRepository != widget.focusRepository) {
-      _replaceController();
+      _controller?.updateDependencies(
+        versionCheck: widget.versionCheck,
+        autoUpload: widget.autoUpload,
+        focusRepository: widget.focusRepository,
+        onDownloaded: widget.onDownloaded,
+      );
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_maybeAutomatic());
+      });
     }
   }
 

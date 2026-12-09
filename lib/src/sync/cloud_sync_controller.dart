@@ -52,10 +52,10 @@ class CloudSyncController extends ChangeNotifier {
   }
 
   final CloudSnapshotRepository? _repository;
-  final CloudVersionCheck? _versionCheck;
-  final CloudAutoUploadCoordinator? _autoUpload;
-  final FocusRepository? _focusRepository;
-  final Future<void> Function() _onDownloaded;
+  CloudVersionCheck? _versionCheck;
+  CloudAutoUploadCoordinator? _autoUpload;
+  FocusRepository? _focusRepository;
+  Future<void> Function() _onDownloaded;
 
   CloudSyncResult? _result;
   String? _resultError;
@@ -184,6 +184,38 @@ class CloudSyncController extends ChangeNotifier {
     transfer.addListener(_transferChanged);
     notifyListeners();
     return transfer;
+  }
+
+  /// Re-points the automatic-prompt collaborators without ending a transfer.
+  ///
+  /// Only a new [repository] means a different sync target and replaces the
+  /// controller. The version check, auto-upload coordinator, focus repository
+  /// and download callback can be recreated by provider invalidation while a
+  /// manual transfer is still finishing; swapping them in place keeps the
+  /// transfer's completion visible instead of detaching it mid-tail.
+  void updateDependencies({
+    required CloudVersionCheck? versionCheck,
+    required CloudAutoUploadCoordinator? autoUpload,
+    required FocusRepository? focusRepository,
+    required Future<void> Function() onDownloaded,
+  }) {
+    if (_disposed) return;
+    if (!identical(_versionCheck, versionCheck)) {
+      _versionCheck?.removeListener(_versionChanged);
+      _versionCheck = versionCheck;
+      _versionCheck?.addListener(_versionChanged);
+    }
+    if (!identical(_autoUpload, autoUpload)) {
+      _autoUpload?.removeListener(_autoUploadChanged);
+      _autoUpload = autoUpload;
+      _autoUpload?.addListener(_autoUploadChanged);
+      _reportedAutoUploadStop = autoUpload?.blockedReason;
+    }
+    if (!identical(_focusRepository, focusRepository)) {
+      _focusRepository = focusRepository;
+      _watchFocus();
+    }
+    _onDownloaded = onDownloaded;
   }
 
   void clearTransfer() => _clearTransfer(notify: true);

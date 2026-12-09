@@ -4,6 +4,7 @@ import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pacta/src/focus/unavailable_focus_repository.dart';
 import 'package:pacta/src/sync/cloud_auto_upload.dart';
 import 'package:pacta/src/sync/cloud_auto_upload_preference.dart';
 import 'package:pacta/src/sync/cloud_auto_upload_queue.dart';
@@ -798,6 +799,31 @@ void main() {
     }
   });
 
+  testWidgets('上传遇到服务端语句超时时留在弹窗并显示可重试的中文提示', (tester) async {
+    final fixture = await _CloudFixture.create();
+    try {
+      await fixture.pump(tester);
+      fixture.remote.nextUploadError = CloudUploadTimedOut();
+      await tester.tap(find.byTooltip('查看云同步'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('上传'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('覆盖云端'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('同步未完成'), findsOneWidget);
+      expect(find.textContaining('云端处理上传超时'), findsOneWidget);
+      // 不能把超时伪装成“接口尚未就绪”，那会让用户以为改动无效。
+      expect(find.textContaining('云端服务接口尚未就绪'), findsNothing);
+      expect(find.widgetWithText(FilledButton, '重试'), findsOneWidget);
+    } finally {
+      fixture.remote.nextUploadError = null;
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await fixture.dispose();
+    }
+  });
+
   testWidgets('C8 传输取消在提交前中止且不修改本机或云端数据', (tester) async {
     final fixture = await _CloudFixture.create();
     try {
@@ -958,6 +984,63 @@ void main() {
       await desktop.close();
     }
   });
+
+  testWidgets('下载收尾期间焦点仓储身份变化仍完成并自动关闭弹窗', (tester) async {
+    final fixture = await _CloudFixture.create();
+    final tailStarted = Completer<void>();
+    final tailGate = Completer<void>();
+    var focusRepository = _ProbeFocusRepository();
+    StateSetter? rebuild;
+    try {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) {
+                rebuild = setState;
+                return CloudSyncCard(
+                  repository: fixture.phoneSync,
+                  focusRepository: focusRepository,
+                  onDownloaded: () async {
+                    // 模拟 onDownloaded 里的 ref.invalidate：卡片在下一帧
+                    // 拿到新的焦点仓储实例，正在收尾的传输不能被拆掉。
+                    rebuild?.call(() {
+                      focusRepository = _ProbeFocusRepository();
+                    });
+                    tailStarted.complete();
+                    await tailGate.future;
+                  },
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('查看云同步'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('下载'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('覆盖本机'));
+
+      await tester.runAsync(() => tailStarted.future);
+      await tester.pump();
+      await tester.pump();
+
+      tailGate.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.text('下载完成，已覆盖本机数据。'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(await fixture.goalTitles(), ['电脑记录']);
+    } finally {
+      if (!tailGate.isCompleted) tailGate.complete();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await fixture.dispose();
+    }
+  });
+
   testWidgets('clean 基线且云端不旧于本机：下载确认给出可安全更新与中性风险色', (tester) async {
     final fixture = await _CloudFixture.create(
       desktopNow: DateTime.utc(2026, 10, 6, 10),
@@ -1130,6 +1213,11 @@ Future<CloudAutoUploadCoordinator> _autoUpload(
   return coordinator;
 }
 
+/// 只用于验证卡片对焦点仓储身份变化的反应；不承担任何读取。
+class _ProbeFocusRepository extends UnavailableFocusRepository {
+  _ProbeFocusRepository();
+}
+
 /// 两台设备的真实仓储 + 内存云端：云端已有「家里的电脑」的快照，本机另有记录。
 class _CloudFixture {
   _CloudFixture._({
@@ -1276,6 +1364,9 @@ class _CountingRemote extends InMemoryCloudSnapshotRemote {
   bool failInspect = false;
   bool failNextUpload = false;
 
+  /// 下一次上传抛出的具体异常；用来断言各类服务端失败在弹窗里显示什么文案。
+  Object? nextUploadError;
+
   @override
   Future<CloudSnapshotMetadata?> inspect({required String userId}) async {
     inspectCalls++;
@@ -1306,6 +1397,11 @@ class _CountingRemote extends InMemoryCloudSnapshotRemote {
   }) async {
     uploadCalls++;
     await uploadGate?.future;
+    final failure = nextUploadError;
+    if (failure != null) {
+      nextUploadError = null;
+      throw failure;
+    }
     if (failNextUpload) {
       failNextUpload = false;
       throw StateError('测试网络不可用');
