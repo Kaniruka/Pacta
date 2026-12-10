@@ -78,5 +78,72 @@ void main() {
 
       expect(settleCount, 0);
     });
+
+    testWidgets('reschedule 按新账号时区把检查点推迟到更晚的 04:00', (tester) async {
+      // 2026-09-26 19:59Z：北京时间已近 04:00（1 分钟后），洛杉矶 04:00
+      // 还要等 15 小时。切换时区后旧定时器必须取消，不能按北京时间开火。
+      var timeZoneId = 'Asia/Shanghai';
+      var settleCount = 0;
+      final scheduler = NationalFocusCheckpointScheduler(
+        now: () => DateTime.utc(2026, 9, 26, 19, 59),
+        timeZoneIdReader: () async => timeZoneId,
+        settleDueCheckpoints: () async {
+          settleCount++;
+        },
+      );
+
+      scheduler.start();
+      // 先让首次排程完成，明确装上 1 分钟后开火的北京时间定时器。
+      await tester.pump();
+      timeZoneId = 'America/Los_Angeles';
+      scheduler.reschedule();
+      await tester.pump();
+      await tester.pump(const Duration(minutes: 1));
+
+      expect(settleCount, 0, reason: '旧时区的检查点已被取消，洛杉矶 04:00 尚未到');
+      scheduler.dispose();
+    });
+
+    testWidgets('reschedule 按新账号时区把检查点提前到更近的 04:00', (tester) async {
+      // 反向验证：先按洛杉矶排程（15 小时后），再切回北京时间，
+      // 新定时器必须在 1 分钟内开火，而不是等旧的 15 小时。
+      var timeZoneId = 'America/Los_Angeles';
+      var settleCount = 0;
+      final scheduler = NationalFocusCheckpointScheduler(
+        now: () => DateTime.utc(2026, 9, 26, 19, 59),
+        timeZoneIdReader: () async => timeZoneId,
+        settleDueCheckpoints: () async {
+          settleCount++;
+        },
+      );
+
+      scheduler.start();
+      await tester.pump();
+      timeZoneId = 'Asia/Shanghai';
+      scheduler.reschedule();
+      await tester.pump();
+      await tester.pump(const Duration(minutes: 1));
+
+      expect(settleCount, 1, reason: '重算后北京时间 04:00 在 1 分钟内触发');
+      scheduler.dispose();
+    });
+
+    testWidgets('读取账号时区抛错时回退北京时间继续排程', (tester) async {
+      var settleCount = 0;
+      final scheduler = NationalFocusCheckpointScheduler(
+        now: () => DateTime.utc(2026, 9, 26, 19, 59),
+        timeZoneIdReader: () async => throw StateError('profile unavailable'),
+        settleDueCheckpoints: () async {
+          settleCount++;
+        },
+      );
+
+      scheduler.start();
+      await tester.pump();
+      await tester.pump(const Duration(minutes: 1));
+
+      expect(settleCount, 1, reason: '读时区失败不能停掉倒计时，仍按北京时间 04:00 结算');
+      scheduler.dispose();
+    });
   });
 }

@@ -1,0 +1,116 @@
+import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pacta/src/national_focus/national_focus_models.dart';
+import 'package:pacta/src/national_focus/national_focus_repository.dart';
+import 'package:pacta/src/national_focus/national_focus_tree_page.dart';
+import 'package:pacta/src/tasks/task_database.dart';
+
+void main() {
+  testWidgets('窄窗少量节点的确认、次级入口和放置状态保持可用', (tester) async {
+    final database = PactaDatabase(NativeDatabase.memory());
+    var now = DateTime.utc(2026, 10, 5, 19, 59);
+    final repository = LocalNationalFocusRepository(
+      database: database,
+      userId: 'narrow-small-tree',
+      now: () => now,
+    );
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 800);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      // drift 在树页 dispose 取消订阅时会排一个零延迟定时器，需再推进两帧。
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      await repository.dispose();
+      await database.close();
+    });
+    final root = await repository.createCard(
+      const NationalFocusCardDraft(
+        name: '根国策',
+        action: '安排今天',
+        triggerCondition: '每天',
+      ),
+    );
+    await repository.placeCard(cardId: root.id, parentId: null);
+    await repository.lightCard(root.id);
+    for (final name in ['每日阅读', '规律运动']) {
+      final card = await repository.createCard(
+        NationalFocusCardDraft(
+          name: name,
+          action: '完成今天的小行动',
+          triggerCondition: '晚饭后',
+        ),
+      );
+      await repository.placeCard(cardId: card.id, parentId: root.id);
+    }
+    // 一张留在卡片库的卡：用来验证窄窗下次级入口与放置状态。
+    final libraryCard = await repository.createCard(
+      const NationalFocusCardDraft(
+        name: '记录收获',
+        action: '写下一句话',
+        triggerCondition: '读书后',
+      ),
+    );
+    now = DateTime.utc(2026, 10, 5, 20, 1);
+    await repository.settleDueCheckpoints();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NationalFocusTreePage(repository: repository, now: () => now),
+        ),
+      ),
+    );
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 30)),
+    );
+    await tester.pumpAndSettle();
+
+    // 确认动作：窄窗下按钮可见、可点，并真的把待确认数清零。
+    expect(find.text('全部确认（1）'), findsOneWidget);
+    await tester.tap(find.text('全部确认（1）'));
+    await tester.pumpAndSettle();
+    expect(find.text('全部确认（0）'), findsOneWidget);
+
+    // 次级入口：卡片库入口可达，库卡可进入「选择位置」状态。
+    final libraryEntry = find.byKey(
+      const ValueKey('national-focus-library-entry'),
+    );
+    expect(libraryEntry, findsOneWidget);
+    await tester.tap(libraryEntry);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('放入国策树'));
+    await tester.pumpAndSettle();
+    expect(find.text('为「${libraryCard.name}」选择位置：点顶层或一个节点。'), findsOneWidget);
+
+    // 放置状态：视图菜单仍可打开；放置中卡片库入口禁用、不叠加弹层，
+    // 取消入口可达，取消后次级入口恢复可点。
+    await tester.tap(find.text('简洁视图'));
+    await tester.pumpAndSettle();
+    await tester.tap(libraryEntry);
+    await tester.pumpAndSettle();
+    expect(find.text('详细视图'), findsNothing);
+    expect(find.text('国策卡片库'), findsNothing);
+    expect(
+      tester.widget<TextButton>(libraryEntry).onPressed,
+      isNull,
+      reason: '放置模式下不接受结构改动，卡片库入口禁用',
+    );
+    final cancel = find.byTooltip('取消选择位置');
+    expect(cancel, findsOneWidget);
+    await tester.tap(cancel);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextButton>(libraryEntry).onPressed,
+      isNotNull,
+      reason: '取消放置后卡片库入口恢复可用',
+    );
+    expect(tester.takeException(), isNull);
+    // 在测试体内卸载并推进时钟：树页 dispose 取消订阅时 drift 会排一个
+    // 零延迟定时器，必须在 testWidgets 的挂起定时器检查前冲掉。
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+}
