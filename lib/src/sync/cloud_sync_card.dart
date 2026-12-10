@@ -350,10 +350,14 @@ class _CloudSyncCardState extends State<CloudSyncCard> {
   }
 
   /// 常驻摘要只报最近一次成功同步的相对时间；方向、检查中与失败反馈改为弹层
-  /// 内容或非阻断 SnackBar，不再占用常驻摘要。
+  /// 内容或非阻断 SnackBar，不再占用常驻摘要。转入后台的传输显示真实阶段名
+  /// （与进度弹层读同一份 [CloudSyncTransfer.progress]），没有阶段名时才退回
+  /// 静态方向文案。
   String get _summary {
     final transfer = _controller?.activeTransfer;
     if (transfer != null && transfer.running && !transfer.foregrounded) {
+      final stageLabel = transfer.progress.stageLabel.trim();
+      if (stageLabel.isNotEmpty) return stageLabel;
       return transfer.upload ? '正在上传…' : '正在下载…';
     }
     if (_controller?.repository == null) return '当前未配置云端连接。';

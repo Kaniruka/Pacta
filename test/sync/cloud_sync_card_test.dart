@@ -772,11 +772,16 @@ void main() {
         isNotNull,
       );
 
-      // 点击「转入后台」关闭弹层，卡片展示「正在上传…」+ 指示器且仍可点回进度弹层。
+      // 点击「转入后台」关闭弹层，卡片摘要展示传输的真实阶段名 + 指示器，
+      // 且仍可点回进度弹层。
       await tester.tap(find.text('转入后台'));
       await tester.pumpAndSettle();
-      expect(find.text('正在上传到云端…'), findsNothing);
-      expect(find.text('正在上传…'), findsOneWidget);
+      expect(
+        find.text('正在上传到云端…'),
+        findsOneWidget,
+        reason: '卡片摘要应显示真实阶段名，而不是静态的「正在上传…」',
+      );
+      expect(find.text('正在上传…'), findsNothing, reason: '有阶段名时不再退回静态方向文案');
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
 
       await tester.tap(find.byType(Card));
