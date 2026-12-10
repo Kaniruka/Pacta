@@ -1,4 +1,5 @@
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/main.dart';
@@ -79,7 +80,8 @@ CalendarEventOccurrence _weeklyMeeting() => CalendarEventOccurrence(
 );
 
 void main() {
-  testWidgets('系统日历不可用时导入给出可执行的说明，自有安排仍可管理', (tester) async {
+  testWidgets('Windows 不显示系统日历导入入口，自有安排仍可管理', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     final harness = _Harness(
       PactaDatabase(NativeDatabase.memory()),
       clock: () => DateTime.utc(2026, 11, 15, 9),
@@ -88,21 +90,48 @@ void main() {
       await harness.pump(tester);
       await _openCalendar(tester);
 
+      // 本机系统日历读取只在 Android 提供：Windows 不出现导入入口与提示。
+      expect(find.byKey(const ValueKey('plan-import-open')), findsNothing);
+      expect(find.byTooltip('从系统日历导入'), findsNothing);
+
+      // 导入入口缺席不影响自有安排的创建入口。
+      expect(find.text('新建安排'), findsOneWidget);
+      expect(find.text('添加事项'), findsNothing);
+      expect(await harness.schedules.getSchedules(), isEmpty);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+      await harness.dispose(tester);
+    }
+  });
+
+  testWidgets('Android 上系统日历不可用时导入给出可执行的说明，自有安排仍可管理', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    final harness = _Harness(
+      PactaDatabase(NativeDatabase.memory()),
+      clock: () => DateTime.utc(2026, 11, 15, 9),
+    );
+    try {
+      await harness.pump(tester);
+      await _openCalendar(tester);
+
+      expect(find.byKey(const ValueKey('plan-import-open')), findsOneWidget);
+      expect(find.byTooltip('从系统日历导入'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('plan-import-open')));
       await tester.pumpAndSettle();
       expect(find.text('这台设备暂时不能读取系统日历；你自己的安排仍可新建和编辑。'), findsOneWidget);
 
       // 导入不可用不影响自有安排的创建入口。
       expect(find.text('新建安排'), findsOneWidget);
-      expect(find.text('新建安排'), findsOneWidget);
       expect(find.text('添加事项'), findsNothing);
       expect(await harness.schedules.getSchedules(), isEmpty);
     } finally {
+      debugDefaultTargetPlatformOverride = null;
       await harness.dispose(tester);
     }
   });
 
   testWidgets('手动导入先预览再复制；重复导入跳过且不覆盖已改过的副本', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
     final database = PactaDatabase(NativeDatabase.memory());
     final calendar = LocalSystemCalendarImportRepository(
       provider: FakeCalendarProvider(
@@ -175,6 +204,7 @@ void main() {
       expect(schedules, hasLength(1));
       expect(schedules.single.title, '周会（改）');
     } finally {
+      debugDefaultTargetPlatformOverride = null;
       await harness.dispose(tester);
     }
   });

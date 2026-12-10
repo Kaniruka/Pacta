@@ -57,7 +57,12 @@ extension _PlanCalendarBuild on _PlanCalendarViewState {
       }),
       icon: const Icon(Icons.chevron_right, size: PactaIconSizes.md),
     );
-    final import = widget.calendarRepository == null
+    // 系统日历只读导入只在 Android 提供（见现行规格「系统日历只读导入」）；
+    // Windows 注入的 UnsupportedCalendarProvider 只用来保持跨端状态一致，
+    // 不显示入口，避免给出无法兑现的操作。
+    final import =
+        widget.calendarRepository == null ||
+            defaultTargetPlatform != TargetPlatform.android
         ? null
         : IconButton(
             key: const ValueKey('plan-import-open'),

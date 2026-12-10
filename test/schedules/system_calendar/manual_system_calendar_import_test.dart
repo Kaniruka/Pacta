@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/main.dart';
@@ -145,6 +146,8 @@ void main() {
   });
 
   testWidgets('Plan 导入按账号时区向平台查询，并把全天边界挡在区间外', (tester) async {
+    // 系统日历导入入口只在 Android 显示；测试宿主平台的默认值不一定是 Android。
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
     final provider = _RecordingProvider(
       events: [
         _allDay(
@@ -171,7 +174,51 @@ void main() {
       userId: _user,
       now: () => DateTime.utc(2026, 3, 7, 12),
     );
-    addTearDown(() async {
+
+    tester.view.physicalSize = const Size(1000, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    try {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: pactaTheme(Brightness.light),
+          home: Scaffold(
+            body: PlanCalendarView(
+              repository: schedules,
+              goals: const [],
+              displayTimeZoneId: 'America/New_York',
+              now: () => DateTime.utc(2026, 3, 7, 12),
+              calendarRepository: calendar,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('plan-import-open')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('calendar-import-source-cal-a')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('calendar-import-preview')));
+      await tester.pumpAndSettle();
+
+      expect(provider.receivedFrom, DateTime.utc(2026, 3, 6, 5));
+      expect(provider.receivedTo, DateTime.utc(2026, 3, 15, 4));
+      expect(find.text('将复制 1 项安排'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('calendar-import-confirm')));
+      await tester.pumpAndSettle();
+
+      final imported = await schedules.getSchedules();
+      expect(imported.map((schedule) => schedule.title), ['首日全天']);
+    } finally {
+      // 平台覆盖必须在测试体内恢复：框架在测试体结束时就校验 foundation
+      // 调试变量，addTearDown 来不及。
+      debugDefaultTargetPlatformOverride = null;
       // 先卸掉页面，再关仓储；最后推一帧，跑完 drift 关闭查询流时排的
       // 零延迟计时器（否则会以 “A Timer is still pending” 失败）。
       await tester.pumpWidget(const SizedBox.shrink());
@@ -179,46 +226,6 @@ void main() {
       await schedules.dispose();
       await database.close();
       await tester.pump(const Duration(milliseconds: 20));
-    });
-
-    tester.view.physicalSize = const Size(1000, 1400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: pactaTheme(Brightness.light),
-        home: Scaffold(
-          body: PlanCalendarView(
-            repository: schedules,
-            goals: const [],
-            displayTimeZoneId: 'America/New_York',
-            now: () => DateTime.utc(2026, 3, 7, 12),
-            calendarRepository: calendar,
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byKey(const ValueKey('plan-import-open')));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(const ValueKey('calendar-import-source-cal-a')),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('calendar-import-preview')));
-    await tester.pumpAndSettle();
-
-    expect(provider.receivedFrom, DateTime.utc(2026, 3, 6, 5));
-    expect(provider.receivedTo, DateTime.utc(2026, 3, 15, 4));
-    expect(find.text('将复制 1 项安排'), findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('calendar-import-confirm')));
-    await tester.pumpAndSettle();
-
-    final imported = await schedules.getSchedules();
-    expect(imported.map((schedule) => schedule.title), ['首日全天']);
+    }
   });
 }
