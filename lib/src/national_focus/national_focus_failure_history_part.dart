@@ -53,6 +53,7 @@ class NationalFocusFailureHistoryPage extends StatefulWidget {
     required this.displayTimeZoneId,
     this.accountCheckpointTimeZoneId,
     this.nextCheckpointAt,
+    this.deviceOffsetOverride,
   });
 
   final NationalFocusRepository repository;
@@ -64,6 +65,9 @@ class NationalFocusFailureHistoryPage extends StatefulWidget {
   /// 本批之后的检查点。页面不再复述检查点规则，这个值仍由调用方传入，
   /// 供看板与树页复用同一个瞬时点。
   final DateTime? nextCheckpointAt;
+
+  /// 测试用设备时区偏移覆盖；生产环境为 null，沿用本机时区偏移。
+  final Duration? deviceOffsetOverride;
 
   @override
   State<NationalFocusFailureHistoryPage> createState() =>
@@ -137,12 +141,30 @@ class _NationalFocusFailureHistoryPageState
             AccountTimeZones.defaultNationalFocusTimeZoneId)
       : widget.displayTimeZoneId;
 
-  String _formatCheckpoint(DateTime checkpoint) {
-    final zoneId = _effectiveDisplayZoneId;
-    final local = PactaTimeZones.contains(zoneId)
-        ? timezone.TZDateTime.from(checkpoint, PactaTimeZones.location(zoneId))
-        : checkpoint.toLocal();
-    return '${local.year}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')} ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+  String _formatCheckpoint(DateTime checkpoint) => formatPactaDateTimeInZone(
+    checkpoint,
+    timeZoneId: _effectiveDisplayZoneId,
+  );
+
+  /// 账号结算点与本机墙钟的对照；偏移一致时无需另起一行。
+  ///
+  /// 助手按「严格晚于参考时刻的下一个 04:00」计算，因此把参考时刻放在调用方
+  /// 已算好的 [NationalFocusFailureHistoryPage.nextCheckpointAt] 前 1 秒，
+  /// 就能复用同一个检查点；没有传入时再从当前时刻推算。
+  String? _checkpointComparisonLine() {
+    final nextCheckpoint = widget.nextCheckpointAt?.toUtc();
+    final referenceUtc = nextCheckpoint == null
+        ? DateTime.now().toUtc()
+        : nextCheckpoint.subtract(const Duration(seconds: 1));
+    final comparison = AccountTimeZones.formatCheckpointComparison(
+      accountTimeZoneId:
+          widget.accountCheckpointTimeZoneId ?? _effectiveDisplayZoneId,
+      referenceUtc: referenceUtc,
+      deviceOffsetOverride: widget.deviceOffsetOverride,
+    );
+    // 偏移相同时助手只输出「每日结算：04:00」；页面不再复述结算规则，
+    // 只有设备墙钟确实不同才补这一行说明。
+    return comparison.contains('当前设备时间') ? comparison : null;
   }
 
   @override
@@ -188,6 +210,27 @@ class _NationalFocusFailureHistoryPageState
                     ),
                   ),
                 );
+                final comparisonLine = _checkpointComparisonLine();
+                final summaryHeader = Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    summaryRow,
+                    if (comparisonLine != null)
+                      Padding(
+                        key: const ValueKey(
+                          'national-focus-failure-checkpoint-comparison',
+                        ),
+                        padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+                        child: Text(
+                          comparisonLine,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                  ],
+                );
                 if (batches.isEmpty) {
                   return ListView(
                     padding: PactaSpacing.pageInsets(
@@ -196,7 +239,7 @@ class _NationalFocusFailureHistoryPageState
                       bottom: PactaSpacing.lg,
                     ),
                     children: [
-                      summaryRow,
+                      summaryHeader,
                       const SizedBox(height: PactaSpacing.xl),
                       const NationalFocusTreeMessage(
                         icon: Icons.event_available,
@@ -216,7 +259,7 @@ class _NationalFocusFailureHistoryPageState
                   separatorBuilder: (_, index) =>
                       SizedBox(height: index == 0 ? 0 : PactaSpacing.md),
                   itemBuilder: (context, index) {
-                    if (index == 0) return summaryRow;
+                    if (index == 0) return summaryHeader;
                     final batch = batches[index - 1];
                     return _FailureBatchCard(
                       key: ValueKey(
@@ -484,85 +527,6 @@ String? _nodeFailureSubtitle({
     return failure.cause.label;
   }
   return null;
-}
-
-/// 单个失败节点：当时图标井 + 节点名 + 按需原因，两行紧凑排布。
-class _FailureNodeRow extends StatelessWidget {
-  const _FailureNodeRow({
-    required this.failure,
-    required this.batchCauseLabel,
-    required this.hasSharedExplanation,
-  });
-
-  final NationalFocusFailure failure;
-  final String batchCauseLabel;
-  final bool hasSharedExplanation;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final snapshot = failure.treeSnapshot
-        .where((card) => card.id == failure.cardId)
-        .firstOrNull;
-    final groupName = _failureGroupName(failure, snapshot);
-    final subtitle = _nodeFailureSubtitle(
-      failure: failure,
-      batchCauseLabel: batchCauseLabel,
-      hasSharedExplanation: hasSharedExplanation,
-    );
-    return Padding(
-      // 三五个字的节点名不需要 48dp 行高；12dp 上下留白把它收到紧凑的
-      // 两行节奏里，列表因此不再散成一大片。
-      padding: const EdgeInsets.symmetric(vertical: PactaSpacing.xs / 2),
-      child: Row(
-        children: [
-          NationalFocusCardIconWell(
-            iconKey: snapshot?.iconKey,
-            // 20dp 而不是 32dp：一个图标井只是名称前的定位点，不是内容主体。
-            diameter: PactaIconSizes.compact,
-          ),
-          const SizedBox(width: PactaSpacing.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  snapshot?.name ?? '已移除的国策卡',
-                  style: theme.textTheme.bodyMedium,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                if (subtitle != null) ...[
-                  const SizedBox(height: PactaSpacing.xxs),
-                  Text(
-                    subtitle,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-                if (groupName != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: PactaSpacing.xxs),
-                    child: Text(
-                      '受国策组「$groupName」连带熄灭',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 /// Read-only browser for the tree snapshot frozen when a failure batch closed.

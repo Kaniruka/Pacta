@@ -11,6 +11,7 @@ import 'package:pacta/src/national_focus/national_focus_shared_widgets.dart';
 import 'package:pacta/src/national_focus/national_focus_tree_page.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
+import 'package:pacta/src/time/account_time_zone.dart';
 import 'package:pacta/src/ui/pacta_callouts.dart';
 import 'package:pacta/src/ui/pacta_grouped_list.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -123,6 +124,63 @@ void main() {
     await tester.tap(find.text('查看当时树'));
     await tester.pumpAndSettle();
     expect(find.text('当时树（只读）'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('跨时区时汇总行下并列账号结算与设备墙钟，偏移一致不显示', (tester) async {
+    await createFailedBatch(repository);
+
+    Widget page({
+      required String accountZone,
+      required DateTime nextCheckpoint,
+    }) => MaterialApp(
+      key: UniqueKey(),
+      home: NationalFocusFailureHistoryPage(
+        // 显示时区仍是中性的 UTC 回退值，账号结算点单独取用检查点时区。
+        displayTimeZoneId: AccountTimeZones.fallbackId,
+        repository: repository,
+        accountCheckpointTimeZoneId: accountZone,
+        nextCheckpointAt: nextCheckpoint,
+        deviceOffsetOverride: const Duration(hours: 8),
+      ),
+    );
+
+    // 洛杉矶 2026-09-27 04:00（PDT）＝ UTC 11:00，设备东八区墙钟为 19:00。
+    await tester.pumpWidget(
+      page(
+        accountZone: 'America/Los_Angeles',
+        nextCheckpoint: DateTime.utc(2026, 9, 27, 11),
+      ),
+    );
+    await pumpPage(tester);
+    expect(
+      find.byKey(
+        const ValueKey('national-focus-failure-checkpoint-comparison'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('每日结算'), findsOneWidget);
+    expect(find.text('每日结算：账号时区 04:00（当前设备时间 19:00）'), findsOneWidget);
+    // 批次时间戳同步按账号检查点时区换算成洛杉矶当地 13:00。
+    expect(find.textContaining('2026-09-26 13:00'), findsOneWidget);
+
+    // 账号时区与设备偏移一致时保留原中性汇总行，不另起结算说明。
+    await tester.pumpWidget(
+      page(
+        accountZone: 'Asia/Shanghai',
+        nextCheckpoint: DateTime.utc(2026, 9, 26, 20),
+      ),
+    );
+    await pumpPage(tester);
+    expect(
+      find.byKey(
+        const ValueKey('national-focus-failure-checkpoint-comparison'),
+      ),
+      findsNothing,
+    );
+    expect(find.textContaining('每日结算'), findsNothing);
+
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });
