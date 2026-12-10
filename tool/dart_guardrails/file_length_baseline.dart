@@ -15,8 +15,7 @@ const Map<String, int> productionFileLengthBaseline = <String, int>{
   'lib/src/personal_memory/personal_memory_history_page.dart': 802,
   'lib/src/personal_memory/personal_memory_repository.dart': 750,
   'lib/src/plan/goal_task_cards.dart': 977,
-  'lib/src/profile/profile_edit_page.dart': 820,
+  'lib/src/profile/profile_edit_page.dart': 805,
   'lib/src/profile/profile_repository.dart': 631,
   'lib/src/tasks/task_database.dart': 853,
-  'lib/src/ui/pacta_hold_action_reorder.dart': 608,
 };
