@@ -259,14 +259,11 @@ class _LightingPlanSection extends StatelessWidget {
                         padding: const EdgeInsets.only(top: PactaSpacing.xs),
                         child: Row(
                           children: [
-                            Icon(
-                              plan.isCompleted
-                                  ? Icons.check_circle
-                                  : Icons.circle_outlined,
-                              size: PactaIconSizes.sm,
-                              color: plan.isCompleted
-                                  ? theme.colorScheme.primary
-                                  : theme.colorScheme.onSurfaceVariant,
+                            PactaCheckCircle(
+                              value: plan.isCompleted,
+                              onChanged: null,
+                              compact: true,
+                              semanticLabel: plan.isCompleted ? '已完成' : '未完成',
                             ),
                             const SizedBox(width: PactaSpacing.sm),
                             Expanded(

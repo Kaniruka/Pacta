@@ -7,6 +7,7 @@ import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_strengthening_page.dart';
 import 'package:pacta/src/theme/pacta_surfaces.dart';
 import 'package:pacta/src/ui/pacta_callouts.dart';
+import 'package:pacta/src/ui/pacta_check_circle.dart';
 
 void main() {
   testWidgets('读取强化要求期间保留 AppBar 并可返回上一页', (tester) async {
@@ -133,14 +134,18 @@ void main() {
       const ValueKey('national-focus-strengthening-level-1'),
     );
 
-    Finder stateIcon(Finder row) => find.descendant(
-      of: row,
-      matching: find.byWidgetPredicate(
-        (widget) =>
-            widget is Icon &&
-            (widget.icon == Icons.check_circle ||
-                widget.icon == Icons.radio_button_unchecked),
-      ),
+    Finder stateIcon(Finder row) =>
+        find.descendant(of: row, matching: find.byType(PactaCheckCircle));
+
+    expect(
+      tester.widget<PactaCheckCircle>(stateIcon(base)).value,
+      isTrue,
+      reason: '基础要求当前生效，圆形勾选为实心勾',
+    );
+    expect(
+      tester.widget<PactaCheckCircle>(stateIcon(firstLevel)).value,
+      isFalse,
+      reason: '未选中的强化等级显示空心圆',
     );
 
     // 基础要求默认生效，第一级未选中：两段的左侧图标必须落在同一条线上。

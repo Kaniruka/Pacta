@@ -385,7 +385,7 @@ class _AvailableRequirementRow extends StatelessWidget {
                       children: [
                         Row(
                           children: [
-                            _stateIcon(colors),
+                            _stateIcon(),
                             const SizedBox(width: PactaSpacing.sm),
                             Expanded(child: label),
                             selection,
@@ -400,7 +400,7 @@ class _AvailableRequirementRow extends StatelessWidget {
                   return Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      _stateIcon(colors),
+                      _stateIcon(),
                       const SizedBox(width: PactaSpacing.sm),
                       label,
                       const SizedBox(width: PactaSpacing.md),
@@ -419,10 +419,11 @@ class _AvailableRequirementRow extends StatelessWidget {
     );
   }
 
-  Widget _stateIcon(ColorScheme colors) => Icon(
-    active ? Icons.check_circle : Icons.radio_button_unchecked,
-    size: PactaIconSizes.compact,
-    color: active ? colors.primary : colors.onSurfaceVariant,
+  Widget _stateIcon() => PactaCheckCircle(
+    value: active,
+    onChanged: null,
+    compact: true,
+    visualSize: PactaIconSizes.compact,
   );
 
   /// State and selection stay separate from editing: an inactive level can be

@@ -11,6 +11,7 @@ import 'package:pacta/src/national_focus/national_focus_strengthening_page.dart'
 import 'package:pacta/src/national_focus/national_focus_tree_page.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
+import 'package:pacta/src/ui/pacta_check_circle.dart';
 
 /// Lightweight layering of the national focus card surfaces: node sheet,
 /// detail, card editor and strengthening management. Each test drives the
@@ -672,10 +673,11 @@ void main() {
       findsNothing,
       reason: '强调条只属于当前生效项',
     );
-    expect(
-      find.descendant(of: activeRow, matching: find.byIcon(Icons.check_circle)),
-      findsOneWidget,
+    final activeCheck = tester.widget<PactaCheckCircle>(
+      find.descendant(of: activeRow, matching: find.byType(PactaCheckCircle)),
     );
+    expect(activeCheck.value, isTrue, reason: '当前生效项用共享的实心圆勾标识');
+    expect(activeCheck.onChanged, isNull, reason: '状态图标只读，不提供点按');
     expect(
       find.descendant(of: activeRow, matching: find.text('正在使用')),
       findsOneWidget,

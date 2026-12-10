@@ -9,6 +9,7 @@ import '../tasks/task_models.dart';
 import '../theme/pacta_theme.dart';
 import '../ui/pacta_callouts.dart';
 import '../ui/pacta_card_header.dart';
+import '../ui/pacta_check_circle.dart';
 import '../ui/pacta_disclosure_section.dart';
 import '../ui/pacta_error_text.dart';
 import '../ui/pacta_form_controls.dart';
