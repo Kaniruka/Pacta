@@ -143,8 +143,10 @@ class _FocusChainPageState extends ConsumerState<FocusChainPage> {
                           if (active != null)
                             FocusRecoveryStrip(
                               key: const ValueKey('focus-recovery-session'),
-                              icon: Icons.timer_outlined,
-                              title: '已有进行中的专注',
+                              icon: active.isPaused
+                                  ? Icons.pause_circle_outline
+                                  : Icons.timer_outlined,
+                              title: active.isPaused ? '已暂停的专注' : '已有进行中的专注',
                               subtitle: activeTask == null
                                   ? '原任务'
                                   : taskDisplayTitle(activeTask),
@@ -520,12 +522,20 @@ class _FocusChainPageState extends ConsumerState<FocusChainPage> {
     });
   }
 
-  void _openSession(FocusSession session, String taskTitle) {
-    Navigator.of(context).push(
+  Future<void> _openSession(FocusSession session, String taskTitle) async {
+    await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) =>
             FocusSessionPage(session: session, taskTitle: taskTitle),
       ),
     );
+    if (!mounted) return;
+    // 暂停弹窗里的「新建并使用」会即时新增规则；从计时页回到首屏时
+    // 必须重读许可列表，否则入口副标题停在旧数量。
+    setState(() {
+      _precedentRulesFuture = ref
+          .read(focusRepositoryProvider)
+          .getPrecedentRules();
+    });
   }
 }

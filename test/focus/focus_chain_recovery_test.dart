@@ -26,11 +26,38 @@ void main() {
     await _openFocusChain(tester, fixture);
 
     expect(find.text('已有进行中的专注'), findsOneWidget);
+    expect(find.text('已暂停的专注'), findsNothing);
     await tester.tap(find.text('返回专注'));
     await _boundedSettle(tester);
 
     expect(find.byType(FocusSessionPage), findsOneWidget);
     expect(find.text('专注进行中'), findsWidgets);
+    expect(tester.takeException(), isNull);
+    await _disposeWidget(tester);
+  });
+
+  testWidgets('暂停中的专注在专注链首屏显示暂停恢复条', (tester) async {
+    final fixture = await _Fixture.create();
+    addTearDown(fixture.dispose);
+    final session = await fixture.focus.startSession(
+      taskId: fixture.taskId,
+      mode: FocusChainMode.regular,
+      duration: const Duration(minutes: 25),
+    );
+    await fixture.focus.pauseSession(session.id, ruleText: _rule);
+    await _openFocusChain(tester, fixture);
+
+    expect(find.text('已暂停的专注'), findsOneWidget);
+    expect(find.text('已有进行中的专注'), findsNothing);
+    expect(find.text('返回专注'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('focus-recovery-session')),
+        matching: find.byIcon(Icons.pause_circle_outline),
+      ),
+      findsOneWidget,
+      reason: '暂停恢复条使用暂停图标',
+    );
     expect(tester.takeException(), isNull);
     await _disposeWidget(tester);
   });
@@ -85,6 +112,53 @@ void main() {
     expect(paused!.id, session.id);
     expect(paused.isPaused, isTrue);
     expect(paused.pauseRuleText, _rule);
+    expect(tester.takeException(), isNull);
+    await _disposeWidget(tester);
+  });
+
+  testWidgets('暂停时新建并使用的许可在返回专注链首屏后回填数量', (tester) async {
+    final fixture = await _Fixture.create();
+    addTearDown(fixture.dispose);
+    await fixture.focus.startSession(
+      taskId: fixture.taskId,
+      mode: FocusChainMode.regular,
+      duration: const Duration(minutes: 25),
+    );
+    // 恢复条占据一段高度后，默认 800×600 视口会把许可入口挤出懒加载区；
+    // 用常见手机高度让入口始终构建在树里，数量断言才真实有效。
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await _openFocusChain(tester, fixture);
+    expect(find.text('1 条持续许可'), findsOneWidget);
+
+    await tester.tap(find.text('返回专注'));
+    await _boundedSettle(tester);
+    expect(find.byType(FocusSessionPage), findsOneWidget);
+
+    // 暂停弹窗内直接新建一条规则并立即选用；首屏缓存必须随返回刷新。
+    await tester.tap(find.byKey(const ValueKey('focus-session-pause-button')));
+    await _boundedSettle(tester);
+    expect(find.text('选择下必为例'), findsOneWidget);
+    await tester.tap(find.text('新建并使用'));
+    await _boundedSettle(tester);
+    expect(find.text('新建并使用下必为例'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '允许查询相关资料');
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    await _boundedSettle(tester);
+    expect(find.text('允许查询相关资料'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, '确认暂停'));
+    await _boundedSettle(tester);
+
+    final paused = await fixture.focus.getActiveSession();
+    expect(paused!.isPaused, isTrue);
+    expect(paused.pauseRuleText, '允许查询相关资料');
+
+    await tester.pageBack();
+    await _boundedSettle(tester);
+    expect(find.byType(FocusSessionPage), findsNothing);
+    expect(find.text('2 条持续许可'), findsOneWidget);
+    expect(find.text('1 条持续许可'), findsNothing);
     expect(tester.takeException(), isNull);
     await _disposeWidget(tester);
   });
