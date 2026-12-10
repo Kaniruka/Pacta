@@ -122,6 +122,116 @@ List<GuardrailViolation> checkDisallowedTestSkips({
   return visitor.violations;
 }
 
+/// Identifiers of removed pages, the legacy compat converter, and admin-only
+/// UI, grouped by the guardrail rule that reports their reintroduction.
+const Map<String, Set<String>> _removedIdentifiers = <String, Set<String>>{
+  // 已删除页面与兼容转换器残留。
+  'removed_page_residue': <String>{
+    'FocusMonthPage',
+    'NationalFocusReconciliationPage',
+    'LegacyCloudSnapshotConverter',
+  },
+  // 已删除管理员界面。
+  'removed_admin_ui': <String>{
+    'AdminUsersPage',
+    'AdminEligibilityCard',
+    'AdminPasswordResetCard',
+    'AdminUserLifecycleCard',
+  },
+  // 旧 FocusStatisticsPage（已由 FocusHistoryPage 取代）。
+  'removed_focus_statistics_page': <String>{'FocusStatisticsPage'},
+};
+
+/// 已删除的旧整库兼容转换器文件名；`lib/` 内不得再出现同名源码或引用。
+const String _removedLegacySnapshotFilename = 'legacy_cloud_snapshot.dart';
+
+/// Scans a `lib/` source for removed pages, admin-only UI, the legacy cloud
+/// snapshot converter, and its forbidden file name.
+///
+/// Matching is exact-token based: identifiers only match between Dart
+/// identifier boundaries, so the live `NationalFocusStatisticsPage` never
+/// trips the removed `FocusStatisticsPage` rule, and the forbidden file name
+/// must be the whole basename or an exact path token in an import/part string.
+List<GuardrailViolation> checkRemovedArtifacts({
+  required String path,
+  required String source,
+}) {
+  final violations = <GuardrailViolation>[];
+  for (final entry in _removedIdentifiers.entries) {
+    for (final token in entry.value) {
+      for (final offset in _exactTokenOffsets(source, token)) {
+        violations.add(
+          GuardrailViolation(
+            rule: entry.key,
+            path: path,
+            line: _lineAt(source, offset),
+            detail: '已删除的 $token 不得回流 lib/',
+          ),
+        );
+      }
+    }
+  }
+
+  final normalizedPath = path.replaceAll('\\', '/');
+  if (normalizedPath.split('/').last == _removedLegacySnapshotFilename) {
+    violations.add(
+      GuardrailViolation(
+        rule: 'removed_source_file',
+        path: path,
+        line: 1,
+        detail: '已删除的旧兼容文件 $_removedLegacySnapshotFilename 不得回流 lib/',
+      ),
+    );
+  }
+  for (final offset in _exactTokenOffsets(
+    source,
+    _removedLegacySnapshotFilename,
+  )) {
+    violations.add(
+      GuardrailViolation(
+        rule: 'removed_source_file',
+        path: path,
+        line: _lineAt(source, offset),
+        detail: '源码引用了已删除的旧兼容文件 $_removedLegacySnapshotFilename',
+      ),
+    );
+  }
+  return violations;
+}
+
+/// Dart identifier characters, mirroring the analyzer's ASCII token boundary.
+const String _identifierChars =
+    'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_\$';
+
+/// Offsets where [token] occurs as a whole identifier/file-name token.
+///
+/// A plain substring scan would flag the live `NationalFocusStatisticsPage`
+/// as the removed `FocusStatisticsPage`; requiring non-identifier characters
+/// on both sides keeps longer live names inert while still catching exact
+/// reintroductions.
+List<int> _exactTokenOffsets(String source, String token) {
+  final offsets = <int>[];
+  var index = source.indexOf(token);
+  while (index >= 0) {
+    final before = index == 0 ? '' : source[index - 1];
+    final afterIndex = index + token.length;
+    final after = afterIndex >= source.length ? '' : source[afterIndex];
+    final boundedBefore = before.isEmpty || !_identifierChars.contains(before);
+    final boundedAfter = after.isEmpty || !_identifierChars.contains(after);
+    if (boundedBefore && boundedAfter) offsets.add(index);
+    index = source.indexOf(token, index + token.length);
+  }
+  return offsets;
+}
+
+int _lineAt(String source, int offset) {
+  var line = 1;
+  for (var i = 0; i < offset; i++) {
+    if (source.codeUnitAt(i) == 0x0A) line++;
+  }
+  return line;
+}
+
 /// Counts physical lines consistently with `splitlines()` / newline count.
 int countLines(String source) {
   if (source.isEmpty) return 0;

@@ -44,6 +44,7 @@ void main() {
         allowedRules: const <String>{},
       ),
     );
+    violations.addAll(checkRemovedArtifacts(path: path, source: source));
     final lines = countLines(source);
     productionLineCounts[path] = lines;
     final lengthViolation = checkFileLength(

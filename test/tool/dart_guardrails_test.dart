@@ -41,6 +41,11 @@ List<GuardrailViolation> _skipViolations(
   );
 }
 
+List<GuardrailViolation> _artifactViolations(
+  String source, {
+  String path = 'lib/src/sample/demo.dart',
+}) => checkRemovedArtifacts(path: path, source: source);
+
 void main() {
   group('UI AST guardrails positive & negative self-tests', () {
     test('Icon.size rejects raw numbers and accepts PactaIconSizes', () {
@@ -323,5 +328,104 @@ void main() {
         ]);
       },
     );
+  });
+
+  group('Removed page and admin UI backflow guardrails', () {
+    test('removed pages and the legacy converter are blocked', () {
+      const bad = '''
+class FocusMonthPage {}
+class NationalFocusReconciliationPage {}
+class LegacyCloudSnapshotConverter {}
+''';
+      final found = _artifactViolations(bad);
+      expect(found.map((v) => v.rule), [
+        'removed_page_residue',
+        'removed_page_residue',
+        'removed_page_residue',
+      ]);
+      expect(found.map((v) => v.line), [1, 2, 3]);
+
+      const good = '''
+class NationalFocusGroupMembersPage {}
+class CloudSnapshotRepository {}
+''';
+      expect(_artifactViolations(good), isEmpty);
+    });
+
+    test('removed admin UI identifiers are blocked', () {
+      const bad = '''
+class AdminUsersPage {}
+class AdminEligibilityCard {}
+class AdminPasswordResetCard {}
+class AdminUserLifecycleCard {}
+''';
+      final found = _artifactViolations(bad);
+      expect(found.map((v) => v.rule), [
+        'removed_admin_ui',
+        'removed_admin_ui',
+        'removed_admin_ui',
+        'removed_admin_ui',
+      ]);
+      expect(found.map((v) => v.line), [1, 2, 3, 4]);
+
+      const good = '''
+class MyPage {}
+class PactaPopupMenuButton {}
+''';
+      expect(_artifactViolations(good), isEmpty);
+    });
+
+    test('old FocusStatisticsPage is blocked while NationalFocusStatisticsPage '
+        'stays allowed', () {
+      const bad = 'class FocusStatisticsPage extends StatelessWidget {}';
+      final found = _artifactViolations(bad);
+      expect(found.map((v) => v.rule), ['removed_focus_statistics_page']);
+      expect(found.single.line, 1);
+
+      const good = '''
+class NationalFocusStatisticsPage extends StatelessWidget {
+  const NationalFocusStatisticsPage({super.key, required this.overview});
+}
+
+Widget demo() => NationalFocusStatisticsPage(overview: overview);
+''';
+      expect(_artifactViolations(good), isEmpty);
+    });
+
+    test('legacy_cloud_snapshot.dart file name and references are blocked', () {
+      final file = _artifactViolations(
+        '',
+        path: 'lib/src/sync/legacy_cloud_snapshot.dart',
+      );
+      expect(file.map((v) => v.rule), ['removed_source_file']);
+      expect(file.single.line, 1);
+
+      final reference = _artifactViolations(
+        "import 'legacy_cloud_snapshot.dart';\n",
+        path: 'lib/src/sync/cloud_snapshot_repository.dart',
+      );
+      expect(reference.map((v) => v.rule), ['removed_source_file']);
+      expect(reference.single.line, 1);
+
+      const good = '''
+import 'cloud_snapshot_history.dart';
+
+class CloudSnapshotRepository {}
+''';
+      expect(
+        _artifactViolations(
+          good,
+          path: 'lib/src/sync/cloud_snapshot_repository.dart',
+        ),
+        isEmpty,
+      );
+      expect(
+        _artifactViolations(
+          '',
+          path: 'lib/src/sync/legacy_cloud_snapshot_v2.dart',
+        ),
+        isEmpty,
+      );
+    });
   });
 }
