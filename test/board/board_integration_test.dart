@@ -807,6 +807,93 @@ void main() {
       await database.close();
     }
   });
+
+  testWidgets('宽屏960dp以上无置顶时融合卡单栏最多720dp并水平居中', (tester) async {
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final database = PactaDatabase(NativeDatabase.memory());
+    const user = 'board-unpinned-wide';
+    final now = DateTime(2026, 11, 12, 10);
+    final tasks = LocalTaskRepository(
+      database: database,
+      userId: user,
+      now: () => now,
+    );
+    final focus = LocalFocusRepository(
+      database: database,
+      userId: user,
+      now: () => now,
+    );
+    final tree = LocalNationalFocusRepository(
+      database: database,
+      userId: user,
+      now: () => now,
+    );
+    // 有目标但不置顶：宽屏不画左栏摘要，融合卡走居中单栏。
+    final goal = await tasks.createGoal(
+      const GoalDraft(
+        title: '暂不置顶的季度目标',
+        classification: TaskClassification.regular,
+      ),
+    );
+    await tasks.createTask(
+      goal.id,
+      const TaskDraft(
+        title: '暂不置顶的任务',
+        classification: TaskClassification.regular,
+      ),
+    );
+    try {
+      await tester.pumpWidget(
+        PactaApp(
+          authRepository: FakeAuthRepository()..signedInUser = user,
+          taskRepositoryFactory: (_) => tasks,
+          focusRepositoryFactory: (_) => focus,
+          nationalFocusRepositoryFactory: (_) => tree,
+          displayClock: () => now,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final boardRect = tester.getRect(find.byType(BoardPage));
+      expect(
+        boardRect.width,
+        greaterThanOrEqualTo(960),
+        reason: '前提：看板内容宽度进入 ≥960dp 的宽屏布局',
+      );
+      // 无置顶且无读取错误：宽屏不绘制左栏置顶摘要，也不再渲染顶槽胶囊。
+      expect(find.text('置顶目标'), findsNothing);
+      expect(find.byKey(const ValueKey('board-top-slot-pinned')), findsNothing);
+
+      final cardRect = tester.getRect(
+        find.byKey(const ValueKey('board-focus-national-card')),
+      );
+      expect(
+        cardRect.width,
+        lessThanOrEqualTo(720),
+        reason: '无置顶时单栏内容最大 720dp',
+      );
+      expect(
+        cardRect.center.dx,
+        moreOrLessEquals(boardRect.center.dx, epsilon: 0.5),
+        reason: '无置顶时单栏在看板内水平居中',
+      );
+      expect(
+        (cardRect.left - boardRect.left) - (boardRect.right - cardRect.right),
+        moreOrLessEquals(0, epsilon: 0.5),
+        reason: '720dp 上限两侧留白对称',
+      );
+      expect(tester.takeException(), isNull);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await tree.dispose();
+      await focus.dispose();
+      await database.close();
+    }
+  });
 }
 
 class _LateTreeRepository extends UnavailableNationalFocusRepository {
