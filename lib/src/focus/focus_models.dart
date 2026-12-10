@@ -422,49 +422,6 @@ class FocusSession {
       completionType == FocusSessionCompletionType.precedentRule;
 }
 
-/// Immutable state captured when one installation changes a Focus Session or
-/// Appointment. Stable IDs make retries idempotent while parent IDs preserve
-/// the state each installation had observed before the change.
-class FocusSyncSource {
-  const FocusSyncSource({
-    required this.sourceId,
-    required this.deviceId,
-    required this.entityType,
-    required this.entityId,
-    required this.occurredAt,
-    required this.payload,
-    this.parentSourceId,
-    this.parentSourceIds = const [],
-  });
-
-  final String sourceId;
-  final String deviceId;
-  final String entityType;
-  final String entityId;
-  final String? parentSourceId;
-  final List<String> parentSourceIds;
-  final DateTime occurredAt;
-  final String payload;
-}
-
-class FocusAppointmentSourceOption {
-  const FocusAppointmentSourceOption({
-    required this.sourceId,
-    required this.deviceId,
-    required this.occurredAt,
-    required this.taskId,
-    required this.mode,
-    required this.durationSeconds,
-  });
-
-  final String sourceId;
-  final String deviceId;
-  final DateTime occurredAt;
-  final String taskId;
-  final FocusChainMode mode;
-  final int durationSeconds;
-}
-
 class AppointmentPreparation {
   const AppointmentPreparation({
     required this.id,

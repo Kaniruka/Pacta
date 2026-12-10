@@ -36,9 +36,6 @@ abstract final class PactaSpacing {
   /// 分区卡片的内边距：详情页里并列的规则区／记录区共用同一个 16dp 内缘。
   static const EdgeInsets cardInsets = EdgeInsets.all(lg);
 
-  /// 底部固定操作区的顶部圆角。
-  static const double actionBarRadius = 20;
-
   static bool isWide(double width) => width >= wideBreakpoint;
 
   static double gutterFor(double width) =>
