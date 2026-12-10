@@ -62,9 +62,12 @@ class _ScheduleEditorSheetState extends State<_ScheduleEditorSheet> {
     _taskId = initial?.taskId;
     // 任务与国策卡互斥：既有安排已有关联时按它的值走；从国策卡详情页
     // 发起新建时由 initialNationalFocusCardId 预置，任务保持空。
-    _nationalFocusCardId =
+    // 三个卡片列表（树、卡片库、已删除）都查不到的 id 是旧数据里的悬空
+    // 链接（卡已被硬删除），按独立事项处理，见 [_knownLinkedCardId]。
+    final initialCardId =
         initial?.nationalFocusCardId ??
         (initial == null ? widget.initialNationalFocusCardId : null);
+    _nationalFocusCardId = _knownLinkedCardId(initialCardId);
     _linkMode = _nationalFocusCardId != null
         ? _LinkMode.nationalFocusCard
         : (_taskId != null ? _LinkMode.task : _LinkMode.standalone);
@@ -99,6 +102,29 @@ class _ScheduleEditorSheetState extends State<_ScheduleEditorSheet> {
         end: _end,
       ),
     );
+  }
+
+  /// 当前卡片范围（树、卡片库、已删除列表）里能查到的关联卡 id。
+  ///
+  /// 旧数据可能留下指向已硬删除卡片的悬空链接：三处都查不到时这个链接已
+  /// 无从展示，按独立事项处理，避免下拉框的初值不在选项里触发断言；保存
+  /// 时会把这条安排规范化回无关联。日历列表的「已删除的国策卡」展示不变。
+  String? _knownLinkedCardId(String? cardId) {
+    if (cardId == null) return null;
+    for (final card in widget.nationalFocusCards) {
+      if (card.id == cardId) return cardId;
+    }
+    return null;
+  }
+
+  /// 已能查到的关联卡；软删除的卡也算（以禁用的「已删除」项展示）。
+  NationalFocusCard? get _linkedNationalFocusCard {
+    final cardId = _knownLinkedCardId(_nationalFocusCardId);
+    if (cardId == null) return null;
+    for (final card in widget.nationalFocusCards) {
+      if (card.id == cardId) return card;
+    }
+    return null;
   }
 
   static Duration _positiveDuration(Duration duration) =>

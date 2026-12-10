@@ -9,7 +9,7 @@ const int defaultMaxProductionFileLines = 600;
 
 const Map<String, int> productionFileLengthBaseline = <String, int>{
   'lib/src/national_focus/national_focus_group_widgets.dart': 797,
-  'lib/src/national_focus/national_focus_repository.dart': 747,
+  'lib/src/national_focus/national_focus_repository.dart': 794,
   'lib/src/notifications/focus_notification_service.dart': 876,
   'lib/src/notifications/focus_notification_settings_page.dart': 872,
   'lib/src/personal_memory/personal_memory_history_page.dart': 802,

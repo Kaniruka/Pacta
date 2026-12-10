@@ -127,7 +127,8 @@ extension _ScheduleEditorActions on _ScheduleEditorSheetState {
           notes: _notes.text.trim(),
           window: window,
           taskId: _taskId,
-          nationalFocusCardId: _nationalFocusCardId,
+          // 旧数据里的悬空卡链接不再写回：编辑一次即规范化为独立事项。
+          nationalFocusCardId: _knownLinkedCardId(_nationalFocusCardId),
         ),
         reminderMinutesBefore: _reminderMinutesBefore,
         repeat: _repeat,
@@ -167,10 +168,16 @@ extension _ScheduleEditorActions on _ScheduleEditorSheetState {
         if (!card.isDeleted) card,
     ];
     // 原关联卡已被删除时保留只读身份，与已删除任务的处理一致。
-    final linkedCard = widget.nationalFocusCards
-        .where((card) => card.id == _nationalFocusCardId)
-        .firstOrNull;
-    final mode = _linkMode;
+    // 树、卡片库、已删除列表都查不到的 id 是旧数据里的悬空链接：
+    // `_linkedNationalFocusCard` 返回 null，不进入分段档位，也不作为下拉
+    // 初值（否则 DropdownButtonFormField 会因初值不在选项里触发断言）。
+    final linkedCard = _linkedNationalFocusCard;
+    final mode =
+        linkedCard == null &&
+            _nationalFocusCardId != null &&
+            _linkMode == _LinkMode.nationalFocusCard
+        ? _LinkMode.standalone
+        : _linkMode;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -244,7 +251,7 @@ extension _ScheduleEditorActions on _ScheduleEditorSheetState {
           const SizedBox(height: 8),
           DropdownButtonFormField<String?>(
             key: const ValueKey('schedule-editor-card-link'),
-            initialValue: _nationalFocusCardId,
+            initialValue: linkedCard?.id,
             isExpanded: true,
             decoration: const InputDecoration(labelText: '国策卡'),
             items: [

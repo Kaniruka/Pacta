@@ -491,6 +491,10 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
       }
 
       if (!referencedByHistory) {
+        // 卡片行即将彻底消失：日程与重复规则上的链接必须在同一事务里清空，
+        // 否则本机导出的快照会带着悬空引用，被校验（及服务端 PT426）整体
+        // 拒绝，之后每次上传都无法成功。
+        await _detachSchedulesFromCard(cardId);
         await (database.delete(database.localNationalFocusStrengtheningLevels)
               ..where(
                 (level) =>
@@ -518,6 +522,49 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
       );
       return NationalFocusCardDeletion.softDeleted;
     });
+  }
+
+  /// 硬删除卡片前解除日程与重复规则上的关联。
+  ///
+  /// 软删除的卡仍保留「已删除的国策卡」链接，但硬删除后卡片行彻底不存在，
+  /// 悬空 id 会让本机导出快照过不了引用校验（服务端同样以 PT426 拒绝整份
+  /// 载荷），重试永远无法恢复。这里在删除事务内、用户范围内把两张日程表
+  /// 的关联清空，`updated_at` 按 `LocalScheduleRepository` 的写入约定推进：
+  /// 内容变化换一个本地写入序号，观察日程的流也据此重新推送。规则模板与
+  /// 实例都必须清，否则后续按范围懒展开的新实例还会继承悬空链接。
+  Future<void> _detachSchedulesFromCard(String cardId) async {
+    final scheduleRows =
+        await (database.select(database.localSchedules)
+              ..where((row) => row.userId.equals(userId))
+              ..where((row) => row.nationalFocusCardId.equals(cardId)))
+            .get();
+    for (final row in scheduleRows) {
+      await (database.update(database.localSchedules)
+            ..where((candidate) => candidate.userId.equals(userId))
+            ..where((candidate) => candidate.id.equals(row.id)))
+          .write(
+            LocalSchedulesCompanion(
+              nationalFocusCardId: const Value(null),
+              updatedAt: Value(_ctx.nextTimestamp(row.updatedAt)),
+            ),
+          );
+    }
+    final ruleRows =
+        await (database.select(database.localScheduleRecurrences)
+              ..where((row) => row.userId.equals(userId))
+              ..where((row) => row.nationalFocusCardId.equals(cardId)))
+            .get();
+    for (final row in ruleRows) {
+      await (database.update(database.localScheduleRecurrences)
+            ..where((candidate) => candidate.userId.equals(userId))
+            ..where((candidate) => candidate.id.equals(row.id)))
+          .write(
+            LocalScheduleRecurrencesCompanion(
+              nationalFocusCardId: const Value(null),
+              updatedAt: Value(_ctx.nextTimestamp(row.updatedAt)),
+            ),
+          );
+    }
   }
 
   @override

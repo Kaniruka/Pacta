@@ -440,7 +440,9 @@ extension _ScheduleInternal on LocalScheduleRepository {
   /// 与 [_requiredTaskId] 同一套语义：卡片必须属于当前账号；软删除的卡片只
   /// 在「原本就关联着它」时才允许保留，避免用户编辑别的字段时被一张已删除
   /// 的卡卡住，同时也不让新关联指向已删除的卡。硬删除的卡在库里已经没有行，
-  /// 同样只在身份未变时保留链接——否则用户会连改标题都被一条悬空引用拦住。
+  /// 此时**即使身份未变也返回 null**：悬空 id 一旦写回，导出快照会被
+  /// 引用校验（及服务端 PT426）整体拒绝，之后每次上传都无法成功；界面上
+  /// 看到的旧关联（例如缓存的卡片列表还没刷新）也必须在这里被规范化掉。
   ///
   /// 关联任务与关联国策卡互斥：两者同时存在时直接拒绝，不静默丢弃其中一个。
   /// 这个判定先于任何一次存在性查询，两个参数都填错时先报互斥，语义更直接。
@@ -460,7 +462,7 @@ extension _ScheduleInternal on LocalScheduleRepository {
               ..where((card) => card.id.equals(normalized)))
             .getSingleOrNull();
     if (row == null) {
-      if (normalized == retainedCardId) return normalized;
+      if (normalized == retainedCardId) return null;
       throw StateError('国策卡不存在或已删除。');
     }
     if (row.deletedAt != null && normalized != retainedCardId) {
