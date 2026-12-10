@@ -280,7 +280,21 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('放弃专注'), findsWidgets, reason: '弹窗标题与按钮同名');
+    // 同名文案必须逐处点名：弹窗标题一处，弹窗背后的页面按钮一处，不多不少。
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('放弃专注'),
+      ),
+      findsOneWidget,
+      reason: '弹窗标题',
+    );
+    expect(
+      find.byKey(const ValueKey('focus-session-abandon-button')),
+      findsOneWidget,
+      reason: '页面按钮仍在弹窗背后',
+    );
+    expect(find.text('放弃专注'), findsNWidgets(2), reason: '标题与页面按钮各一处');
     await tester.enterText(find.byType(TextField), '被临时会议打断');
     await tester.tap(find.widgetWithText(FilledButton, '保存'));
     await tester.pump();

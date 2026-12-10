@@ -158,6 +158,50 @@ void main() {
     await _disposeWidget(tester);
   });
 
+  testWidgets('计划入口恢复已创建的预约：进入准备页且不重开设置、不新增预约', (tester) async {
+    final fixture = await _Fixture.create();
+    addTearDown(fixture.dispose);
+    await _openFocusChain(tester, fixture);
+
+    // 先从计划页的真实入口创建预约：首次进入必须打开专注设置弹窗。
+    await _openDestination(tester, '计划');
+    await tester.ensureVisible(find.byTooltip('开始专注'));
+    await _boundedSettle(tester);
+    await tester.tap(find.byTooltip('开始专注'));
+    await _boundedSettle(tester);
+    expect(find.byType(AlertDialog), findsOneWidget);
+    await tester.tap(find.text('10 分钟'));
+    await _boundedSettle(tester);
+    await tester.tap(find.text('开始准备（10 分钟）'));
+    await _boundedSettle(tester);
+    expect(find.byType(AppointmentPreparationPage), findsOneWidget);
+    final appointment = (await fixture.focus.getActiveAppointment())!;
+    expect(await fixture.focus.getAppointments(), hasLength(1));
+
+    // 返回计划页后从同一任务再次进入：必须交接已有预约的准备页。
+    await tester.pageBack();
+    await _boundedSettle(tester);
+    expect(find.byType(PlanPage), findsOneWidget);
+
+    await tester.ensureVisible(find.byTooltip('开始专注'));
+    await _boundedSettle(tester);
+    await tester.tap(find.byTooltip('开始专注'));
+    await _boundedSettle(tester);
+
+    expect(find.text('预约准备'), findsOneWidget);
+    expect(find.byType(AppointmentPreparationPage), findsOneWidget);
+    expect(find.byType(AlertDialog), findsNothing, reason: '已有活动预约时不再打开设置弹窗');
+    expect((await fixture.focus.getActiveAppointment())?.id, appointment.id);
+    expect(
+      await fixture.focus.getAppointments(),
+      hasLength(1),
+      reason: '恢复已有预约不能新建第二个预约',
+    );
+    expect(await fixture.focus.getSessions(), isEmpty);
+    expect(tester.takeException(), isNull);
+    await _disposeWidget(tester);
+  });
+
   testWidgets('历史入口在两种常见手机宽度下都可达', (tester) async {
     for (final size in [const Size(360, 800), const Size(390, 844)]) {
       final fixture = await _Fixture.create();
