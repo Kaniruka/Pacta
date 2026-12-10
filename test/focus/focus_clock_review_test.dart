@@ -1,5 +1,6 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pacta/src/focus/focus_chain_history.dart';
 import 'package:pacta/src/focus/focus_models.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart' show PactaDatabase;
@@ -163,6 +164,69 @@ void main() {
       timeZoneId: 'Etc/UTC',
     );
     expect(metrics.focusProgressSecondsByTask[completed.taskId], 20 * 60);
+  });
+
+  test('放弃带时钟待核对区间的专注保留链记录，首屏与时间轴同源', () async {
+    // 先完成一次普通链专注，建立 currentConsecutive = 1 的链记录。
+    final settledTask = await createTask('完成一次普通链');
+    final settled = await focusRepository.startSession(
+      taskId: settledTask.id,
+      mode: FocusChainMode.regular,
+      duration: const Duration(seconds: 60),
+    );
+    wallTime = wallTime.add(const Duration(seconds: 60));
+    monotonicTime += const Duration(seconds: 60);
+    final completed = (await focusRepository.getSession(settled.id))!;
+    expect(completed.status, FocusSessionStatus.completed);
+
+    var record = (await focusRepository.getChainRecords()).singleWhere(
+      (entry) => entry.mode == FocusChainMode.regular,
+    );
+    expect(record.currentConsecutive, 1);
+    expect(record.bestConsecutive, 1);
+
+    // 时钟前跳留下待核对区间后放弃：该结算记录在链历史里是「时钟待核对」，
+    // 既不推进也不重置链号（规格「单端时钟校准审核」），因此不得清零连击。
+    final (jumped, _) = await createClockJump(forward: true);
+    expect(
+      jumped.effectiveIntervals.any(
+        (interval) => interval.isAwaitingClockReview,
+      ),
+      isTrue,
+    );
+    final failed = await focusRepository.abandonSession(
+      sessionId: jumped.id,
+      failureReason: '设备时钟跳变后放弃',
+    );
+    expect(failed.isFailed, isTrue);
+    expect(
+      failed.effectiveIntervals.any(
+        (interval) => interval.isAwaitingClockReview,
+      ),
+      isTrue,
+      reason: '结算保留待核对证据，不能因放弃而丢失',
+    );
+
+    record = (await focusRepository.getChainRecords()).singleWhere(
+      (entry) => entry.mode == FocusChainMode.regular,
+    );
+    expect(record.currentConsecutive, 1, reason: '待核对故意不重置链号');
+    expect(record.bestConsecutive, 1);
+
+    final timeline = buildFocusChainHistory(
+      sessions: await focusRepository.getSessions(),
+    ).timelineFor(FocusChainType.regular);
+    expect(timeline.awaitingClockReview.single.id, failed.id);
+    expect(
+      timeline.awaitingClockReview.single.kind,
+      FocusChainHistoryEntryKind.awaitingClockReview,
+    );
+    expect(
+      timeline.currentStreak,
+      record.currentConsecutive,
+      reason: '首屏与时间轴同源',
+    );
+    expect(timeline.bestStreak, record.bestConsecutive);
   });
 
   test('后跳采用连续计时排序，不产生重叠或重复统计', () async {

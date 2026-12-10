@@ -360,22 +360,27 @@ class FocusSessionSettlement {
       if (row.reviewDisposition ==
           FocusRecordDisposition.accepted.storageValue) {
         await store.addTaskProgress(row.taskId, effectiveSeconds);
-        final record =
-            await (database.select(database.focusChainRecords)
-                  ..where((entry) => entry.userId.equals(userId))
-                  ..where((entry) => entry.mode.equals(row.mode)))
-                .getSingleOrNull();
-        await database
-            .into(database.focusChainRecords)
-            .insertOnConflictUpdate(
-              db.FocusChainRecordsCompanion.insert(
-                userId: userId,
-                mode: row.mode,
-                currentConsecutive: const Value(0),
-                bestConsecutive: Value(record?.bestConsecutive ?? 0),
-                updatedAt: now,
-              ),
-            );
+        // 区间待核对时，链历史把本次结算投影为「时钟待核对」：既不推进
+        // 也不重置链号（见规格「单端时钟校准审核」）。因此不得断链清零，
+        // 保留当前与最高连击，与 buildFocusChainHistory 的首屏同源。
+        if (!intervals.any((interval) => interval.isAwaitingClockReview)) {
+          final record =
+              await (database.select(database.focusChainRecords)
+                    ..where((entry) => entry.userId.equals(userId))
+                    ..where((entry) => entry.mode.equals(row.mode)))
+                  .getSingleOrNull();
+          await database
+              .into(database.focusChainRecords)
+              .insertOnConflictUpdate(
+                db.FocusChainRecordsCompanion.insert(
+                  userId: userId,
+                  mode: row.mode,
+                  currentConsecutive: const Value(0),
+                  bestConsecutive: Value(record?.bestConsecutive ?? 0),
+                  updatedAt: now,
+                ),
+              );
+        }
       }
     });
     await refreshWatchdog();
