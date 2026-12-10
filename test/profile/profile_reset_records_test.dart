@@ -2,6 +2,8 @@ import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pacta/src/focus/focus_models.dart';
+import 'package:pacta/src/focus/focus_repository.dart';
 import 'package:pacta/src/profile/avatar_picker.dart';
 import 'package:pacta/src/profile/profile_edit_page.dart';
 import 'package:pacta/src/profile/profile_repository.dart';
@@ -76,6 +78,15 @@ void main() {
     expect(
       find.byKey(const ValueKey('profile-reset-records-entry')),
       findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<ListTile>(
+            find.byKey(const ValueKey('profile-reset-records-entry')),
+          )
+          .enabled,
+      isTrue,
+      reason: '没有进行中的流程时入口保持可用',
     );
   });
 
@@ -162,11 +173,89 @@ void main() {
     expect(points.single.reason, CloudRecoveryReason.beforeRecordReset);
   });
 
-  testWidgets('存在未结束的专注时先提示结束，不弹确认也不改数据', (tester) async {
+  testWidgets('载入时有进行中的专注：重置入口直接禁用，点击不提示也不改数据', (tester) async {
+    // 真实流程开一条进行中的专注：seed 的任务先恢复为未完成。
+    // 走 LocalFocusRepository 而不是直接改 SQL，确保覆盖真实会话状态。
+    final focus = LocalFocusRepository(
+      database: database,
+      userId: 'user-a',
+      now: () => DateTime.utc(2026, 11, 20, 4),
+      monotonicNow: () => Duration.zero,
+    );
+    await database.customStatement(
+      "UPDATE local_tasks SET is_complete = 0, focus_progress_seconds = 0 "
+      "WHERE id = 'task-1'",
+    );
+    await focus.startSession(
+      taskId: 'task-1',
+      mode: FocusChainMode.regular,
+      duration: const Duration(minutes: 25),
+    );
+
+    await pumpPage(tester, page());
+
+    final tile = tester.widget<ListTile>(
+      find.byKey(const ValueKey('profile-reset-records-entry')),
+    );
+    expect(tile.enabled, isFalse, reason: '进行中的专注让入口在载入时就禁用');
+    expect(tile.onTap, isNull, reason: '禁用行不再接受点击');
+
+    await tapResetEntry(tester);
+
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(SnackBar), findsNothing);
+    expect(find.text('预约或专注尚未结束，请先结束当前专注或预约，再重置数据。'), findsNothing);
+    expect(
+      (await _rows(
+        database,
+        "SELECT status FROM focus_sessions WHERE status IN ('active', 'paused')",
+      )).length,
+      1,
+      reason: '进行中的专注仍在，没有被重置',
+    );
+    expect(await cloud.listLocalRecoveryPoints(), isEmpty);
+
+    // 预检标志只约束危险入口：普通保存不受影响，照常落库。
+    await tester.enterText(
+      find.byKey(const ValueKey('profile-nickname-field')),
+      '专注中也能改名',
+    );
+    final nicknameField = tester.widget<TextField>(
+      find.byKey(const ValueKey('profile-nickname-field')),
+    );
+    expect(nicknameField.controller!.text, '专注中也能改名');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    final saveButton = find.widgetWithText(FilledButton, '保存');
+    await tester.ensureVisible(saveButton);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(saveButton).onPressed, isNotNull);
+    expect(saveButton.hitTestable(), findsOneWidget);
+    tester.widget<FilledButton>(saveButton).onPressed!();
+    // 仓储在 setUp（根 Zone）建立，操作队列的首个 Future 也属于根 Zone；
+    // 假时钟不会调度它，保存会一直停在「正在保存」。穿插 runAsync 让真实
+    // 事件循环走完队列首跳，保存未来随即在后续 pump 中落库。
+    for (var index = 0; index < 10; index++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect((await profile.getProfile()).displayName, '专注中也能改名');
+
+    // 结算看门狗是 1 秒周期计时器：框架在测试体结束时就校验 pending timer，
+    // addTearDown 里的 dispose 来不及取消它，必须在测试体内结束专注。
+    await focus.dispose();
+    await tester.pump(const Duration(milliseconds: 1));
+  });
+
+  testWidgets('载入后流程才开始时，点击重置仍被安全网拦下', (tester) async {
+    // 载入时没有进行中的流程，入口可用；点击前状态才变化，载入时的预检
+    // 已经过期。真正拦下重置的是点击时的重新捕获（安全网）。
+    await pumpPage(tester, page());
     await database.customStatement(
       "UPDATE focus_sessions SET status = 'active' WHERE id = 'session-1'",
     );
-    await pumpPage(tester, page());
 
     await tapResetEntry(tester);
 
@@ -174,6 +263,11 @@ void main() {
     expect(find.text('预约或专注尚未结束，请先结束当前专注或预约，再重置数据。'), findsOneWidget);
     expect(await _count(database, 'focus_sessions'), 1);
     expect(await cloud.listLocalRecoveryPoints(), isEmpty);
+    // 安全网确认后入口保持禁用，避免用户反复点到同一条提示。
+    final tile = tester.widget<ListTile>(
+      find.byKey(const ValueKey('profile-reset-records-entry')),
+    );
+    expect(tile.enabled, isFalse);
   });
 
   testWidgets('确认期间数据变化时如实提示并保留全部记录', (tester) async {

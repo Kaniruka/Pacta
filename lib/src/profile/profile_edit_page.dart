@@ -20,6 +20,7 @@ import 'avatar_picker.dart';
 import 'change_password_page.dart';
 import 'profile_repository.dart';
 import 'profile_time_zone_page.dart';
+import 'profile_time_zone_section.dart';
 
 /// 有未保存改动时，退出编辑页的三个出口。
 enum _LeaveAction { discard, save, cancel }
@@ -94,6 +95,12 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   bool _signingOut = false;
   bool _resetting = false;
 
+  /// 载入时预检到的「本机有未结束的专注或预约」。
+  ///
+  /// 只用于禁用「重置所有记录」入口，不参与保存或未保存改动的判定；点击时
+  /// 仍会重新捕获本机状态，作为载入后流程才开始时的安全网。
+  bool _hasUnfinishedFlow = false;
+
   @override
   void initState() {
     super.initState();
@@ -121,6 +128,25 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
       _timeZoneId = profile.displayTimeZoneId;
       _loadedTimeZoneId = profile.displayTimeZoneId;
     });
+    await _preflightUnfinishedFlow();
+  }
+
+  /// 载入时预检本机是否有未结束的专注或预约。
+  ///
+  /// 有进行中的流程时「重置所有记录」从一开始就禁用，用户不必先点一次才看到
+  /// 拒绝；点击时的 [CloudSnapshotRepository.captureLocalState] 仍保留为安全网
+  /// （页面打开后流程才开始，或状态在别处变化时由它拦下）。预检失败不让
+  /// 编辑页不可用：点击重置时会重新捕获并按失败给出提示。
+  Future<void> _preflightUnfinishedFlow() async {
+    final repository = widget.cloudSnapshotRepository;
+    if (repository == null) return;
+    try {
+      final state = await repository.captureLocalState();
+      if (!mounted) return;
+      setState(() => _hasUnfinishedFlow = state.hasUnfinishedFlow);
+    } on Object {
+      // 保持入口可用；真正的安全检查在点击时仍会执行。
+    }
   }
 
   Uint8List? get _visibleAvatar =>
@@ -387,6 +413,9 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
       final state = await repository.captureLocalState();
       if (!mounted) return;
       if (state.hasUnfinishedFlow) {
+        // 载入后流程才开始（或状态在别处变化）：既拦下这次点击，也让入口保持
+        // 禁用，避免用户反复点到同一条提示。
+        setState(() => _hasUnfinishedFlow = true);
         messenger.showSnackBar(
           const SnackBar(content: Text('预约或专注尚未结束，请先结束当前专注或预约，再重置数据。')),
         );
@@ -574,7 +603,11 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                       textInputAction: TextInputAction.done,
                     ),
                     const SizedBox(height: 8),
-                    _timeZoneSection(context),
+                    ProfileTimeZoneSection(
+                      selectedTimeZoneId: _timeZoneId,
+                      enabled: !_busy,
+                      onPick: _openTimeZonePicker,
+                    ),
                     if (_error != null) ...[
                       const SizedBox(height: 8),
                       Text(
@@ -663,7 +696,10 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                                 !_busy &&
                                 !_picking &&
                                 !_signingOut &&
-                                !_resetting,
+                                !_resetting &&
+                                // 有进行中的专注/预约时清空会抹掉仍在进行的
+                                // 流程：入口直接禁用，而不是点开后才被拒绝。
+                                !_hasUnfinishedFlow,
                             onTap: _resetAllRecords,
                           ),
                         ],
@@ -752,57 +788,6 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
         OutlinedButton(
           onPressed: busy ? null : _handleAvatarTap,
           child: Text(_picking ? '正在读取图片…' : label),
-        ),
-      ],
-    );
-  }
-
-  /// 账号级时区：各设备共享同一值；这里只放可编辑的常见城市，完整的 IANA
-  /// 校验仍由 PactaTimeZones 承担（导入事件的原始时区不因此收窄）。
-  ///
-  /// 摘要严格单行，规则（结算点跟着账号时区走）折进行内 ⓘ；选择器下方另有
-  /// 一行账号结算点与本机墙钟的实时对照。
-  Widget _timeZoneSection(BuildContext context) {
-    final theme = Theme.of(context);
-    final selected = _timeZoneId;
-    final summary = profileTimeZoneSummary(selected);
-    final zoneLabel = selected ?? '未设置';
-    final explanation = <String>[
-      '时区 ID：$zoneLabel',
-      '时区属于账号资料：各设备显示同一时区，城市按夏令时规则换算。',
-      '国策检查点按账号时区的 04:00 结算，时区改变后结算时刻随之移动。',
-    ].join('\n');
-    // 低频设置收成一行摘要：17 个城市胶囊原本在表单正中间平铺近半页，把
-    // 「保存」与「账号安全」整体推到首屏之外。选择本身不写库，选完仍要点
-    // 「保存」——与其它字段同一套语义。
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        PactaSectionHeader(
-          title: '显示时区',
-          // 只留 ⓘ：摘要已经由下方那一行的副标题承担，标题右侧再写一遍是
-          // 同一句话在一屏里出现两次。
-          trailing: Tooltip(
-            triggerMode: TooltipTriggerMode.tap,
-            message: explanation,
-            child: Icon(
-              Icons.info_outline,
-              size: PactaIconSizes.sm,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-        PactaGroupedList(
-          children: [
-            PactaSettingsTile(
-              tileKey: const ValueKey('profile-timezone-entry'),
-              leading: const Icon(Icons.public, size: PactaIconSizes.md),
-              title: '显示时区',
-              subtitle: summary,
-              subtitleMaxLines: 1,
-              onTap: _busy ? null : _openTimeZonePicker,
-            ),
-          ],
         ),
       ],
     );
