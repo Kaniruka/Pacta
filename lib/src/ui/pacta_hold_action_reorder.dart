@@ -1,10 +1,19 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/pacta_spacing.dart';
+
+part 'pacta_hold_action_sheet_part.dart';
+
+/// 操作面板占可用窗口高度（扣除非安全区）的最大比例。
+///
+/// 内容超过上限时在弹层内滚动，操作项再多、字号再大也不会把弹层撑出
+/// 窗口；弹层总高（拖拽把手 + 内容）都不会超过该比例。
+const double pactaActionSheetMaxHeightFactor = 0.85;
 
 /// 操作面板中的一项。
 class PactaActionItem {
@@ -36,57 +45,26 @@ Future<void> showPactaActionSheet(
     for (final action in actions)
       if (action.destructive) action,
   ];
+  final media = MediaQuery.of(context);
+  final safeHeight =
+      media.size.height - media.padding.top - media.padding.bottom;
+  // 拖拽把手叠放在内容上方且恒占 kMinInteractiveDimension，预留后
+  // 「把手 + 内容」的总高不超过 [pactaActionSheetMaxHeightFactor]。
+  final maxContentHeight = math.max(
+    0.0,
+    safeHeight * pactaActionSheetMaxHeightFactor - kMinInteractiveDimension,
+  );
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (sheetContext) {
-      final theme = Theme.of(sheetContext);
-      final colors = theme.colorScheme;
-      return SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(title, style: theme.textTheme.titleLarge),
-              if (subtitle != null) ...[
-                const SizedBox(height: 4),
-                Text(
-                  subtitle,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ],
-              const SizedBox(height: 12),
-              for (final action in ordered)
-                ListTile(
-                  key: ValueKey('pacta-action-${action.id}'),
-                  leading: action.icon == null
-                      ? null
-                      : Icon(
-                          action.icon,
-                          color: action.destructive ? colors.error : null,
-                        ),
-                  title: Text(
-                    action.label,
-                    style: action.destructive
-                        ? TextStyle(color: colors.error)
-                        : null,
-                  ),
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    action.onTap();
-                  },
-                ),
-            ],
-          ),
-        ),
-      );
-    },
+    builder: (_) => _PactaActionSheetContent(
+      title: title,
+      subtitle: subtitle,
+      actions: ordered,
+      maxContentHeight: maxContentHeight,
+    ),
   );
 }
 

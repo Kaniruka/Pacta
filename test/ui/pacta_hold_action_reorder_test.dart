@@ -677,6 +677,73 @@ void main() {
     expect(pressed.last, isFalse);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('操作面板高度不超过窗口比例上限，超长内容在弹层内滚动', (tester) async {
+    // 受限视口 + 大量操作项：弹层总高不得超过可用高度比例上限，内容在
+    // 内部滚动；操作项再多、字号再大也不会把弹层撑出窗口。
+    tester.view.physicalSize = const Size(400, 480);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showPactaActionSheet(
+                context,
+                title: '长操作面板',
+                actions: [
+                  for (var index = 0; index < 24; index++)
+                    PactaActionItem(
+                      id: 'action-$index',
+                      label: '动作 $index',
+                      onTap: () {},
+                    ),
+                ],
+              ),
+              child: const Text('打开操作面板'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开操作面板'));
+    await tester.pumpAndSettle();
+
+    final sheet = find.byType(BottomSheet);
+    expect(sheet, findsOneWidget);
+    final media = MediaQuery.of(tester.element(find.byType(Scaffold)));
+    final safeHeight =
+        media.size.height - media.padding.top - media.padding.bottom;
+    final bound = safeHeight * pactaActionSheetMaxHeightFactor;
+    expect(tester.getSize(sheet).height, lessThanOrEqualTo(bound));
+
+    final scrollView = find.descendant(
+      of: sheet,
+      matching: find.byType(SingleChildScrollView),
+    );
+    expect(scrollView, findsOneWidget);
+    final scrollable = find.descendant(
+      of: scrollView,
+      matching: find.byType(Scrollable),
+    );
+    expect(scrollable, findsOneWidget);
+    final position = tester.state<ScrollableState>(scrollable).position;
+    expect(position.maxScrollExtent, greaterThan(0));
+
+    // 滚动到底后最后一项可见、可点：内容确实在受限弹层内滚动而非溢出。
+    // 拖动距离额外加 64dp：手势先消耗 touch slop，剩余位移才计入滚动。
+    await tester.drag(scrollView, Offset(0, -position.maxScrollExtent - 64));
+    await tester.pumpAndSettle();
+    expect(position.pixels, position.maxScrollExtent);
+    expect(
+      find.byKey(const ValueKey('pacta-action-action-23')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
 }
 
 /// 外层套内层的双列表：用于锁定拖拽代理高亮的作用域隔离。
