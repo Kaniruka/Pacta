@@ -1,9 +1,9 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:drift/drift.dart';
 
 import '../auth/user_lifecycle.dart';
+import '../schedules/schedule_national_focus_detach.dart';
 import '../tasks/task_database.dart';
 import '../time/account_time_zone.dart';
 import '../time/national_focus_checkpoints.dart';
@@ -463,38 +463,20 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
         throw StateError('请先把所属分支移入卡片库，再删除。');
       }
 
-      final failures = await (database.select(
-        database.localNationalFocusFailures,
-      )..where((failure) => failure.userId.equals(userId))).get();
-      var referencedByHistory = false;
-      for (final failure in failures) {
-        if (failure.cardId == cardId) {
-          referencedByHistory = true;
-          break;
-        }
-        try {
-          final snapshot = jsonDecode(failure.treeSnapshot);
-          final cards = snapshot is Map<String, dynamic>
-              ? snapshot['cards'] as List<dynamic>? ?? const []
-              : const <dynamic>[];
-          if (cards.any(
-            (entry) => (entry as Map<String, dynamic>)['id'] == cardId,
-          )) {
-            referencedByHistory = true;
-            break;
-          }
-        } on FormatException {
-          throw StateError('无法读取国策历史快照；为保护历史记录，无法删除这张卡。');
-        } on TypeError {
-          throw StateError('国策历史快照格式无效；为保护历史记录，无法删除这张卡。');
-        }
-      }
+      final referencedByHistory = await _ctx.isCardReferencedByFailureHistory(
+        cardId,
+      );
 
       if (!referencedByHistory) {
         // 卡片行即将彻底消失：日程与重复规则上的链接必须在同一事务里清空，
         // 否则本机导出的快照会带着悬空引用，被校验（及服务端 PT426）整体
         // 拒绝，之后每次上传都无法成功。
-        await _detachSchedulesFromCard(cardId);
+        await detachSchedulesFromNationalFocusCard(
+          database: database,
+          userId: userId,
+          cardId: cardId,
+          nextTimestamp: _ctx.nextTimestamp,
+        );
         await (database.delete(database.localNationalFocusStrengtheningLevels)
               ..where(
                 (level) =>
@@ -522,49 +504,6 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
       );
       return NationalFocusCardDeletion.softDeleted;
     });
-  }
-
-  /// 硬删除卡片前解除日程与重复规则上的关联。
-  ///
-  /// 软删除的卡仍保留「已删除的国策卡」链接，但硬删除后卡片行彻底不存在，
-  /// 悬空 id 会让本机导出快照过不了引用校验（服务端同样以 PT426 拒绝整份
-  /// 载荷），重试永远无法恢复。这里在删除事务内、用户范围内把两张日程表
-  /// 的关联清空，`updated_at` 按 `LocalScheduleRepository` 的写入约定推进：
-  /// 内容变化换一个本地写入序号，观察日程的流也据此重新推送。规则模板与
-  /// 实例都必须清，否则后续按范围懒展开的新实例还会继承悬空链接。
-  Future<void> _detachSchedulesFromCard(String cardId) async {
-    final scheduleRows =
-        await (database.select(database.localSchedules)
-              ..where((row) => row.userId.equals(userId))
-              ..where((row) => row.nationalFocusCardId.equals(cardId)))
-            .get();
-    for (final row in scheduleRows) {
-      await (database.update(database.localSchedules)
-            ..where((candidate) => candidate.userId.equals(userId))
-            ..where((candidate) => candidate.id.equals(row.id)))
-          .write(
-            LocalSchedulesCompanion(
-              nationalFocusCardId: const Value(null),
-              updatedAt: Value(_ctx.nextTimestamp(row.updatedAt)),
-            ),
-          );
-    }
-    final ruleRows =
-        await (database.select(database.localScheduleRecurrences)
-              ..where((row) => row.userId.equals(userId))
-              ..where((row) => row.nationalFocusCardId.equals(cardId)))
-            .get();
-    for (final row in ruleRows) {
-      await (database.update(database.localScheduleRecurrences)
-            ..where((candidate) => candidate.userId.equals(userId))
-            ..where((candidate) => candidate.id.equals(row.id)))
-          .write(
-            LocalScheduleRecurrencesCompanion(
-              nationalFocusCardId: const Value(null),
-              updatedAt: Value(_ctx.nextTimestamp(row.updatedAt)),
-            ),
-          );
-    }
   }
 
   @override

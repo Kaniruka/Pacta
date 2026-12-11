@@ -89,6 +89,34 @@ class AccountTimeZones {
     required DateTime referenceUtc,
     Duration? deviceOffsetOverride,
   }) {
+    final resolved = _resolveCheckpointComparison(
+      accountTimeZoneId: accountTimeZoneId,
+      referenceUtc: referenceUtc,
+      deviceOffsetOverride: deviceOffsetOverride,
+    );
+    return resolved.deviceDifference ?? '每日结算：${resolved.accountLabel}';
+  }
+
+  /// 当账号时区与设备偏移不一致时返回完整对照文案；一致时返回 null。
+  ///
+  /// 供「每日结算」规则已写在附近、只需在跨时区时补一句设备墙钟对照的
+  /// 页面使用，避免重复「每日结算：04:00」或做文本前缀探测。
+  static String? formatCheckpointDeviceDifference({
+    required String? accountTimeZoneId,
+    required DateTime referenceUtc,
+    Duration? deviceOffsetOverride,
+  }) => _resolveCheckpointComparison(
+    accountTimeZoneId: accountTimeZoneId,
+    referenceUtc: referenceUtc,
+    deviceOffsetOverride: deviceOffsetOverride,
+  ).deviceDifference;
+
+  static ({String accountLabel, String? deviceDifference})
+  _resolveCheckpointComparison({
+    required String? accountTimeZoneId,
+    required DateTime referenceUtc,
+    Duration? deviceOffsetOverride,
+  }) {
     final zoneId = checkpointTimeZoneId(accountTimeZoneId);
     final reference = referenceUtc.toUtc();
     final checkpoint = nextNationalFocusCheckpoint(
@@ -101,7 +129,9 @@ class AccountTimeZones {
     final accountOffset = accountLocal.timeZoneOffset;
     final deviceOffset =
         deviceOffsetOverride ?? reference.toLocal().timeZoneOffset;
-    if (accountOffset == deviceOffset) return '每日结算：$accountLabel';
+    if (accountOffset == deviceOffset) {
+      return (accountLabel: accountLabel, deviceDifference: null);
+    }
 
     final deviceWallClock = checkpoint.add(deviceOffset);
     final deviceDayOffset = _dayOffset(accountLocal, deviceWallClock);
@@ -111,7 +141,10 @@ class AccountTimeZones {
       _ => '',
     };
     final deviceLabel = '$dayPrefix${_clockLabel(deviceWallClock)}';
-    return '每日结算：账号时区 $accountLabel（当前设备时间 $deviceLabel）';
+    return (
+      accountLabel: accountLabel,
+      deviceDifference: '每日结算：账号时区 $accountLabel（当前设备时间 $deviceLabel）',
+    );
   }
 
   /// 城市名单中的条目；值不在名单内时返回 null（例如旧设备写过的其他时区）。

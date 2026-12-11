@@ -45,15 +45,6 @@ Future<void> showPactaActionSheet(
     for (final action in actions)
       if (action.destructive) action,
   ];
-  final media = MediaQuery.of(context);
-  final safeHeight =
-      media.size.height - media.padding.top - media.padding.bottom;
-  // 拖拽把手叠放在内容上方且恒占 kMinInteractiveDimension，预留后
-  // 「把手 + 内容」的总高不超过 [pactaActionSheetMaxHeightFactor]。
-  final maxContentHeight = math.max(
-    0.0,
-    safeHeight * pactaActionSheetMaxHeightFactor - kMinInteractiveDimension,
-  );
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
@@ -63,7 +54,6 @@ Future<void> showPactaActionSheet(
       title: title,
       subtitle: subtitle,
       actions: ordered,
-      maxContentHeight: maxContentHeight,
     ),
   );
 }

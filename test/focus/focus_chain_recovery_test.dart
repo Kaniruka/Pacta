@@ -163,6 +163,50 @@ void main() {
     await _disposeWidget(tester);
   });
 
+  testWidgets('从预约进入专注暂停并新建许可后，返回专注链首屏同样回填数量', (tester) async {
+    final fixture = await _Fixture.create();
+    addTearDown(fixture.dispose);
+    await fixture.focus.startAppointment(
+      taskId: fixture.taskId,
+      mode: FocusChainMode.regular,
+      duration: const Duration(minutes: 25),
+      preparation: const Duration(minutes: 10),
+    );
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await _openFocusChain(tester, fixture);
+    expect(find.text('1 条持续许可'), findsOneWidget);
+
+    await tester.tap(find.text('返回准备'));
+    await _boundedSettle(tester);
+    expect(find.byType(AppointmentPreparationPage), findsOneWidget);
+
+    await tester.tap(find.text('提前进入专注'));
+    await _boundedSettle(tester);
+    expect(find.byType(FocusSessionPage), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('focus-session-pause-button')));
+    await _boundedSettle(tester);
+    expect(find.text('选择下必为例'), findsOneWidget);
+    await tester.tap(find.text('新建并使用'));
+    await _boundedSettle(tester);
+    await tester.enterText(find.byType(TextField), '预约期间临时离席');
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    await _boundedSettle(tester);
+    await tester.tap(find.widgetWithText(FilledButton, '确认暂停'));
+    await _boundedSettle(tester);
+
+    await tester.pageBack();
+    await _boundedSettle(tester);
+    expect(find.byType(FocusSessionPage), findsNothing);
+    expect(find.byType(AppointmentPreparationPage), findsNothing);
+    expect(find.text('2 条持续许可'), findsOneWidget);
+    expect(find.text('1 条持续许可'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await _disposeWidget(tester);
+  });
+
   testWidgets('专注链首屏的许可管理入口可新建规则并回填数量', (tester) async {
     final fixture = await _Fixture.create();
     addTearDown(fixture.dispose);

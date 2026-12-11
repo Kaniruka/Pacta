@@ -194,11 +194,20 @@ void main() {
 
     await pumpPage(tester, page());
 
-    final tile = tester.widget<ListTile>(
-      find.byKey(const ValueKey('profile-reset-records-entry')),
+    final tileFinder = find.byKey(
+      const ValueKey('profile-reset-records-entry'),
     );
+    final tile = tester.widget<ListTile>(tileFinder);
     expect(tile.enabled, isFalse, reason: '进行中的专注让入口在载入时就禁用');
     expect(tile.onTap, isNull, reason: '禁用行不再接受点击');
+    expect(find.text('请先结束当前专注或预约，再重置记录'), findsOneWidget);
+    final leadingIcon = tester.widget<Icon>(
+      find.descendant(
+        of: tileFinder,
+        matching: find.byIcon(Icons.restart_alt_outlined),
+      ),
+    );
+    expect(leadingIcon.color, isNull, reason: '禁用态图标遵循主题置灰，不保留亮红');
 
     await tapResetEntry(tester);
 
@@ -263,11 +272,12 @@ void main() {
     expect(find.text('预约或专注尚未结束，请先结束当前专注或预约，再重置数据。'), findsOneWidget);
     expect(await _count(database, 'focus_sessions'), 1);
     expect(await cloud.listLocalRecoveryPoints(), isEmpty);
-    // 安全网确认后入口保持禁用，避免用户反复点到同一条提示。
+    // 安全网确认后入口保持禁用并展示原因，避免用户反复点到同一条提示。
     final tile = tester.widget<ListTile>(
       find.byKey(const ValueKey('profile-reset-records-entry')),
     );
     expect(tile.enabled, isFalse);
+    expect(find.text('请先结束当前专注或预约，再重置记录'), findsOneWidget);
   });
 
   testWidgets('确认期间数据变化时如实提示并保留全部记录', (tester) async {

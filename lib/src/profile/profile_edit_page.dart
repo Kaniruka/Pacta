@@ -22,8 +22,12 @@ import 'profile_repository.dart';
 import 'profile_time_zone_page.dart';
 import 'profile_time_zone_section.dart';
 
+part 'profile_reset_confirm_part.dart';
+
 /// 有未保存改动时，退出编辑页的三个出口。
 enum _LeaveAction { discard, save, cancel }
+
+const Key _resetRecordsKey = ValueKey('profile-reset-records-entry');
 
 /// Edits the account display name, avatar and account-level display time zone.
 ///
@@ -42,6 +46,7 @@ class ProfileEditPage extends StatefulWidget {
     this.cloudSnapshotRepository,
     this.onCancelPendingUpload,
     this.onRecordsReset,
+    this.deviceOffsetOverride,
   });
 
   final ProfileRepository repository;
@@ -64,6 +69,9 @@ class ProfileEditPage extends StatefulWidget {
 
   /// 重置成功后由宿主失效受影响的仓储并清掉待发提醒。
   final Future<void> Function()? onRecordsReset;
+
+  /// 测试用设备时区偏移覆盖；生产环境为 null，沿用本机时区偏移。
+  final Duration? deviceOffsetOverride;
 
   @override
   State<ProfileEditPage> createState() => _ProfileEditPageState();
@@ -397,6 +405,9 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
     }
   }
 
+  bool get _resetEnabled =>
+      !_busy && !_picking && !_signingOut && !_resetting && !_hasUnfinishedFlow;
+
   /// 「重置所有记录」：先按确认前的本机状态预检，再二次强确认，最后才动数据。
   ///
   /// 顺序是刻意的：未结束的专注/预约先被拦住（清空会抹掉仍在进行的流程），
@@ -421,7 +432,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
         );
         return;
       }
-      if (!await _confirmReset()) return;
+      if (!await _showResetRecordsConfirmDialog(context)) return;
       if (!mounted) return;
       // 先取消待传队列：否则重置后的本机会被队列悄悄传成新的云端版本。
       await widget.onCancelPendingUpload?.call();
@@ -441,62 +452,6 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
     } finally {
       if (mounted) setState(() => _resetting = false);
     }
-  }
-
-  /// 二次强确认：把“保留什么、销毁什么、影响范围”摆在同一屏。
-  ///
-  /// 这是不可撤销动作之前唯一一次确认，因此不能只写“确定要重置吗”：
-  /// 用户必须在点下去之前就看清楚卡片会留下、进度会消失。
-  Future<bool> _confirmReset() async {
-    final theme = Theme.of(context);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('重置所有记录？'),
-        content: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('保留', style: theme.textTheme.titleSmall),
-              const SizedBox(height: PactaSpacing.xxs),
-              const Text(
-                '• 国策卡与国策树布局\n'
-                '• 下必为例与专注信号\n'
-                '• 目标（含置顶与排序）与任务',
-              ),
-              const SizedBox(height: PactaSpacing.md),
-              Text('销毁', style: theme.textTheme.titleSmall),
-              const SizedBox(height: PactaSpacing.xxs),
-              const Text(
-                '• 点亮、连击、内化与失败记录\n'
-                '• 专注与预约记录\n'
-                '• 任务的完成状态与专注进度\n'
-                '• 全部日程、重复规则与导入副本',
-              ),
-              const SizedBox(height: PactaSpacing.md),
-              Text(
-                '仅重置本机，不自动覆盖云端；重置前会自动保存本机恢复点。',
-                style: theme.textTheme.bodySmall,
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            key: const ValueKey('profile-reset-records-cancel'),
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            key: const ValueKey('profile-reset-records-confirm'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('确认重置'),
-          ),
-        ],
-      ),
-    );
-    return confirmed ?? false;
   }
 
   Future<void> _retry() async {
@@ -607,6 +562,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                       selectedTimeZoneId: _timeZoneId,
                       enabled: !_busy,
                       onPick: _openTimeZonePicker,
+                      deviceOffsetOverride: widget.deviceOffsetOverride,
                     ),
                     if (_error != null) ...[
                       const SizedBox(height: 8),
@@ -672,34 +628,25 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                       const SizedBox(height: PactaSpacing.xl),
                       PactaSectionHeader(
                         title: '危险操作',
-                        // 与左侧错误色图标同一语义层：危险分区的标题不该仍是
-                        // 主色蓝，否则「重置所有记录」看起来和普通设置同级。
                         titleColor: Theme.of(context).colorScheme.error,
                       ),
                       PactaGroupedList(
                         children: [
                           PactaSettingsTile(
-                            tileKey: const ValueKey(
-                              'profile-reset-records-entry',
-                            ),
-                            // 危险动作的图标取错误色：它和「账号安全」分成两段，
-                            // 不靠分隔线区分，只靠这一处颜色与语义。
+                            tileKey: _resetRecordsKey,
                             leading: Icon(
                               Icons.restart_alt_outlined,
                               size: PactaIconSizes.md,
-                              color: Theme.of(context).colorScheme.error,
+                              color: _resetEnabled
+                                  ? Theme.of(context).colorScheme.error
+                                  : null,
                             ),
                             title: '重置所有记录',
-                            subtitle: '清空记录与进度，保留卡片、规则与任务',
+                            subtitle: _hasUnfinishedFlow
+                                ? '请先结束当前专注或预约，再重置记录'
+                                : '清空记录与进度，保留卡片、规则与任务',
                             showChevron: false,
-                            enabled:
-                                !_busy &&
-                                !_picking &&
-                                !_signingOut &&
-                                !_resetting &&
-                                // 有进行中的专注/预约时清空会抹掉仍在进行的
-                                // 流程：入口直接禁用，而不是点开后才被拒绝。
-                                !_hasUnfinishedFlow,
+                            enabled: _resetEnabled,
                             onTap: _resetAllRecords,
                           ),
                         ],

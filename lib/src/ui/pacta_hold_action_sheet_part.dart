@@ -8,18 +8,25 @@ class _PactaActionSheetContent extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.actions,
-    required this.maxContentHeight,
   });
 
   final String title;
   final String? subtitle;
   final List<PactaActionItem> actions;
-  final double maxContentHeight;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final media = MediaQuery.of(context);
+    final safeHeight =
+        media.size.height - media.padding.top - media.padding.bottom;
+    // 拖拽把手叠放在内容上方且恒占 kMinInteractiveDimension，预留后
+    // 「把手 + 内容」的总高不超过 [pactaActionSheetMaxHeightFactor]。
+    final maxContentHeight = math.max(
+      0.0,
+      safeHeight * pactaActionSheetMaxHeightFactor - kMinInteractiveDimension,
+    );
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxContentHeight),
       child: SafeArea(

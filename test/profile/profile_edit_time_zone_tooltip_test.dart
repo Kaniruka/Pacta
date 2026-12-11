@@ -54,26 +54,30 @@ const _baseLines = <String>[
   '国策检查点按账号时区的 04:00 结算，时区改变后结算时刻随之移动。',
 ];
 
-String _comparisonFor(String timeZoneId, DateTime referenceUtc) =>
-    AccountTimeZones.formatCheckpointComparison(
-      accountTimeZoneId: timeZoneId,
-      referenceUtc: referenceUtc,
-    );
+String? _deviceDiffFor(
+  String timeZoneId,
+  DateTime referenceUtc,
+  Duration deviceOffset,
+) => AccountTimeZones.formatCheckpointDeviceDifference(
+  accountTimeZoneId: timeZoneId,
+  referenceUtc: referenceUtc,
+  deviceOffsetOverride: deviceOffset,
+);
 
 /// 编辑页时区 ⓘ 的设备墙钟对照。
 ///
 /// 二级页的对照行与编辑页的 ⓘ 必须同源：账号时区与设备偏移不同时，两边都
 /// 要说明结算点落在本机几点；偏移一致时编辑页不重复「每日结算：04:00」。
 void main() {
-  testWidgets('账号时区与设备不一致时，ⓘ 补上设备墙钟对照', (tester) async {
-    final reference = DateTime.now().toUtc();
-    // 17 个预设城市横跨东西半球，不可能全部与设备偏移相同，因此必有一个
-    // 城市能触发对照行。
-    final differingCity = AccountTimeZones.cities.firstWhere(
-      (city) => _comparisonFor(city.timeZoneId, reference).contains('当前设备时间'),
-    );
+  const deviceOffset = Duration(hours: 8);
 
-    await _pumpPage(tester, displayTimeZoneId: differingCity.timeZoneId);
+  testWidgets('账号时区与设备不一致时，ⓘ 补上设备墙钟对照', (tester) async {
+    const timeZoneId = 'America/Los_Angeles';
+    await _pumpPage(
+      tester,
+      displayTimeZoneId: timeZoneId,
+      deviceOffsetOverride: deviceOffset,
+    );
 
     final tooltip = tester.widget<Tooltip>(
       find.ancestor(
@@ -81,37 +85,32 @@ void main() {
         matching: find.byType(Tooltip),
       ),
     );
-    final comparison = _comparisonFor(
-      differingCity.timeZoneId,
+    final comparison = _deviceDiffFor(
+      timeZoneId,
       DateTime.now().toUtc(),
+      deviceOffset,
     );
+    expect(comparison, isNotNull);
     expect(comparison, contains('当前设备时间'));
     expect(comparison, matches(RegExp(r'当前设备时间 (次日 |前日 )?\d{2}:\d{2}')));
     expect(
       tooltip.message,
-      contains(comparison),
+      contains(comparison!),
       reason: 'ⓘ 必须补上与二级页同一句的对照，并给出设备墙钟时刻',
     );
-    expect(tooltip.message, contains('时区 ID：${differingCity.timeZoneId}'));
+    expect(tooltip.message, contains('时区 ID：$timeZoneId'));
     for (final line in _baseLines) {
       expect(tooltip.message, contains(line), reason: '对照以追加方式并入说明，原有规则保持不变');
     }
   });
 
   testWidgets('账号时区与设备一致时，ⓘ 保持原说明不附对照', (tester) async {
-    final reference = DateTime.now().toUtc();
-    DisplayTimeZoneCity? matchingCity;
-    for (final city in AccountTimeZones.cities) {
-      if (!_comparisonFor(city.timeZoneId, reference).contains('当前设备时间')) {
-        matchingCity = city;
-        break;
-      }
-    }
-    // 设备偏移不落在任何预设城市（如 UTC+5:45）时没有一致样本；该分支在
-    // 生产里同样不可达，跳过断言而不是伪造一个设备时区。
-    if (matchingCity == null) return;
-
-    await _pumpPage(tester, displayTimeZoneId: matchingCity.timeZoneId);
+    const timeZoneId = 'Asia/Shanghai';
+    await _pumpPage(
+      tester,
+      displayTimeZoneId: timeZoneId,
+      deviceOffsetOverride: deviceOffset,
+    );
 
     final tooltip = tester.widget<Tooltip>(
       find.ancestor(
@@ -123,7 +122,7 @@ void main() {
     expect(tooltip.message, isNot(contains('当前设备时间')));
     expect(
       tooltip.message,
-      '时区 ID：${matchingCity.timeZoneId}\n'
+      '时区 ID：$timeZoneId\n'
       '${_baseLines[0]}\n'
       '${_baseLines[1]}',
       reason: '偏移一致时不把账号当地的 04:00 重复进说明',
@@ -134,6 +133,7 @@ void main() {
 Future<void> _pumpPage(
   WidgetTester tester, {
   required String displayTimeZoneId,
+  Duration? deviceOffsetOverride,
 }) async {
   tester.view.physicalSize = const Size(800, 1600);
   tester.view.devicePixelRatio = 1;
@@ -150,6 +150,7 @@ Future<void> _pumpPage(
           ),
         ),
         avatarPicker: const _NoPicker(),
+        deviceOffsetOverride: deviceOffsetOverride,
       ),
     ),
   );

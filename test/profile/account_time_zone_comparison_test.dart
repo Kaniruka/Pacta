@@ -84,6 +84,25 @@ void main() {
     );
   });
 
+  test('formatCheckpointDeviceDifference 仅在偏移不同时返回对照句', () {
+    expect(
+      AccountTimeZones.formatCheckpointDeviceDifference(
+        accountTimeZoneId: 'Asia/Shanghai',
+        referenceUtc: DateTime.utc(2026, 9, 25, 12),
+        deviceOffsetOverride: const Duration(hours: 8),
+      ),
+      isNull,
+    );
+    expect(
+      AccountTimeZones.formatCheckpointDeviceDifference(
+        accountTimeZoneId: 'Asia/Dhaka',
+        referenceUtc: DateTime.utc(2026, 9, 25, 12),
+        deviceOffsetOverride: const Duration(hours: 8),
+      ),
+      '每日结算：账号时区 04:00（当前设备时间 06:00）',
+    );
+  });
+
   test('账号时区与设备时区跨日时注明前一日/次日', () {
     // 奥克兰 9 月为 NZST（+12）：04:00 = 前一日 16:00Z。
     expect(

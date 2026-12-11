@@ -115,7 +115,8 @@ class _CloudSyncCardState extends State<CloudSyncCard> {
       _replaceController();
     } else if (oldWidget.versionCheck != widget.versionCheck ||
         oldWidget.autoUpload != widget.autoUpload ||
-        oldWidget.focusRepository != widget.focusRepository) {
+        oldWidget.focusRepository != widget.focusRepository ||
+        oldWidget.onDownloaded != widget.onDownloaded) {
       _controller?.updateDependencies(
         versionCheck: widget.versionCheck,
         autoUpload: widget.autoUpload,

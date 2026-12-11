@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
@@ -436,4 +438,30 @@ class NationalFocusStoreContext {
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
       );
+
+  /// 卡片是否被任何失败历史或当时冻结树快照引用，决定能否硬删除。
+  Future<bool> isCardReferencedByFailureHistory(String cardId) async {
+    final failures = await (database.select(
+      database.localNationalFocusFailures,
+    )..where((failure) => failure.userId.equals(userId))).get();
+    for (final failure in failures) {
+      if (failure.cardId == cardId) return true;
+      try {
+        final snapshot = jsonDecode(failure.treeSnapshot);
+        final cards = snapshot is Map<String, dynamic>
+            ? snapshot['cards'] as List<dynamic>? ?? const []
+            : const <dynamic>[];
+        if (cards.any(
+          (entry) => (entry as Map<String, dynamic>)['id'] == cardId,
+        )) {
+          return true;
+        }
+      } on FormatException {
+        throw StateError('无法读取国策历史快照；为保护历史记录，无法删除这张卡。');
+      } on TypeError {
+        throw StateError('国策历史快照格式无效；为保护历史记录，无法删除这张卡。');
+      }
+    }
+    return false;
+  }
 }

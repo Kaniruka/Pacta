@@ -156,15 +156,12 @@ class _NationalFocusFailureHistoryPageState
     final referenceUtc = nextCheckpoint == null
         ? DateTime.now().toUtc()
         : nextCheckpoint.subtract(const Duration(seconds: 1));
-    final comparison = AccountTimeZones.formatCheckpointComparison(
+    return AccountTimeZones.formatCheckpointDeviceDifference(
       accountTimeZoneId:
           widget.accountCheckpointTimeZoneId ?? _effectiveDisplayZoneId,
       referenceUtc: referenceUtc,
       deviceOffsetOverride: widget.deviceOffsetOverride,
     );
-    // 偏移相同时助手只输出「每日结算：04:00」；页面不再复述结算规则，
-    // 只有设备墙钟确实不同才补这一行说明。
-    return comparison.contains('当前设备时间') ? comparison : null;
   }
 
   @override

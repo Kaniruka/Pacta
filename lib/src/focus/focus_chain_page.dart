@@ -35,6 +35,7 @@ class FocusChainPage extends ConsumerStatefulWidget {
 
 class _FocusChainPageState extends ConsumerState<FocusChainPage> {
   bool _openingTaskPicker = false;
+  bool _wasCurrentRoute = true;
   FocusRepository? _projectionRepository;
   String? _projectionSignature;
   late Future<List<FocusChainRecord>> _chainRecordsFuture;
@@ -53,6 +54,20 @@ class _FocusChainPageState extends ConsumerState<FocusChainPage> {
     _precedentRulesFuture = ref
         .read(focusRepositoryProvider)
         .getPrecedentRules();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 预约准备页会经 pushReplacement 切换到专注页，导致 _openAppointment 的
+    // await 在切换瞬间就提前返回；监听当前路由恢复为前台，统一在真正回到
+    // 首屏时刷新预约状态与「下必为例」许可条数。
+    final isCurrent = ModalRoute.of(context)?.isCurrent ?? true;
+    if (isCurrent && !_wasCurrentRoute) {
+      _refreshActiveAppointment();
+      _refreshPrecedentRules();
+    }
+    _wasCurrentRoute = isCurrent;
   }
 
   void _refreshActiveAppointment() {
@@ -459,6 +474,9 @@ class _FocusChainPageState extends ConsumerState<FocusChainPage> {
       ),
     );
     _refreshActiveAppointment();
+    // 准备页可经 pushReplacement 进入专注页并从暂停弹窗新建下必为例；
+    // 从预约入口退回首屏时同样需要刷新许可数量。
+    _refreshPrecedentRules();
   }
 
   Future<void> _enterAppointment(
@@ -514,12 +532,7 @@ class _FocusChainPageState extends ConsumerState<FocusChainPage> {
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(builder: (_) => const PrecedentRulesPage()),
     );
-    if (!mounted) return;
-    setState(() {
-      _precedentRulesFuture = ref
-          .read(focusRepositoryProvider)
-          .getPrecedentRules();
-    });
+    _refreshPrecedentRules();
   }
 
   Future<void> _openSession(FocusSession session, String taskTitle) async {
@@ -529,8 +542,12 @@ class _FocusChainPageState extends ConsumerState<FocusChainPage> {
             FocusSessionPage(session: session, taskTitle: taskTitle),
       ),
     );
+    _refreshPrecedentRules();
+  }
+
+  void _refreshPrecedentRules() {
     if (!mounted) return;
-    // 暂停弹窗里的「新建并使用」会即时新增规则；从计时页回到首屏时
+    // 暂停弹窗里的「新建并使用」或管理页都会改规则集合；回到首屏时
     // 必须重读许可列表，否则入口副标题停在旧数量。
     setState(() {
       _precedentRulesFuture = ref

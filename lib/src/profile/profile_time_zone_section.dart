@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:timezone/timezone.dart' as timezone;
 
 import '../theme/pacta_icon_sizes.dart';
 import '../time/account_time_zone.dart';
-import '../time/pacta_time_zones.dart';
 import '../ui/pacta_grouped_list.dart';
 import 'profile_time_zone_page.dart';
 
@@ -18,11 +16,15 @@ class ProfileTimeZoneSection extends StatelessWidget {
     required this.selectedTimeZoneId,
     required this.enabled,
     required this.onPick,
+    this.deviceOffsetOverride,
   });
 
   final String? selectedTimeZoneId;
   final bool enabled;
   final VoidCallback onPick;
+
+  /// 测试用设备时区偏移覆盖；生产环境为 null，沿用本机时区偏移。
+  final Duration? deviceOffsetOverride;
 
   @override
   Widget build(BuildContext context) {
@@ -34,9 +36,10 @@ class ProfileTimeZoneSection extends StatelessWidget {
     // 账号时区与本机设备时区不一致时，ⓘ 里补上与二级页同一句的结算对照：
     // 结算点固定是账号当地的 04:00，但它在设备上可能是另一个时刻。偏移一致
     // 时对照句只有一个与标题重复的 04:00，因此不并入说明。
-    final deviceComparison = _deviceCheckpointComparison(
-      selected,
+    final deviceComparison = AccountTimeZones.formatCheckpointDeviceDifference(
+      accountTimeZoneId: selected,
       referenceUtc: referenceUtc,
+      deviceOffsetOverride: deviceOffsetOverride,
     );
     final explanation = <String>[
       '时区 ID：$zoneLabel',
@@ -78,29 +81,4 @@ class ProfileTimeZoneSection extends StatelessWidget {
       ],
     );
   }
-}
-
-/// 账号（或本页当前选择）时区与设备时区不一致时，返回与二级页同一句的
-/// 结算对照；偏移一致时返回 null。
-///
-/// 判定口径与 [AccountTimeZones.formatCheckpointComparison] 相同：结算点取
-/// 账号时区的下一个 04:00，设备偏移取本机；只是提前知道两者是否不同，
-/// 以便一致时不把「每日结算：04:00」重复塞进 ⓘ。
-String? _deviceCheckpointComparison(
-  String? timeZoneId, {
-  required DateTime referenceUtc,
-}) {
-  final checkpointUtc = AccountTimeZones.nextCheckpointUtc(
-    accountTimeZoneId: timeZoneId,
-    referenceUtc: referenceUtc,
-  );
-  final accountOffset = timezone.TZDateTime.from(
-    checkpointUtc,
-    PactaTimeZones.location(AccountTimeZones.checkpointTimeZoneId(timeZoneId)),
-  ).timeZoneOffset;
-  if (accountOffset == referenceUtc.toLocal().timeZoneOffset) return null;
-  return AccountTimeZones.formatCheckpointComparison(
-    accountTimeZoneId: timeZoneId,
-    referenceUtc: referenceUtc,
-  );
 }
