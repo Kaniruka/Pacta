@@ -8,7 +8,7 @@ import {
   READONLY_TOOLS,
   READWRITE_TOOLS,
   readResourceByUri,
-} from './mcp_catalog.ts';
+} from "./mcp_catalog.ts";
 import {
   hash,
   isObject,
@@ -20,15 +20,15 @@ import {
   type MemoryAccess,
   type Store,
   type ToolDispatchResult,
-} from './mcp_types.ts';
-import { dispatchNationalFocusTool } from './national_focus_tools.ts';
+} from "./mcp_types.ts";
+import { dispatchNationalFocusTool } from "./national_focus_tools.ts";
 import {
   handlePersonalMemoryToolCall,
   hasPersonalMemoryAccess,
   isPersonalMemoryTool,
   memoryToolsForAccess,
   parseMemoryAccess,
-} from './personal_memory.ts';
+} from "./personal_memory.ts";
 
 export {
   hash,
@@ -48,18 +48,22 @@ export interface Config {
   newGroupId?: () => string;
 }
 
-const PROTOCOL_VERSIONS = ['2025-03-26', '2025-06-18', '2025-11-25'] as const;
+const PROTOCOL_VERSIONS = ["2025-03-26", "2025-06-18", "2025-11-25"] as const;
 const RAW_TOKEN_PATTERN = /^pacta_mcp_[a-f0-9]{64}$/;
 const BEARER_TOKEN_PATTERN = /^Bearer (pacta_mcp_[a-f0-9]{64})$/;
 
-function reply(status: number, body: unknown, extra: Record<string, string> = {}): Response {
+function reply(
+  status: number,
+  body: unknown,
+  extra: Record<string, string> = {},
+): Response {
   return new Response(body === undefined ? null : JSON.stringify(body), {
     status,
     headers: {
-      'Content-Type': 'application/json',
-      'Cache-Control': 'no-store',
-      'X-Content-Type-Options': 'nosniff',
-      'Referrer-Policy': 'no-referrer',
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer",
       ...extra,
     },
   });
@@ -67,38 +71,40 @@ function reply(status: number, body: unknown, extra: Record<string, string> = {}
 
 const unauthorized = () =>
   reply(401, {
-    error: 'invalid_token',
-    recovery: 'Create or renew a connection token in Pacta App: My -> National Focus AI Analysis.',
+    error: "invalid_token",
+    recovery:
+      "Create or renew a connection token in Pacta App: My -> National Focus AI Analysis.",
   });
 
 const forbiddenScope = () =>
   reply(403, {
-    error: 'insufficient_scope',
-    recovery: 'This token is read-only. Create a read-write token in Pacta App or connect to /mcp/readonly.',
+    error: "insufficient_scope",
+    recovery:
+      "This token is read-only. Create a read-write token in Pacta App or connect to /mcp/readonly.",
   });
 
 const forbiddenMemoryScope = () =>
   reply(403, {
-    error: 'insufficient_scope',
+    error: "insufficient_scope",
     recovery:
-      'This connection has no Personal Memory access. Enable memory access (read or readwrite) for it in Pacta App: Open Capabilities.',
+      "This connection has no Personal Memory access. Enable memory access (read or readwrite) for it in Pacta App: Open Capabilities.",
   });
 
 const forbiddenQueryToken = () =>
   reply(403, {
-    error: 'query_token_not_allowed',
+    error: "query_token_not_allowed",
     recovery:
-      'This connection only allows Authorization Bearer headers. Create a URL-token connection in Pacta App: Open Capabilities.',
+      "This connection only allows Authorization Bearer headers. Create a URL-token connection in Pacta App: Open Capabilities.",
   });
 
 function extractCredential(
   request: Request,
   url: URL,
 ): { token: string; viaQuery: boolean } | null {
-  const queryTokens = url.searchParams.getAll('token');
+  const queryTokens = url.searchParams.getAll("token");
   if (queryTokens.length > 1) return null;
 
-  const authHeader = request.headers.get('Authorization');
+  const authHeader = request.headers.get("Authorization");
   if (authHeader !== null) {
     const headerToken = authHeader.match(BEARER_TOKEN_PATTERN)?.[1];
     if (!headerToken) return null;
@@ -116,62 +122,77 @@ function extractCredential(
 
 function resolveEndpointMode(url: URL, issuer: string): McpEndpointMode | null {
   const fullPrefix = new URL(issuer).pathname;
-  const workerPrefix = `/${fullPrefix.split('/').filter(Boolean).at(-1)}`;
-  const prefix = [fullPrefix, workerPrefix].find((p) => url.pathname.startsWith(`${p}/`));
+  const workerPrefix = `/${fullPrefix.split("/").filter(Boolean).at(-1)}`;
+  const prefix = [fullPrefix, workerPrefix].find((p) =>
+    url.pathname.startsWith(`${p}/`),
+  );
   if (!prefix) return null;
   const path = url.pathname.slice(prefix.length);
-  if (path === '/mcp' || path === '/mcp/readonly') return 'readonly';
-  if (path === '/mcp/readwrite') return 'readwrite';
+  if (path === "/mcp" || path === "/mcp/readonly") return "readonly";
+  if (path === "/mcp/readwrite") return "readwrite";
   return null;
 }
 
 function jsonRpcResult(id: string | number, value: unknown): Response {
-  return reply(200, { jsonrpc: '2.0', id, result: value });
+  return reply(200, { jsonrpc: "2.0", id, result: value });
 }
 
-function jsonRpcError(id: string | number, code: number, message: string): Response {
+function jsonRpcError(
+  id: string | number,
+  code: number,
+  message: string,
+): Response {
   return reply(200, {
-    jsonrpc: '2.0',
+    jsonrpc: "2.0",
     id,
     error: {
       code,
       message,
       data: {
         recovery:
-          'Call tools/list for supported tools and schemas. Pass a positive expected_revision for details or mutations.',
+          "Call tools/list for supported tools and schemas. Pass a positive expected_revision for details or mutations.",
       },
     },
   });
 }
 
-function toJsonRpcToolResponse(id: string | number, dispatched: ToolDispatchResult): Response {
-  if (dispatched.kind === 'invalid_params') {
+function toJsonRpcToolResponse(
+  id: string | number,
+  dispatched: ToolDispatchResult,
+): Response {
+  if (dispatched.kind === "invalid_params") {
     return jsonRpcError(id, -32602, dispatched.message);
   }
   return jsonRpcResult(id, {
     isError: dispatched.isError,
-    content: [{ type: 'text', text: JSON.stringify(dispatched.value) }],
+    content: [{ type: "text", text: JSON.stringify(dispatched.value) }],
     structuredContent: dispatched.value,
   });
 }
 
 function mapHttpError(error: unknown): Response {
-  if (error instanceof SyntaxError) return reply(400, { error: 'invalid_request' });
+  if (error instanceof SyntaxError)
+    return reply(400, { error: "invalid_request" });
   if (error instanceof StoreError) {
-    if (error.code === 'PT429') return reply(429, { error: 'temporarily_unavailable' });
-    if (error.code === '28000') return unauthorized();
-    if (error.code === 'PT431') return forbiddenQueryToken();
-    if (error.code === 'PT403') return forbiddenMemoryScope();
-    if (error.code === '42501') return forbiddenScope();
-    if (error.code === 'PT426') {
+    if (error.code === "PT429")
+      return reply(429, { error: "temporarily_unavailable" });
+    if (error.code === "28000") return unauthorized();
+    if (error.code === "PT431") return forbiddenQueryToken();
+    if (error.code === "PT403") return forbiddenMemoryScope();
+    if (error.code === "42501") return forbiddenScope();
+    if (error.code === "PT426") {
       return reply(409, {
-        error: 'unsupported_snapshot',
-        recovery: 'Update Pacta and manually upload a v5 snapshot before using MCP writes.',
+        error: "unsupported_snapshot",
+        recovery:
+          "Update Pacta and manually upload a v5 snapshot before using MCP writes.",
       });
     }
-    if (error.code === '22023') return reply(400, { error: 'invalid_request' });
+    if (error.code === "22023") return reply(400, { error: "invalid_request" });
   }
-  return reply(503, { error: 'service_unavailable', recovery: 'Retry later. No business data was changed.' });
+  return reply(503, {
+    error: "service_unavailable",
+    recovery: "Retry later. No business data was changed.",
+  });
 }
 
 function parseJsonRpcEnvelope(body: unknown): {
@@ -180,122 +201,154 @@ function parseJsonRpcEnvelope(body: unknown): {
   params: unknown;
 } | null {
   if (
-    !isObject(body)
-    || body.jsonrpc !== '2.0'
-    || typeof body.method !== 'string'
-    || (body.id !== undefined && typeof body.id !== 'string' && typeof body.id !== 'number')
+    !isObject(body) ||
+    body.jsonrpc !== "2.0" ||
+    typeof body.method !== "string" ||
+    (body.id !== undefined &&
+      typeof body.id !== "string" &&
+      typeof body.id !== "number")
   ) {
     return null;
   }
   return { id: body.id, method: body.method, params: body.params };
 }
 
-export function createHandler(config: Config): (request: Request) => Promise<Response> {
+export function createHandler(
+  config: Config,
+): (request: Request) => Promise<Response> {
   const { store } = config;
   const now = config.now ?? (() => new Date());
   const newCardId = config.newCardId ?? (() => crypto.randomUUID());
   const newGroupId = config.newGroupId ?? (() => crypto.randomUUID());
-  const issuer = config.issuer.replace(/\/$/, '');
+  const issuer = config.issuer.replace(/\/$/, "");
 
   return async (request) => {
     const url = new URL(request.url);
-    const origin = request.headers.get('Origin');
+    const origin = request.headers.get("Origin");
     try {
-      if (origin) return reply(403, { error: 'origin_denied' });
+      if (origin) return reply(403, { error: "origin_denied" });
 
       const mode = resolveEndpointMode(url, issuer);
-      if (!mode) return reply(404, { error: 'not_found' });
+      if (!mode) return reply(404, { error: "not_found" });
 
       const credential = extractCredential(request, url);
       if (!credential) return unauthorized();
 
-      const requiredScope = mode === 'readwrite' ? READWRITE_SCOPE : READONLY_SCOPE;
+      const requiredScope =
+        mode === "readwrite" ? READWRITE_SCOPE : READONLY_SCOPE;
       const tokenHash = await hash(credential.token);
-      const metadata = await store.rpc('read_national_focus_mcp_metadata', {
+      const metadata = await store.rpc("read_national_focus_mcp_metadata", {
         p_token_hash: tokenHash,
         p_required_scope: requiredScope,
         p_via_query: credential.viaQuery,
       });
       const memoryAccess = parseMemoryAccess(metadata);
 
-      if (request.method === 'GET' || request.method === 'DELETE') {
-        return reply(405, { error: 'method_not_allowed' }, { Allow: 'POST' });
+      if (request.method === "GET" || request.method === "DELETE") {
+        return reply(405, { error: "method_not_allowed" }, { Allow: "POST" });
       }
-      if (request.method !== 'POST') {
-        return reply(405, { error: 'method_not_allowed' });
+      if (request.method !== "POST") {
+        return reply(405, { error: "method_not_allowed" });
       }
 
       const envelope = parseJsonRpcEnvelope(await request.json());
       if (!envelope) {
-        return reply(400, { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid request' } });
+        return reply(400, {
+          jsonrpc: "2.0",
+          id: null,
+          error: { code: -32600, message: "Invalid request" },
+        });
       }
       if (envelope.id === undefined) return reply(202, undefined);
 
       const { id, method, params } = envelope;
 
-      if (method === 'initialize') {
+      if (method === "initialize") {
         const requested = isObject(params) ? params.protocolVersion : undefined;
         const protocolVersion =
-          typeof requested === 'string' && (PROTOCOL_VERSIONS as readonly string[]).includes(requested)
+          typeof requested === "string" &&
+          (PROTOCOL_VERSIONS as readonly string[]).includes(requested)
             ? requested
-            : '2025-11-25';
+            : "2025-11-25";
         return jsonRpcResult(id, {
           protocolVersion,
           serverInfo: {
-            name: 'kaniruka-pacta',
-            title: 'Kaniruka Pacta',
-            version: '5.0.0',
-            websiteUrl: 'https://github.com/Kaniruka/Pacta',
+            name: "Pacta-MCP",
+            title: "Pacta MCP",
+            version: "5.0.0",
+            websiteUrl: "https://github.com/Kaniruka/Pacta",
           },
           capabilities: { tools: {}, resources: {}, prompts: {} },
           instructions: buildInstructions(mode, memoryAccess),
         });
       }
 
-      if (method === 'ping') return jsonRpcResult(id, {});
+      if (method === "ping") return jsonRpcResult(id, {});
 
-      const endpointTools = mode === 'readwrite' ? READWRITE_TOOLS : READONLY_TOOLS;
+      const endpointTools =
+        mode === "readwrite" ? READWRITE_TOOLS : READONLY_TOOLS;
       // Memory visibility follows the grant's memory_access only, orthogonal to endpoint mode.
-      const activeTools = [...endpointTools, ...memoryToolsForAccess(memoryAccess)];
+      const activeTools = [
+        ...endpointTools,
+        ...memoryToolsForAccess(memoryAccess),
+      ];
       const activeToolNames = new Set(activeTools.map((item) => item.name));
 
-      if (method === 'tools/list') return jsonRpcResult(id, { tools: activeTools });
-      if (method === 'resources/list') return jsonRpcResult(id, { resources: buildResources() });
-      if (method === 'resources/read') {
+      if (method === "tools/list")
+        return jsonRpcResult(id, { tools: activeTools });
+      if (method === "resources/list")
+        return jsonRpcResult(id, { resources: buildResources() });
+      if (method === "resources/read") {
         const uri = isObject(params) ? params.uri : undefined;
-        if (typeof uri !== 'string' || !uri) return jsonRpcError(id, -32602, 'Invalid resource uri');
+        if (typeof uri !== "string" || !uri)
+          return jsonRpcError(id, -32602, "Invalid resource uri");
         const content = readResourceByUri(uri);
-        if (!content) return jsonRpcError(id, -32602, 'Unknown resource uri');
+        if (!content) return jsonRpcError(id, -32602, "Unknown resource uri");
         return jsonRpcResult(id, { contents: [content] });
       }
 
-      if (method === 'prompts/list') return jsonRpcResult(id, { prompts: PROMPTS });
-      if (method === 'prompts/get') {
+      if (method === "prompts/list")
+        return jsonRpcResult(id, { prompts: PROMPTS });
+      if (method === "prompts/get") {
         const promptName = isObject(params) ? params.name : undefined;
-        const promptArgs: JsonObject = isObject(params) && isObject(params.arguments) ? params.arguments : {};
-        const prompt = getPromptResult(promptName, promptArgs, mode, memoryAccess);
-        if (!prompt) return jsonRpcError(id, -32602, 'Unknown prompt');
+        const promptArgs: JsonObject =
+          isObject(params) && isObject(params.arguments)
+            ? params.arguments
+            : {};
+        const prompt = getPromptResult(
+          promptName,
+          promptArgs,
+          mode,
+          memoryAccess,
+        );
+        if (!prompt) return jsonRpcError(id, -32602, "Unknown prompt");
         return jsonRpcResult(id, prompt);
       }
 
-      if (method !== 'tools/call') return jsonRpcError(id, -32601, 'Method not found');
+      if (method !== "tools/call")
+        return jsonRpcError(id, -32601, "Method not found");
 
       if (
-        isObject(params)
-        && typeof params.name === 'string'
-        && isPersonalMemoryTool(params.name)
-        && !hasPersonalMemoryAccess(params.name, memoryAccess)
+        isObject(params) &&
+        typeof params.name === "string" &&
+        isPersonalMemoryTool(params.name) &&
+        !hasPersonalMemoryAccess(params.name, memoryAccess)
       ) {
         // Hidden from tools/list, and rejected server-side even when a client
         // remembers the name from an earlier grant or a wider access level.
         return forbiddenMemoryScope();
       }
-      if (!isObject(params) || typeof params.name !== 'string' || !activeToolNames.has(params.name)) {
-        return jsonRpcError(id, -32602, 'Unknown tool');
+      if (
+        !isObject(params) ||
+        typeof params.name !== "string" ||
+        !activeToolNames.has(params.name)
+      ) {
+        return jsonRpcError(id, -32602, "Unknown tool");
       }
 
       const args = params.arguments ?? {};
-      if (!isObject(args)) return jsonRpcError(id, -32602, 'Invalid tool arguments');
+      if (!isObject(args))
+        return jsonRpcError(id, -32602, "Invalid tool arguments");
 
       if (isPersonalMemoryTool(params.name)) {
         const memoryResult = await handlePersonalMemoryToolCall({
@@ -313,7 +366,15 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
       }
 
       const toolResult = await dispatchNationalFocusTool(
-        { store, tokenHash, requiredScope, metadata, now, newCardId, newGroupId },
+        {
+          store,
+          tokenHash,
+          requiredScope,
+          metadata,
+          now,
+          newCardId,
+          newGroupId,
+        },
         params.name,
         args,
       );

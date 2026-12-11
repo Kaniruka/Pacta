@@ -758,8 +758,8 @@ test('readonly token works on /mcp and /mcp/readonly, and is rejected with 403 o
   const f = fixture();
   const initAlias = await (await f.post(aliasUrl, rpc('initialize'))).json();
   assert.deepEqual(initAlias.result.serverInfo, {
-    name: 'kaniruka-pacta',
-    title: 'Kaniruka Pacta',
+    name: 'Pacta-MCP',
+    title: 'Pacta MCP',
     version: '5.0.0',
     websiteUrl: 'https://github.com/Kaniruka/Pacta',
   });
