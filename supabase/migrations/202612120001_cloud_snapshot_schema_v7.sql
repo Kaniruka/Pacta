@@ -7,8 +7,9 @@
 --   * local_national_focus_lighting_logs：国策手动点亮日志（R7），card_id、
 --     lit_at 与账号时区公民日 date_key；常规「每日确认」不写。
 --
--- 因此业务表从 20 张变成 22 张。分类字段同时收窄为 elite / regular：客户端
--- 已在导入时把旧 both 归一为 regular，服务端只校验两种取值。
+-- 因此业务表从 20 张变成 22 张。目标与任务的分类字段同时收窄为
+-- elite / regular：客户端已在导入时把旧 both 归一为 regular，服务端对
+-- local_goals 与 local_tasks 都只校验两种取值。
 --
 -- 写入口只接受完整 v7；版本 1..6 一律以 PT426 拒绝（补救动作一致：先升级
 -- 客户端再上传），没有任何 v6 回退分支。读取侧保留 1..7：现存快照与历史备份
@@ -218,6 +219,26 @@ begin
     ) is not true
   ) then
     raise exception 'snapshot payload version 7 is incomplete: goal pin fields are malformed; upgrade before uploading'
+      using errcode = 'PT426';
+  end if;
+
+  -- v7：任务分类与目标一样只允许 elite / regular。客户端导入时已把旧 both
+  -- 归一为 regular；服务端若放行其它取值，读取端会在本地库里得到无法渲染
+  -- 的分类。因此与目标校验同一组取值。
+  if jsonb_typeof(p_payload -> 'tables' -> 'local_tasks') is distinct from 'array' then
+    raise exception 'snapshot payload version 7 is incomplete: task classification is missing; upgrade before uploading'
+      using errcode = 'PT426';
+  end if;
+  if exists (
+    select 1
+    from jsonb_array_elements(p_payload -> 'tables' -> 'local_tasks') as task
+    where (
+      jsonb_typeof(task) = 'object'
+      and jsonb_typeof(task -> 'classification') = 'string'
+      and (task ->> 'classification') in ('elite', 'regular')
+    ) is not true
+  ) then
+    raise exception 'snapshot payload version 7 is incomplete: task classification is malformed; upgrade before uploading'
       using errcode = 'PT426';
   end if;
 

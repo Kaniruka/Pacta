@@ -565,4 +565,38 @@ begin
 end
 $reject_double_link$;
 
+-- v7 收窄了任务分类：与目标一样只接受 elite / regular。旧 both 必须由
+-- 客户端在导入时归一为 regular；服务端放行 unknown 值会让读取端拿到无法
+-- 渲染的分类，因此整份拒绝。
+do $reject_unknown_task_classification$
+declare
+  owner_id text := current_setting('schema_v7_test.owner_id');
+  table_set jsonb;
+  tasks jsonb;
+begin
+  select saved.payload -> 'tables' into table_set
+  from public.cloud_business_snapshots as saved
+  where saved.user_id = auth.uid();
+
+  tasks := table_set -> 'local_tasks';
+  tasks := jsonb_set(tasks, '{0,classification}', '"both"'::jsonb);
+
+  begin
+    perform public.save_cloud_business_snapshot(
+      1,
+      jsonb_build_object(
+        'schemaVersion', '7',
+        'userId', owner_id,
+        'tables', jsonb_set(table_set, '{local_tasks}', tasks)
+      ),
+      'probe-device', 'Probe device',
+      '2026-11-15T02:00:00Z'::timestamptz, 3, null, null, null, null
+    );
+    raise exception 'task with legacy classification both was accepted';
+  exception
+    when sqlstate 'PT426' then null;
+  end;
+end
+$reject_unknown_task_classification$;
+
 rollback;
