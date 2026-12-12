@@ -1,20 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Pacta 冷启动首帧（API 21+）。版本限定符的优先级高于无限定符目录，
      所以本文件会覆盖 drawable/launch_background.xml，两者必须逐字保持一致。
-     柔和浅色底 + 居中品牌图标，与 values/styles.xml 的 LaunchTheme 配合，
-     消除引擎首帧前的纯白闪跳；首帧之后的品牌过渡由
-     lib/src/app/pacta_splash_gate.dart 接管。
-     minSdk 取 flutter.minSdkVersion（本仓库为 24），layer item 的
-     gravity/width/height（API 23 起生效）可用。 -->
+     只有一层主题同源的纯色底（#F8FAFD），不再绘制启动器图标；品牌过渡由
+     引擎首帧之后的单层 lib/src/app/pacta_splash_gate.dart 接管，冷启动不再
+     出现图标与自定义开屏叠加的双层闪跳。 -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="#F8FAFC" />
+            <solid android:color="#F8FAFD" />
         </shape>
     </item>
-    <item
-        android:drawable="@mipmap/ic_launcher"
-        android:gravity="center"
-        android:width="108dp"
-        android:height="108dp" />
 </layer-list>

@@ -143,6 +143,7 @@ class _NationalFocusCardEditorPageState
   }
 
   Future<void> _pickIcon() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     final selection = await showNationalFocusIconPicker(
       context,
       selectedKey: _iconKey,
@@ -192,6 +193,7 @@ class _NationalFocusCardEditorPageState
   }
 
   Future<void> _requestExit() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     final choice = await showDialog<_UnsavedChangesChoice>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -248,156 +250,163 @@ class _NationalFocusCardEditorPageState
     final activeStrengtheningLevel = _activeStrengtheningLevel;
     return Scaffold(
       appBar: AppBar(title: Text(widget.card == null ? '新建国策卡' : '编辑国策卡')),
-      body: Form(
-        key: _formKey,
-        autovalidateMode: AutovalidateMode.onUserInteraction,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: ListView(
-              padding: PactaSpacing.pageInsets(context),
-              children: [
-                const PactaSectionHeader(
-                  title: '基础内容',
-                  padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
-                ),
-                Card(
-                  key: const ValueKey('national-focus-editor-base-card'),
-                  child: Padding(
-                    padding: PactaSpacing.cardInsets,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            NationalFocusCardIconWell(iconKey: _iconKey),
-                            const SizedBox(width: PactaSpacing.md),
-                            Expanded(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '卡片图标',
-                                    style: theme.textTheme.titleSmall,
-                                  ),
-                                  const SizedBox(height: PactaSpacing.xxs),
-                                  Text(
-                                    _iconKey == null
-                                        ? '未设置（默认灯泡）'
-                                        : nationalFocusIconLabel(_iconKey),
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: colors.onSurfaceVariant,
+      body: PactaTapToDismissKeyboard(
+        child: Form(
+          key: _formKey,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: ListView(
+                padding: PactaSpacing.pageInsets(context),
+                children: [
+                  const PactaSectionHeader(
+                    title: '基础内容',
+                    padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
+                  ),
+                  Card(
+                    key: const ValueKey('national-focus-editor-base-card'),
+                    child: Padding(
+                      padding: PactaSpacing.cardInsets,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              NationalFocusCardIconWell(iconKey: _iconKey),
+                              const SizedBox(width: PactaSpacing.md),
+                              Expanded(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '卡片图标',
+                                      style: theme.textTheme.titleSmall,
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(height: PactaSpacing.xxs),
+                                    Text(
+                                      _iconKey == null
+                                          ? '未设置（默认灯泡）'
+                                          : nationalFocusIconLabel(_iconKey),
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: colors.onSurfaceVariant,
+                                          ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
-                            TextButton.icon(
-                              key: const ValueKey('national-focus-editor-icon'),
-                              onPressed: _busy ? null : _pickIcon,
-                              icon: const Icon(
-                                Icons.palette_outlined,
-                                size: PactaIconSizes.sm,
+                              TextButton.icon(
+                                key: const ValueKey(
+                                  'national-focus-editor-icon',
+                                ),
+                                onPressed: _busy ? null : _pickIcon,
+                                icon: const Icon(
+                                  Icons.palette_outlined,
+                                  size: PactaIconSizes.sm,
+                                ),
+                                label: const Text('更换图标'),
                               ),
-                              label: const Text('更换图标'),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: PactaSpacing.lg),
-                        if (activeStrengtheningLevel != null) ...[
-                          PactaInfoCallout(
-                            message:
-                                '当前正使用强化等级 $activeStrengtheningLevel，此处修改的是基础要求。',
+                            ],
                           ),
                           const SizedBox(height: PactaSpacing.lg),
+                          if (activeStrengtheningLevel != null) ...[
+                            PactaInfoCallout(
+                              message:
+                                  '当前正使用强化等级 $activeStrengtheningLevel，此处修改的是基础要求。',
+                            ),
+                            const SizedBox(height: PactaSpacing.lg),
+                          ],
+                          TextFormField(
+                            controller: _name,
+                            textInputAction: TextInputAction.next,
+                            decoration: pactaCardInputDecoration(
+                              context,
+                              labelText: '卡片名称',
+                            ),
+                            validator: (value) =>
+                                _requiredFieldError(value, '卡片名称'),
+                          ),
+                          const SizedBox(height: PactaSpacing.lg),
+                          TextFormField(
+                            controller: _action,
+                            minLines: 3,
+                            maxLines: 6,
+                            textInputAction: TextInputAction.next,
+                            decoration: pactaCardInputDecoration(
+                              context,
+                              labelText: '国策规则',
+                              hintText: '写清在什么情况下做什么，例如：坐到书桌前后，先完成计划中的第一项',
+                              alignLabelWithHint: true,
+                            ),
+                            validator: (value) =>
+                                _requiredFieldError(value, '国策规则'),
+                          ),
                         ],
-                        TextFormField(
-                          controller: _name,
-                          textInputAction: TextInputAction.next,
-                          decoration: pactaCardInputDecoration(
-                            context,
-                            labelText: '卡片名称',
-                          ),
-                          validator: (value) =>
-                              _requiredFieldError(value, '卡片名称'),
-                        ),
-                        const SizedBox(height: PactaSpacing.lg),
-                        TextFormField(
-                          controller: _action,
-                          minLines: 3,
-                          maxLines: 6,
-                          textInputAction: TextInputAction.next,
-                          decoration: pactaCardInputDecoration(
-                            context,
-                            labelText: '国策规则',
-                            hintText: '写清在什么情况下做什么，例如：坐到书桌前后，先完成计划中的第一项',
-                            alignLabelWithHint: true,
-                          ),
-                          validator: (value) =>
-                              _requiredFieldError(value, '国策规则'),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
-                ),
-                const PactaSectionHeader(title: '进阶设置'),
-                PactaGroupedList(
-                  children: [
-                    PactaDisclosureSection(
-                      leading: Icon(
-                        Icons.menu_book_outlined,
-                        size: PactaIconSizes.md,
-                        color: colors.onSurfaceVariant,
-                      ),
-                      tilePadding: const EdgeInsets.symmetric(
-                        horizontal: PactaSpacing.lg,
-                        vertical: PactaSpacing.xs,
-                      ),
-                      childrenPadding: const EdgeInsets.fromLTRB(
-                        PactaSpacing.lg,
-                        0,
-                        PactaSpacing.lg,
-                        PactaSpacing.lg,
-                      ),
-                      title: const Text('例外与判例'),
-                      // 只订阅输入框的值刷新副标题：展开状态与焦点都不受影响。
-                      subtitle: ValueListenableBuilder<TextEditingValue>(
-                        valueListenable: _exceptionNotes,
-                        builder: (context, value, _) => Text(
-                          value.text.trim().isNotEmpty
-                              ? '已填写（按需展开）'
-                              : '可选（按需展开）',
+                  const PactaSectionHeader(title: '进阶设置'),
+                  PactaGroupedList(
+                    children: [
+                      PactaDisclosureSection(
+                        leading: Icon(
+                          Icons.menu_book_outlined,
+                          size: PactaIconSizes.md,
+                          color: colors.onSurfaceVariant,
                         ),
-                      ),
-                      children: [
-                        TextFormField(
-                          key: const ValueKey('national-focus-exception-notes'),
-                          controller: _exceptionNotes,
-                          minLines: 2,
-                          maxLines: 4,
-                          textInputAction: TextInputAction.done,
-                          decoration: pactaCardInputDecoration(
-                            context,
-                            hintText: '例如：出差时顺延；当天取消安排记“不适用”',
-                            alignLabelWithHint: true,
+                        tilePadding: const EdgeInsets.symmetric(
+                          horizontal: PactaSpacing.lg,
+                          vertical: PactaSpacing.xs,
+                        ),
+                        childrenPadding: const EdgeInsets.fromLTRB(
+                          PactaSpacing.lg,
+                          0,
+                          PactaSpacing.lg,
+                          PactaSpacing.lg,
+                        ),
+                        title: const Text('例外与判例'),
+                        // 只订阅输入框的值刷新副标题：展开状态与焦点都不受影响。
+                        subtitle: ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: _exceptionNotes,
+                          builder: (context, value, _) => Text(
+                            value.text.trim().isNotEmpty
+                                ? '已填写（按需展开）'
+                                : '可选（按需展开）',
                           ),
                         ),
-                      ],
-                    ),
-                    _StrengtheningEntry(
-                      activeLevel: _activeStrengtheningLevel,
-                      levelCount: _strengtheningLevels.length,
-                      enabled: !_busy,
-                      onManage: _openStrengtheningDraft,
-                    ),
+                        children: [
+                          TextFormField(
+                            key: const ValueKey(
+                              'national-focus-exception-notes',
+                            ),
+                            controller: _exceptionNotes,
+                            minLines: 2,
+                            maxLines: 4,
+                            textInputAction: TextInputAction.done,
+                            decoration: pactaCardInputDecoration(
+                              context,
+                              hintText: '例如：出差时顺延；当天取消安排记“不适用”',
+                              alignLabelWithHint: true,
+                            ),
+                          ),
+                        ],
+                      ),
+                      _StrengtheningEntry(
+                        activeLevel: _activeStrengtheningLevel,
+                        levelCount: _strengtheningLevels.length,
+                        enabled: !_busy,
+                        onManage: _openStrengtheningDraft,
+                      ),
+                    ],
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: PactaSpacing.lg),
+                    PactaInlineError(_error!),
                   ],
-                ),
-                if (_error != null) ...[
-                  const SizedBox(height: PactaSpacing.lg),
-                  PactaInlineError(_error!),
                 ],
-              ],
+              ),
             ),
           ),
         ),

@@ -287,7 +287,10 @@ extension _ScheduleEditorActions on _ScheduleEditorSheetState {
     );
   }
 
+  /// 打开日期选择器前先收起键盘并清焦点：选择器是模态的，残留焦点会让
+  /// 返回后键盘又自动弹回。
   Future<void> _pickStartDay() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     final picked = await showDatePicker(
       context: context,
       initialDate: _day,
@@ -299,6 +302,7 @@ extension _ScheduleEditorActions on _ScheduleEditorSheetState {
   }
 
   Future<void> _pickEndDay() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     final picked = await showDatePicker(
       context: context,
       initialDate: _endDay.isAfter(_day)
@@ -312,6 +316,7 @@ extension _ScheduleEditorActions on _ScheduleEditorSheetState {
   }
 
   Future<void> _pickStartTime() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     final picked = await showPactaTimePicker(
       context: context,
       initialTime: _start,
@@ -322,6 +327,7 @@ extension _ScheduleEditorActions on _ScheduleEditorSheetState {
   }
 
   Future<void> _pickEndTime() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     final picked = await showPactaTimePicker(
       context: context,
       initialTime: _end,

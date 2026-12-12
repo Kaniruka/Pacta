@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 
-import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 
 /// Google 风格开屏过渡层。
 ///
-/// Android 原生启动层（`launch_background`）在引擎画出第一帧时就被移除，这里
-/// 接住之后的画面：居中品牌锚点徽标弹性放大、主色光环柔和扩散，最后用交叉
-/// 淡入淡出把画面交还 [child]，让冷启动到首屏之间不再出现白屏闪跳。
+/// Android 原生启动层（`launch_background`）只画一层主题同源纯色，在引擎画出
+/// 第一帧时就被移除；这里接住之后的画面：居中的正式应用图标弹性放大、主色
+/// 光环柔和扩散，最后用交叉淡入淡出把画面交还 [child]，让冷启动到首屏之间
+/// 不再出现白屏或图标闪跳。
 ///
 /// 动画结束后覆盖层整块卸载，既不残留拦截点击的透明层，也不继续占用 Ticker。
 class PactaSplashGate extends StatefulWidget {
@@ -193,7 +193,8 @@ class _PactaSplashGateState extends State<PactaSplashGate>
   }
 }
 
-/// 开屏品牌锚点：圆形浅底徽标 + 锚点图标，与《关于 Pacta》、登录页及桌面/安卓应用图标同源。
+/// 开屏品牌徽标：圆角方形底板上渲染统一的应用图标，与《关于 Pacta》、登录页
+/// 及桌面/安卓应用图标同源。
 class _BrandBadge extends StatelessWidget {
   const _BrandBadge({required this.colors});
 
@@ -201,24 +202,28 @@ class _BrandBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 88,
-      height: 88,
+    const radius = 24.0;
+    return DecoratedBox(
       decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: colors.primaryContainer,
+        borderRadius: BorderRadius.circular(radius),
         boxShadow: [
           BoxShadow(
-            color: colors.primary.withValues(alpha: 0.2),
-            blurRadius: 24,
-            spreadRadius: 2,
+            color: colors.primary.withValues(alpha: 0.24),
+            blurRadius: 28,
+            spreadRadius: 0,
           ),
         ],
       ),
-      child: Icon(
-        Icons.anchor_rounded,
-        size: PactaIconSizes.heroLarge,
-        color: colors.onPrimaryContainer,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: Image.asset(
+          'assets/branding/pacta-icon.png',
+          key: const ValueKey('pacta-splash-brand-mark'),
+          width: 88,
+          height: 88,
+          fit: BoxFit.cover,
+          semanticLabel: 'Pacta 图标',
+        ),
       ),
     );
   }
