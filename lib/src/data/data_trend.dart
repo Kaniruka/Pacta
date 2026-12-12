@@ -100,21 +100,32 @@ class DataTrendBars extends StatelessWidget {
       key: const ValueKey('data-trend-bars'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
+        // 窄屏 + 2 倍字号时标题与两枚区间按钮必须能换行：按钮组自身也用
+        // Wrap，极端宽度下逐个落行而不是把标题挤成 0 宽后再溢出一截。
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: PactaSpacing.sm,
+          runSpacing: PactaSpacing.xs,
           children: [
-            Expanded(child: Text('专注时长趋势', style: theme.textTheme.titleSmall)),
-            _RangeButton(
-              key: const ValueKey('data-trend-range-7'),
-              label: '近 7 天',
-              selected: days == 7,
-              onTap: () => onDaysChanged(7),
-            ),
-            const SizedBox(width: PactaSpacing.xs),
-            _RangeButton(
-              key: const ValueKey('data-trend-range-30'),
-              label: '近 30 天',
-              selected: days == 30,
-              onTap: () => onDaysChanged(30),
+            Text('专注时长趋势', style: theme.textTheme.titleSmall),
+            Wrap(
+              spacing: PactaSpacing.xs,
+              runSpacing: PactaSpacing.xs,
+              children: [
+                _RangeButton(
+                  key: const ValueKey('data-trend-range-7'),
+                  label: '近 7 天',
+                  selected: days == 7,
+                  onTap: () => onDaysChanged(7),
+                ),
+                _RangeButton(
+                  key: const ValueKey('data-trend-range-30'),
+                  label: '近 30 天',
+                  selected: days == 30,
+                  onTap: () => onDaysChanged(30),
+                ),
+              ],
             ),
           ],
         ),
