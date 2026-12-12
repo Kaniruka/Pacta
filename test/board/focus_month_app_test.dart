@@ -14,6 +14,7 @@ import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
 import 'package:pacta/src/ui/pacta_check_circle.dart';
 
+import '../support/board_host.dart';
 import '../support/fake_auth_repository.dart';
 import '../support/focus_session_seed.dart';
 import '../support/plan_navigation.dart';
@@ -324,18 +325,22 @@ void main() {
       await tasks.setGoalPinned(writing.id, isPinned: true);
       await tasks.reorderPinnedGoals([writing.id, reading.id]);
 
+      // 置顶顺序与「下一项」属于看板组合本身；数据目的地是只读分析面，
+      // 这里直接挂看板验证手序。
       await pumpApp(
         tester,
-        appHost(
-          tasks: tasks,
-          focus: focus,
-          schedules: schedules,
-          profile: _FixedProfileRepository('Asia/Shanghai'),
+        boardHost(
+          taskRepository: tasks,
+          focusRepository: focus,
+          scheduleRepository: schedules,
+          profileRepository: _FixedProfileRepository('Asia/Shanghai'),
+          now: () => now,
+          userId: 'user-a',
+          onOpenPlan: () {},
         ),
         size: const Size(1440, 1200),
       );
 
-      await openData(tester);
       expect(find.textContaining('下一项：写一段'), findsOneWidget);
       expect(find.textContaining('下一项：读一章'), findsOneWidget);
       expect(

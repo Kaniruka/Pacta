@@ -578,22 +578,24 @@ void main() {
       await tester.pumpAndSettle();
       await _openDestination(tester, '数据');
 
-      // 默认视口 800x600 是单栏且没有国策节点：顶槽默认停在「国策状态」，
-      // 置顶摘要收在「置顶目标（1）」胶囊后面。先断言胶囊与条数，再切页签；
-      // 宽屏双栏没有胶囊，置顶摘要直接在当前版面里。
-      final pinnedTab = find.byKey(const ValueKey('board-top-slot-pinned'));
-      if (pinnedTab.evaluate().isNotEmpty) {
-        expect(pinnedTab, findsOneWidget);
-        expect(find.text('置顶目标（1）'), findsOneWidget);
-        await tester.ensureVisible(pinnedTab);
-        await tester.pumpAndSettle();
-        await tester.tap(pinnedTab);
-        await tester.pumpAndSettle();
-      } else {
-        expect(find.text('置顶目标'), findsOneWidget);
-      }
-      expect(find.text('发布'), findsOneWidget);
-      expect(find.text('下一项：整理素材'), findsOneWidget);
+      // 数据是只读分析面：即便有置顶目标，也不渲染置顶摘要、顶槽置顶页签、
+      // 「管理」入口或任何可重排/取消置顶的行。
+      expect(find.text('置顶目标'), findsNothing);
+      expect(find.textContaining('置顶目标（'), findsNothing);
+      expect(find.byKey(const ValueKey('board-top-slot-pinned')), findsNothing);
+      expect(find.text('管理'), findsNothing);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget.key is ValueKey<String> &&
+              (widget.key! as ValueKey<String>).value.startsWith(
+                'board-pinned-goal-',
+              ),
+        ),
+        findsNothing,
+        reason: '数据不得渲染可重排的置顶目标行',
+      );
+      expect(find.text('发布'), findsNothing);
       expect(find.text('整理素材'), findsNothing, reason: '数据不展开任务列表');
       expect(find.text('添加任务'), findsNothing);
       expect(find.byTooltip('开始专注'), findsNothing);

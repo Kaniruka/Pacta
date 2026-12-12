@@ -13,6 +13,7 @@ import 'package:pacta/src/auth/user_lifecycle.dart';
 import 'package:pacta/src/auth/user_lifecycle_models.dart';
 import 'package:pacta/src/data/data_page.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
+import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_tree_page.dart';
 import 'package:pacta/src/plan/plan_calendar_view.dart';
@@ -428,6 +429,61 @@ void main() {
 
     expect(shellIndex(tester), PactaDestination.data.index);
     expect(find.byType(DataPage), findsOneWidget);
+
+    await unmountShell(tester);
+  });
+
+  testWidgets('启动页为践行时，国策树视图顶部也显示待确认提醒', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'pacta.device.startup_destination.v1': 'practice',
+    });
+    useView(tester, const Size(360, 800));
+
+    // 一张已点亮、跨过下一结算点的卡片：树页打开时会被结算为待今日确认。
+    final nationalFocus = LocalNationalFocusRepository(
+      database: database,
+      userId: 'shell-user-a',
+      now: () => clock,
+      lifecycleAccess: LocalUserLifecycleAccess(
+        database: database,
+        userId: 'shell-user-a',
+      ),
+    );
+    final card = await nationalFocus.createCard(
+      const NationalFocusCardDraft(
+        name: '坐到书桌前',
+        triggerCondition: '坐到书桌前',
+        action: '先写下今天的第一步',
+      ),
+    );
+    await nationalFocus.placeCard(cardId: card.id, parentId: null);
+    await nationalFocus.lightCard(card.id);
+    // 用同一张表上的「明天」仓储结算一次：卡片进入待今日确认，外壳里
+    // 固定时钟的仓储读到的是已落库的状态。
+    final tomorrow = LocalNationalFocusRepository(
+      database: database,
+      userId: 'shell-user-a',
+      now: () => clock.add(const Duration(days: 1)),
+      lifecycleAccess: LocalUserLifecycleAccess(
+        database: database,
+        userId: 'shell-user-a',
+      ),
+    );
+    await tomorrow.settleDueCheckpoints();
+    await tomorrow.dispose();
+    await nationalFocus.dispose();
+
+    await tester.pumpWidget(buildShell());
+    await pumpShell(tester);
+
+    // 践行默认落在国策树：启动提醒不得因为内部视图不是专注链而丢失。
+    expect(shellIndex(tester), PactaDestination.practice.index);
+    expect(find.byType(NationalFocusTreePage), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('pacta-startup-alert-daily-confirmation')),
+      findsOneWidget,
+    );
+    expect(find.text('今日有 1 个国策节点待确认'), findsOneWidget);
 
     await unmountShell(tester);
   });

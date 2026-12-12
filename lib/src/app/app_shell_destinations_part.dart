@@ -16,16 +16,16 @@ extension _AppShellPages on _AppShellState {
     required CloudAutoUploadCoordinator? autoUpload,
     required NationalFocusRepository nationalFocusRepository,
   }) {
-    // 启动告警只出现在用户设定的启动目的地上，并且只在它确实是首屏时；
-    // 践行里的全幅国策树保持铺满，告警只叠在专注链视图上方。
+    // 启动告警只出现在用户设定的启动目的地上，并且只在它确实是首屏时。
+    // 践行默认落在国策树，告警因此叠在践行目的地顶部（树或专注链都一样），
+    // 有告警时画布让出这一条高度，没有告警时整块高度为零。
     final onStartupDestination =
         _startupResolved && _destination == _startupDestination;
     final planAlerts =
         onStartupDestination && _startupDestination == PactaDestination.plan;
     final practiceAlerts =
         onStartupDestination &&
-        _startupDestination == PactaDestination.practice &&
-        _practiceView == PracticeView.focus;
+        _startupDestination == PactaDestination.practice;
     final dataAlerts =
         onStartupDestination && _startupDestination == PactaDestination.data;
 

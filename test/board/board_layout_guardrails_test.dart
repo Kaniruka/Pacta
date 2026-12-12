@@ -16,7 +16,7 @@ import 'package:pacta/src/ui/pacta_grouped_list.dart';
 import 'package:pacta/src/ui/pacta_page_header.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../support/fake_auth_repository.dart';
+import '../support/board_host.dart';
 import '../support/plan_navigation.dart';
 import '../support/test_database.dart';
 
@@ -504,24 +504,22 @@ class _BoardLayoutFixture {
     );
   }
 
-  /// 挂载应用并落到「数据」目的地：看板投影在 07 起只作为数据页呈现。
+  /// 直接挂载看板组合：07 起「数据」目的地是只读分析面，置顶目标区块与
+  /// 卡槽对称性仍属于看板组件本身，因此不经目的地导航覆盖。
   Future<void> pump(WidgetTester tester) async {
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
-    await openData(tester);
-    await tester.pumpAndSettle();
   }
 
-  Widget app() => PactaApp(
-    authRepository: FakeAuthRepository()..signedInUser = user,
-    taskRepositoryFactory: (_) => tasks,
-    focusRepositoryFactory: (_) => focus,
-    scheduleRepositoryFactory: (_) => schedules,
-    nationalFocusRepositoryFactory: (_) => nationalFocus,
-    profileRepositoryFactory: (_) =>
-        const _FixedZoneProfileRepository('Asia/Shanghai'),
-    displayClock: () => now,
-    cloudCheckClock: () => now,
+  Widget app() => boardHost(
+    taskRepository: tasks,
+    focusRepository: focus,
+    scheduleRepository: schedules,
+    nationalFocusRepository: nationalFocus,
+    profileRepository: const _FixedZoneProfileRepository('Asia/Shanghai'),
+    now: () => now,
+    userId: user,
+    onOpenPlan: () {},
   );
 
   Future<void> dispose(WidgetTester tester) async {

@@ -15,6 +15,7 @@ import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
 import 'package:pacta/src/ui/pacta_page_header.dart';
 
+import '../support/board_host.dart';
 import '../support/fake_auth_repository.dart';
 import '../support/focus_session_seed.dart';
 import '../support/plan_navigation.dart';
@@ -131,57 +132,15 @@ void main() {
           final fusedCard = tester.getRect(
             find.byKey(const ValueKey('board-focus-national-card')),
           );
-          if (tester.getSize(find.byType(BoardPage)).width >= 960) {
-            // 宽屏双栏不出现顶槽切换胶囊：置顶摘要留在左栏。
-            expect(
-              find.byKey(const ValueKey('board-top-slot-pinned')),
-              findsNothing,
-              reason: '两栏布局不重复渲染顶槽置顶视图',
-            );
-            // 有置顶目标时宽屏两栏：左侧置顶摘要，右侧 420dp 融合卡，
-            // 两栏顶部对齐；页头仍横跨整页。
-            final pinnedTitle = tester.getRect(find.text('置顶目标'));
-            // 置顶标题所在行（标题 + 管理按钮）的顶边就是左栏起点。
-            final pinnedRow = tester.getRect(
-              find
-                  .ancestor(of: find.text('置顶目标'), matching: find.byType(Row))
-                  .first,
-            );
-            expect(fusedCard.left, greaterThan(pinnedTitle.right));
-            expect(fusedCard.top, greaterThan(title.bottom));
-            expect(
-              fusedCard.top,
-              moreOrLessEquals(pinnedRow.top, epsilon: 0.5),
-              reason: '宽屏两栏顶部对齐',
-            );
-          } else {
-            // 单栏：置顶目标并进融合卡顶槽的胶囊切换，不再压成独立超高
-            // 区块。先切到置顶目标确认下一项完整可读，再切回国策状态让
-            // 后续断言看到今日计数。
-            final pinnedTab = find.byKey(
-              const ValueKey('board-top-slot-pinned'),
-            );
-            await tester.ensureVisible(pinnedTab);
-            await tester.pumpAndSettle();
-            await tester.tap(pinnedTab);
-            await tester.pumpAndSettle();
-            final pinnedSummary = find.textContaining('下一项：准备材料');
-            expect(pinnedSummary, findsOneWidget);
-            expect(
-              tester.getRect(pinnedSummary).top,
-              greaterThan(fusedCard.top),
-              reason: '置顶目标在融合卡顶槽内，而不是融合卡上方的独立区块',
-            );
-            expect(
-              tester.getRect(pinnedSummary).bottom,
-              lessThan(tester.getRect(find.text('专注热力月历')).top),
-              reason: '顶槽仍在热力月历之上，月历保持首屏主角',
-            );
-            await tester.tap(
-              find.byKey(const ValueKey('board-top-slot-status')),
-            );
-            await tester.pumpAndSettle();
-          }
+          // 数据是只读分析面：任何宽度下都不渲染置顶目标区块、顶槽置顶
+          // 页签或「管理」入口。
+          expect(find.text('置顶目标'), findsNothing);
+          expect(find.text('管理'), findsNothing);
+          expect(
+            find.byKey(const ValueKey('board-top-slot-pinned')),
+            findsNothing,
+          );
+          expect(fusedCard.top, greaterThan(title.bottom));
           // 卡片顶部：当前展示月份 + 今日国策实时状态。
           expect(find.text('2026年11月'), findsOneWidget);
           expect(
@@ -244,9 +203,13 @@ void main() {
           expect(find.text('全部确认（1）'), findsOneWidget);
         }
         expect(find.byTooltip('更多'), findsOneWidget);
-        // 国策树现在是践行内部的视图：切回数据核对置顶摘要仍在。
+        // 国策树现在是践行内部的视图：切回数据仍是只读分析面。
         await openData(tester);
-        expect(find.textContaining('下一项：准备材料'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('board-focus-national-card')),
+          findsOneWidget,
+        );
+        expect(find.text('置顶目标'), findsNothing);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pumpAndSettle();
@@ -744,20 +707,16 @@ void main() {
     }
 
     try {
+      // 置顶目标重排与默认页签属于看板组合本身；数据目的地是只读分析面，
+      // 这里直接挂看板，不经目的地导航。
       await tester.pumpWidget(
-        PactaApp(
-          authRepository: FakeAuthRepository()..signedInUser = user,
-          taskRepositoryFactory: (_) => tasks,
-          focusRepositoryFactory: (_) => focus,
-          nationalFocusRepositoryFactory: (_) => tree,
-          displayClock: () => now,
-        ),
-      );
-      await pumpFrames();
-      await tester.tap(
-        find.descendant(
-          of: find.byType(NavigationRail),
-          matching: find.text('数据'),
+        boardHost(
+          taskRepository: tasks,
+          focusRepository: focus,
+          nationalFocusRepository: tree,
+          now: () => now,
+          userId: user,
+          onOpenPlan: () {},
         ),
       );
       await pumpFrames();
