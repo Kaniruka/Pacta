@@ -163,7 +163,7 @@ void main() {
     final task = await createTask('提前完成');
     final session = await focusRepository.startSession(
       taskId: task.id,
-      mode: FocusChainMode.elite,
+      mode: FocusChainMode.regular,
       duration: const Duration(minutes: 25),
     );
 

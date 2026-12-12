@@ -53,10 +53,7 @@ Future<void> startFocusForTask({
   if (!context.mounted) return;
   final result = await showDialog<Object>(
     context: context,
-    builder: (_) => FocusSetupDialog(
-      task: task,
-      initialMode: initialFocusModeFor(task.classification),
-    ),
+    builder: (_) => FocusSetupDialog(task: task),
   );
   if (result is FocusSession && context.mounted) {
     var taskTitle = task.title;

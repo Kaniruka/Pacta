@@ -64,7 +64,7 @@ void main() {
       task.id,
       TaskDraft(
         title: '读两章',
-        classification: TaskClassification.elite,
+        classification: TaskClassification.regular,
         estimatedMinutes: 90,
         deadline: DateTime.utc(2026, 10, 2),
       ),
@@ -72,6 +72,7 @@ void main() {
 
     expect(edited.goalId, goal.id);
     expect(edited.title, '读两章');
+    expect(edited.classification, TaskClassification.regular);
     expect(edited.estimatedMinutes, 90);
     expect(edited.deadline, DateTime.utc(2026, 10, 2));
     expect(edited.isComplete, isFalse);
@@ -81,7 +82,7 @@ void main() {
         task.id,
         const TaskDraft(
           title: '无效时长',
-          classification: TaskClassification.elite,
+          classification: TaskClassification.regular,
           estimatedMinutes: -1,
         ),
       ),
