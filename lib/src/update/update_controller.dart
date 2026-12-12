@@ -387,6 +387,12 @@ class UpdateController extends ChangeNotifier {
       _failDownload('下载信息读取失败，请检查网络后重试，或前往 Release 页面手动下载。');
       return;
     }
+    // 清单版本不得低于已发现的版本：缓存或镜像滞后时宁可让用户重试，
+    // 也不能把旧安装包当成新版本装上去。
+    if (manifest.version < candidate.latest) {
+      _failDownload('这一版的安装信息还不完整，请稍后重试，或前往 Release 页面手动下载。');
+      return;
+    }
     _manifest = manifest;
     final asset = manifest.assetFor(platformKey);
     if (asset == null) {

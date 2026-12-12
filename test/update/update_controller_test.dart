@@ -476,6 +476,33 @@ void main() {
       expect(installer.installCalled, isFalse);
     });
 
+    test('清单版本低于已发现版本时拒绝下载，避免旧包冒充新版', () async {
+      manifestText = jsonEncode(<String, Object?>{
+        'version': '0.6.0',
+        'assets': <Object?>[
+          <String, Object?>{
+            'platform': 'android-arm64',
+            'url': 'https://github.com/Kaniruka/Pacta/releases/download/v0.7.0/a.apk',
+            'sha256': _sha(payload),
+          },
+        ],
+      });
+      final installer = _FakeInstaller(tempDir);
+      final controller = build(
+        http: http(),
+        installer: installer,
+        downloader: UpdateDownloadService(
+          fetcher: _FakeFetcher(payload),
+          installer: installer,
+        ),
+      );
+      await controller.check();
+      await controller.startDownload();
+      expect(controller.downloadPhase, UpdateDownloadPhase.failed);
+      expect(controller.downloadError, contains('安装信息'));
+      expect(installer.installCalled, isFalse);
+    });
+
     test('缺少清单时给出可读的失败提示', () async {
       final controller = build(
         http: _FakeHttp(
