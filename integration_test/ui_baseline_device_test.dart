@@ -214,6 +214,22 @@ class _FakeBaselineGrantRepository implements NationalFocusAiGrantRepository {
   ) => throw UnimplementedError();
 
   @override
+  Future<NationalFocusAiGrant> renameGrant(String grantId, String label) =>
+      throw UnimplementedError();
+
+  @override
+  Future<NationalFocusAiGrant> extendLease(
+    String grantId,
+    GrantLeaseExtension extension,
+  ) => throw UnimplementedError();
+
+  @override
+  Future<NationalFocusAiGrant> setScheduleAccess(
+    String grantId,
+    GrantScheduleAccess access,
+  ) => throw UnimplementedError();
+
+  @override
   Future<void> revokeGrant(String grantId) async {}
 
   @override
