@@ -77,10 +77,7 @@ void main() {
     final h = _Fixture();
     addTearDown(h.dispose);
     final task = await h.seed();
-    await h.pumpPage(
-      tester,
-      FocusSetupDialog(task: task, initialMode: FocusChainMode.regular),
-    );
+    await h.pumpPage(tester, FocusSetupDialog(task: task));
 
     expect(find.text('5 分钟'), findsOneWidget);
     expect(find.text('10 分钟'), findsOneWidget);

@@ -35,18 +35,19 @@ void main() {
     await database.close();
   });
 
-  Future<Task> createTask(String title, {int? estimatedMinutes}) async {
+  Future<Task> createTask(
+    String title, {
+    int? estimatedMinutes,
+    TaskClassification classification = TaskClassification.regular,
+  }) async {
     final goal = await taskRepository.createGoal(
-      const GoalDraft(
-        title: '本周工作',
-        classification: TaskClassification.regular,
-      ),
+      GoalDraft(title: '本周工作 $title', classification: classification),
     );
     return taskRepository.createTask(
       goal.id,
       TaskDraft(
         title: title,
-        classification: TaskClassification.regular,
+        classification: classification,
         estimatedMinutes: estimatedMinutes,
       ),
     );
@@ -57,11 +58,14 @@ void main() {
       test(
         '${hasPreference ? '已有' : '首次'}模式偏好写入失败回滚${appointment ? '预约' : '直接专注'}且保留原模式',
         () async {
-          final task = await createTask('失败不记忆');
+          final task = await createTask(
+            '失败不记忆',
+            classification: TaskClassification.elite,
+          );
           if (hasPreference) {
             final previous = await focusRepository.startSession(
               taskId: task.id,
-              mode: FocusChainMode.regular,
+              mode: FocusChainMode.elite,
               duration: const Duration(minutes: 25),
             );
             await focusRepository.abandonSession(
@@ -87,7 +91,11 @@ void main() {
                   ),
             throwsA(isA<Exception>()),
           );
-          expect(await focusRepository.getLastMode(), FocusChainMode.regular);
+          expect(
+            await focusRepository.getLastMode(),
+            hasPreference ? FocusChainMode.elite : FocusChainMode.regular,
+            reason: '写入失败保留原有模式偏好',
+          );
           expect(await focusRepository.getActiveSession(), isNull);
           expect(await focusRepository.getAppointments(), isEmpty);
           expect(
@@ -129,7 +137,7 @@ void main() {
         goal.id,
         const TaskDraft(
           title: '持久任务',
-          classification: TaskClassification.regular,
+          classification: TaskClassification.elite,
         ),
       );
       await owner.startAppointment(
@@ -159,7 +167,11 @@ void main() {
   });
 
   test('倒计时归零只结算一次节点、链记录和任务有效时间', () async {
-    final task = await createTask('写发布说明', estimatedMinutes: 1);
+    final task = await createTask(
+      '写发布说明',
+      estimatedMinutes: 1,
+      classification: TaskClassification.elite,
+    );
     final session = await focusRepository.startSession(
       taskId: task.id,
       mode: FocusChainMode.elite,
@@ -205,7 +217,7 @@ void main() {
 
     final returned = await focusRepository.startSession(
       taskId: task.id,
-      mode: FocusChainMode.elite,
+      mode: FocusChainMode.regular,
       duration: const Duration(minutes: 30),
     );
 
@@ -215,7 +227,10 @@ void main() {
   });
 
   test('确认放弃记录失败、保留有效时间且只清零本次链记录', () async {
-    final task = await createTask('处理反馈');
+    final task = await createTask(
+      '处理反馈',
+      classification: TaskClassification.elite,
+    );
     await focusRepository.startSession(
       taskId: task.id,
       mode: FocusChainMode.elite,
@@ -327,7 +342,10 @@ void main() {
 
   test('改判落在历史中段时按完整历史重算当前与最高连击', () async {
     now = DateTime.utc(2026, 10, 2, 9);
-    final task = await createTask('历史中段改判');
+    final task = await createTask(
+      '历史中段改判',
+      classification: TaskClassification.elite,
+    );
     final sessionIds = <String>[];
     for (var index = 0; index < 3; index++) {
       final session = await focusRepository.startSession(
@@ -399,7 +417,10 @@ void main() {
 
   test('倒计时归零后填写放弃原因不再报错，改为事后判定失败', () async {
     now = DateTime.utc(2026, 10, 4, 9);
-    final task = await createTask('到点竞态');
+    final task = await createTask(
+      '到点竞态',
+      classification: TaskClassification.elite,
+    );
     final session = await focusRepository.startSession(
       taskId: task.id,
       mode: FocusChainMode.elite,
@@ -575,7 +596,10 @@ void main() {
   });
 
   test('下必为例可提前完成，保留有效时间并只生成一个节点', () async {
-    final task = await createTask('完成方案');
+    final task = await createTask(
+      '完成方案',
+      classification: TaskClassification.elite,
+    );
     final session = await focusRepository.startSession(
       taskId: task.id,
       mode: FocusChainMode.elite,
@@ -622,11 +646,17 @@ void main() {
   });
 
   test('预约准备到点按最新配置自动交接且重复恢复不重复记账', () async {
-    final originalTask = await createTask('原预约任务');
-    final updatedTask = await createTask('改后的预约任务');
+    final originalTask = await createTask(
+      '原预约任务',
+      classification: TaskClassification.elite,
+    );
+    final updatedTask = await createTask(
+      '改后的预约任务',
+      classification: TaskClassification.elite,
+    );
     final appointment = await focusRepository.startAppointment(
       taskId: originalTask.id,
-      mode: FocusChainMode.regular,
+      mode: FocusChainMode.elite,
       duration: const Duration(minutes: 30),
     );
 
@@ -726,7 +756,10 @@ void main() {
   });
 
   test('取消预约必须填写失败原因且只清零预约链当前记录', () async {
-    final task = await createTask('取消预约');
+    final task = await createTask(
+      '取消预约',
+      classification: TaskClassification.elite,
+    );
     final first = await focusRepository.startAppointment(
       taskId: task.id,
       mode: FocusChainMode.elite,
@@ -892,7 +925,7 @@ void main() {
     final changed = await focusRepository.updateAppointment(
       appointmentId: appointment.id,
       taskId: updatedTask.id,
-      mode: FocusChainMode.elite,
+      mode: FocusChainMode.regular,
       duration: const Duration(minutes: 45),
     );
 
@@ -970,7 +1003,10 @@ void main() {
   });
 
   test('进程重启后未暂停专注按原结束时间完成，不计入重开后的空档', () async {
-    final task = await createTask('按原时间线完成');
+    final task = await createTask(
+      '按原时间线完成',
+      classification: TaskClassification.elite,
+    );
     final started = await focusRepository.startSession(
       taskId: task.id,
       mode: FocusChainMode.elite,

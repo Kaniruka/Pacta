@@ -43,6 +43,7 @@ export 'src/focus/focus_session_pages.dart';
 export 'src/focus/focus_setup_dialog.dart';
 export 'src/plan/goal_task_cards.dart';
 export 'src/plan/plan_page.dart';
+export 'src/plan/task_dialogs.dart';
 export 'src/profile/my_page.dart';
 export 'src/theme/pacta_theme.dart';
 export 'src/ui/pacta_card_header.dart';

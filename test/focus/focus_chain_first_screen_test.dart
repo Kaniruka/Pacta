@@ -255,7 +255,15 @@ Future<void> _saveLongSignals(_Fixture fixture) => fixture.signals.save(
 
 Future<String> _primaryTaskId(_Fixture fixture) async {
   final goals = await fixture.tasks.getGoals(includeDeleted: true);
-  return goals.first.tasks.first.id;
+  for (final goal in goals) {
+    for (final task in goal.tasks) {
+      if (!task.isDeleted &&
+          task.classification == TaskClassification.regular) {
+        return task.id;
+      }
+    }
+  }
+  throw StateError('首屏 fixture 缺少未删除的普通任务');
 }
 
 String _sizeLabel(Size size) => '${size.width.toInt()}×${size.height.toInt()}';
@@ -469,16 +477,34 @@ class _Fixture {
         estimatedMinutes: 15,
       ),
     );
-    for (final mode in [FocusChainMode.elite, FocusChainMode.regular]) {
-      for (var round = 0; round < 3; round++) {
-        await focus.startSession(
-          taskId: task.id,
-          mode: mode,
-          duration: const Duration(minutes: 25),
-        );
-        now = now.add(const Duration(minutes: 25));
-        await focus.settleDueSessions();
-      }
+    // 精锐链的连胜由一条已达成的精锐任务提供；种子完成后删除该任务，
+    // 首屏的任务计数与普通任务保持原样。分类创建后双向锁定，不能在同一
+    // 任务上交替跑两条链。
+    final eliteGoal = await tasks.createGoal(
+      const GoalDraft(title: '精锐链种子', classification: TaskClassification.elite),
+    );
+    final eliteTask = await tasks.createTask(
+      eliteGoal.id,
+      const TaskDraft(title: '沉浸写作', classification: TaskClassification.elite),
+    );
+    for (var round = 0; round < 3; round++) {
+      await focus.startSession(
+        taskId: eliteTask.id,
+        mode: FocusChainMode.elite,
+        duration: const Duration(minutes: 25),
+      );
+      now = now.add(const Duration(minutes: 25));
+      await focus.settleDueSessions();
+    }
+    await tasks.deleteTask(eliteTask.id);
+    for (var round = 0; round < 3; round++) {
+      await focus.startSession(
+        taskId: task.id,
+        mode: FocusChainMode.regular,
+        duration: const Duration(minutes: 25),
+      );
+      now = now.add(const Duration(minutes: 25));
+      await focus.settleDueSessions();
     }
     return _Fixture(
       database: database,

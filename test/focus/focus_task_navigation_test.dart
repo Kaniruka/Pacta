@@ -189,7 +189,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1));
   });
 
-  testWidgets('普通任务固定预选普通链，不再沿用上次成功模式', (tester) async {
+  testWidgets('普通任务固定普通链：弹窗不提供换链，预约记录保持普通链', (tester) async {
     final h = _Harness();
     addTearDown(h.database.close);
     final goal = await h.tasks.createGoal(
@@ -210,17 +210,32 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('可选模式任务'));
     await tester.pumpAndSettle();
-    // 普通任务 1:1 预选普通链；both 已移除，不再回落到上次成功模式。
+    // 普通任务 1:1 锁定普通链：分段只读，点另一条链不改变选择。
+    final modeSwitch = find.byKey(const ValueKey('focus-setup-mode-switch'));
     expect(
       find.descendant(of: find.byType(AlertDialog), matching: find.text('普通链')),
       findsOneWidget,
     );
-    // 分类锁定在 T03，本票只移除 both；用户仍可在弹窗里手动选精锐链。
-    await _selectMode(tester, '精锐链');
+    expect(
+      tester
+          .widget<SegmentedButton<FocusChainMode>>(modeSwitch)
+          .onSelectionChanged,
+      isNull,
+      reason: '分类锁定后弹窗不提供换链入口',
+    );
+    await tester.tap(
+      find.descendant(of: modeSwitch, matching: find.text('精锐链')),
+      warnIfMissed: false,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<SegmentedButton<FocusChainMode>>(modeSwitch).selected,
+      {FocusChainMode.regular},
+    );
     await tester.tap(find.text('开始准备（15 分钟）'));
     await tester.pumpAndSettle();
     final appointment = (await h.focus.getActiveAppointment())!;
-    expect(appointment.mode, FocusChainMode.elite);
+    expect(appointment.mode, FocusChainMode.regular);
     await tester.pageBack();
     await tester.pumpAndSettle();
     await h.focus.cancelAppointment(
@@ -236,15 +251,19 @@ void main() {
     await tester.tap(find.text('可选模式任务'));
     await tester.pumpAndSettle();
     expect(
-      find.descendant(of: find.byType(AlertDialog), matching: find.text('普通链')),
-      findsOneWidget,
-      reason: '普通任务不沿用上次的精锐链',
+      tester
+          .widget<SegmentedButton<FocusChainMode>>(
+            find.byKey(const ValueKey('focus-setup-mode-switch')),
+          )
+          .selected,
+      {FocusChainMode.regular},
+      reason: '普通任务始终固定在普通链',
     );
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 1));
   });
 
-  testWidgets('主页已加载后从其他入口成功开始专注，下次选择任务读取最新模式', (tester) async {
+  testWidgets('从计划页开始的普通任务专注固定普通链，下次选择仍为普通链', (tester) async {
     final h = _Harness();
     addTearDown(h.database.close);
     final goal = await h.tasks.createGoal(
@@ -265,10 +284,10 @@ void main() {
     await tester.tap(find.byTooltip('开始专注'));
     await tester.pumpAndSettle();
     expect(find.text('普通链'), findsOneWidget);
-    await _selectMode(tester, '精锐链');
     await tester.tap(find.text('开始倒计时'));
     await tester.pumpAndSettle();
     final session = (await h.focus.getActiveSession())!;
+    expect(session.mode, FocusChainMode.regular);
     await tester.pageBack();
     await tester.pumpAndSettle();
     await h.focus.abandonSession(sessionId: session.id, failureReason: '测试结束');
@@ -279,8 +298,12 @@ void main() {
     await tester.tap(find.text('入口任务'));
     await tester.pumpAndSettle();
     expect(
-      find.descendant(of: find.byType(AlertDialog), matching: find.text('精锐链')),
-      findsOneWidget,
+      tester
+          .widget<SegmentedButton<FocusChainMode>>(
+            find.byKey(const ValueKey('focus-setup-mode-switch')),
+          )
+          .selected,
+      {FocusChainMode.regular},
     );
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 1));
@@ -360,13 +383,13 @@ void main() {
       if (state == 'appointment') {
         id = (await h.focus.startAppointment(
           taskId: task.id,
-          mode: FocusChainMode.elite,
+          mode: FocusChainMode.regular,
           duration: const Duration(minutes: 40),
         )).id;
       } else {
         id = (await h.focus.startSession(
           taskId: task.id,
-          mode: FocusChainMode.elite,
+          mode: FocusChainMode.regular,
           duration: const Duration(minutes: 40),
         )).id;
         if (state == 'paused') {
@@ -398,18 +421,6 @@ void main() {
       await tester.pump(const Duration(milliseconds: 1));
     });
   }
-}
-
-/// 在专注设置弹窗里点选模式分段：分段标签是「链名 + #N 胶囊」，
-/// 按链名文本命中的是分段内的那一段。
-Future<void> _selectMode(WidgetTester tester, String label) async {
-  final segment = find.descendant(
-    of: find.byType(SegmentedButton<FocusChainMode>),
-    matching: find.text(label),
-  );
-  expect(segment, findsOneWidget, reason: '模式分段里应有「$label」');
-  await tester.tap(segment);
-  await tester.pumpAndSettle();
 }
 
 class _Harness {

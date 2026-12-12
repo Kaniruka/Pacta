@@ -19,11 +19,35 @@ enum FocusChainMode {
     FocusChainMode.regular => TaskClassification.regular,
   };
 
+  /// 任务分类与专注链 1:1 锁定：精锐任务只能用精锐链，普通任务只能用普通链。
+  static FocusChainMode forTask(TaskClassification classification) =>
+      switch (classification) {
+        TaskClassification.elite => FocusChainMode.elite,
+        TaskClassification.regular => FocusChainMode.regular,
+      };
+
   static FocusChainMode fromStorage(String value) => switch (value) {
     'elite' => FocusChainMode.elite,
     'regular' => FocusChainMode.regular,
     _ => throw ArgumentError('Unknown focus chain mode: $value'),
   };
+}
+
+/// 1:1 执行锁的存储守卫：把任务的存储分类落到唯一合法链。
+///
+/// 专注会话与预约准备共用这一处校验；传入另一条链是流程错误，直接拒绝，
+/// 不给用户留下“任务属于普通链、记录却挂在精锐链”的分叉。
+FocusChainMode requireLockedChainMode(
+  String classification,
+  FocusChainMode requested,
+) {
+  final locked = FocusChainMode.forTask(
+    TaskClassification.fromStorage(classification),
+  );
+  if (requested != locked) {
+    throw StateError('该任务只能使用${locked.label}。');
+  }
+  return locked;
 }
 
 enum FocusSessionStatus {

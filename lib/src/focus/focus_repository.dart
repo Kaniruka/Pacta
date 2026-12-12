@@ -246,6 +246,7 @@ class LocalFocusRepository implements FocusRepository {
   }) async {
     validateFocusDuration(duration);
     final task = await _store.taskForStart(taskId);
+    requireLockedChainMode(task.classification, mode);
     if (task.isComplete) throw StateError('已完成任务不能开始新的专注。');
 
     await _appointments.settleDueAppointments();

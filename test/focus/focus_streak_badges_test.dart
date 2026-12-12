@@ -471,7 +471,6 @@ Future<void> _pumpDialog(
                   context: context,
                   builder: (_) => FocusSetupDialog(
                     task: _task(title: '写一段足够长的任务名称以覆盖折行风险'),
-                    initialMode: FocusChainMode.regular,
                     streaks: streaks,
                   ),
                 ),
