@@ -43,7 +43,7 @@ Legacy OAuth DCR endpoints (`/register`, `/authorize`, `/token`, `/resource-meta
 
 ## Deploy
 
-Apply `supabase/migrations/202612120001_cloud_snapshot_schema_v7.sql`, `supabase/migrations/202612130001_open_capabilities_r4_r5_r6.sql` (connection rename/lease, `schedule_access`, schedule/failure-review write RPCs and the `（MCP）` source label), the Personal Memory migrations (`202612060001_personal_memory.sql`, `202612060002_personal_memory_writes.sql`, `202612070001_personal_memory_audit_separator.sql`), and the per-connection URL query token migration (`202612080001_mcp_opt_in_query_token.sql`) after existing snapshot migrations, regenerate the bundled skill module when `skills/` changes, and deploy:
+Apply `supabase/migrations/202612120001_cloud_snapshot_schema_v7.sql`, `supabase/migrations/202612130002_open_capabilities_r4_r5_r6.sql` (connection rename/lease, `schedule_access`, schedule/failure-review write RPCs and the `（MCP）` source label), the Personal Memory migrations (`202612060001_personal_memory.sql`, `202612060002_personal_memory_writes.sql`, `202612070001_personal_memory_audit_separator.sql`), and the per-connection URL query token migration (`202612080001_mcp_opt_in_query_token.sql`) after existing snapshot migrations, regenerate the bundled skill module when `skills/` changes, and deploy:
 
 ```powershell
 python scripts/sync_mcp_skills.py

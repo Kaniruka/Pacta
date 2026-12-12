@@ -5,7 +5,7 @@
 --     constrained lighting-plan schedule write (non-lighting rows preserved);
 --   * the constrained failure-review writeback (only the editable layer).
 -- Run only in an isolated Supabase project after applying
--- 202612130001_open_capabilities_r4_r5_r6.sql (and the migrations it builds on):
+-- 202612130002_open_capabilities_r4_r5_r6.sql (and the migrations it builds on):
 --   supabase db query --linked -f supabase/tests/open_capabilities_r4_r5_r6.sql
 -- Creates transaction-local test identities; no ordinary user is selected or
 -- modified, and everything below is rolled back.
