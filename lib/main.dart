@@ -20,6 +20,7 @@ import 'src/notifications/notification_delivery.dart';
 import 'src/notifications/schedule_reminder_plan.dart';
 import 'src/open_capabilities/open_capabilities_access.dart';
 import 'src/personal_memory/personal_memory_repository.dart';
+import 'src/profile/about_pacta_page.dart' show pactaAppVersion;
 import 'src/profile/profile_remote.dart';
 import 'src/profile/profile_repository.dart';
 import 'src/schedules/schedule_repository.dart';
@@ -31,6 +32,14 @@ import 'src/tasks/task_database.dart';
 import 'src/tasks/task_repository.dart';
 import 'src/theme/pacta_theme.dart';
 import 'src/ui/pacta_keyboard_dismissal.dart';
+import 'src/update/android_update_installer.dart';
+import 'src/update/http_update_client.dart';
+import 'src/update/supabase_compatibility_policy_source.dart';
+import 'src/update/update_controller.dart';
+import 'src/update/update_download_service.dart';
+import 'src/update/update_http_client.dart';
+import 'src/update/update_installer.dart';
+import 'src/update/windows_update_installer.dart';
 
 export 'src/app/app_providers.dart';
 export 'src/app/app_shell.dart';
@@ -97,8 +106,38 @@ Future<void> main() async {
     authRepository: repository,
     database: database,
   );
+  // 自更新：平台安装交接与通知都只在对应平台上有实现；其余宿主保留入口
+  // 但不会真的下载安装。
+  final updateInstaller = Platform.isAndroid
+      ? AndroidUpdateInstaller()
+      : Platform.isWindows
+      ? WindowsUpdateInstaller()
+      : const UnsupportedUpdateInstaller();
+  final updateNotifier = Platform.isAndroid
+      ? AndroidUpdateNotifier()
+      : Platform.isWindows
+      ? WindowsUpdateNotifier()
+      : const NoopUpdateNotifier();
+  final updateController = UpdateController(
+    currentVersion: pactaAppVersion,
+    platformKey: Platform.isAndroid ? 'android-arm64' : 'windows-x64-setup',
+    localSnapshotSchemaVersion: cloudSnapshotSchemaVersion,
+    client: url.isNotEmpty
+        ? GitHubReleaseClient(http: HttpUpdateHttpClient())
+        : null,
+    policySource: url.isNotEmpty && key.isNotEmpty
+        ? SupabaseCompatibilityPolicySource(Supabase.instance.client)
+        : null,
+    notifier: updateNotifier,
+    installer: updateInstaller,
+    downloader: UpdateDownloadService(
+      fetcher: HttpUpdateAssetFetcher(),
+      installer: updateInstaller,
+    ),
+  );
   runApp(
     PactaApp(
+      updateController: updateController,
       authRepository: repository,
       nationalFocusMcpUrl: _nationalFocusMcpUrl(url),
       nationalFocusAiGrantRepositoryFactory:
@@ -212,6 +251,7 @@ class PactaApp extends StatelessWidget {
     this.profileRepositoryFactory,
     this.deviceTimeZoneIdReader = readDeviceTimeZoneId,
     this.enableSplash,
+    this.updateController,
   });
 
   /// 覆盖系统语言；为空时按设备首选语言在简体中文、繁体中文、英文之间解析。
@@ -260,10 +300,14 @@ class PactaApp extends StatelessWidget {
   final UserLifecycleStatusRepository Function(String userId)?
   userLifecycleRepositoryFactory;
 
+  /// 自更新编排器；测试或未注入时为 null。
+  final UpdateController? updateController;
+
   @override
   Widget build(BuildContext context) {
     return ProviderScope(
       overrides: [
+        updateControllerProvider.overrideWithValue(updateController),
         cloudCheckClockProvider.overrideWithValue(cloudCheckClock),
         displayClockProvider.overrideWithValue(displayClock),
         chainSignalsRepositoryFactoryProvider.overrideWithValue(

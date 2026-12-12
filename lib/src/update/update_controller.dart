@@ -337,7 +337,16 @@ class UpdateController extends ChangeNotifier {
 
   String get changelogTitle {
     final version = _candidate?.versionLabel;
-    return version == null ? '更新日志' : '更新日志 · $version';
+    return version == null ? '更新日志' : '更新日志 $version';
+  }
+
+  /// 当前下载源；设置面板读取。
+  Future<UpdateMirror> readMirror() => preferences.readMirror();
+
+  /// 保存下载源；立即生效于下一次下载。
+  Future<void> saveMirror(UpdateMirror mirror) async {
+    await preferences.writeMirror(mirror);
+    if (!_disposed) notifyListeners();
   }
 
   // ---------------------------------------------------------------------------
@@ -517,6 +526,15 @@ class UpdateController extends ChangeNotifier {
         : Uri.tryParse(url) ?? _releasePageUri;
     try {
       return await _installer.openReleasePage(target);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 便携运行的安全回退：打开安装包所在的下载文件夹。
+  Future<bool> openDownloadFolder() async {
+    try {
+      return await _installer.openDownloadFolder();
     } catch (_) {
       return false;
     }

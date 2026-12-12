@@ -185,19 +185,39 @@ class MyPage extends ConsumerWidget {
                 onStartupDestinationChanged: onStartupDestinationChanged,
               ),
             ),
-            PactaSettingsTile(
-              tileKey: const ValueKey('my-about-entry'),
-              leadingIcon: Icons.info_outline,
-              title: '关于 Pacta',
-              subtitle: '版本、理论出处与开源许可',
-              onTap: () => Navigator.of(context).push<void>(
-                MaterialPageRoute<void>(builder: (_) => const AboutPactaPage()),
-              ),
-            ),
+            _aboutTile(context, ref),
           ],
         ),
         const SizedBox(height: PactaSpacing.xl),
       ],
+    );
+  }
+
+  /// 「关于 Pacta」入口：有新版时行尾亮出状态胶囊。
+  Widget _aboutTile(BuildContext context, WidgetRef ref) {
+    final controller = ref.watch(updateControllerProvider);
+    Widget tile(bool hasUpdate) => PactaSettingsTile(
+      tileKey: const ValueKey('my-about-entry'),
+      leadingIcon: Icons.info_outline,
+      title: '关于 Pacta',
+      subtitle: '版本 v$pactaAppVersion',
+      statusBadge: hasUpdate
+          ? const PactaStatusBadge(
+              label: '有新版',
+              tone: PactaStatusBadgeTone.primary,
+            )
+          : null,
+      showChevron: true,
+      onTap: () => Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => AboutPactaPage(updateController: controller),
+        ),
+      ),
+    );
+    if (controller == null) return tile(false);
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => tile(controller.updateAvailable),
     );
   }
 

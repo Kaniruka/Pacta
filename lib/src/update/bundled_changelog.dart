@@ -46,7 +46,7 @@ class BundledChangelog {
     for (final section in sections) {
       buffer.writeln(section.title);
       for (final bullet in section.bullets) {
-        buffer.writeln('· $bullet');
+        buffer.writeln('• $bullet');
       }
     }
     return buffer.toString().trimRight();
