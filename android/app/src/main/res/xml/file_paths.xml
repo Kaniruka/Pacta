@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 自更新安装包暴露给系统安装器的路径：仅应用私有缓存目录。
+     安装包在此落盘、通过 SHA-256 校验后才交给 FileProvider，不会共享任何
+     业务数据目录。 -->
+<paths>
+    <cache-path name="pacta_update" path="." />
+</paths>

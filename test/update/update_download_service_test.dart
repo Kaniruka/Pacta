@@ -69,6 +69,9 @@ class _RecordingInstaller implements IUpdateInstaller {
 
   @override
   Future<bool> openDownloadFolder() async => true;
+
+  @override
+  Future<PendingInstall?> takePendingInstall() async => null;
 }
 
 void main() {

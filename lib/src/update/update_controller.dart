@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
@@ -12,6 +13,7 @@ import 'release_manifest.dart';
 import 'update_download_service.dart';
 import 'update_http_client.dart';
 import 'update_installer.dart';
+import 'update_integrity.dart';
 import 'update_mirror.dart';
 import 'update_preferences.dart';
 
@@ -424,7 +426,26 @@ class UpdateController extends ChangeNotifier {
         title: '下载完成，点击安装 Pacta ${candidate.versionLabel}',
         body: '安装包已通过核对，可以安装了。',
         payload: 'update-ready',
+        installPath: outcome.file?.path,
+        sha256: outcome.sha256,
       ),
+    );
+  }
+
+  /// 用户从完成通知点回应用时，安装通知携带的已校验安装包。
+  Future<bool> consumePendingInstall() async {
+    final pending = await _installer.takePendingInstall();
+    if (_disposed || pending == null) return false;
+    final file = File(pending.path);
+    if (!await file.exists()) return false;
+    final check = await const UpdateIntegrityVerifier().verifyStream(
+      file.openRead(),
+      pending.sha256,
+    );
+    if (_disposed || !check.isAcceptable) return false;
+    return _installer.installVerified(
+      file: file,
+      expectedSha256: pending.sha256,
     );
   }
 

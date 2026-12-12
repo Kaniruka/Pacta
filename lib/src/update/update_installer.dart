@@ -22,6 +22,8 @@ abstract interface class IUpdateNotifier {
     required String title,
     required String body,
     required String payload,
+    String? installPath,
+    String? sha256,
   });
 
   /// 下载或校验失败：只做低噪提示，不弹错误中心。
@@ -48,6 +50,8 @@ class NoopUpdateNotifier implements IUpdateNotifier {
     required String title,
     required String body,
     required String payload,
+    String? installPath,
+    String? sha256,
   }) async {}
 
   @override
@@ -82,6 +86,17 @@ abstract interface class IUpdateInstaller {
 
   /// 打开已下载安装包所在的文件夹（便携版运行的安全回退）。
   Future<bool> openDownloadFolder();
+
+  /// 点击完成通知后待安装的包（含摘要）；没有时返回 null。
+  Future<PendingInstall?> takePendingInstall();
+}
+
+/// 通知点击带回的待安装信息。
+class PendingInstall {
+  const PendingInstall({required this.path, required this.sha256});
+
+  final String path;
+  final String sha256;
 }
 
 /// 默认安装器：只读文件系统能找到的部分，其余动作一律「不支持」。
@@ -115,6 +130,9 @@ class UnsupportedUpdateInstaller implements IUpdateInstaller {
 
   @override
   Future<bool> openDownloadFolder() async => false;
+
+  @override
+  Future<PendingInstall?> takePendingInstall() async => null;
 }
 
 /// 下载目录名：放在系统下载目录下，用户能在文件管理器里找到安装包。

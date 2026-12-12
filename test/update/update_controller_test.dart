@@ -53,6 +53,7 @@ class _FakeInstaller implements IUpdateInstaller {
   bool folderOpened = false;
   Uri? openedUrl;
   UpdateInstallMode mode = UpdateInstallMode.installed;
+  PendingInstall? pending;
 
   @override
   Future<Directory> downloadsDirectory() async => directory;
@@ -80,6 +81,9 @@ class _FakeInstaller implements IUpdateInstaller {
     folderOpened = true;
     return true;
   }
+
+  @override
+  Future<PendingInstall?> takePendingInstall() async => pending;
 }
 
 class _FakeFetcher implements IUpdateAssetFetcher {

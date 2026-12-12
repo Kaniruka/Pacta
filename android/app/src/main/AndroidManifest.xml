@@ -13,6 +13,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- 开机后排程恢复：已注册的提醒不能因为重启而消失。 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- 自更新：Pacta 不经 Google Play 分发，下载并唤起系统安装器安装新 APK。
+         安装包先通过 SHA-256 核对，再由 FileProvider 以只读临时授权交给系统。 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <application
         android:localeConfig="@xml/locales_config"
         android:label="Pacta"
@@ -78,6 +81,16 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Ongoing focus and preparation countdown timer notification with real-time progress bar." />
         </service>
+        <!-- 自更新安装包：只暴露应用私有缓存，授权仅限系统安装器本次读取。 -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and
