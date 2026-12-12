@@ -21,6 +21,8 @@ export 'national_focus_group_store.dart'
 export 'unavailable_national_focus_repository.dart'
     show UnavailableNationalFocusRepository;
 
+part 'national_focus_failure_batch_deletion_part.dart';
+
 /// 读取本地账号的国策结算检查点时区；无账号或未设置时回落默认国策时区。
 Future<String> readAccountCheckpointTimeZoneId(
   PactaDatabase database,
@@ -121,6 +123,13 @@ abstract interface class NationalFocusRepository {
 
   /// 把一组失败记录标为已回顾；重复标记是幂等的，不产生额外副作用。
   Future<void> markFailureReviewed({required String batchId});
+
+  /// 应用内整批删除失败记录；只供 App 调用，绝不进入 MCP 能力。
+  ///
+  /// 删除该批 `local_national_focus_failures` 行（热力图失败标记与当日回顾
+  /// 摘要随之消失），并解除只被这一批冻结快照引用的软删除卡片的硬删除锁。
+  /// 已结算的连续天数、成功日与当前点亮状态绝不由删除回滚。
+  Future<void> deleteFailureBatch({required String batchId});
   Future<void> dispose();
 }
 
@@ -468,29 +477,7 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
       );
 
       if (!referencedByHistory) {
-        // 卡片行即将彻底消失：日程与重复规则上的链接必须在同一事务里清空，
-        // 否则本机导出的快照会带着悬空引用，被校验（及服务端 PT426）整体
-        // 拒绝，之后每次上传都无法成功。
-        await detachSchedulesFromNationalFocusCard(
-          database: database,
-          userId: userId,
-          cardId: cardId,
-          nextTimestamp: _ctx.nextTimestamp,
-        );
-        await (database.delete(database.localNationalFocusStrengtheningLevels)
-              ..where(
-                (level) =>
-                    level.userId.equals(userId) & level.cardId.equals(cardId),
-              ))
-            .go();
-        await (database.delete(database.localNationalFocusCardEdits)..where(
-              (edit) => edit.userId.equals(userId) & edit.cardId.equals(cardId),
-            ))
-            .go();
-        await (database.delete(database.localNationalFocusCards)
-              ..where((candidate) => candidate.userId.equals(userId))
-              ..where((candidate) => candidate.id.equals(cardId)))
-            .go();
+        await _purgeCardRows(this, cardId);
         return NationalFocusCardDeletion.permanentlyDeleted;
       }
 
@@ -699,6 +686,10 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
   @override
   Future<void> markFailureReviewed({required String batchId}) =>
       _settlement.markFailureReviewed(batchId: batchId);
+
+  @override
+  Future<void> deleteFailureBatch({required String batchId}) =>
+      _deleteFailureBatch(this, batchId: batchId);
 
   @override
   Future<void> updateFailureExplanation({

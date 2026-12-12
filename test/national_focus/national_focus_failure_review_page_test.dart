@@ -531,4 +531,67 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });
+
+  testWidgets('删除整批失败记录需二次确认：取消保留，确认后只清理失败历史', (tester) async {
+    final batchId = await createFailedBatch(repository);
+    final failuresBefore = await repository.getFailures();
+    final cardBefore = await repository.getCard(failuresBefore.first.cardId);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: NationalFocusFailureHistoryPage(
+          repository: repository,
+          displayTimeZoneId: 'UTC',
+        ),
+      ),
+    );
+    await pumpPage(tester);
+    expect(find.textContaining('2 个节点'), findsOneWidget);
+
+    Future<void> openDeleteAction() async {
+      await tester.tap(
+        find.byKey(ValueKey('national-focus-failure-batch-menu-$batchId')),
+      );
+      await tester.pumpAndSettle();
+      final deleteAction = find.text('删除整批失败记录');
+      expect(deleteAction, findsOneWidget);
+      final item = tester.widget<MenuItemButton>(
+        find.ancestor(of: deleteAction, matching: find.byType(MenuItemButton)),
+      );
+      expect(
+        item.style?.foregroundColor?.resolve(<WidgetState>{}),
+        Theme.of(tester.element(deleteAction)).colorScheme.error,
+        reason: '整批删除是危险项，走菜单错误色',
+      );
+      await tester.tap(deleteAction);
+      await tester.pumpAndSettle();
+    }
+
+    await openDeleteAction();
+    expect(find.text('删除整批失败记录？'), findsOneWidget);
+    expect(find.textContaining('不会回滚'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(await repository.getFailures(), hasLength(2));
+    expect(find.textContaining('2 个节点'), findsOneWidget);
+
+    await openDeleteAction();
+    await tester.tap(
+      find.byKey(const ValueKey('national-focus-failure-delete-batch-confirm')),
+    );
+    await pumpPage(tester);
+    expect(await repository.getFailures(), isEmpty);
+    expect(find.text('还没有记录'), findsOneWidget);
+    expect(find.text('还没有国策失败记录'), findsOneWidget);
+
+    // 只清理失败历史：已结算的连续、成功日与点亮状态一律保留。
+    final cardAfter = await repository.getCard(cardBefore.id);
+    expect(cardAfter.state, cardBefore.state);
+    expect(cardAfter.successfulDays, cardBefore.successfulDays);
+    expect(cardAfter.currentConsecutiveDays, cardBefore.currentConsecutiveDays);
+    expect(cardAfter.bestConsecutiveDays, cardBefore.bestConsecutiveDays);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
 }

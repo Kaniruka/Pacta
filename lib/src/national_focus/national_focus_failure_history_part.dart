@@ -124,6 +124,50 @@ class _NationalFocusFailureHistoryPageState
     }
   }
 
+  /// 应用内整批删除失败记录：二次确认后只清理失败历史，不回滚结算事实。
+  Future<void> _deleteBatch(NationalFocusFailure failure, int nodeCount) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('删除整批失败记录？'),
+        content: Text(
+          '这一批 $nodeCount 个节点的失败记录与当时树快照会永久删除，'
+          '热力日历上的失败标记也会移除。'
+          '已经结算的连续天数、成功日与点亮状态不会回滚；'
+          '只被这一批引用的已删除卡片将彻底移除。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            key: const ValueKey('national-focus-failure-delete-batch-confirm'),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('删除整批'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await widget.repository.deleteFailureBatch(batchId: failure.batchId);
+      if (!mounted) return;
+      setState(_reload);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('已删除这批失败记录。')));
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(formatUserError(error))));
+      }
+    }
+  }
+
   Future<void> _openFailureTree(NationalFocusFailure failure) async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
@@ -269,6 +313,8 @@ class _NationalFocusFailureHistoryPageState
                       onOpenTree: () => _openFailureTree(batch.first),
                       onEditExplanation: () => _editExplanation(batch.first),
                       onMarkReviewed: () => _markReviewed(batch.first),
+                      onDeleteBatch: () =>
+                          _deleteBatch(batch.first, batch.length),
                     );
                   },
                 );
@@ -296,6 +342,7 @@ class _FailureBatchCard extends StatefulWidget {
     required this.onOpenTree,
     required this.onEditExplanation,
     required this.onMarkReviewed,
+    required this.onDeleteBatch,
   });
 
   final List<NationalFocusFailure> failures;
@@ -303,6 +350,9 @@ class _FailureBatchCard extends StatefulWidget {
   final VoidCallback onOpenTree;
   final VoidCallback onEditExplanation;
   final VoidCallback onMarkReviewed;
+
+  /// 应用内整批删除；MCP 只读接口不提供该动作。
+  final VoidCallback onDeleteBatch;
 
   @override
   State<_FailureBatchCard> createState() => _FailureBatchCardState();
@@ -357,11 +407,17 @@ class _FailureBatchCardState extends State<_FailureBatchCard> {
                   icon: const Icon(Icons.more_vert, size: PactaIconSizes.md),
                   onSelected: (value) {
                     if (value == 'explanation') widget.onEditExplanation();
+                    if (value == 'delete') widget.onDeleteBatch();
                   },
                   items: [
                     PactaMenuItem(
                       value: 'explanation',
                       label: hasExplanation ? '编辑共同说明' : '补充说明',
+                    ),
+                    const PactaMenuItem(
+                      value: 'delete',
+                      label: '删除整批失败记录',
+                      destructive: true,
                     ),
                   ],
                 ),
