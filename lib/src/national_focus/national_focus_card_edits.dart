@@ -89,6 +89,7 @@ class NationalFocusCardEditsStore {
         changedFields: const ['created'],
       );
     });
+    _ctx.markUserChange();
     return card;
   }
 
@@ -109,6 +110,7 @@ class NationalFocusCardEditsStore {
       activeStrengtheningLevel: draft.activeStrengtheningLevel,
       updateStrengthening: draft.updateStrengthening,
     );
+    var changed = false;
     await _db.transaction(() async {
       final card = await _ctx.findCardRow(cardId);
       if (card.deletedAt != null) {
@@ -199,7 +201,10 @@ class NationalFocusCardEditsStore {
           changedFields: changedFields,
         );
       }
+      changed = true;
     });
+    // 信号在事务提交后发出，避免协调器在事务 Zone 内取快照或写生命周期。
+    if (changed) _ctx.markUserChange();
   }
 
   Future<void> renameCard({
@@ -209,6 +214,7 @@ class NationalFocusCardEditsStore {
     await _ctx.settleDueCheckpoints();
     await _ctx.lifecycleAccess.requireActive();
     final normalizedName = _ctx.requiredText(name, '名称');
+    var changed = false;
     await _db.transaction(() async {
       final card = await _ctx.findCardRow(cardId);
       if (card.deletedAt != null) {
@@ -233,7 +239,9 @@ class NationalFocusCardEditsStore {
         activeStrengtheningLevel: card.activeStrengtheningLevel,
         changedFields: const ['name'],
       );
+      changed = true;
     });
+    if (changed) _ctx.markUserChange();
   }
 
   Future<NationalFocusStrengtheningLevel> saveStrengtheningLevel({
@@ -249,7 +257,8 @@ class NationalFocusCardEditsStore {
       throw ArgumentError('至少填写一项强化要求；留空字段会沿用基础要求。');
     }
 
-    return _db.transaction(() async {
+    var changed = false;
+    final saved = await _db.transaction(() async {
       final card = await _ctx.findCardRow(cardId);
       if (card.deletedAt != null) {
         throw StateError('已删除的国策卡需要先恢复到卡片库。');
@@ -347,12 +356,15 @@ class NationalFocusCardEditsStore {
         activeStrengtheningLevel: card.activeStrengtheningLevel,
         changedFields: const ['strengthening_levels'],
       );
+      changed = true;
       return NationalFocusStrengtheningLevel(
         levelNumber: targetLevelNumber,
         triggerCondition: triggerOverride,
         action: actionOverride,
       );
     });
+    if (changed) _ctx.markUserChange();
+    return saved;
   }
 
   Future<void> selectStrengtheningLevel({
@@ -361,6 +373,7 @@ class NationalFocusCardEditsStore {
   }) async {
     await _ctx.settleDueCheckpoints();
     await _ctx.lifecycleAccess.requireActive();
+    var changed = false;
     await _db.transaction(() async {
       final card = await _ctx.findCardRow(cardId);
       if (card.deletedAt != null) {
@@ -405,7 +418,9 @@ class NationalFocusCardEditsStore {
         activeStrengtheningLevel: levelNumber,
         changedFields: const ['active_strengthening_level'],
       );
+      changed = true;
     });
+    if (changed) _ctx.markUserChange();
   }
 
   Future<void> _recordCardEdit({

@@ -22,6 +22,7 @@ class FocusSessionSettlement {
     required this.lifecycleAccess,
     required this.publish,
     required this.getSession,
+    this.onSettled,
   });
 
   final db.PactaDatabase database;
@@ -32,6 +33,9 @@ class FocusSessionSettlement {
   final bool clockJumpDetectionEnabled;
   final UserLifecycleAccess lifecycleAccess;
   final Future<void> Function() publish;
+
+  /// 专注结算完成后的自动上传意图；进行中时钟心跳与设备时钟恢复不报告。
+  final void Function()? onSettled;
   final Future<FocusSession?> Function(String sessionId) getSession;
   late final String clockEpochId = const Uuid().v4();
   final Stopwatch _monotonicStopwatch = Stopwatch()..start();
@@ -105,10 +109,15 @@ class FocusSessionSettlement {
       );
       final dueByMonotonic = monotonicElapsed >= row.durationSeconds;
       if (dueByMonotonic || !row.endsAt.isAfter(now)) {
-        await completeSession(row.id, now: dueByMonotonic ? row.endsAt : now);
+        await completeSession(
+          row.id,
+          now: dueByMonotonic ? row.endsAt : now,
+          reportSettlement: false,
+        );
         settledAny = true;
       }
     }
+    if (settledAny) _reportSettlement();
     if (settledAny) await publish();
     await refreshWatchdog();
   }
@@ -159,7 +168,9 @@ class FocusSessionSettlement {
     FocusSessionCompletionType completionType =
         FocusSessionCompletionType.countdown,
     String? completionRuleText,
+    bool reportSettlement = true,
   }) async {
+    var completed = false;
     await database.transaction(() async {
       final row = await store.sessionRow(sessionId);
       final isEarlyCompletion =
@@ -204,6 +215,7 @@ class FocusSessionSettlement {
               effectiveIntervals: Value(encodeFocusIntervals(intervals)),
             ),
           );
+      completed = true;
       if (row.reviewDisposition ==
           FocusRecordDisposition.accepted.storageValue) {
         final existingNode =
@@ -251,7 +263,10 @@ class FocusSessionSettlement {
         }
       }
     });
+    if (completed && reportSettlement) _reportSettlement();
   }
+
+  void _reportSettlement() => onSettled?.call();
 
   List<FocusTimeInterval> closeIntervalForRow(
     db.FocusSession row,
@@ -319,6 +334,7 @@ class FocusSessionSettlement {
     await lifecycleAccess.requireActive();
     final clockSample = sampleClock();
     final now = clockSample.wallTime;
+    var failed = false;
     await database.transaction(() async {
       final row = await store.sessionRow(sessionId);
       if (row == null) throw StateError('专注会话不存在或已不属于当前用户。');
@@ -340,6 +356,7 @@ class FocusSessionSettlement {
               ..where((node) => node.sessionId.equals(row.id)))
             .go();
         await store.recomputeChainRecordFromHistory(row.mode, now);
+        failed = true;
         return;
       }
       final intervals = closeIntervalForRow(row, now, clockSample: clockSample);
@@ -357,6 +374,7 @@ class FocusSessionSettlement {
               effectiveIntervals: Value(encodeFocusIntervals(intervals)),
             ),
           );
+      failed = true;
       if (row.reviewDisposition ==
           FocusRecordDisposition.accepted.storageValue) {
         await store.addTaskProgress(row.taskId, effectiveSeconds);
@@ -383,6 +401,7 @@ class FocusSessionSettlement {
         }
       }
     });
+    if (failed) _reportSettlement();
     await refreshWatchdog();
     await publish();
     return (await getSession(sessionId))!;

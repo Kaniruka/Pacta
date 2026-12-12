@@ -25,6 +25,7 @@ import 'src/profile/profile_repository.dart';
 import 'src/schedules/schedule_repository.dart';
 import 'src/schedules/system_calendar/system_calendar_provider.dart';
 import 'src/schedules/system_calendar/system_calendar_repository.dart';
+import 'src/sync/cloud_auto_upload_signal.dart';
 import 'src/sync/cloud_snapshot_repository.dart';
 import 'src/sync/source_device_info.dart';
 import 'src/tasks/task_database.dart';
@@ -97,9 +98,13 @@ Future<void> main() async {
     authRepository: repository,
     database: database,
   );
+  // 业务仓储与自动上传协调器共用同一个信号总线：仓储只报告用户操作，
+  // 协调器按三条开关决定是否排队。
+  final autoUploadSignal = CloudAutoUploadSignalBus();
   runApp(
     PactaApp(
       authRepository: repository,
+      cloudAutoUploadSignal: autoUploadSignal,
       nationalFocusMcpUrl: _nationalFocusMcpUrl(url),
       nationalFocusAiGrantRepositoryFactory:
           nationalFocusAiGrantRepositoryFactory,
@@ -113,6 +118,7 @@ Future<void> main() async {
           database: database,
           userId: userId,
         ),
+        autoUploadSignal: autoUploadSignal.notify,
       ),
       focusRepositoryFactory: (userId) => LocalFocusRepository(
         database: database,
@@ -121,6 +127,7 @@ Future<void> main() async {
           database: database,
           userId: userId,
         ),
+        autoUploadSignal: autoUploadSignal.notify,
       ),
       nationalFocusRepositoryFactory: (userId) => LocalNationalFocusRepository(
         database: database,
@@ -129,6 +136,7 @@ Future<void> main() async {
           database: database,
           userId: userId,
         ),
+        autoUploadSignal: autoUploadSignal.notify,
       ),
       calendarRepositoryFactory: (userId) =>
           LocalSystemCalendarImportRepository(
@@ -147,6 +155,7 @@ Future<void> main() async {
           database: database,
           userId: userId,
         ),
+        autoUploadSignal: autoUploadSignal.notify,
       ),
       chainSignalsRepositoryFactory: (userId) => ChainSignalsRepository(
         database: database,
@@ -206,6 +215,8 @@ class PactaApp extends StatelessWidget {
     this.scheduleReminderOpenHandler,
     this.userLifecycleRepositoryFactory,
     this.cloudSnapshotRepositoryFactory,
+    this.cloudAutoUploadSignal,
+    this.cloudAutoUploadDebounce,
     this.cloudCheckClock = DateTime.now,
     this.displayClock = DateTime.now,
     this.chainSignalsRepositoryFactory,
@@ -228,6 +239,12 @@ class PactaApp extends StatelessWidget {
 
   final CloudSnapshotRepository Function(String userId)?
   cloudSnapshotRepositoryFactory;
+
+  /// 生产组合层注入的信号总线；未提供时由 Provider 自建（测试替身不报告）。
+  final CloudAutoUploadSignalBus? cloudAutoUploadSignal;
+
+  /// 测试可覆盖的自动上传去抖窗口；为空时用协调器默认值。
+  final Duration? cloudAutoUploadDebounce;
 
   final ChainSignalsRepository Function(String userId)?
   chainSignalsRepositoryFactory;
@@ -278,6 +295,10 @@ class PactaApp extends StatelessWidget {
         cloudSnapshotRepositoryFactoryProvider.overrideWithValue(
           cloudSnapshotRepositoryFactory,
         ),
+        if (cloudAutoUploadSignal case final signalBus?)
+          cloudAutoUploadSignalProvider.overrideWithValue(signalBus),
+        if (cloudAutoUploadDebounce case final debounce?)
+          cloudAutoUploadDebounceProvider.overrideWithValue(debounce),
         authRepositoryProvider.overrideWithValue(authRepository),
         nationalFocusMcpUrlProvider.overrideWithValue(nationalFocusMcpUrl),
         nationalFocusAiGrantRepositoryFactoryProvider.overrideWithValue(

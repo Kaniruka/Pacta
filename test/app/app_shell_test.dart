@@ -21,6 +21,7 @@ import 'package:pacta/src/practice/practice_page.dart';
 import 'package:pacta/src/profile/profile_repository.dart';
 import 'package:pacta/src/schedules/schedule_repository.dart';
 import 'package:pacta/src/sync/cloud_auto_upload_queue.dart';
+import 'package:pacta/src/sync/cloud_auto_upload_signal.dart';
 import 'package:pacta/src/tasks/task_database.dart' show PactaDatabase;
 import 'package:pacta/src/tasks/task_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -557,7 +558,10 @@ void main() {
     await tester.runAsync(
       () => queueStore.save(
         'shell-user-a',
-        CloudAutoUploadQueue.empty.recordIntent(clock),
+        CloudAutoUploadQueue.empty.recordIntent(
+          CloudAutoUploadScope.planScheduleNotes,
+          clock,
+        ),
       ),
     );
     expect(

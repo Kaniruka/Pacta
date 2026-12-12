@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/src/sync/cloud_auto_upload.dart';
 import 'package:pacta/src/sync/cloud_auto_upload_preference.dart';
 import 'package:pacta/src/sync/cloud_auto_upload_queue.dart';
+import 'package:pacta/src/sync/cloud_auto_upload_signal.dart';
 import 'package:pacta/src/sync/cloud_snapshot_repository.dart';
 import 'package:pacta/src/sync/cloud_sync_card.dart';
 import 'package:pacta/src/tasks/task_database.dart';
@@ -85,26 +86,34 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('操作层的自动上传开关默认关闭，开启后按本机用户保存', (tester) async {
+  testWidgets('操作层展示三条自动上传开关，默认全部开启并各自保存', (tester) async {
     await seedGoal('Only');
     await pumpCard(tester);
 
-    final toggle = tester.widget<SwitchListTile>(find.byType(SwitchListTile));
-    expect(toggle.value, isFalse);
-    expect(coordinator.enabled, isFalse);
+    expect(find.text('计划、日程与随手记变动'), findsOneWidget);
+    expect(find.text('专注 / 预约结算完成'), findsOneWidget);
+    expect(find.text('国策变动'), findsOneWidget);
+    final toggles = tester
+        .widgetList<SwitchListTile>(find.byType(SwitchListTile))
+        .toList();
+    expect(toggles, hasLength(3));
+    expect(toggles.map((toggle) => toggle.value), everyElement(isTrue));
+    expect(coordinator.enabledScopes, CloudAutoUploadScope.values.toSet());
 
-    await tester.tap(find.byType(SwitchListTile));
+    await tester.tap(find.text('计划、日程与随手记变动'));
     await tester.pumpAndSettle();
 
-    expect(coordinator.enabled, isTrue);
     expect(
-      tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
-      isTrue,
+      coordinator.isEnabled(CloudAutoUploadScope.planScheduleNotes),
+      isFalse,
     );
+    expect(coordinator.isEnabled(CloudAutoUploadScope.nationalFocus), isTrue);
     final preferences = await SharedPreferences.getInstance();
     expect(
-      preferences.getBool('pacta.device.cloud_auto_upload.enabled.$_userId'),
-      isTrue,
+      preferences.getBool(
+        'pacta.device.cloud_auto_upload.planScheduleNotes.enabled.$_userId',
+      ),
+      isFalse,
     );
     expect(remote.uploadCalls, 0);
   });
@@ -126,7 +135,10 @@ void main() {
     await seedGoal('Second');
     await store.save(
       _userId,
-      const CloudAutoUploadQueue().recordIntent(DateTime.utc(2026, 11, 13)),
+      const CloudAutoUploadQueue().recordIntent(
+        CloudAutoUploadScope.planScheduleNotes,
+        DateTime.utc(2026, 11, 13),
+      ),
     );
 
     await pumpCard(tester);
@@ -167,8 +179,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.runAsync(() async {
-      await coordinator.setEnabled(true);
-      await coordinator.enqueue();
+      await coordinator.enqueue(CloudAutoUploadScope.planScheduleNotes);
     });
     await tester.pumpAndSettle();
 
@@ -198,6 +209,7 @@ class _CountingRemote extends InMemoryCloudSnapshotRemote {
     String? deviceManufacturer,
     String? deviceModel,
     String? requestId,
+    String? source,
   }) {
     uploadCalls++;
     return super.upload(

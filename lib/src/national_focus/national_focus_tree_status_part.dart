@@ -103,13 +103,10 @@ extension _NationalFocusTreeStatus on _NationalFocusTreePageState {
       _error = null;
     });
     final windowEnd = _confirmationWindowEnd();
-    _todayBatchOpen = true;
-    _todayBatchConfirmed = false;
     try {
       final count = await widget.repository.confirmToday(
         expectedConfirmationCheckpoint: windowEnd,
       );
-      if (count > 0) _recordTodayConfirmation();
       if (count > 0 && mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('已确认 $count 个国策节点今日继续有效。')));
@@ -127,30 +124,8 @@ extension _NationalFocusTreeStatus on _NationalFocusTreePageState {
     } catch (error) {
       if (mounted) updateState(() => _error = formatUserError(error));
     } finally {
-      _todayBatchOpen = false;
-      // 部分成功（含逐项例外被关闭）也要为已成功的变更排一次上传。
-      if (_todayBatchConfirmed) {
-        _todayBatchConfirmed = false;
-        _queueTodayConfirmationUpload();
-      }
       if (mounted) updateState(() => _confirming = false);
     }
-  }
-
-  /// 记录一次成功的今日确认；批量期间只记标记，结束后统一回调一次。
-  void _recordTodayConfirmation() {
-    if (_todayBatchOpen) {
-      _todayBatchConfirmed = true;
-      return;
-    }
-    _queueTodayConfirmationUpload();
-  }
-
-  void _queueTodayConfirmationUpload() {
-    final callback = widget.onTodayConfirmed;
-    if (callback == null) return;
-    // 上传由协调器排队与重试，界面不为网络等待阻塞。
-    unawaited(callback().catchError((Object _) {}));
   }
 
   /// Walks pending nodes that carry exception or precedent notes one by one.

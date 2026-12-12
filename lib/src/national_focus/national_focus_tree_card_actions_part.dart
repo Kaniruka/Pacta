@@ -31,9 +31,6 @@ extension _NationalFocusTreeCardActions on _NationalFocusTreePageState {
         card.id,
         expectedConfirmationCheckpoint: expectedCheckpoint,
       );
-      if (card.state == NationalFocusCardState.pendingTodayConfirmation) {
-        _recordTodayConfirmation();
-      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(

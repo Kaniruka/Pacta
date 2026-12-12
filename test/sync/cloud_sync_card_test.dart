@@ -8,6 +8,7 @@ import 'package:pacta/src/focus/unavailable_focus_repository.dart';
 import 'package:pacta/src/sync/cloud_auto_upload.dart';
 import 'package:pacta/src/sync/cloud_auto_upload_preference.dart';
 import 'package:pacta/src/sync/cloud_auto_upload_queue.dart';
+import 'package:pacta/src/sync/cloud_auto_upload_signal.dart';
 import 'package:pacta/src/sync/cloud_snapshot_repository.dart';
 import 'package:pacta/src/sync/cloud_sync_card.dart';
 import 'package:pacta/src/sync/cloud_sync_result.dart';
@@ -19,7 +20,6 @@ import 'package:pacta/src/ui/pacta_grouped_list.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _userId = 'user-a';
-const _autoUploadSubtitle = '只上传一次；关闭开关会取消待上传请求。';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -186,7 +186,10 @@ void main() {
     await tester.tap(find.byTooltip('查看云同步'));
     await tester.pumpAndSettle();
     // 自动同步偏好与手动动作在同一张卡片的同一表面，不另起标题。
-    expect(find.text('今日确认后自动上传'), findsOneWidget);
+    expect(find.text('自动上传'), findsOneWidget);
+    expect(find.text('计划、日程与随手记变动'), findsOneWidget);
+    expect(find.text('专注 / 预约结算完成'), findsOneWidget);
+    expect(find.text('国策变动'), findsOneWidget);
     await tester.tap(find.text('关闭'));
     await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox.shrink());
@@ -205,12 +208,10 @@ void main() {
       expect(find.textContaining('家里的电脑'), findsWidgets);
       expect(find.widgetWithText(FilledButton, '下载'), findsOneWidget);
       expect(find.widgetWithText(OutlinedButton, '上传'), findsOneWidget);
-      expect(find.text('今日确认后自动上传'), findsOneWidget);
-      expect(
-        find.text(_autoUploadSubtitle),
-        findsOneWidget,
-        reason: '开关副文案只保留一句必要说明。',
-      );
+      expect(find.text('自动上传'), findsOneWidget);
+      expect(find.text('计划、日程与随手记变动'), findsOneWidget);
+      expect(find.text('专注 / 预约结算完成'), findsOneWidget);
+      expect(find.text('国策变动'), findsOneWidget);
       expect(find.text('历史备份'), findsOneWidget);
       expect(find.text('关闭'), findsOneWidget);
 
@@ -298,7 +299,10 @@ void main() {
     addTearDown(coordinator.dispose);
     await store.save(
       _userId,
-      const CloudAutoUploadQueue().recordIntent(DateTime.utc(2026, 11, 13)),
+      const CloudAutoUploadQueue().recordIntent(
+        CloudAutoUploadScope.planScheduleNotes,
+        DateTime.utc(2026, 11, 13),
+      ),
     );
     try {
       await fixture.pump(tester, autoUpload: coordinator);
@@ -582,7 +586,7 @@ void main() {
       expect(find.byType(LinearProgressIndicator), findsOneWidget);
       expect(find.text('正在读取云端与本机状态…'), findsOneWidget);
       // 本地项立即可用，不必等网络或查库。
-      expect(find.text('今日确认后自动上传'), findsOneWidget);
+      expect(find.text('自动上传'), findsOneWidget);
       expect(find.text('历史备份'), findsOneWidget);
       expect(find.text('关闭'), findsOneWidget);
       // 读取完成前不给方向动作：任何旧结果都不该被当成当前状态。
@@ -625,7 +629,7 @@ void main() {
       expect(find.textContaining('同步未完成'), findsOneWidget);
       expect(find.widgetWithText(TextButton, '重试'), findsOneWidget);
       // 失败不关面板，也不阻塞本地项。
-      expect(find.text('今日确认后自动上传'), findsOneWidget);
+      expect(find.text('自动上传'), findsOneWidget);
       expect(find.text('历史备份'), findsOneWidget);
       expect(find.text('关闭'), findsOneWidget);
       expect(find.text('下载'), findsNothing);
@@ -1417,6 +1421,7 @@ class _CountingRemote extends InMemoryCloudSnapshotRemote {
     String? deviceManufacturer,
     String? deviceModel,
     String? requestId,
+    String? source,
   }) async {
     uploadCalls++;
     await uploadGate?.future;

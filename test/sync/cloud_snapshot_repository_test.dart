@@ -1788,6 +1788,7 @@ class _GatedTransferRemote extends InMemoryCloudSnapshotRemote {
     String? deviceManufacturer,
     String? deviceModel,
     String? requestId,
+    String? source,
   }) async {
     if (!uploadStarted.isCompleted) uploadStarted.complete();
     await uploadGate?.future;

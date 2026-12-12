@@ -910,6 +910,7 @@ class _Remote implements CloudSnapshotRemote {
     String? deviceManufacturer,
     String? deviceModel,
     String? requestId,
+    String? source,
   }) async {
     transfers++;
     if (!allowUpload) throw StateError('Unexpected upload');

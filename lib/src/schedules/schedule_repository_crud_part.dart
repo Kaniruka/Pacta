@@ -27,6 +27,7 @@ extension _ScheduleCrud on LocalScheduleRepository {
       updatedAt: timestamp,
     );
     await _saveSchedule(schedule);
+    _markPlanChanged();
     return schedule;
   }
 
@@ -58,6 +59,7 @@ extension _ScheduleCrud on LocalScheduleRepository {
       clearNationalFocusCardId: cardId == null,
     );
     await _saveSchedule(updated);
+    _markPlanChanged();
     return updated;
   }
 
@@ -76,6 +78,7 @@ extension _ScheduleCrud on LocalScheduleRepository {
       nationalFocusCardId: existing.nationalFocusCardId,
     );
     await _saveSchedule(updated);
+    _markPlanChanged();
     return updated;
   }
 
@@ -99,6 +102,7 @@ extension _ScheduleCrud on LocalScheduleRepository {
             ..where((row) => row.id.equals(scheduleId)))
           .go();
     }
+    _markPlanChanged();
   }
 
   Future<Schedule> setScheduleCompletionImpl(
@@ -116,6 +120,7 @@ extension _ScheduleCrud on LocalScheduleRepository {
       updatedAt: completedAt ?? _nextTimestamp(existing.updatedAt),
     );
     await _saveSchedule(updated);
+    _markPlanChanged();
     return updated;
   }
 
@@ -132,6 +137,7 @@ extension _ScheduleCrud on LocalScheduleRepository {
       updatedAt: _nextTimestamp(existing.updatedAt),
     );
     await _saveSchedule(updated);
+    _markPlanChanged();
     return updated;
   }
 
@@ -174,6 +180,7 @@ extension _ScheduleCrud on LocalScheduleRepository {
         toDate: _horizonEndDate(rule),
       );
     });
+    _markPlanChanged();
     return ScheduleSeries(rule: rule, occurrences: occurrences);
   }
 
@@ -387,6 +394,7 @@ extension _ScheduleCrud on LocalScheduleRepository {
         truncatedRule: truncated,
       );
     });
+    _markPlanChanged();
     return result;
   }
 }

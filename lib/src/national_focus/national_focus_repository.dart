@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 
 import '../auth/user_lifecycle.dart';
 import '../schedules/schedule_national_focus_detach.dart';
+import '../sync/cloud_auto_upload_signal.dart';
 import '../tasks/task_database.dart';
 import '../time/account_time_zone.dart';
 import '../time/national_focus_checkpoints.dart';
@@ -11,6 +12,7 @@ import 'national_focus_card_edits.dart';
 import 'national_focus_checkpoint_settlement.dart';
 import 'national_focus_group_store.dart';
 import 'national_focus_models.dart';
+import 'national_focus_repository_interface.dart';
 import 'national_focus_store_helpers.dart';
 import 'national_focus_tree_engine.dart';
 
@@ -18,6 +20,7 @@ export 'national_focus_checkpoint_settlement.dart'
     show decodeNationalFocusSnapshotGroups, encodeNationalFocusTreeSnapshot;
 export 'national_focus_group_store.dart'
     show NationalFocusCascadeConfirmationRequired;
+export 'national_focus_repository_interface.dart';
 export 'unavailable_national_focus_repository.dart'
     show UnavailableNationalFocusRepository;
 
@@ -35,101 +38,13 @@ Future<String> readAccountCheckpointTimeZoneId(
   return AccountTimeZones.checkpointTimeZoneId(row?.timeZoneId);
 }
 
-abstract interface class NationalFocusRepository {
-  Stream<List<NationalFocusCard>> watchTreeCards();
-  Stream<List<NationalFocusCard>> watchLibraryCards();
-  Stream<List<NationalFocusCard>> watchDeletedCards();
-  Future<List<NationalFocusCard>> getTreeCards();
-  Future<List<NationalFocusCard>> getLibraryCards();
-  Future<List<NationalFocusCard>> getDeletedCards();
-  Future<NationalFocusCard> getCard(String cardId);
-  Stream<List<NationalFocusGroup>> watchTreeGroups();
-  Future<List<NationalFocusGroup>> getTreeGroups();
-  Future<NationalFocusGroup> getGroup(String groupId);
-  Future<NationalFocusGroup> createGroup({
-    required NationalFocusGroupDraft draft,
-    required List<String> memberCardIds,
-    String? parentCardId,
-    String? parentGroupId,
-    bool lightUnlitMembers = false,
-    bool confirmDownstreamCascade = false,
-  });
-  Future<NationalFocusGroup> upgradeCardToGroup({
-    required String cardId,
-    required NationalFocusGroupDraft draft,
-  });
-  Future<NationalFocusGroup> updateGroup({
-    required String groupId,
-    required NationalFocusGroupDraft draft,
-    String? parentCardId,
-    String? parentGroupId,
-    bool clearParent = false,
-    bool confirmDownstreamCascade = false,
-  });
-  Future<void> addCardToGroup({
-    required String cardId,
-    required String groupId,
-    bool lightImmediately = false,
-    bool confirmDownstreamCascade = false,
-  });
-  Future<void> removeCardFromGroup({
-    required String cardId,
-    bool moveToLibrary = false,
-  });
-  Future<void> disbandGroup(String groupId);
-  Future<void> moveGroupBranchToLibrary(String groupId);
-  Future<NationalFocusCard> createCard(NationalFocusCardDraft draft);
-  Future<void> updateCard({
-    required String cardId,
-    required NationalFocusCardDraft draft,
-  });
-  Future<void> renameCard({required String cardId, required String name});
-  Future<NationalFocusStrengtheningLevel> saveStrengtheningLevel({
-    required String cardId,
-    int? levelNumber,
-    required NationalFocusStrengtheningLevelDraft draft,
-  });
-  Future<void> selectStrengtheningLevel({
-    required String cardId,
-    required int? levelNumber,
-  });
-  Future<void> placeCard({
-    required String cardId,
-    String? parentId,
-    String? parentGroupId,
-  });
-  Future<void> moveCardToLibrary(String cardId);
-  Future<NationalFocusCardDeletion> deleteCard(String cardId);
-  Future<void> restoreDeletedCard(String cardId);
-  Future<void> lightCard(
-    String cardId, {
-    DateTime? expectedConfirmationCheckpoint,
-  });
-  Future<void> extinguishCard({
-    required String cardId,
-    String? failureReason,
-    DateTime? expectedConfirmationCheckpoint,
-  });
-  Future<int> confirmToday({DateTime? expectedConfirmationCheckpoint});
-  Future<void> settleDueCheckpoints();
-  Stream<List<NationalFocusFailure>> watchFailures();
-  Future<List<NationalFocusFailure>> getFailures({String? cardId});
-  Future<void> updateFailureExplanation({
-    required String batchId,
-    required String? explanation,
-  });
-
-  /// 把一组失败记录标为已回顾；重复标记是幂等的，不产生额外副作用。
-  Future<void> markFailureReviewed({required String batchId});
-  Future<void> dispose();
-}
-
 class LocalNationalFocusRepository implements NationalFocusRepository {
   LocalNationalFocusRepository({
     required this.database,
     required this.userId,
     UserLifecycleAccess? lifecycleAccess,
     DateTime Function()? now,
+    this.autoUploadSignal,
   }) : lifecycleAccess =
            lifecycleAccess ?? const AlwaysActiveUserLifecycleAccess(),
        _now = now ?? DateTime.now {
@@ -142,6 +57,7 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
       lifecycleAccess: this.lifecycleAccess,
       now: _now,
       settleDueCheckpoints: settleDueCheckpoints,
+      autoUploadSignal: autoUploadSignal,
     );
     _cardEdits = NationalFocusCardEditsStore(_ctx);
     _groups = NationalFocusGroupStore(_ctx);
@@ -151,6 +67,10 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
   final PactaDatabase database;
   final String userId;
   final UserLifecycleAccess lifecycleAccess;
+
+  /// 国策结构编辑、每日确认与失败回顾后的自动上传意图；
+  /// 单张卡片的临时点亮/熄灭不报告。
+  final CloudAutoUploadSignal? autoUploadSignal;
   final DateTime Function() _now;
   late final NationalFocusStoreContext _ctx;
   late final NationalFocusCardEditsStore _cardEdits;
@@ -330,6 +250,7 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
     if (parentId != null && parentGroupId != null) {
       throw ArgumentError('父卡片与父国策组不能同时指定。');
     }
+    var moved = false;
     await database.transaction(() async {
       final tree = await _ctx.loadTree();
       final index = tree.index;
@@ -399,13 +320,16 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
           updatedAt: Value(_ctx.nextTimestamp(cardRow.updatedAt)),
         ),
       );
+      moved = true;
     });
+    if (moved) _ctx.markUserChange();
   }
 
   @override
   Future<void> moveCardToLibrary(String cardId) async {
     await settleDueCheckpoints();
     await lifecycleAccess.requireActive();
+    var changed = false;
     await database.transaction(() async {
       final tree = await _ctx.loadTree();
       final cardRow = tree.cardRowsById[cardId];
@@ -421,6 +345,7 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
           groupId: groupId,
           moveToLibrary: true,
         );
+        changed = true;
         return;
       }
       if (!cardRow.isInTree) return;
@@ -432,14 +357,16 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
       for (final branchCard in branch) {
         await _ctx.sendCardToLibrary(branchCard);
       }
+      changed = true;
     });
+    if (changed) _ctx.markUserChange();
   }
 
   @override
   Future<NationalFocusCardDeletion> deleteCard(String cardId) async {
     await settleDueCheckpoints();
     await lifecycleAccess.requireActive();
-    return database.transaction(() async {
+    final outcome = await database.transaction(() async {
       final card =
           await (database.select(database.localNationalFocusCards)
                 ..where((candidate) => candidate.userId.equals(userId))
@@ -504,12 +431,15 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
       );
       return NationalFocusCardDeletion.softDeleted;
     });
+    _ctx.markUserChange();
+    return outcome;
   }
 
   @override
   Future<void> restoreDeletedCard(String cardId) async {
     await settleDueCheckpoints();
     await lifecycleAccess.requireActive();
+    var restored = false;
     await database.transaction(() async {
       final card = await _ctx.findCardRow(cardId);
       if (card.deletedAt == null && !card.isInTree) return;
@@ -525,7 +455,9 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
           updatedAt: Value(_ctx.nextTimestamp(card.updatedAt)),
         ),
       );
+      restored = true;
     });
+    if (restored) _ctx.markUserChange();
   }
 
   @override
@@ -536,6 +468,7 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
     await settleDueCheckpoints();
     await lifecycleAccess.requireActive();
     final zoneId = await _ctx.accountCheckpointTimeZoneId();
+    var confirmedNow = false;
     await database.transaction(() async {
       final tree = await _ctx.loadTree();
       final index = tree.index;
@@ -610,7 +543,11 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
           updatedAt: Value(_ctx.nextTimestamp(cardRow.updatedAt)),
         ),
       );
+      // 检查点确认属于「每日确认」；无检查点的临时点亮不触发自动上传。
+      confirmedNow = expectedConfirmationCheckpoint != null;
     });
+    // 信号在事务提交后发出，避免协调器在事务 Zone 内取快照或写生命周期。
+    if (confirmedNow) _ctx.markUserChange();
   }
 
   @override
@@ -676,6 +613,8 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
           cascadeSourceCardId: card.id,
         );
       }
+      // 单张熄灭属于临时操作，不触发自动上传；每日确认由 confirmToday 与
+      // 检查点确认点亮统一报告。
     });
   }
 
