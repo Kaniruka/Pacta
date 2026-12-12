@@ -64,6 +64,19 @@ Without the override PostgREST answers HTTP 500 / SQLSTATE `57014`, which the
 client used to mask as "接口尚未就绪或网络异常". Keep the client upload timeout
 (`CloudSnapshotRepository.defaultUploadTimeout`, 90s) above this value.
 
+## Automatic upload backup folding
+
+`public.save_cloud_business_snapshot` takes `p_source` (`manual` by default,
+`auto` for the client's three automatic-upload switches). Rows in
+`cloud_business_snapshot_history` carry `source` = `manual`, `mcp`, or `auto`:
+manual and MCP writes always keep distinct retained slots, while automatic
+uploads within a 30-minute window rewrite the latest automatic slot in place so
+frequent edits cannot evict older cross-day backups from the 15-slot cap. The
+MCP write function keeps its signature; its history rows are labelled `mcp` by a
+trigger that recognises the `mcp:` device-id prefix. The rollback-only probe in
+`tests/auto_upload_backup_folding.sql` asserts the folding, window, manual-slot,
+and MCP-source invariants against an isolated project.
+
 ## Project-owner password reset
 
 The project owner resets any user's password from the local CLI through the

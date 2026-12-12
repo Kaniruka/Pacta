@@ -675,6 +675,7 @@ class _ObservedCloudRemote extends SupabaseCloudSnapshotRemote {
     String? deviceManufacturer,
     String? deviceModel,
     String? requestId,
+    String? source,
   }) {
     uploads++;
     return super.upload(
@@ -688,6 +689,7 @@ class _ObservedCloudRemote extends SupabaseCloudSnapshotRemote {
       deviceManufacturer: deviceManufacturer,
       deviceModel: deviceModel,
       requestId: requestId,
+      source: source,
     );
   }
 }

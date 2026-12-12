@@ -10,6 +10,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:pacta/src/sync/cloud_auto_upload.dart';
 import 'package:pacta/src/sync/cloud_auto_upload_preference.dart';
 import 'package:pacta/src/sync/cloud_auto_upload_queue.dart';
+import 'package:pacta/src/sync/cloud_auto_upload_signal.dart';
 import 'package:pacta/src/sync/cloud_snapshot_history.dart';
 import 'package:pacta/src/sync/cloud_snapshot_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart';
@@ -87,6 +88,7 @@ class _GuardedRemote implements CloudSnapshotRemote {
     String? deviceManufacturer,
     String? deviceModel,
     String? requestId,
+    String? source,
   }) async {
     uploadCalls++;
     final saved = await inner.upload(
@@ -100,6 +102,7 @@ class _GuardedRemote implements CloudSnapshotRemote {
       deviceManufacturer: deviceManufacturer,
       deviceModel: deviceModel,
       requestId: requestId,
+      source: source,
     );
     if (dropNextResponse) {
       dropNextResponse = false;
@@ -121,10 +124,8 @@ void main() {
         final userId = config['userId'] as String;
         final preferences = await SharedPreferences.getInstance();
         final queueKey = 'pacta.device.cloud_auto_upload.queue.$userId';
-        final enabledKey = 'pacta.device.cloud_auto_upload.enabled.$userId';
         final resultKey = 'pacta.device.cloud_sync.result.$userId';
         final previousQueue = preferences.getString(queueKey);
-        final previousEnabled = preferences.getBool(enabledKey);
         final previousResult = preferences.getString(resultKey);
 
         final database = PactaDatabase(NativeDatabase.memory());
@@ -145,6 +146,7 @@ void main() {
           queueStore: queueStore,
           canAccess: () async => true,
           isAccessible: () async => true,
+          debounceDuration: Duration.zero,
         );
         try {
           // 1) 手动上传一份有效快照，建立“已处理版本”基线。
@@ -161,7 +163,6 @@ void main() {
           print('AUTO_UPLOAD_REAL baseline upload rev=$baselineRevision PASS');
 
           // 2) 自动上传：服务端已写入，客户端丢应答；期间又发生一次今日确认。
-          await coordinator.setEnabled(true);
           await tasks.createGoal(
             const GoalDraft(
               title: '自动上传 A',
@@ -169,7 +170,7 @@ void main() {
             ),
           );
           guarded.dropNextResponse = true;
-          await coordinator.enqueue();
+          await coordinator.enqueue(CloudAutoUploadScope.planScheduleNotes);
           final dropped = await sync.inspectCloud();
           expect(
             dropped!.revision,
@@ -188,23 +189,42 @@ void main() {
             'AUTO_UPLOAD_REAL lost response keeps requestId and old baseline PASS',
           );
 
-          // 3) 恢复后：旧 request 按台账去重（不新增版本），最新意图另生成请求。
+          // 3) 恢复后：先按原请求身份重试（台账去重，不新增版本），
+          //    再为新的本机编辑生成新请求。
+          await coordinator.trigger();
+          expect(
+            (await sync.inspectCloud())!.revision,
+            baselineRevision + 1,
+            reason: '同一请求身份重试应返回原版本',
+          );
+          queue = await queueStore.load(userId);
+          expect(queue.request, isNull, reason: '重试确认后请求身份清除');
+          expect(queue.hasWork, isFalse);
           await tasks.createGoal(
             const GoalDraft(
               title: '自动上传 B',
               classification: TaskClassification.regular,
             ),
           );
-          await coordinator.enqueue();
+          await coordinator.enqueue(CloudAutoUploadScope.planScheduleNotes);
           final afterRecovery = await sync.inspectCloud();
           expect(
             afterRecovery!.revision,
             baselineRevision + 2,
-            reason: '旧请求去重不增版本，只为最新快照写入一次',
+            reason: '重试去重不增版本，只为最新快照写入一次',
           );
           final history = await sync.listCloudHistory();
           expect(history.first.revision, baselineRevision + 2);
-          expect(history[1].revision, baselineRevision + 1);
+          expect(
+            history.any((entry) => entry.revision == baselineRevision + 1),
+            isFalse,
+            reason: '连续自动上传在窗口内原地折叠，不占额外槽位',
+          );
+          expect(
+            history.any((entry) => entry.revision == baselineRevision),
+            isTrue,
+            reason: '手动上传保留独立历史槽位',
+          );
           final snapshot = await remotePayload(client, userId);
           final goalTitles = [
             for (final row
@@ -261,7 +281,7 @@ void main() {
               classification: TaskClassification.regular,
             ),
           );
-          await coordinator.enqueue();
+          await coordinator.enqueue(CloudAutoUploadScope.planScheduleNotes);
           final stopped = await sync.inspectCloud();
           expect(
             stopped!.revision,
@@ -285,11 +305,6 @@ void main() {
             await preferences.remove(queueKey);
           } else {
             await preferences.setString(queueKey, previousQueue);
-          }
-          if (previousEnabled == null) {
-            await preferences.remove(enabledKey);
-          } else {
-            await preferences.setBool(enabledKey, previousEnabled);
           }
           if (previousResult == null) {
             await preferences.remove(resultKey);
