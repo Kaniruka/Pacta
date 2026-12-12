@@ -2,10 +2,13 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// 已发出、结果尚未确认的上传请求。
+import 'cloud_auto_upload_signal.dart';
+
+/// 已发出、结果尚未确认的上传请求身份。
 ///
-/// 同一 [requestId] 只对应这一份 [payload]：服务端按请求身份去重，重试必须
-/// 重发完全相同的载荷；换了内容只能生成新请求（否则服务端报 PT422）。
+/// 只保存请求身份与捕获时的指纹：重试时重新采集本机快照，指纹仍一致才用
+/// 同一 [requestId] 重发（服务端按请求身份去重）；任何业务载荷都不落在
+/// `SharedPreferences`，避免高频编辑时反复序列化多兆字节 JSON。
 class CloudAutoUploadAttempt {
   const CloudAutoUploadAttempt({
     required this.requestId,
@@ -13,23 +16,17 @@ class CloudAutoUploadAttempt {
     required this.expectedRevision,
     required this.startedAt,
     required this.attempted,
-    required this.payload,
-    required this.rowCount,
-    required this.dataUpdatedAt,
   });
 
   final String requestId;
 
-  /// [payload] 的变更指纹，与 [CloudSnapshotLocalState.fingerprint] 同口径。
+  /// 发起请求时本机快照的变更指纹，与 `CloudSnapshotLocalState.fingerprint` 同口径。
   final String fingerprint;
   final int expectedRevision;
   final DateTime startedAt;
 
   /// true 表示请求可能已到达服务端，必须用同一身份重试以取得原始结果。
   final bool attempted;
-  final Map<String, dynamic> payload;
-  final int rowCount;
-  final DateTime dataUpdatedAt;
 
   Map<String, dynamic> toJson() => {
     'requestId': requestId,
@@ -37,9 +34,6 @@ class CloudAutoUploadAttempt {
     'expectedRevision': expectedRevision,
     'startedAt': startedAt.toUtc().toIso8601String(),
     'attempted': attempted,
-    'rowCount': rowCount,
-    'dataUpdatedAt': dataUpdatedAt.toUtc().toIso8601String(),
-    'payload': payload,
   };
 
   static CloudAutoUploadAttempt? fromJson(Object? value) {
@@ -47,51 +41,42 @@ class CloudAutoUploadAttempt {
     final requestId = value['requestId'];
     final fingerprint = value['fingerprint'];
     final expectedRevision = value['expectedRevision'];
-    final startedAt = _time(value['startedAt']);
+    final startedAt = value['startedAt'];
     final attempted = value['attempted'];
-    final payload = value['payload'];
-    final rowCount = value['rowCount'];
-    final dataUpdatedAt = _time(value['dataUpdatedAt']);
     if (requestId is! String ||
         requestId.isEmpty ||
         fingerprint is! String ||
         fingerprint.isEmpty ||
         expectedRevision is! int ||
-        startedAt == null ||
-        attempted is! bool ||
-        rowCount is! int ||
-        dataUpdatedAt == null ||
-        payload is! Map) {
+        startedAt is! String ||
+        attempted is! bool) {
       return null;
     }
+    final parsedStartedAt = DateTime.tryParse(startedAt);
+    if (parsedStartedAt == null) return null;
     return CloudAutoUploadAttempt(
       requestId: requestId,
       fingerprint: fingerprint,
       expectedRevision: expectedRevision,
-      startedAt: startedAt,
+      startedAt: parsedStartedAt.toUtc(),
       attempted: attempted,
-      payload: Map<String, dynamic>.from(payload),
-      rowCount: rowCount,
-      dataUpdatedAt: dataUpdatedAt,
     );
   }
-
-  static DateTime? _time(Object? value) =>
-      value is String ? DateTime.tryParse(value)?.toUtc() : null;
 }
 
-/// 跨重启保留的自动上传队列：一条合并后的待传意图，和至多一条已发出但
-/// 未确认结果的请求。队列不保存“待上传副本”以外的业务状态。
+/// 跨重启保留的自动上传队列：按通道合并的待传标记，和至多一条已发出但
+/// 未确认结果的请求身份。队列不保存任何业务载荷。
 class CloudAutoUploadQueue {
   const CloudAutoUploadQueue({
-    this.pending = false,
+    this.dirtyScopes = const <CloudAutoUploadScope>{},
     this.requestedAt,
     this.pendingSequence = 0,
     this.request,
     this.blockedReason,
   });
 
-  final bool pending;
+  /// 当前待上传的通道集合；关闭某个开关只移除它自己的标记。
+  final Set<CloudAutoUploadScope> dirtyScopes;
   final DateTime? requestedAt;
 
   /// 意图身份：每次新确认自增。开始请求时只消费“自己捕获之前”的意图，
@@ -102,15 +87,17 @@ class CloudAutoUploadQueue {
   /// 需要用户核对云端数据后才能继续的原因（PT422/PT425/未处理云版本）。
   final String? blockedReason;
 
+  bool get pending => dirtyScopes.isNotEmpty;
   bool get hasWork => pending || request != null;
 
-  CloudAutoUploadQueue recordIntent(DateTime at) => CloudAutoUploadQueue(
-    pending: true,
-    requestedAt: pending ? requestedAt : at,
-    pendingSequence: pendingSequence + 1,
-    request: request,
-    blockedReason: blockedReason,
-  );
+  CloudAutoUploadQueue recordIntent(CloudAutoUploadScope scope, DateTime at) =>
+      CloudAutoUploadQueue(
+        dirtyScopes: {...dirtyScopes, scope},
+        requestedAt: pending ? requestedAt : at,
+        pendingSequence: pendingSequence + 1,
+        request: request,
+        blockedReason: blockedReason,
+      );
 
   /// 开始一个请求：[servedThrough] 是捕获载荷时已存在的意图序号。
   /// 之后到达的新确认仍是 pending，等待本轮结束后的新请求。
@@ -120,7 +107,7 @@ class CloudAutoUploadQueue {
   }) {
     final stillPending = pendingSequence > servedThrough;
     return CloudAutoUploadQueue(
-      pending: pending && stillPending,
+      dirtyScopes: stillPending ? dirtyScopes : const {},
       requestedAt: stillPending ? requestedAt : null,
       pendingSequence: pendingSequence,
       request: attempt,
@@ -129,7 +116,7 @@ class CloudAutoUploadQueue {
   }
 
   CloudAutoUploadQueue clearRequest() => CloudAutoUploadQueue(
-    pending: pending,
+    dirtyScopes: dirtyScopes,
     requestedAt: requestedAt,
     pendingSequence: pendingSequence,
     blockedReason: blockedReason,
@@ -139,7 +126,7 @@ class CloudAutoUploadQueue {
   CloudAutoUploadQueue clearPending({required int through}) {
     final stillPending = pendingSequence > through;
     return CloudAutoUploadQueue(
-      pending: pending && stillPending,
+      dirtyScopes: stillPending ? dirtyScopes : const {},
       requestedAt: stillPending ? requestedAt : null,
       pendingSequence: pendingSequence,
       request: request,
@@ -147,8 +134,21 @@ class CloudAutoUploadQueue {
     );
   }
 
+  /// 关闭某个通道时只取消该通道的待传标记。
+  CloudAutoUploadQueue withoutScope(CloudAutoUploadScope scope) {
+    if (!dirtyScopes.contains(scope)) return this;
+    final remaining = {...dirtyScopes}..remove(scope);
+    return CloudAutoUploadQueue(
+      dirtyScopes: remaining,
+      requestedAt: remaining.isEmpty ? null : requestedAt,
+      pendingSequence: pendingSequence,
+      request: request,
+      blockedReason: blockedReason,
+    );
+  }
+
   CloudAutoUploadQueue block(String reason) => CloudAutoUploadQueue(
-    pending: pending,
+    dirtyScopes: dirtyScopes,
     requestedAt: requestedAt,
     pendingSequence: pendingSequence,
     request: request,
@@ -157,8 +157,11 @@ class CloudAutoUploadQueue {
 
   CloudAutoUploadQueue reset() => const CloudAutoUploadQueue();
 
+  static const int _formatVersion = 2;
+
   Map<String, dynamic> toJson() => {
-    'pending': pending,
+    'version': _formatVersion,
+    'dirtyScopes': [for (final scope in dirtyScopes) scope.name],
     'requestedAt': requestedAt?.toUtc().toIso8601String(),
     'pendingSequence': pendingSequence,
     'request': request?.toJson(),
@@ -167,14 +170,18 @@ class CloudAutoUploadQueue {
 
   static const empty = CloudAutoUploadQueue();
 
+  /// 旧版队列（含整份载荷或无版本标记）一律按空队列处理，不做兼容读取。
   static CloudAutoUploadQueue fromJson(Object? value) {
-    if (value is! Map) return empty;
-    final pending = value['pending'];
+    if (value is! Map || value['version'] != _formatVersion) return empty;
+    final rawScopes = value['dirtyScopes'];
     final requestedAt = value['requestedAt'];
     final pendingSequence = value['pendingSequence'];
     final blockedReason = value['blockedReason'];
     return CloudAutoUploadQueue(
-      pending: pending == true,
+      dirtyScopes: {
+        if (rawScopes is List)
+          for (final raw in rawScopes) ?_scopeFromName(raw),
+      },
       requestedAt: requestedAt is String
           ? DateTime.tryParse(requestedAt)
           : null,
@@ -187,6 +194,14 @@ class CloudAutoUploadQueue {
           : null,
     );
   }
+
+  static CloudAutoUploadScope? _scopeFromName(Object? value) {
+    if (value is! String) return null;
+    for (final scope in CloudAutoUploadScope.values) {
+      if (scope.name == value) return scope;
+    }
+    return null;
+  }
 }
 
 abstract interface class CloudAutoUploadQueueStore {
@@ -196,7 +211,7 @@ abstract interface class CloudAutoUploadQueueStore {
 
   Future<void> clear(String userId);
 
-  /// 仍留有队列（含冻结业务载荷）的用户，供账号清除时枚举；
+  /// 仍留有队列的用户，供账号清除时枚举；
   /// 这些用户可能已经没有业务表行，必须能单独发现。
   Future<List<String>> userIds();
 }

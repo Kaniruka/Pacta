@@ -243,10 +243,7 @@ void main() {
               body: FilledButton(
                 onPressed: () => showDialog<FocusSession>(
                   context: context,
-                  builder: (_) => FocusSetupDialog(
-                    task: task,
-                    initialMode: FocusChainMode.regular,
-                  ),
+                  builder: (_) => FocusSetupDialog(task: task),
                 ),
                 child: const Text('打开专注设置'),
               ),
@@ -303,10 +300,7 @@ void main() {
               body: FilledButton(
                 onPressed: () => showDialog<Object>(
                   context: context,
-                  builder: (_) => FocusSetupDialog(
-                    task: task,
-                    initialMode: FocusChainMode.regular,
-                  ),
+                  builder: (_) => FocusSetupDialog(task: task),
                 ),
                 child: const Text('打开预约设置'),
               ),

@@ -5,25 +5,33 @@ import 'package:uuid/uuid.dart';
 
 import 'cloud_auto_upload_preference.dart';
 import 'cloud_auto_upload_queue.dart';
+import 'cloud_auto_upload_signal.dart';
 import 'cloud_snapshot_repository.dart';
+import 'cloud_sync_result.dart';
 import 'cloud_version_check.dart';
 
 /// 云端有本机尚未处理的版本时停止自动覆盖的原因文案。
 const String cloudAutoUploadUnhandledCloudReason =
     '云端有本机尚未处理的版本，已停止自动覆盖；请在云同步中核对后再继续。';
 
-/// 今日确认后的整份云上传协调器。
+/// 分支自动上传的整份云上传协调器（ADR 0013 / R3）。
 ///
 /// 职责边界：
-/// - 只在开关开启、用户仍登录且可访问、云端没有未处理版本时上传；
-/// - 排队意图只合并成一条，执行时才捕获最新本机快照（不排队陈旧副本）；
-/// - 已发出但结果未知的请求保留身份与冻结载荷，重试先确认旧应答；
+/// - 三个通道各有独立开关；只在对应开关开启、用户仍登录且可访问、云端没有
+///   未处理版本时上传；
+/// - 排队只保存按通道合并的轻量待传标记；执行时才采集最新本机快照并在
+///   内容与上次成功同步一致时跳过（指纹去重）；
+/// - 已发出但结果未知的请求只保留请求身份与指纹；本机内容未变时用同一身份
+///   重试，变化后不再冒用旧请求；
 /// - 关闭开关、切换账号或恢复备份会取消旧请求；不做自动下载。
 ///
 /// 并发约定：每次异步等待之后都比较取消代次 [_generation]；所有队列写入都带
 /// 代次校验，取消之后到达的应答（含冲突/淘汰错误）不能再改写状态。
 class CloudAutoUploadCoordinator extends ChangeNotifier {
-  static const Duration defaultDebounceDuration = Duration(seconds: 10);
+  static const Duration defaultDebounceDuration = Duration(seconds: 25);
+
+  /// 服务端据此区分自动上传与手动上传的历史槽位。
+  static const String autoUploadSource = 'auto';
 
   CloudAutoUploadCoordinator({
     required this.userId,
@@ -51,11 +59,12 @@ class CloudAutoUploadCoordinator extends ChangeNotifier {
   final CloudVersionCheck? versionCheck;
   final DateTime Function() now;
 
-  /// 单次今日确认后的合并去抖窗口；连续确认只触发一次上传。
+  /// 单次用户变动后的合并去抖窗口；窗口内的连续编辑只触发一次上传。
   final Duration debounceDuration;
   final String Function() _requestIdFactory;
 
-  bool _enabled = false;
+  Set<CloudAutoUploadScope> _enabledScopes = CloudAutoUploadScope.values
+      .toSet();
   bool _loaded = false;
   bool _busy = false;
   bool _disposed = false;
@@ -69,15 +78,21 @@ class CloudAutoUploadCoordinator extends ChangeNotifier {
   /// 后续 then 回调会跑在 fake-async 之外。
   Future<void>? _mutationChain;
 
-  bool get enabled => _enabled;
   bool get busy => _busy;
   bool get hasPendingWork => _queue.hasWork;
   DateTime? get pendingSince => _queue.pending ? _queue.requestedAt : null;
   String? get blockedReason => _blockedReason ?? _queue.blockedReason;
+  Set<CloudAutoUploadScope> get enabledScopes =>
+      Set.unmodifiable(_enabledScopes);
+
+  /// 至少一个通道开启；用于卡片摘要，不代替逐通道判断。
+  bool get enabled => _enabledScopes.isNotEmpty;
+
+  bool isEnabled(CloudAutoUploadScope scope) => _enabledScopes.contains(scope);
 
   /// 读取本机开关与队列；可重复调用，用于界面刷新。
   Future<void> load() async {
-    _enabled = await preference.load(userId);
+    _enabledScopes = await preference.load(userId);
     _queue = await queueStore.load(userId);
     _blockedReason = _queue.blockedReason;
     _loaded = true;
@@ -89,25 +104,33 @@ class CloudAutoUploadCoordinator extends ChangeNotifier {
     await load();
   }
 
-  /// 开关按本机用户保存；关闭即同步失效代次并取消待上传请求。
-  Future<void> setEnabled(bool value) async {
+  /// 单个通道按本机用户保存；关闭即取消该通道的待传标记。
+  ///
+  /// 全部通道关闭时同步失效代次并取消待上传请求（含已发出的请求身份）。
+  Future<void> setScopeEnabled(CloudAutoUploadScope scope, bool value) async {
     await _ensureLoaded();
     if (_disposed) return;
-    final previous = _enabled;
-    _enabled = value;
+    final previous = _enabledScopes;
+    final next = {...previous};
+    value ? next.add(scope) : next.remove(scope);
+    _enabledScopes = next;
     if (!value) {
       // 不等偏好落盘：在途请求的晚到应答与去抖定时器必须立刻作废。
       _cancelDebounce();
-      _generation++;
-      _rerun = false;
-      _blockedReason = null;
-      await _mutateQueue((queue) => queue.reset());
+      if (next.isEmpty) {
+        _generation++;
+        _rerun = false;
+        _blockedReason = null;
+        await _mutateQueue((queue) => queue.reset());
+      } else {
+        await _mutateQueue((queue) => queue.withoutScope(scope));
+      }
       _notify();
     }
     try {
-      await preference.save(userId, value);
+      await preference.save(userId, scope, value);
     } catch (error) {
-      _enabled = previous;
+      _enabledScopes = previous;
       _notify();
       rethrow;
     }
@@ -116,18 +139,18 @@ class CloudAutoUploadCoordinator extends ChangeNotifier {
     await trigger();
   }
 
-  /// 今日确认成功后调用；多次调用只合并成一条待传意图，并在去抖窗口结束后触发。
-  Future<void> enqueue() async {
+  /// 业务变动后调用；多次调用在同一去抖窗口内只合并成一条待传意图。
+  Future<void> enqueue(CloudAutoUploadScope scope) async {
     await _ensureLoaded();
-    if (_disposed || !_enabled) return;
+    if (_disposed || !isEnabled(scope)) return;
     final generation = _generation;
     final queued = await _mutateQueue(
-      (queue) => _enabled ? queue.recordIntent(now().toUtc()) : queue,
+      (queue) =>
+          isEnabled(scope) ? queue.recordIntent(scope, now().toUtc()) : queue,
       generation,
     );
-    if (!queued || _disposed || !_enabled || generation != _generation) {
-      return;
-    }
+    if (!queued || _disposed || !isEnabled(scope)) return;
+    if (generation != _generation) return;
     if (debounceDuration <= Duration.zero) {
       await trigger();
       return;
@@ -135,12 +158,21 @@ class CloudAutoUploadCoordinator extends ChangeNotifier {
     _cancelDebounce();
     _debounceTimer = Timer(debounceDuration, () {
       _debounceTimer = null;
-      if (_disposed || !_enabled || generation != _generation) return;
+      if (_disposed || generation != _generation) return;
       unawaited(trigger());
     });
   }
 
-  /// 取消旧请求：关闭开关、恢复备份、手动同步或账号切换时调用。
+  /// App 退到后台时的补传尝试：跳过剩余去抖等待，立刻尝试一次。
+  Future<void> flushOnBackground() async {
+    _cancelDebounce();
+    if (_disposed) return;
+    await _ensureLoaded();
+    if (_disposed || _enabledScopes.isEmpty) return;
+    await trigger();
+  }
+
+  /// 取消旧请求：关闭全部开关、恢复备份、手动同步或账号切换时调用。
   Future<void> cancelPending() async {
     _cancelDebounce();
     _generation++;
@@ -155,7 +187,7 @@ class CloudAutoUploadCoordinator extends ChangeNotifier {
     _cancelDebounce();
     if (_disposed) return;
     await _ensureLoaded();
-    if (_disposed || !_enabled) return;
+    if (_disposed || _enabledScopes.isEmpty) return;
     if (_busy) {
       _rerun = true;
       return;
@@ -185,9 +217,7 @@ class CloudAutoUploadCoordinator extends ChangeNotifier {
     if (!queue.hasWork) return;
     if (queue.blockedReason != null) return;
     if (!await _accessAllowed(generation)) return;
-
-    final attempt = queue.request;
-    if (attempt != null) {
+    if (queue.request case final attempt?) {
       if (!await _resolveAttempt(attempt, generation)) return;
       if (!_active(generation)) return;
       queue = await _readQueue();
@@ -199,49 +229,73 @@ class CloudAutoUploadCoordinator extends ChangeNotifier {
   }
 
   /// 先确认已发出请求的原始结果，再考虑新的待传意图。
+  ///
+  /// 返回 true 表示可以继续本轮的新上传；false 表示本轮停止（冲突、离线或
+  /// 取消），保留待传标记等待下次触发。
   Future<bool> _resolveAttempt(
     CloudAutoUploadAttempt attempt,
     int generation,
   ) async {
     // 从未发出的请求没有服务端身份，直接按最新本机快照重新生成。
-    if (!attempt.attempted || !_isReproducible(attempt)) {
+    if (!attempt.attempted) {
       return _mutateQueue((queue) => queue.clearRequest(), generation);
+    }
+    final CloudSnapshotLocalState state;
+    try {
+      state = await repository.captureLocalState();
+    } catch (_) {
+      return false;
+    }
+    if (!_active(generation)) return false;
+    if (state.fingerprint != attempt.fingerprint) {
+      // 本机内容已变化：旧请求的身份不能再冒充新内容重发。先丢弃身份，
+      // 再按「云端是否仍停在基线」决定是继续新上传还是暂停等用户核对。
+      if (!await _mutateQueue((queue) => queue.clearRequest(), generation)) {
+        return false;
+      }
+      if (await _stopIfCloudDiverged(generation)) return false;
+      // 旧请求开始时就消费了待传标记；丢弃身份后必须重新标记，否则新的
+      // 本机内容不会上传。
+      return _mutateQueue((queue) {
+        var next = queue;
+        for (final scope in _enabledScopes) {
+          next = next.recordIntent(scope, now().toUtc());
+        }
+        return next;
+      }, generation);
     }
     try {
       final saved = await repository.uploadLocal(
         expectedRevision: attempt.expectedRevision,
         expectedFingerprint: attempt.fingerprint,
         requestId: attempt.requestId,
-        captured: _stateOf(attempt),
+        source: autoUploadSource,
+        captured: state,
         isCancelled: () => !_active(generation),
       );
       if (!_active(generation)) return false;
       await _finish(saved, generation);
-      return true;
+      return false;
     } on CloudUploadRequestConflict catch (error) {
       await _block(error.message, generation);
-      return false;
     } on CloudUploadRequestEvicted catch (error) {
       await _block(error.message, generation);
-      return false;
     } on CloudUploadRequestIdUnsupported catch (error) {
       await _block(error.message, generation);
-      return false;
     } on CloudUploadRevisionChanged {
-      // 服务端台账没有该请求，说明它没有被写入；云端已被其他设备推进。
+      // 服务端台账没有该请求且云端已被推进：先核对云端再继续。
       if (!await _mutateQueue((queue) => queue.clearRequest(), generation)) {
         return false;
       }
       await _stopForUnhandledCloud(generation);
-      return false;
     } on CloudSnapshotSchemaOutdated {
-      // 服务端只接受当前载荷版本，且已确认这次上传完全没有写入：丢弃冻结的
-      // 旧版本请求身份，保留待传意图，由本轮按当前版本重新生成载荷与新请求。
+      // 旧请求按当前版本重新生成；本机按当前版本上传本就能通过。
       return _mutateQueue((queue) => queue.clearRequest(), generation);
     } catch (_) {
       // 离线、超时或登录状态变化：保留身份，下次继续。
       return false;
     }
+    return false;
   }
 
   Future<void> _uploadLatest(int generation, int servedThrough) async {
@@ -250,7 +304,7 @@ class CloudAutoUploadCoordinator extends ChangeNotifier {
     final result = await repository.loadSyncResult();
     if (!_active(generation)) return;
     final cloudRevision = cloud?.revision ?? 0;
-    if (cloud != null && result?.cloudRevision != cloud.revision) {
+    if (_cloudDiverged(result, cloud)) {
       await _stopForUnhandledCloud(generation);
       return;
     }
@@ -272,11 +326,8 @@ class CloudAutoUploadCoordinator extends ChangeNotifier {
       expectedRevision: cloudRevision,
       startedAt: now().toUtc(),
       attempted: true,
-      payload: snapshot.payload,
-      rowCount: snapshot.rowCount,
-      dataUpdatedAt: snapshot.dataUpdatedAt,
     );
-    // 先落盘请求身份与冻结载荷，再发送：响应丢失后仍能重发同一请求。
+    // 先落盘请求身份，再发送：响应丢失后仍能用同一身份重发。
     if (!await _mutateQueue(
       (queue) => queue.startRequest(attempt, servedThrough: servedThrough),
       generation,
@@ -288,7 +339,8 @@ class CloudAutoUploadCoordinator extends ChangeNotifier {
         expectedRevision: attempt.expectedRevision,
         expectedFingerprint: attempt.fingerprint,
         requestId: attempt.requestId,
-        captured: _stateOf(attempt),
+        source: autoUploadSource,
+        captured: snapshot,
         isCancelled: () => !_active(generation),
       );
       if (!_active(generation)) return;
@@ -306,11 +358,28 @@ class CloudAutoUploadCoordinator extends ChangeNotifier {
       await _stopForUnhandledCloud(generation);
     } on CloudSnapshotSchemaOutdated catch (error) {
       // 本机已按当前版本生成载荷，服务端仍要求更高的载荷版本：这是能力缺失，
-      // 反复重试不会成功。停止并提示更新，保留冻结请求与待传意图。
+      // 反复重试不会成功。停止并提示更新，保留待传标记。
       await _block(error.message, generation);
     } catch (_) {
       // 失败保留请求与意图，联网或恢复访问后重试。
     }
+  }
+
+  /// 云端版本与上次成功同步的基线不一致（含本机从未同步过任何版本）即暂停。
+  bool _cloudDiverged(CloudSyncResult? result, CloudSnapshotMetadata? cloud) {
+    if (cloud == null) return result != null && result.cloudRevision > 0;
+    return result == null || result.cloudRevision != cloud.revision;
+  }
+
+  /// 云端偏离基线时暂停并返回 true；否则返回 false 允许继续。
+  Future<bool> _stopIfCloudDiverged(int generation) async {
+    final cloud = await repository.inspectCloud();
+    if (!_active(generation)) return true;
+    final result = await repository.loadSyncResult();
+    if (!_active(generation)) return true;
+    if (!_cloudDiverged(result, cloud)) return false;
+    await _stopForUnhandledCloud(generation);
+    return true;
   }
 
   Future<void> _finish(CloudSnapshotMetadata saved, int generation) async {
@@ -372,18 +441,6 @@ class CloudAutoUploadCoordinator extends ChangeNotifier {
   }
 
   bool _active(int generation) => !_disposed && generation == _generation;
-
-  bool _isReproducible(CloudAutoUploadAttempt attempt) =>
-      repository.fingerprintOfPayload(attempt.payload) == attempt.fingerprint;
-
-  CloudSnapshotLocalState _stateOf(CloudAutoUploadAttempt attempt) =>
-      CloudSnapshotLocalState(
-        fingerprint: attempt.fingerprint,
-        payload: attempt.payload,
-        rowCount: attempt.rowCount,
-        dataUpdatedAt: attempt.dataUpdatedAt,
-        hasUnfinishedFlow: false,
-      );
 
   Future<CloudAutoUploadQueue> _readQueue() async {
     _queue = await queueStore.load(userId);

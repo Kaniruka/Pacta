@@ -13,7 +13,6 @@ extension _DestinationLayout on PactaDestination {
 
 extension _AppShellPages on _AppShellState {
   List<Widget> _buildDestinationPages({
-    required CloudAutoUploadCoordinator? autoUpload,
     required NationalFocusRepository nationalFocusRepository,
   }) {
     // 启动告警只出现在用户设定的启动目的地上，并且只在它确实是首屏时。
@@ -67,7 +66,6 @@ extension _AppShellPages on _AppShellState {
             userId: ref.watch(authRepositoryProvider).currentUserId,
             repository: nationalFocusRepository,
             onOpenAiAnalysis: _openNationalFocusAiAnalysis,
-            onTodayConfirmed: autoUpload?.enqueue,
             onNotificationCapabilityUse: () => unawaited(
               _focusNotificationService.ensureNotificationPermissionForUse(),
             ),

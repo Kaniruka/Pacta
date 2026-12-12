@@ -22,11 +22,13 @@ import '../schedules/system_calendar/system_calendar_repository.dart';
 import '../sync/cloud_auto_upload.dart';
 import '../sync/cloud_auto_upload_preference.dart';
 import '../sync/cloud_auto_upload_queue.dart';
+import '../sync/cloud_auto_upload_signal.dart';
 import '../sync/cloud_snapshot_repository.dart';
 import '../sync/cloud_version_check.dart';
 import '../tasks/task_repository.dart';
 import '../time/account_time_zone.dart';
 import '../time/pacta_time_zones.dart';
+import '../update/update_controller.dart';
 import 'startup_destination.dart';
 
 final _authUserIdChangesProvider = StreamProvider<String?>((ref) {
@@ -46,6 +48,9 @@ final authUserIdProvider = Provider<String?>((ref) {
 
 final cloudSnapshotRepositoryFactoryProvider =
     Provider<CloudSnapshotRepository Function(String userId)?>((ref) => null);
+
+/// 自更新编排器；宿主未注入时为 null，界面入口仍在但只能提示稍后再试。
+final updateControllerProvider = Provider<UpdateController?>((ref) => null);
 
 final cloudSnapshotRepositoryProvider =
     Provider.autoDispose<CloudSnapshotRepository?>((ref) {
@@ -93,13 +98,26 @@ final cloudAutoUploadQueueStoreProvider = Provider<CloudAutoUploadQueueStore>(
   (ref) => const SharedPreferencesCloudAutoUploadQueueStore(),
 );
 
+/// 自动上传的合并去抖窗口；应用测试可覆盖为零以跳过真实计时器。
+final cloudAutoUploadDebounceProvider = Provider<Duration>(
+  (ref) => CloudAutoUploadCoordinator.defaultDebounceDuration,
+);
+
+/// 业务仓储向自动上传协调器报告用户变动的信号总线。
+///
+/// 生产组合层在 `main.dart` 创建同一个总线并注入各仓储；测试可覆盖或
+/// 直接自建总线。
+final cloudAutoUploadSignalProvider = Provider<CloudAutoUploadSignalBus>(
+  (ref) => CloudAutoUploadSignalBus(),
+);
+
 /// 设备级默认启动页偏好；不随账号或云端快照迁移。
 final startupDestinationPreferenceProvider =
     Provider<StartupDestinationPreference>(
       (ref) => const StartupDestinationPreference(),
     );
 
-/// 今日确认后的自动上传协调器。它与版本检查共用同一仓储、访问判定与时钟，
+/// 三条自动上传通道的协调器。它与版本检查共用同一仓储、访问判定与时钟，
 /// 因此自动上传和手动同步看到的是同一份云端状态。
 final cloudAutoUploadCoordinatorProvider =
     Provider.autoDispose<CloudAutoUploadCoordinator?>((ref) {
@@ -120,10 +138,21 @@ final cloudAutoUploadCoordinatorProvider =
         queueStore: ref.watch(cloudAutoUploadQueueStoreProvider),
         versionCheck: ref.watch(cloudVersionCheckProvider),
         now: ref.watch(cloudCheckClockProvider),
-        canAccess: gate.canAccess,
+        debounceDuration: ref.watch(cloudAutoUploadDebounceProvider),
+        // 强制更新期间冻结自动上传：与访问判定同一条路径，后台去抖重试也
+        // 不会在锁定期偷偷把数据传上云端。
+        canAccess: () async =>
+            await gate.canAccess() &&
+            (ref.read(updateControllerProvider)?.allowsCloudSync ?? true),
         isAccessible: gate.isAccessible,
       );
-      ref.onDispose(coordinator.dispose);
+      final signals = ref.watch(cloudAutoUploadSignalProvider);
+      final target = coordinator.enqueue;
+      signals.bind(target);
+      ref.onDispose(() {
+        signals.unbind(target);
+        coordinator.dispose();
+      });
       return coordinator;
     });
 

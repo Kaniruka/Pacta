@@ -46,9 +46,6 @@ extension _NationalFocusTreeCardActions on _NationalFocusTreePageState {
           // 日志是辅助历史：追加失败不回滚已经成功的点亮。
         }
       }
-      if (card.state == NationalFocusCardState.pendingTodayConfirmation) {
-        _recordTodayConfirmation();
-      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(

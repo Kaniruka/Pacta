@@ -108,6 +108,7 @@ class _CountingRemote extends InMemoryCloudSnapshotRemote {
     String? deviceManufacturer,
     String? deviceModel,
     String? requestId,
+    String? source,
   }) {
     uploadCalls++;
     return super.upload(

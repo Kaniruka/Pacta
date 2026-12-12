@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../auth/user_lifecycle.dart';
+import '../sync/cloud_auto_upload_signal.dart';
 import '../tasks/task_database.dart';
 import '../time/account_time_zone.dart';
 import 'national_focus_models.dart';
@@ -30,6 +31,7 @@ class NationalFocusStoreContext {
     required this.lifecycleAccess,
     required this.now,
     required this.settleDueCheckpoints,
+    this.autoUploadSignal,
   });
 
   final PactaDatabase database;
@@ -37,6 +39,13 @@ class NationalFocusStoreContext {
   final UserLifecycleAccess lifecycleAccess;
   final DateTime Function() now;
   final Future<void> Function() settleDueCheckpoints;
+
+  /// 国策结构编辑、每日确认与失败回顾落库后的自动上传意图。
+  /// 单张卡片的临时点亮/熄灭与检查点自动结算不报告。
+  final CloudAutoUploadSignal? autoUploadSignal;
+
+  void markUserChange() =>
+      autoUploadSignal?.call(CloudAutoUploadScope.nationalFocus);
   final Uuid uuid = const Uuid();
 
   DateTime trustedNow() => now().toUtc();
@@ -400,6 +409,7 @@ class NationalFocusStoreContext {
       await promoteGroupChildren(tree, group);
       await deleteGroupRow(group.id);
     });
+    markUserChange();
   }
 
   Future<void> moveGroupBranchToLibrary(String groupId) async {
@@ -422,6 +432,7 @@ class NationalFocusStoreContext {
         await sendCardToLibrary(tree.cardRowsById[card.id]!);
       }
     });
+    markUserChange();
   }
 
   List<NationalFocusGroup> groupsFromRows(List<LocalNationalFocusGroup> rows) =>

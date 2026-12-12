@@ -83,12 +83,8 @@ void main() {
   }
 
   Future<void> switchToDetailed(WidgetTester tester) async {
-    final entry = find.text('简洁视图');
-    await tester.ensureVisible(entry);
-    await tester.pumpAndSettle();
+    final entry = find.byKey(const ValueKey('national-focus-view-toggle'));
     await tester.tap(entry);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('详细视图').last);
     await tester.pumpAndSettle();
   }
 

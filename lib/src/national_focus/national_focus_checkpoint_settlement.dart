@@ -15,6 +15,29 @@ String encodeNationalFocusTreeSnapshot({
   required List<Map<String, Object?>> groups,
 }) => jsonEncode({'cards': cards, 'groups': groups});
 
+/// 冻结树快照里出现过的全部卡片 id（含当时在卡片库的节点）。
+///
+/// 只读 `{"cards": [...], "groups": [...]}` 的 `cards` 结构，不改写快照。
+/// 结构不是 v5 对象时抛出 [StateError]：历史引用可能由此丢失，调用方应
+/// 放弃删除而不是冒删错卡的风险。
+Set<String> decodeNationalFocusSnapshotCardIds(String raw) {
+  Object? decoded;
+  try {
+    decoded = jsonDecode(raw);
+  } on FormatException {
+    throw StateError('国策历史快照格式无效；为保护历史记录，无法删除这批失败记录。');
+  }
+  final cards = decoded is Map<String, dynamic> ? decoded['cards'] : null;
+  if (cards is! List<dynamic>) {
+    throw StateError('国策历史快照格式无效；为保护历史记录，无法删除这批失败记录。');
+  }
+  return {
+    for (final entry in cards)
+      if (entry is Map<String, dynamic> && entry['id'] is String)
+        entry['id'] as String,
+  };
+}
+
 /// 快照里的国策组结构（只冻结结构，不冻结任何统计）。
 List<NationalFocusGroup> decodeNationalFocusSnapshotGroups(Object? raw) {
   if (raw is! List) return const [];
@@ -47,7 +70,7 @@ class NationalFocusCheckpointSettlementStore {
     await settleDueCheckpoints();
     await _ctx.lifecycleAccess.requireActive();
     final zoneId = await _ctx.accountCheckpointTimeZoneId();
-    return _db.transaction(() async {
+    final count = await _db.transaction(() async {
       if (expectedConfirmationCheckpoint != null) {
         final windowEnd = nextNationalFocusCheckpoint(
           _ctx.trustedNow(),
@@ -59,7 +82,7 @@ class NationalFocusCheckpointSettlementStore {
       }
       final tree = await _ctx.loadTree();
       final index = tree.index;
-      var count = 0;
+      var confirmed = 0;
       for (final card in index.treeCardsInTopologicalOrder()) {
         if (index.stateOf(card) !=
             NationalFocusCardState.pendingTodayConfirmation) {
@@ -80,10 +103,14 @@ class NationalFocusCheckpointSettlementStore {
           ),
         );
         index.stateOverrides[card.id] = NationalFocusCardState.lit;
-        count++;
+        confirmed++;
       }
-      return count;
+      return confirmed;
     });
+    // 信号必须在事务提交后发出：协调器的访问判定会写本地生命周期状态，
+    // 在事务 Zone 内启动的异步链会拿到已关闭的事务。
+    if (count > 0) _ctx.markUserChange();
+    return count;
   }
 
   Future<void> settleDueCheckpoints() async {
@@ -301,6 +328,7 @@ class NationalFocusCheckpointSettlementStore {
     await settleDueCheckpoints();
     await _ctx.lifecycleAccess.requireActive();
     final reviewedAt = _ctx.nextTimestamp();
+    var changed = false;
     await _db.transaction(() async {
       final updated =
           await (_db.update(_db.localNationalFocusFailures)
@@ -312,6 +340,7 @@ class NationalFocusCheckpointSettlementStore {
                   reviewedAt: Value(reviewedAt),
                 ),
               );
+      changed = updated > 0;
       if (updated == 0) {
         final existing =
             await (_db.select(_db.localNationalFocusFailures)
@@ -322,6 +351,7 @@ class NationalFocusCheckpointSettlementStore {
         if (existing == null) throw StateError('找不到这组国策失败记录。');
       }
     });
+    if (changed) _ctx.markUserChange();
   }
 
   Future<void> updateFailureExplanation({
@@ -346,6 +376,7 @@ class NationalFocusCheckpointSettlementStore {
               );
       if (updated == 0) throw StateError('找不到这组国策失败记录。');
     });
+    _ctx.markUserChange();
   }
 
   Future<String> _failureSnapshotJson(

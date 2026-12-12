@@ -12,8 +12,6 @@ import 'package:pacta/src/national_focus/national_focus_shared_widgets.dart';
 import 'package:pacta/src/national_focus/national_focus_tree_page.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
-import 'package:pacta/src/ui/pacta_page_header.dart';
-import 'package:pacta/src/ui/pacta_popup_menu_button.dart';
 
 void main() {
   late PactaDatabase database;
@@ -87,12 +85,10 @@ void main() {
     return roots;
   }
 
-  /// 通过页头视图菜单切到详细视图；已处于详细视图时保持不变。
+  /// 通过右侧工具坞的视图切换钮切到详细视图；已处于详细视图时保持不变。
   Future<void> selectDetailedView(WidgetTester tester) async {
-    if (find.text('简洁视图').evaluate().isEmpty) return;
-    await tester.tap(find.text('简洁视图'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('详细视图').last);
+    if (find.byTooltip('切到详细视图').evaluate().isEmpty) return;
+    await tester.tap(find.byKey(const ValueKey('national-focus-view-toggle')));
     await tester.pumpAndSettle();
   }
 
@@ -227,7 +223,7 @@ void main() {
     }
   }
 
-  testWidgets('视图入口为文字下拉菜单', (tester) async {
+  testWidgets('视图切换收在右侧工具坞：图标钮在简洁与详细之间切换', (tester) async {
     await createPlacedCard();
     await tester.pumpWidget(
       MaterialApp(
@@ -235,42 +231,31 @@ void main() {
       ),
     );
     await pumpNationalFocusUi(tester);
-    expect(find.text('简洁视图'), findsOneWidget);
+    expect(find.text('简洁视图'), findsNothing);
+    expect(find.text('详细视图'), findsNothing);
     expect(find.byType(SegmentedButton<bool>), findsNothing);
-    final viewMenu = tester.widget<PactaPopupMenuButton<bool>>(
-      find.byType(PactaPopupMenuButton<bool>),
-    );
-    expect(viewMenu.showDropdownIcon, isTrue);
-    final trigger = tester.widget<TextButton>(
-      find.ancestor(of: find.text('简洁视图'), matching: find.byType(TextButton)),
-    );
-    final scheme = Theme.of(tester.element(find.text('简洁视图'))).colorScheme;
+
+    final dock = find.byKey(const ValueKey('national-focus-tool-dock'));
+    final toggle = find.byKey(const ValueKey('national-focus-view-toggle'));
+    expect(toggle, findsOneWidget);
     expect(
-      trigger.style?.backgroundColor?.resolve(<WidgetState>{}),
-      scheme.surfaceContainerHigh,
-      reason: '文字视图切换器使用轻 tonal 胶囊底',
-    );
-    expect(
-      trigger.style?.side?.resolve(<WidgetState>{})?.color,
-      scheme.outlineVariant,
-      reason: '胶囊带 1dp outlineVariant 描边',
-    );
-    expect(
-      find.descendant(
-        of: find.ancestor(
-          of: find.text('简洁视图'),
-          matching: find.byType(TextButton),
-        ),
-        matching: find.byIcon(Icons.arrow_drop_down),
-      ),
+      find.descendant(of: dock, matching: toggle),
       findsOneWidget,
-      reason: '文字触发器尾部必须有下拉箭头',
+      reason: '视图切换是工具坞的一个按钮，不再占页头一行',
     );
-    await tester.tap(find.text('简洁视图'));
+    expect(find.byTooltip('切到详细视图'), findsOneWidget);
+    final rect = tester.getRect(toggle);
+    expect(rect.width, greaterThanOrEqualTo(44));
+    expect(rect.height, greaterThanOrEqualTo(44));
+
+    await tester.tap(toggle);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('详细视图').last);
+    expect(find.byTooltip('切到简洁视图'), findsOneWidget);
+    expect(find.text('详细视图'), findsNothing, reason: '详细状态只用图标与提示表达');
+
+    await tester.tap(toggle);
     await tester.pumpAndSettle();
-    expect(find.text('详细视图'), findsOneWidget);
+    expect(find.byTooltip('切到详细视图'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
   });
@@ -572,7 +557,7 @@ void main() {
         .ancestor(of: canvas, matching: find.byType(RawGestureDetector))
         .first;
     final canvasRect = tester.getRect(surface);
-    final scrollRect = tester.getRect(find.byType(CustomScrollView).first);
+    final pageRect = tester.getRect(find.byType(NationalFocusTreePage));
     final scale = tester.widget<Transform>(canvas).transform.entry(0, 0).abs();
     expect(
       scale,
@@ -580,14 +565,16 @@ void main() {
       reason: '360dp 详细视图初始缩放不应低于可读下限 0.85×',
     );
     expect(scale, lessThanOrEqualTo(1.0));
-    // 实时树画布填满页头与工具栏下方的剩余视口，底缘贴近页面底边留白，
-    // 不再按渲染内容收紧后留下 35%–40% 的背景空带。
+    // 实时树画布铺满整个页面：从视口上缘到悬浮胶囊后的底缘，没有页头、
+    // 工具栏或外框让出任何高度。
     expect(canvasRect.height, greaterThanOrEqualTo(360));
+    expect(canvasRect.top, closeTo(pageRect.top, 0.01));
     expect(
-      scrollRect.bottom - canvasRect.bottom,
-      closeTo(16, 1),
-      reason: '底部保留 16dp 统一留白',
+      canvasRect.bottom,
+      closeTo(pageRect.bottom, 0.01),
+      reason: '画布全幅铺到页面底缘，不再保留 16dp 内缩',
     );
+    expect(canvasRect.width, closeTo(pageRect.width, 0.01));
 
     final firstNode = tester.getRect(
       find.byKey(ValueKey('national-focus-node-${roots.first.id}')),
@@ -611,7 +598,6 @@ void main() {
 
     expect(find.byTooltip('适应屏幕'), findsOneWidget);
     expect(find.text('适应屏幕'), findsNothing);
-    await tester.ensureVisible(find.byTooltip('适应屏幕'));
     await tester.tap(find.byTooltip('适应屏幕'));
     await tester.pump();
     final fittedCanvasRect = tester.getRect(surface);
@@ -658,9 +644,7 @@ void main() {
               .ancestor(of: canvas, matching: find.byType(RawGestureDetector))
               .first;
           final canvasRect = tester.getRect(surface);
-          final scrollRect = tester.getRect(
-            find.byType(CustomScrollView).first,
-          );
+          final pageRect = tester.getRect(find.byType(NationalFocusTreePage));
           final scale = tester
               .widget<Transform>(canvas)
               .transform
@@ -672,12 +656,13 @@ void main() {
             reason: '${brightness.name} 下详细视图初始缩放不应低于可读下限',
           );
           expect(scale, lessThanOrEqualTo(1.0));
-          // 画布填满剩余视口，底缘贴近页面底边；不再按渲染内容高度收紧。
+          // 画布铺满整页；不再按渲染内容高度收紧，也不再留 16dp 页边。
           expect(
-            scrollRect.bottom - canvasRect.bottom,
-            closeTo(16, 1),
-            reason: '${brightness.name} 下画布应延展贴近可用视口底缘',
+            canvasRect.bottom,
+            closeTo(pageRect.bottom, 0.01),
+            reason: '${brightness.name} 下画布应延展到页面底缘',
           );
+          expect(canvasRect.top, closeTo(pageRect.top, 0.01));
           expect(canvasRect.height, greaterThanOrEqualTo(360));
           final rootRects = rootRectsFor(tester, roots);
           final leftmost = leftmostRootRect(rootRects);
@@ -735,11 +720,11 @@ void main() {
       expect(scale, lessThanOrEqualTo(1.0));
       // 画布填满剩余视口；两倍字号只影响初始取景比例，不再把视口压成
       // 内容高度。
-      final scrollRect = tester.getRect(find.byType(CustomScrollView).first);
+      final pageRect = tester.getRect(find.byType(NationalFocusTreePage));
       expect(
-        scrollRect.bottom - canvasRect.bottom,
-        closeTo(16, 1),
-        reason: '两倍字号下画布仍应延展贴近可用视口底缘',
+        canvasRect.bottom,
+        closeTo(pageRect.bottom, 0.01),
+        reason: '两倍字号下画布仍铺满页面底缘',
       );
       expect(canvasRect.height, greaterThanOrEqualTo(360));
       final rootRects = rootRectsFor(tester, roots);
@@ -772,16 +757,13 @@ void main() {
         .ancestor(of: canvas, matching: find.byType(RawGestureDetector))
         .first;
     final canvasRect = tester.getRect(surface);
-    final scrollRect = tester.getRect(find.byType(CustomScrollView).first);
+    final pageRect = tester.getRect(find.byType(NationalFocusTreePage));
     final scale = tester.widget<Transform>(canvas).transform.entry(0, 0).abs();
     expect(scale, greaterThanOrEqualTo(0.8), reason: '简洁视图同样套用可读下限，首屏不再是极小缩略图');
     expect(scale, lessThanOrEqualTo(1.0));
-    // 简洁视图同样填满剩余视口，底缘贴近页面底边。
-    expect(
-      scrollRect.bottom - canvasRect.bottom,
-      closeTo(16, 1),
-      reason: '简洁视图画布应延展贴近可用视口底缘',
-    );
+    // 简洁视图同样铺满整页。
+    expect(canvasRect.bottom, closeTo(pageRect.bottom, 0.01));
+    expect(canvasRect.top, closeTo(pageRect.top, 0.01));
     expect(canvasRect.height, greaterThanOrEqualTo(360));
     final rootRects = rootRectsFor(tester, roots);
     final leftmost = leftmostRootRect(rootRects);
@@ -796,7 +778,6 @@ void main() {
 
     // 「适应屏幕」仍回到全览拟合：全部根节点落在视口内。
     expect(find.byTooltip('适应屏幕'), findsOneWidget);
-    await tester.ensureVisible(find.byTooltip('适应屏幕'));
     await tester.tap(find.byTooltip('适应屏幕'));
     await tester.pump();
     final fittedCanvasRect = tester.getRect(surface);
@@ -888,13 +869,13 @@ void main() {
         .ancestor(of: canvas, matching: find.byType(RawGestureDetector))
         .first;
     final canvasRect = tester.getRect(surface);
-    final scrollRect = tester.getRect(find.byType(CustomScrollView).first);
+    final pageRect = tester.getRect(find.byType(NationalFocusTreePage));
     final scale = tester.widget<Transform>(canvas).transform.entry(0, 0).abs();
     expect(scale, greaterThanOrEqualTo(0.85));
     expect(
-      scrollRect.bottom - canvasRect.bottom,
-      closeTo(16, 1),
-      reason: '树高超出可用高度时画布仍延展贴近视口底缘',
+      canvasRect.bottom,
+      closeTo(pageRect.bottom, 0.01),
+      reason: '树高超出可用高度时画布仍铺满页面底缘',
     );
     expect(canvasRect.height, greaterThanOrEqualTo(360));
     final rootRect = tester.getRect(
@@ -911,7 +892,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
-  testWidgets('触屏单指滚动页面，双指移动画布且抬起一指即停止移动', (tester) async {
+  testWidgets('触屏单指平移画布、双指捏合缩放，不再依赖页面滚动', (tester) async {
     tester.view.physicalSize = const Size(800, 400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -934,69 +915,60 @@ void main() {
       ),
     );
     await pumpNationalFocusUi(tester);
+    expect(
+      find.byType(CustomScrollView),
+      findsNothing,
+      reason: '全幅画布不再包在外层滚动视图里',
+    );
     final canvas = find.byKey(const ValueKey('national-focus-canvas'));
     final gestureArea = find
         .ancestor(of: canvas, matching: find.byType(RawGestureDetector))
         .first;
-    final scrollable = find
-        .descendant(
-          of: find.byType(CustomScrollView).first,
-          matching: find.byType(Scrollable),
-        )
-        .first;
-    final scrollPosition = tester.state<ScrollableState>(scrollable).position;
-    final startScroll = scrollPosition.pixels;
     final center = tester.getCenter(gestureArea);
-    expect(scrollPosition.maxScrollExtent, greaterThan(0));
-    expect(center.dy, lessThan(tester.view.physicalSize.height));
     final original = tester.widget<Transform>(canvas).transform.clone();
 
+    // 单指拖拽直接平移画布：这正是 v0.7 要恢复的移动端手感。
     final one = await tester.startGesture(
       center,
       kind: ui.PointerDeviceKind.touch,
       pointer: 51,
     );
-    await one.moveBy(const Offset(0, -100));
+    await one.moveBy(const Offset(0, -120));
     await tester.pump();
-    await one.moveBy(const Offset(0, -100));
+    await one.moveBy(const Offset(30, -60));
     await tester.pump();
-    expect(scrollPosition.pixels, greaterThan(startScroll));
+    final afterSinglePan = tester.widget<Transform>(canvas).transform.clone();
     expect(
-      tester.widget<Transform>(canvas).transform.storage,
-      orderedEquals(original.storage),
+      afterSinglePan.storage,
+      isNot(orderedEquals(original.storage)),
+      reason: '单指触摸直接平移画布，不再被外层滚动抢走',
     );
     await one.up();
     await tester.pumpAndSettle();
 
-    final touchCenter = tester.getCenter(gestureArea);
+    // 双指捏合缩放（同时平移）。
+    final pinchCenter = tester.getCenter(gestureArea);
     final first = await tester.startGesture(
-      touchCenter + const Offset(-35, 0),
+      pinchCenter + const Offset(-40, 0),
       kind: ui.PointerDeviceKind.touch,
       pointer: 52,
     );
     final second = await tester.startGesture(
-      touchCenter + const Offset(35, 0),
+      pinchCenter + const Offset(40, 0),
       kind: ui.PointerDeviceKind.touch,
       pointer: 53,
     );
-    final beforePan = tester.widget<Transform>(canvas).transform.clone();
-    await first.moveBy(const Offset(35, -55));
-    await second.moveBy(const Offset(35, -55));
-    await tester.pump();
-    final afterPan = tester.widget<Transform>(canvas).transform.clone();
-    expect(afterPan.storage, isNot(orderedEquals(beforePan.storage)));
-    await first.moveBy(const Offset(-25, 0));
-    await second.moveBy(const Offset(25, 0));
+    final beforePinch = tester.widget<Transform>(canvas).transform.clone();
+    await first.moveBy(const Offset(-30, 0));
+    await second.moveBy(const Offset(30, 0));
     await tester.pump();
     final afterPinch = tester.widget<Transform>(canvas).transform.clone();
-    expect(afterPinch.entry(0, 0), greaterThan(afterPan.entry(0, 0)));
-    await second.up();
-    await first.moveBy(const Offset(30, 0));
-    await tester.pump();
     expect(
-      tester.widget<Transform>(canvas).transform.storage,
-      orderedEquals(afterPinch.storage),
+      afterPinch.entry(0, 0),
+      greaterThan(beforePinch.entry(0, 0)),
+      reason: '双指张开放大画布',
     );
+    await second.up();
     await first.up();
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
@@ -1007,8 +979,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    // 实时树画布填满剩余视口：单卡小树整页不可滚，滚轮分流就无从验证。
-    // 这里用一条超屏高链，让页面确实存在滚动余量。
+    // 实时树画布铺满页面：滚轮不滚动页面，只由 Ctrl 修饰决定是否缩放。
     var parent = await createPlacedCard();
     for (var index = 0; index < 8; index++) {
       final child = await repository.createCard(
@@ -1032,22 +1003,15 @@ void main() {
         .ancestor(of: canvas, matching: find.byType(RawGestureDetector))
         .first;
     final center = tester.getCenter(area);
-    final scrollable = find
-        .descendant(
-          of: find.byType(CustomScrollView).first,
-          matching: find.byType(Scrollable),
-        )
-        .first;
-    final scrollPosition = tester.state<ScrollableState>(scrollable).position;
     final original = tester.widget<Transform>(canvas).transform.clone();
     await tester.sendEventToBinding(
       PointerScrollEvent(position: center, scrollDelta: const Offset(0, 120)),
     );
     await tester.pump();
-    expect(scrollPosition.pixels, greaterThan(0));
     expect(
       tester.widget<Transform>(canvas).transform.storage,
       orderedEquals(original.storage),
+      reason: '不按 Ctrl 的滚轮不改画布取景',
     );
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
@@ -1205,7 +1169,9 @@ void main() {
     Navigator.of(tester.element(find.text('冻结要求'))).pop();
     await pumpNationalFocusUi(tester);
     expect(find.text('冻结要求'), findsNothing);
-    await tester.pageBack();
+    await tester.tap(
+      find.byKey(const ValueKey('national-focus-failure-tree-back')),
+    );
     await pumpNationalFocusUi(tester);
     await tester.pageBack();
     await pumpNationalFocusUi(tester);
@@ -1247,7 +1213,9 @@ void main() {
     await pumpNationalFocusUi(tester);
     expect(find.text('当时树（只读）'), findsOneWidget);
 
-    await tester.pageBack();
+    await tester.tap(
+      find.byKey(const ValueKey('national-focus-failure-tree-back')),
+    );
     await pumpNationalFocusUi(tester);
     expect(find.text('国策失败记录'), findsOneWidget);
     expect(find.text('失败记录'), findsNothing);
@@ -1434,7 +1402,7 @@ void main() {
       ),
     );
     await pumpNationalFocusUi(tester);
-    expect(find.text('全部确认（0）'), findsOneWidget);
+    expect(find.text('今日已确认'), findsOneWidget);
     await openRecords(tester);
     expect(find.text('国策失败记录'), findsOneWidget);
     expect(find.text('下次检查点：2026-09-26 05:00 · Asia/Tokyo'), findsNothing);
@@ -1465,8 +1433,8 @@ void main() {
     now = DateTime.utc(2026, 9, 25, 20);
     await repository.settleDueCheckpoints();
     await pumpNationalFocusUi(tester);
-    expect(find.text('全部确认（1）'), findsOneWidget);
-    await tester.tap(find.text('全部确认（1）'));
+    expect(find.text('确认（1）'), findsOneWidget);
+    await tester.tap(find.text('确认（1）'));
     await pumpNationalFocusUi(tester);
     expect(
       (await repository.getCard(card.id)).state,
@@ -1942,10 +1910,7 @@ void main() {
     await pumpNationalFocusUi(tester);
     final page = find.byType(NationalFocusTreePage);
     expectSemanticIcons(page, '简洁视图');
-    await tester.tap(find.text('简洁视图'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('详细视图').last);
-    await tester.pumpAndSettle();
+    await selectDetailedView(tester);
     expectSemanticIcons(page, '详细视图');
     await openNode(tester, card);
     expectSemanticIcons(find.byType(BottomSheet), '节点面板');
@@ -1977,10 +1942,7 @@ void main() {
       ),
     );
     await pumpNationalFocusUi(tester);
-    await tester.tap(find.text('简洁视图'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('详细视图').last);
-    await tester.pumpAndSettle();
+    await selectDetailedView(tester);
 
     final cardFinder = find.byKey(ValueKey('national-focus-card-${card.id}'));
     expect(cardFinder, findsOneWidget);
@@ -2066,10 +2028,7 @@ void main() {
           ),
         );
         await pumpNationalFocusUi(tester);
-        await tester.tap(find.text('简洁视图'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('详细视图').last);
-        await tester.pumpAndSettle();
+        await selectDetailedView(tester);
 
         final cardFinder = find.byKey(
           ValueKey('national-focus-card-${card.id}'),
@@ -2188,9 +2147,9 @@ void main() {
     );
   }
 
-  // 纵轴对齐契约：页头、工具栏、每日结算与画布必须共用同一个 gutter 真源。
+  // 全幅画布：画布本身不再吃 gutter；顶部与右侧浮层共用 gutter 真源。
   for (final size in const [Size(393, 873), Size(1280, 800)]) {
-    testWidgets('页头／工具栏／每日结算／画布共享同一 gutter 左缘 ${size.width}', (tester) async {
+    testWidgets('画布全幅、浮层贴 gutter，右侧工具坞纵向居中 ${size.width}', (tester) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
@@ -2205,56 +2164,34 @@ void main() {
       await pumpNationalFocusUi(tester);
 
       final gutter = PactaSpacing.gutterFor(size.width);
-      final header = tester.getRect(find.byType(PactaPageHeader));
-      final headerTitle = tester.getRect(
-        find.descendant(
-          of: find.byType(PactaPageHeader),
-          matching: find.text('国策树'),
-        ),
-      );
-      expect(headerTitle.left, closeTo(header.left, 0.01));
-
-      // 工具栏与页头同一内容列：视图下拉与页头左缘像素对齐。
-      final viewMenu = tester.getRect(find.byType(PactaPopupMenuButton<bool>));
-      expect(viewMenu.left, closeTo(header.left, 0.01));
-
-      final summary = find.byKey(
-        const ValueKey('national-focus-checkpoint-summary'),
-      );
-      expect(summary, findsOneWidget, reason: '每日结算不再另起一行悬置');
-      final summaryRect = tester.getRect(summary);
-      final canvas = find.byType(NationalFocusTreeCanvas);
-      expect(canvas, findsOneWidget);
-
-      // 每日结算与工具栏共享同一个 Wrap：空间足够时同排贴右，窄屏下
-      // 整段齐左折到下一行（不再为塞进单行而删掉视图切换器的下拉箭头）。
-      final sameRow = (summaryRect.center.dy - viewMenu.center.dy).abs() <= 2.0;
-      if (sameRow) {
-        expect(
-          summaryRect.bottom,
-          lessThanOrEqualTo(viewMenu.bottom + 0.01),
-          reason: '摘要与工具栏同排',
-        );
-        expect(summaryRect.right, closeTo(header.right, 0.01));
-      } else {
-        expect(
-          summaryRect.top,
-          greaterThan(viewMenu.bottom),
-          reason: '窄屏摘要应折到工具栏下一行',
-        );
-        expect(summaryRect.left, closeTo(header.left, 0.01));
-      }
-
-      if (size.width <= PactaSpacing.maxContentWidth) {
-        // 窄屏共用同一条左缘纵轴：页头与画布左缘完全重合。
-        expect(header.left, closeTo(gutter, 0.01));
-        expect(tester.getRect(canvas).left, closeTo(gutter, 0.01));
-      }
+      final canvas = find.byKey(const ValueKey('national-focus-canvas'));
+      final surface = find
+          .ancestor(of: canvas, matching: find.byType(RawGestureDetector))
+          .first;
+      final canvasRect = tester.getRect(surface);
+      final pageRect = tester.getRect(find.byType(NationalFocusTreePage));
+      expect(canvasRect.left, closeTo(pageRect.left, 0.01));
+      expect(canvasRect.right, closeTo(pageRect.right, 0.01));
       expect(
-        tester.getRect(canvas).left,
-        closeTo(gutter, 0.01),
-        reason: '画布横向边距同样来自 gutterFor',
+        canvasRect.width,
+        closeTo(size.width, 0.01),
+        reason: '画布全幅铺满，不再吃 gutter',
       );
+
+      final status = tester.getRect(
+        find.byKey(const ValueKey('national-focus-status-pill')),
+      );
+      expect(status.left, closeTo(gutter, 0.01));
+      final confirm = tester.getRect(
+        find.byKey(const ValueKey('national-focus-confirm-pill')),
+      );
+      expect(confirm.right, closeTo(size.width - gutter, 0.01));
+      final dock = tester.getRect(
+        find.byKey(const ValueKey('national-focus-tool-dock')),
+      );
+      expect(dock.right, closeTo(size.width - gutter, 0.01));
+      expect(dock.center.dy, closeTo(pageRect.center.dy, 1));
+      expect(dock.top, greaterThan(confirm.bottom), reason: '纵向居中的工具坞不与顶部胶囊相撞');
       expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(const SizedBox.shrink());

@@ -61,13 +61,11 @@ class _AuditLogPresentation {
     required this.title,
     this.countLabel,
     this.detailItems = const [],
-    this.numbered = true,
   });
 
   final String title;
   final String? countLabel;
   final List<String> detailItems;
-  final bool numbered;
 }
 
 class _AuditKindIcon extends StatelessWidget {

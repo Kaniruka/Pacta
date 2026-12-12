@@ -48,7 +48,10 @@ ArchitecturesInstallIn64BitMode=x64compatible
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+; 覆盖安装时先请求正在运行的 Pacta 关闭（CloseApplications），但不让 Setup
+; 自己重启旧进程：静默自更新由下面的 [Run] 条目统一拉起新版本，避免双开。
 CloseApplications=yes
+RestartApplications=no
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -66,4 +69,9 @@ Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
+; 交互安装：用户在最后一页勾选「启动 Pacta」。
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+; 静默覆盖安装（应用内自更新）：装完自动拉起新版本。
+; 调用参数为 /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS；
+; runasoriginaluser 让新进程回到发起更新的用户会话，不继承提权令牌。
+Filename: "{app}\{#MyAppExeName}"; Flags: nowait runasoriginaluser; Check: WizardSilent

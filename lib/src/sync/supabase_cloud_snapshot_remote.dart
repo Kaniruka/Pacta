@@ -18,6 +18,12 @@ class SupabaseCloudSnapshotRemote implements CloudSnapshotRemote {
     }
   }
 
+  /// 历史备份来源只允许手动与自动；未知值在本地就拒绝，避免服务端 22023。
+  String _normalizeSource(String source) {
+    if (source == 'manual' || source == 'auto') return source;
+    throw ArgumentError.value(source, 'source', '未知的上传来源。');
+  }
+
   @override
   Future<CloudSnapshotMetadata?> inspect({required String userId}) async {
     _assertCurrentUser(userId);
@@ -146,6 +152,7 @@ class SupabaseCloudSnapshotRemote implements CloudSnapshotRemote {
     String? deviceManufacturer,
     String? deviceModel,
     String? requestId,
+    String? source,
   }) async {
     _assertCurrentUser(userId);
     if (expectedRevision < 0) {
@@ -161,6 +168,7 @@ class SupabaseCloudSnapshotRemote implements CloudSnapshotRemote {
       'p_device_manufacturer': normalizeDeviceMetadata(deviceManufacturer),
       'p_device_model': normalizeDeviceMetadata(deviceModel),
       'p_request_id': normalizeDeviceMetadata(requestId),
+      if (source != null) 'p_source': _normalizeSource(source),
     };
     Object? result;
     try {
@@ -224,8 +232,11 @@ class SupabaseCloudSnapshotRemote implements CloudSnapshotRemote {
     final existing = _rpcSignature(error.hint ?? '');
     if (existing == null) return null;
     for (final dropped in const [
+      {'p_source'},
       {'p_request_id'},
+      {'p_source', 'p_request_id'},
       {'p_request_id', 'p_device_manufacturer', 'p_device_model'},
+      {'p_source', 'p_request_id', 'p_device_manufacturer', 'p_device_model'},
     ]) {
       final candidate = Map<String, dynamic>.from(attempted);
       for (final key in dropped) {

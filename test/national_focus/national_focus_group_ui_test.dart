@@ -201,8 +201,10 @@ void main() {
       await repository.lightCard(first.id);
 
       await pumpTree(tester);
-      await tapAndSettle(tester, find.text('简洁视图'));
-      await tapAndSettle(tester, find.text('详细视图').last);
+      await tapAndSettle(
+        tester,
+        find.byKey(const ValueKey('national-focus-view-toggle')),
+      );
 
       expect(
         find.byKey(ValueKey('national-focus-group-${group.id}')),
@@ -223,8 +225,10 @@ void main() {
       await repository.extinguishCard(cardId: first.id);
 
       await pumpTree(tester);
-      await tapAndSettle(tester, find.text('简洁视图'));
-      await tapAndSettle(tester, find.text('详细视图').last);
+      await tapAndSettle(
+        tester,
+        find.byKey(const ValueKey('national-focus-view-toggle')),
+      );
 
       expect(find.text('已熄灭'), findsWidgets);
       expect(find.text('需全亮'), findsWidgets);
@@ -889,7 +893,9 @@ void main() {
         findsOneWidget,
       );
       final gutter = PactaSpacing.gutterFor(360);
-      final header = tester.getRect(find.text('国策树'));
+      final statusPill = tester.getRect(
+        find.byKey(const ValueKey('national-focus-status-pill')),
+      );
       final group = tester.getRect(
         find.byKey(
           ValueKey(
@@ -898,18 +904,15 @@ void main() {
         ),
       );
       expect(group.left - gutter, greaterThanOrEqualTo(-1));
-      expect(header.left, greaterThanOrEqualTo(gutter - 1));
+      expect(statusPill.left, greaterThanOrEqualTo(gutter - 1));
     });
   });
 
   group('国策组 UI 打磨回归', () {
     for (final size in const [Size(360, 780), Size(390, 844), Size(411, 891)]) {
       for (final brightness in Brightness.values) {
-        treeTest('顶部工具栏在 $size $brightness 下单行对齐，窄屏摘要齐左折行', (tester) async {
+        treeTest('右侧工具坞在 $size $brightness 下纵向收纳全部入口，状态胶囊贴左缘', (tester) async {
           await placedCard('占位卡片');
-
-          // 固定设备偏移与默认账号时区（Asia/Shanghai, UTC+8）一致，确保在 UTC
-          // 等任意宿主时区下稳定验证同偏移工具栏布局。
           await pumpTree(
             tester,
             size: size,
@@ -917,74 +920,65 @@ void main() {
             deviceOffsetOverride: const Duration(hours: 8),
           );
 
-          final viewRect = tester.getRect(find.text('简洁视图').first);
-          final libraryFinder = find.byKey(
-            const ValueKey('national-focus-library-entry'),
-          );
-          final libraryRect = tester.getRect(libraryFinder);
-          final createRect = tester.getRect(
-            find.byKey(const ValueKey('national-focus-create-menu')),
-          );
-          final moreRect = tester.getRect(
-            find.byKey(const ValueKey('national-focus-more-menu')),
+          final gutter = PactaSpacing.gutterFor(size.width);
+          final statusFinder = find.byKey(
+            const ValueKey('national-focus-status-pill'),
           );
           final summaryFinder = find.byKey(
             const ValueKey('national-focus-checkpoint-summary'),
           );
-          final summaryRect = tester.getRect(summaryFinder);
-          final theme = Theme.of(tester.element(libraryFinder));
-          final libraryStyle = tester.widget<TextButton>(libraryFinder).style;
-          expect(
-            libraryStyle?.foregroundColor?.resolve({}),
-            theme.colorScheme.onSurface,
-            reason: '卡片库与工具栏其余项统一使用中性前景色，避免误以为高亮激活',
+          expect(statusFinder, findsOneWidget);
+          expect(summaryFinder, findsOneWidget, reason: '每日结算信息收进悬浮状态胶囊');
+          final statusRect = tester.getRect(statusFinder);
+          expect(statusRect.left, closeTo(gutter, 0.01));
+          expect(statusRect.right, lessThan(size.width - gutter));
+          expect(tester.widget<Text>(summaryFinder).data, '每日结算：04:00');
+
+          final dockFinder = find.byKey(
+            const ValueKey('national-focus-tool-dock'),
           );
-          expect(
-            libraryRect.left - viewRect.right,
-            greaterThanOrEqualTo(4.0),
-            reason: '视图菜单与卡片库之间保有明显水平间距',
-          );
-          expect(
-            (viewRect.center.dy - createRect.center.dy).abs(),
-            lessThanOrEqualTo(2.0),
-          );
-          expect(
-            (libraryRect.center.dy - createRect.center.dy).abs(),
-            lessThanOrEqualTo(2.0),
-          );
-          expect(
-            (moreRect.center.dy - createRect.center.dy).abs(),
-            lessThanOrEqualTo(2.0),
-          );
-          final summaryWrapped =
-              (summaryRect.center.dy - createRect.center.dy).abs() > 2.0;
-          if (size.width >= 411) {
-            expect(summaryWrapped, isFalse, reason: '411dp 及以上工具栏与每日结算摘要保持同行');
+          expect(dockFinder, findsOneWidget);
+          final dockRect = tester.getRect(dockFinder);
+          expect(dockRect.right, closeTo(size.width - gutter, 0.01));
+          var previousBottom = double.negativeInfinity;
+          for (final key in const [
+            'national-focus-view-toggle',
+            'national-focus-create-menu',
+            'national-focus-library-entry',
+            'national-focus-dock-fit',
+            'national-focus-more-menu',
+            'national-focus-immersive-toggle',
+          ]) {
+            final rect = tester.getRect(find.byKey(ValueKey(key)));
             expect(
-              summaryRect.left,
-              greaterThanOrEqualTo(moreRect.right - 1.0),
+              rect.width,
+              greaterThanOrEqualTo(44),
+              reason: '$key 至少 44dp 宽',
             );
-          } else {
-            expect(summaryWrapped, isTrue, reason: '窄屏下「每日结算」摘要齐左折行，不挤压视图切换器');
             expect(
-              summaryRect.top,
-              greaterThanOrEqualTo(createRect.bottom - 1.0),
+              rect.height,
+              greaterThanOrEqualTo(44),
+              reason: '$key 至少 44dp 高',
             );
-            expect(summaryRect.left, lessThanOrEqualTo(viewRect.left + 1.0));
+            expect(
+              rect.center.dx,
+              closeTo(dockRect.center.dx, 0.5),
+              reason: '$key 与工具坞同轴',
+            );
+            expect(
+              rect.top,
+              greaterThanOrEqualTo(previousBottom - 0.5),
+              reason: '$key 按固定顺序纵向排列',
+            );
+            previousBottom = rect.bottom;
           }
-          expect(summaryRect.right, lessThanOrEqualTo(size.width));
-          expect(
-            tester.widget<Text>(summaryFinder).data,
-            size.width >= 390 ? '每日结算：04:00' : '结算 04:00',
-          );
           expect(tester.takeException(), isNull);
         });
       }
     }
 
-    treeTest('跨时区设备（UTC 宿主 + 默认东八区账号）下每日结算对照文案齐左折行且无溢出', (tester) async {
+    treeTest('跨时区对照文案完整保留在状态胶囊内，单行省略且不溢出', (tester) async {
       await placedCard('占位卡片');
-
       await pumpTree(
         tester,
         size: const Size(411, 891),
@@ -992,26 +986,21 @@ void main() {
         deviceOffsetOverride: Duration.zero,
       );
 
-      final viewRect = tester.getRect(find.text('简洁视图').first);
-      final createRect = tester.getRect(
-        find.byKey(const ValueKey('national-focus-create-menu')),
-      );
       final summaryFinder = find.byKey(
         const ValueKey('national-focus-checkpoint-summary'),
       );
-      final summaryRect = tester.getRect(summaryFinder);
-
+      final summary = tester.widget<Text>(summaryFinder);
       expect(
-        tester.widget<Text>(summaryFinder).data,
+        summary.data,
         '每日结算：账号时区 04:00（当前设备时间 前日 20:00）',
+        reason: '完整对照文案交给胶囊内省略，不再另起一行占画布',
       );
-      expect(
-        summaryRect.top,
-        greaterThanOrEqualTo(createRect.bottom - 1.0),
-        reason: '跨时区超长对照文案在 411dp 下应整段齐左折到工具栏下方',
+      expect(summary.maxLines, 1);
+      expect(summary.overflow, TextOverflow.ellipsis);
+      final statusRect = tester.getRect(
+        find.byKey(const ValueKey('national-focus-status-pill')),
       );
-      expect(summaryRect.left, lessThanOrEqualTo(viewRect.left + 1.0));
-      expect(summaryRect.right, lessThanOrEqualTo(411.0));
+      expect(statusRect.right, lessThanOrEqualTo(411.0));
       expect(tester.takeException(), isNull);
     });
 
@@ -1748,8 +1737,10 @@ void main() {
 
       // 2) 详细视图：短卡与长卡严格等高 228x128，三人组为 2+1 网格且总高 < 400dp，
       // 下游单子节点同样水平居中于双列组框中心（与底边连线衔接）。
-      await tapAndSettle(tester, find.text('简洁视图'));
-      await tapAndSettle(tester, find.text('详细视图').last);
+      await tapAndSettle(
+        tester,
+        find.byKey(const ValueKey('national-focus-view-toggle')),
+      );
 
       final shortSize = tester.getSize(
         find.byKey(ValueKey('national-focus-card-${shortCard.id}')),
@@ -1811,8 +1802,10 @@ void main() {
       );
 
       await pumpTree(tester, size: const Size(1280, 900));
-      await tapAndSettle(tester, find.text('简洁视图'));
-      await tapAndSettle(tester, find.text('详细视图').last);
+      await tapAndSettle(
+        tester,
+        find.byKey(const ValueKey('national-focus-view-toggle')),
+      );
 
       final groupFinder = find.byKey(
         ValueKey('national-focus-group-${group.id}'),

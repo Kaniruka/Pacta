@@ -762,6 +762,7 @@ class _TrackingCloudSnapshotRemote extends InMemoryCloudSnapshotRemote {
     String? deviceManufacturer,
     String? deviceModel,
     String? requestId,
+    String? source,
   }) async {
     uploadCalls++;
     await uploadGate?.future;

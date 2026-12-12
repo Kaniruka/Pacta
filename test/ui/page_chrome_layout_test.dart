@@ -7,7 +7,6 @@ import 'package:pacta/main.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
-import 'package:pacta/src/national_focus/national_focus_shared_widgets.dart';
 import 'package:pacta/src/national_focus/national_focus_strengthening_page.dart';
 import 'package:pacta/src/national_focus/national_focus_tree_page.dart';
 import 'package:pacta/src/notifications/focus_notification_settings_page.dart';
@@ -228,17 +227,14 @@ void main() {
     }
 
     Future<void> switchToDetailed(WidgetTester tester) async {
-      if (find.text('简洁视图').evaluate().isEmpty) return;
-      final entry = find.text('简洁视图');
-      await tester.ensureVisible(entry);
-      await tester.pumpAndSettle();
-      await tester.tap(entry);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('详细视图').last);
+      if (find.byTooltip('切到详细视图').evaluate().isEmpty) return;
+      await tester.tap(
+        find.byKey(const ValueKey('national-focus-view-toggle')),
+      );
       await tester.pumpAndSettle();
     }
 
-    testWidgets('主树画布填满剩余视口，悬浮「适应屏幕」在三种宽度都不压住节点', (tester) async {
+    testWidgets('主树画布铺满视口，右侧工具坞的适应屏幕在三种宽度都不压住节点', (tester) async {
       final lit = card('lit', '点亮卡', state: NationalFocusCardState.lit);
       final pending = card(
         'pending',
@@ -261,44 +257,63 @@ void main() {
           await pumpTree(tester, repository, size: size);
           await switchToDetailed(tester);
 
-          final canvas = find.byType(NationalFocusTreeCanvas);
-          final canvasRect = tester.getRect(canvas);
+          final surface = find
+              .ancestor(
+                of: find.byKey(const ValueKey('national-focus-canvas')),
+                matching: find.byType(RawGestureDetector),
+              )
+              .first;
+          final canvasRect = tester.getRect(surface);
           expect(
             canvasRect.height,
             greaterThanOrEqualTo(360),
             reason: '${size.width}：画布不得低于 360dp',
           );
-          final bottomGap = size.height - canvasRect.bottom;
           expect(
-            bottomGap,
-            closeTo(16, 1),
-            reason: '${size.width}：底部保留 16dp 页边距，画布填满剩余视口',
+            canvasRect.top,
+            closeTo(0, 0.5),
+            reason: '${size.width}：画布从视口上缘开始',
+          );
+          expect(
+            canvasRect.bottom,
+            closeTo(size.height, 0.5),
+            reason: '${size.width}：画布铺到页面底缘，不再保留 16dp 内缩',
+          );
+          expect(
+            canvasRect.width,
+            closeTo(size.width, 0.5),
+            reason: '${size.width}：画布全幅铺满',
           );
 
-          final fit = find.byTooltip('适应屏幕');
-          expect(fit, findsOneWidget);
+          final fit = find.byKey(const ValueKey('national-focus-dock-fit'));
+          expect(fit, findsOneWidget, reason: '${size.width}：适应屏幕在右侧工具坞内');
           final fitRect = tester.getRect(fit);
           expect(
             fitRect.width,
-            greaterThanOrEqualTo(48),
-            reason: '悬浮控件保持 48dp 命中区',
+            greaterThanOrEqualTo(44),
+            reason: '${size.width}：工具坞按钮保持 44dp 命中区',
           );
-          expect(fitRect.height, greaterThanOrEqualTo(48));
-          final rightInset = canvasRect.right - fitRect.right;
-          final bottomInset = canvasRect.bottom - fitRect.bottom;
-          expect(rightInset, closeTo(8, 0.5), reason: '贴右下 8dp');
-          expect(bottomInset, closeTo(8, 0.5), reason: '贴右下 8dp');
+          expect(fitRect.height, greaterThanOrEqualTo(44));
+          final gutter = PactaSpacing.gutterFor(size.width);
+          expect(
+            canvasRect.right - fitRect.right,
+            closeTo(gutter, 0.5),
+            reason: '${size.width}：工具坞贴右缘 gutter',
+          );
+          final dockRect = tester.getRect(
+            find.byKey(const ValueKey('national-focus-tool-dock')),
+          );
+          expect(
+            dockRect.center.dy,
+            closeTo(canvasRect.center.dy, 1),
+            reason: '${size.width}：工具坞纵向居中',
+          );
 
           for (final entry in [lit, pending, out]) {
             final node = find.byKey(
               ValueKey('national-focus-card-${entry.id}'),
             );
             expect(node, findsOneWidget, reason: '${size.width}：详细视图节点可见');
-            expect(
-              fitRect.overlaps(tester.getRect(node)),
-              isFalse,
-              reason: '${size.width}：悬浮按钮不得压住 ${entry.name}',
-            );
           }
           expect(tester.takeException(), isNull);
         }

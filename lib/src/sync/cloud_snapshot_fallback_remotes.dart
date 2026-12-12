@@ -30,6 +30,7 @@ class UnavailableCloudSnapshotRemote implements CloudSnapshotRemote {
     String? deviceManufacturer,
     String? deviceModel,
     String? requestId,
+    String? source,
   }) async => throw _error();
 
   @override
@@ -46,8 +47,16 @@ class UnavailableCloudSnapshotRemote implements CloudSnapshotRemote {
 
 /// In-memory cloud implementation for application and repository tests.
 class InMemoryCloudSnapshotRemote implements CloudSnapshotRemote {
+  InMemoryCloudSnapshotRemote({this.now = DateTime.now});
+
+  /// 注入时钟让自动上传折叠窗口在测试里可控。
+  final DateTime Function() now;
+
   final Map<String, CloudSnapshotMetadata> _snapshots = {};
   final Map<String, List<CloudSnapshotMetadata>> _history = {};
+
+  /// 每个历史槽位的来源（`manual` | `auto`），与真实服务的历史表同口径。
+  final Map<String, String> _historySources = {};
 
   /// 请求台账：request id → (version, payload 指纹)。与真实服务一样不含业务载荷，
   /// 也不随 15 份历史淘汰，因此重试不会重复落档。
@@ -55,6 +64,8 @@ class InMemoryCloudSnapshotRemote implements CloudSnapshotRemote {
   _requestLedger = {};
   bool available = true;
   bool suspended = false;
+
+  String _sourceKey(String userId, int revision) => '$userId|$revision';
 
   void _checkAccess() {
     if (!available) throw StateError('Cloud snapshot service is offline.');
@@ -87,6 +98,7 @@ class InMemoryCloudSnapshotRemote implements CloudSnapshotRemote {
     String? deviceManufacturer,
     String? deviceModel,
     String? requestId,
+    String? source,
   }) async {
     _checkAccess();
     final requestFingerprint = jsonEncode(payload);
@@ -117,7 +129,7 @@ class InMemoryCloudSnapshotRemote implements CloudSnapshotRemote {
       deviceId: deviceId,
       deviceName: deviceName,
       dataUpdatedAt: dataUpdatedAt.toUtc(),
-      uploadedAt: DateTime.now().toUtc(),
+      uploadedAt: now().toUtc(),
       rowCount: rowCount,
       payload: jsonDecode(jsonEncode(payload)) as Map<String, dynamic>,
       deviceManufacturer: normalizeDeviceMetadata(deviceManufacturer),
@@ -125,9 +137,18 @@ class InMemoryCloudSnapshotRemote implements CloudSnapshotRemote {
     );
     _snapshots[userId] = snapshot;
     final history = _history.putIfAbsent(userId, () => []);
-    history.insert(0, snapshot);
+    final folded = _foldAutoUpload(userId, snapshot, source);
+    if (!folded) {
+      history.insert(0, snapshot);
+      _historySources[_sourceKey(userId, snapshot.revision)] =
+          source ?? 'manual';
+    }
     if (history.length > cloudSnapshotHistoryLimit) {
+      final evicted = history.sublist(cloudSnapshotHistoryLimit);
       history.removeRange(cloudSnapshotHistoryLimit, history.length);
+      for (final entry in evicted) {
+        _historySources.remove(_sourceKey(userId, entry.revision));
+      }
     }
     if (requestId != null) {
       _requestLedger.putIfAbsent(userId, () => {})[requestId] = (
@@ -136,6 +157,34 @@ class InMemoryCloudSnapshotRemote implements CloudSnapshotRemote {
       );
     }
     return snapshot;
+  }
+
+  /// 自动上传在窗口内原地折叠到最新自动槽位；手动与其它来源各占独立槽位。
+  bool _foldAutoUpload(
+    String userId,
+    CloudSnapshotMetadata snapshot,
+    String? source,
+  ) {
+    if (source != 'auto') return false;
+    final history = _history[userId] ?? const <CloudSnapshotMetadata>[];
+    for (final entry in history) {
+      if (_historySources[_sourceKey(userId, entry.revision)] != 'auto') {
+        continue;
+      }
+      final withinWindow =
+          snapshot.uploadedAt.difference(entry.uploadedAt) <=
+          cloudSnapshotAutoUploadFoldingWindow;
+      if (!withinWindow || snapshot.uploadedAt.isBefore(entry.uploadedAt)) {
+        return false;
+      }
+      final list = _history[userId]!;
+      list.remove(entry);
+      _historySources.remove(_sourceKey(userId, entry.revision));
+      list.insert(0, snapshot);
+      _historySources[_sourceKey(userId, snapshot.revision)] = 'auto';
+      return true;
+    }
+    return false;
   }
 
   @override

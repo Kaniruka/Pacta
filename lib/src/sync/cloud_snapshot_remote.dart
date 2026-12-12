@@ -6,6 +6,9 @@ abstract interface class CloudSnapshotRemote {
 
   /// [requestId] 是上传请求的身份：服务端对同一用户同一 requestId 只写入
   /// 一次历史版本，重试返回已写入的结果而不产生新版本。
+  ///
+  /// [source] 区分 `manual`（手动上传）与 `auto`（自动上传）：服务端让两者
+  /// 占用独立的历史槽位，并对窗口内的连续自动上传原地折叠。为空时按手动处理。
   Future<CloudSnapshotMetadata> upload({
     required String userId,
     required int expectedRevision,
@@ -17,6 +20,7 @@ abstract interface class CloudSnapshotRemote {
     String? deviceManufacturer,
     String? deviceModel,
     String? requestId,
+    String? source,
   });
 
   Future<CloudSnapshotMetadata> download({required String userId});

@@ -18,8 +18,8 @@ import '../time/pacta_time_zones.dart';
 import '../ui/pacta_callouts.dart';
 import '../ui/pacta_error_text.dart';
 import '../ui/pacta_grouped_list.dart';
-import '../ui/pacta_page_header.dart';
 import '../ui/pacta_popup_menu_button.dart';
+import '../ui/practice_canvas_chrome.dart';
 import 'national_focus_failure_pages.dart';
 import 'national_focus_group_dialogs.dart';
 import 'national_focus_group_members_page.dart';
@@ -36,6 +36,7 @@ export 'national_focus_library_page.dart';
 
 part 'national_focus_tree_canvas_part.dart';
 part 'national_focus_tree_card_actions_part.dart';
+part 'national_focus_tree_chrome_part.dart';
 part 'national_focus_tree_dialogs_part.dart';
 
 /// The National Focus destination body. The app shell owns the app bar and
@@ -55,7 +56,6 @@ class NationalFocusTreePage extends StatefulWidget {
     this.userId,
     this.viewPreferences = const NationalFocusViewPreferences(),
     this.onOpenAiAnalysis,
-    this.onTodayConfirmed,
     this.onNotificationCapabilityUse,
     this.displayTimeZoneLoader,
     this.now,
@@ -66,10 +66,6 @@ class NationalFocusTreePage extends StatefulWidget {
   });
 
   final NationalFocusRepository repository;
-
-  /// 今日确认成功后回调一次。批量确认在整批（含逐项例外）结束时只回调一次；
-  /// 普通编辑、点亮、熄灭不触发。
-  final Future<void> Function()? onTodayConfirmed;
   final String? userId;
   final NationalFocusViewPreferences viewPreferences;
   final VoidCallback? onOpenAiAnalysis;
@@ -102,6 +98,14 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
   bool _viewSaveFailed = false;
   int _viewRequest = 0;
 
+  /// 沉浸画布：独立于外壳时由页面自持；在践行外壳内与切换器共享 notifier。
+  bool _immersive = false;
+  ValueNotifier<bool>? _chromeImmersive;
+
+  /// 「适应屏幕」入口在右侧工具坞里，需要直接调用画布状态回到全览。
+  final GlobalKey<NationalFocusTreeCanvasState> _canvasKey =
+      GlobalKey<NationalFocusTreeCanvasState>();
+
   NationalFocusTreeStructure? _layoutStructure;
   bool? _layoutDetailed;
   double? _layoutTextScale;
@@ -128,8 +132,6 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
   final Set<String> _busyCardIds = {};
   final Set<String> _busyGroupIds = {};
   bool _confirming = false;
-  bool _todayBatchOpen = false;
-  bool _todayBatchConfirmed = false;
   Timer? _settlementTimer;
 
   @override
@@ -143,6 +145,12 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
       const Duration(minutes: 1),
       (_) => _refreshCheckpointState(),
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _chromeImmersive = PracticeCanvasChrome.maybeImmersiveOf(context);
   }
 
   @override
@@ -196,6 +204,15 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
   }
 
   void updateState(void Function() mutate) => setState(mutate);
+
+  void _setImmersive(bool value) {
+    final notifier = _chromeImmersive;
+    if (notifier == null) {
+      updateState(() => _immersive = value);
+    } else {
+      notifier.value = value;
+    }
+  }
 
   @override
   Widget build(BuildContext context) => buildCanvas(context);

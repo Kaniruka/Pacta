@@ -18,6 +18,7 @@ class FocusAppointmentStore {
     required this.settleDueSessions,
     required this.getSession,
     required this.publish,
+    this.onSettled,
   });
 
   final FocusSessionStore store;
@@ -28,6 +29,9 @@ class FocusAppointmentStore {
   final Future<void> Function() settleDueSessions;
   final Future<FocusSession?> Function(String sessionId) getSession;
   final Future<void> Function() publish;
+
+  /// 预约结算完成后的自动上传意图；开始、改期与准备心跳不报告。
+  final void Function()? onSettled;
 
   final _uuid = const Uuid();
   Future<void>? _appointmentSettlement;
@@ -87,6 +91,7 @@ class FocusAppointmentStore {
       preparation,
     );
     final task = await store.taskForStart(taskId);
+    requireLockedChainMode(task.classification, mode);
     if (task.isComplete) throw StateError('已完成任务不能开始新的预约。');
 
     await settleDueAppointments();
@@ -140,6 +145,7 @@ class FocusAppointmentStore {
       taskId,
       allowDeleted: taskId == row.taskId,
     );
+    requireLockedChainMode(task.classification, mode);
     if (task.isComplete) throw StateError('已完成任务不能用于预约。');
     final updatedAt = now().toUtc();
     await _database.transaction(() async {
@@ -251,6 +257,7 @@ class FocusAppointmentStore {
     }
 
     final timestamp = now().toUtc();
+    var cancelled = false;
     await _database.transaction(() async {
       final current = await store.appointmentRow(appointmentId);
       if (current == null ||
@@ -270,11 +277,13 @@ class FocusAppointmentStore {
                 ),
               );
       if (changed == 0) return;
+      cancelled = true;
       if (current.reviewDisposition ==
           FocusRecordDisposition.accepted.storageValue) {
         await _resetAppointmentRecord(timestamp);
       }
     });
+    if (cancelled) onSettled?.call();
     await publish();
     return (await getAppointment(appointmentId))!;
   }
@@ -440,7 +449,10 @@ class FocusAppointmentStore {
         }
       });
     }
-    if (rows.isNotEmpty) await publish();
+    if (rows.isNotEmpty) {
+      onSettled?.call();
+      await publish();
+    }
   }
 
   Future<bool> _succeedAppointment(

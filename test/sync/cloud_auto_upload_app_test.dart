@@ -14,6 +14,7 @@ import 'package:pacta/src/schedules/system_calendar/system_calendar_repository.d
 import 'package:pacta/src/sync/cloud_auto_upload.dart';
 import 'package:pacta/src/sync/cloud_auto_upload_preference.dart';
 import 'package:pacta/src/sync/cloud_auto_upload_queue.dart';
+import 'package:pacta/src/sync/cloud_auto_upload_signal.dart';
 import 'package:pacta/src/sync/cloud_snapshot_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
@@ -87,63 +88,53 @@ void main() {
     await settling.dispose();
   }
 
-  Future<void> advanceToNextCheckpoint(PactaDatabase database) async {
-    final next = nationalFocusCheckpointAtOrBefore(DateTime.now().toUtc())
-        .add(nationalFocusCheckpointPeriod);
-    final repo = LocalNationalFocusRepository(
-      database: database,
-      userId: _userId,
-      now: () => next,
-    );
-    await repo.settleDueCheckpoints();
-    await repo.dispose();
-  }
-
-  Future<void> addLitCard(PactaDatabase database, String name) async {
-    final repo = LocalNationalFocusRepository(
-      database: database,
-      userId: _userId,
-    );
-    final card = await repo.createCard(
-      NationalFocusCardDraft(name: name, action: '执行「$name」'),
-    );
-    await repo.placeCard(cardId: card.id, parentId: null);
-    await repo.lightCard(card.id);
-    await repo.dispose();
-  }
-
   PactaApp appFor(
     PactaDatabase database,
     FakeAuthRepository auth,
     CloudSnapshotRepository repository, {
     DateTime Function()? clock,
-  }) => PactaApp(
-    authRepository: auth,
-    cloudCheckClock: clock ?? () => DateTime.utc(2026, 11, 13, 12),
-    taskRepositoryFactory: (id) =>
-        LocalTaskRepository(database: database, userId: id),
-    focusRepositoryFactory: (id) =>
-        LocalFocusRepository(database: database, userId: id),
-    nationalFocusRepositoryFactory: (id) =>
-        LocalNationalFocusRepository(database: database, userId: id),
-    calendarRepositoryFactory: (id) => LocalSystemCalendarImportRepository(
-      provider: const UnsupportedCalendarProvider(),
-    ),
-    userLifecycleRepositoryFactory: (id) => UserLifecycleRepository(
+  }) {
+    final bus = CloudAutoUploadSignalBus();
+    return PactaApp(
       authRepository: auth,
-      localAccess: LocalUserLifecycleAccess(database: database, userId: id),
-    ),
-    cloudSnapshotRepositoryFactory: (id) => id == repository.userId
-        ? repository
-        : CloudSnapshotRepository(
-            database: database,
-            remote: repository.remote,
-            userId: id,
-            deviceName: 'Other（Windows）',
-          ),
-  );
+      cloudAutoUploadSignal: bus,
+      // 应用层测试不验证去抖本身：计时器在测试区外创建，假时钟推不动它。
+      cloudAutoUploadDebounce: Duration.zero,
+      cloudCheckClock: clock ?? () => DateTime.utc(2026, 11, 13, 12),
+      taskRepositoryFactory: (id) => LocalTaskRepository(
+        database: database,
+        userId: id,
+        autoUploadSignal: bus.notify,
+      ),
+      focusRepositoryFactory: (id) => LocalFocusRepository(
+        database: database,
+        userId: id,
+        autoUploadSignal: bus.notify,
+      ),
+      nationalFocusRepositoryFactory: (id) => LocalNationalFocusRepository(
+        database: database,
+        userId: id,
+        autoUploadSignal: bus.notify,
+      ),
+      calendarRepositoryFactory: (id) => LocalSystemCalendarImportRepository(
+        provider: const UnsupportedCalendarProvider(),
+      ),
+      userLifecycleRepositoryFactory: (id) => UserLifecycleRepository(
+        authRepository: auth,
+        localAccess: LocalUserLifecycleAccess(database: database, userId: id),
+      ),
+      cloudSnapshotRepositoryFactory: (id) => id == repository.userId
+          ? repository
+          : CloudSnapshotRepository(
+              database: database,
+              remote: repository.remote,
+              userId: id,
+              deviceName: 'Other（Windows）',
+            ),
+    );
+  }
 
-  testWidgets('默认关闭：批量确认不上传，开启后整批只上传一次，普通编辑不触发', (tester) async {
+  testWidgets('默认开启三条开关：确认自动上传，关闭的计划通道不再触发', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1000, 1800));
     final database = PactaDatabase(NativeDatabase.memory());
     final auth = FakeAuthRepository()..signedInUser = _userId;
@@ -162,49 +153,50 @@ void main() {
       await tester.pumpWidget(appFor(database, auth, repository));
       await settleUi(tester);
 
-      await openNationalFocus(tester);
-      await settleUi(tester);
-      expect(find.text('全部确认（1）'), findsOneWidget);
-      await tester.tap(find.text('全部确认（1）'));
-      await settleUi(tester);
-      expect(remote.uploadCalls, 0);
-
-      // 下一个检查点后两张卡都待确认；在操作层开启自动上传。
-      await addLitCard(database, '第二次复盘');
-      await advanceToNextCheckpoint(database);
-      await settleUi(tester);
-      expect(find.text('全部确认（2）'), findsOneWidget);
+      // 操作层的三条开关默认全部开启。
       await openProfile(tester);
       await settleUi(tester);
       await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
       await settleUi(tester);
+      expect(find.text('计划、日程与随手记变动'), findsOneWidget);
+      expect(find.text('专注 / 预约结算完成'), findsOneWidget);
+      expect(find.text('国策变动'), findsOneWidget);
       expect(
-        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
-        isFalse,
+        tester
+            .widgetList<SwitchListTile>(find.byType(SwitchListTile))
+            .map((toggle) => toggle.value),
+        everyElement(isTrue),
       );
-      await tester.tap(find.byType(SwitchListTile));
+      await tester.tap(find.text('计划、日程与随手记变动'));
       await settleUi(tester);
-      expect(await const CloudAutoUploadPreference().load(_userId), isTrue);
       await tester.tap(find.text('关闭'));
       await settleUi(tester);
 
+      // 国策通道仍开启：批量确认后自动上传一次。
       await openNationalFocus(tester);
       await settleUi(tester);
-      await tester.tap(find.text('全部确认（2）'));
+      expect(find.text('确认（1）'), findsOneWidget);
+      await tester.tap(find.text('确认（1）'));
       await tester.pump();
-      await tester.pump(const Duration(seconds: 10));
+      await tester.pump(const Duration(seconds: 30));
       await settleUi(tester);
       expect(remote.uploadCalls, 1);
       expect(await remote.history(userId: _userId), hasLength(1));
       expect((await store.load(_userId)).hasWork, isFalse);
+      expect((await const CloudAutoUploadPreference().load(_userId)), {
+        CloudAutoUploadScope.focusAppointmentSettlement,
+        CloudAutoUploadScope.nationalFocus,
+      });
 
-      // 普通业务编辑不单独触发上传。
+      // 计划通道已关闭：普通计划编辑不触发上传。
       await tester.tap(find.text('计划'));
       await settleUi(tester);
       await tester.tap(find.text('新建目标'));
       await settleUi(tester);
       await tester.enterText(find.widgetWithText(TextField, '目标名称'), '普通编辑');
       await tester.tap(find.text('保存'));
+      await settleUi(tester);
+      await tester.pump(const Duration(seconds: 30));
       await settleUi(tester);
       expect(remote.uploadCalls, 1);
       expect((await repository.loadSyncResult())!.cloudRevision, 1);
@@ -239,6 +231,8 @@ void main() {
       dataUpdatedAt: DateTime.utc(2026, 11, 12),
       rowCount: 0,
     );
+    remote.uploadCalls = 0;
+    remote.requestIds.clear();
     await seedPendingConfirmation(database);
     try {
       await tester.pumpWidget(appFor(database, auth, repository));
@@ -248,24 +242,15 @@ void main() {
         await tester.tap(find.text('关闭'));
         await settleUi(tester);
       }
-      await openProfile(tester);
-      await settleUi(tester);
-      await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
-      await settleUi(tester);
-      await tester.tap(find.byType(SwitchListTile));
-      await settleUi(tester);
-      await tester.tap(find.text('关闭'));
-      await settleUi(tester);
-
       await openNationalFocus(tester);
       await settleUi(tester);
-      await tester.tap(find.text('全部确认（1）'));
+      await tester.tap(find.text('确认（1）'));
       await tester.pump();
-      await tester.pump(const Duration(seconds: 10));
+      await tester.pump(const Duration(seconds: 30));
       await settleUi(tester);
       await settleUi(tester);
 
-      expect(remote.uploadCalls, 1);
+      expect(remote.uploadCalls, 0);
       final queue = await const SharedPreferencesCloudAutoUploadQueueStore()
           .load(_userId);
       expect(queue.pending, isTrue);
@@ -297,20 +282,11 @@ void main() {
     try {
       await tester.pumpWidget(appFor(database, auth, repository));
       await settleUi(tester);
-      await openProfile(tester);
-      await settleUi(tester);
-      await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
-      await settleUi(tester);
-      await tester.tap(find.byType(SwitchListTile));
-      await settleUi(tester);
-      await tester.tap(find.text('关闭'));
-      await settleUi(tester);
-
       await openNationalFocus(tester);
       await settleUi(tester);
-      await tester.tap(find.text('全部确认（1）'));
+      await tester.tap(find.text('确认（1）'));
       await tester.pump();
-      await tester.pump(const Duration(seconds: 10));
+      await tester.pump(const Duration(seconds: 30));
       await settleUi(tester);
       await settleUi(tester);
       expect(remote.uploadCalls, 1);
@@ -354,20 +330,11 @@ void main() {
     try {
       await tester.pumpWidget(appFor(database, auth, repository));
       await settleUi(tester);
-      await openProfile(tester);
-      await settleUi(tester);
-      await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
-      await settleUi(tester);
-      await tester.tap(find.byType(SwitchListTile));
-      await settleUi(tester);
-      await tester.tap(find.text('关闭'));
-      await settleUi(tester);
-
       await openNationalFocus(tester);
       await settleUi(tester);
-      await tester.tap(find.text('全部确认（1）'));
+      await tester.tap(find.text('确认（1）'));
       await tester.pump();
-      await tester.pump(const Duration(seconds: 10));
+      await tester.pump(const Duration(seconds: 30));
       await settleUi(tester);
       await settleUi(tester);
       expect(remote.uploadCalls, 1);
@@ -424,6 +391,7 @@ class _TrackingRemote extends InMemoryCloudSnapshotRemote {
     String? deviceManufacturer,
     String? deviceModel,
     String? requestId,
+    String? source,
   }) {
     uploadCalls++;
     requestIds.add(requestId);

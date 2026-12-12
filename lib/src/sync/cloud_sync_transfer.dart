@@ -113,6 +113,7 @@ class CloudSyncTransfer extends ChangeNotifier {
         await repository.uploadLocal(
           expectedRevision: cloud?.revision ?? 0,
           expectedFingerprint: local.fingerprint,
+          source: 'manual',
           cancellationToken: token,
           onProgress: _onProgress,
         );

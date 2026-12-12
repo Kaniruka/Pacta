@@ -89,7 +89,7 @@ class NationalFocusGroupStore {
     if (parentCardId != null && parentGroupId != null) {
       throw ArgumentError('国策组的父卡片与父组不能同时指定。');
     }
-    return _db.transaction(() async {
+    final created = await _db.transaction(() async {
       final tree = await _ctx.loadTree();
       final index = tree.index;
       final members = <NationalFocusTreeCardNode>[];
@@ -172,6 +172,9 @@ class NationalFocusGroupStore {
       }
       return group.copyWith(allowedFailures: clamped);
     });
+    // 信号在事务提交后发出，避免协调器在事务 Zone 内取快照或写生命周期。
+    _ctx.markUserChange();
+    return created;
   }
 
   Future<NationalFocusGroup> upgradeCardToGroup({
@@ -181,7 +184,7 @@ class NationalFocusGroupStore {
     await _ctx.settleDueCheckpoints();
     await _ctx.lifecycleAccess.requireActive();
     draft.validated();
-    return _db.transaction(() async {
+    final created = await _db.transaction(() async {
       final tree = await _ctx.loadTree();
       final index = tree.index;
       final card = tree.cardRowsById[cardId];
@@ -255,6 +258,8 @@ class NationalFocusGroupStore {
       );
       return group;
     });
+    _ctx.markUserChange();
+    return created;
   }
 
   Future<NationalFocusGroup> updateGroup({
@@ -271,7 +276,7 @@ class NationalFocusGroupStore {
     if (!clearParent && parentCardId != null && parentGroupId != null) {
       throw ArgumentError('国策组的父卡片与父组不能同时指定。');
     }
-    return _db.transaction(() async {
+    final updated = await _db.transaction(() async {
       final tree = await _ctx.loadTree();
       final index = tree.index;
       final row = tree.groupRowsById[groupId];
@@ -383,6 +388,8 @@ class NationalFocusGroupStore {
         updatedAt: timestamp,
       );
     });
+    _ctx.markUserChange();
+    return updated;
   }
 
   Future<void> addCardToGroup({
@@ -479,6 +486,7 @@ class NationalFocusGroupStore {
         );
       }
     });
+    _ctx.markUserChange();
   }
 
   Future<void> removeCardFromGroup({
@@ -500,6 +508,7 @@ class NationalFocusGroupStore {
         moveToLibrary: moveToLibrary,
       );
     });
+    _ctx.markUserChange();
   }
 
   /// Removes [cardRow] from [groupId], either promoting it to the group's

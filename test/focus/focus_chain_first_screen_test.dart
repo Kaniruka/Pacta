@@ -211,12 +211,13 @@ void main() {
     await _openFocusChain(tester);
 
     expect(_maxScrollExtent(tester), greaterThan(0), reason: '极小窗口允许滚动，不宣称无滚动');
+    // 开始专注行动卡现在位于列表顶部：先断言它，再一路向下滚到其它信息块。
     const keys = {
+      'start': taskPickerEntry,
       'table': chainTable,
+      'note': focusChainNoteKey,
       'signals': signalsSurface,
       'allowance': allowanceEntry,
-      'note': focusChainNoteKey,
-      'start': taskPickerEntry,
     };
     final blocks = <String, Object?>{};
     for (final entry in keys.entries) {
@@ -255,7 +256,15 @@ Future<void> _saveLongSignals(_Fixture fixture) => fixture.signals.save(
 
 Future<String> _primaryTaskId(_Fixture fixture) async {
   final goals = await fixture.tasks.getGoals(includeDeleted: true);
-  return goals.first.tasks.first.id;
+  for (final goal in goals) {
+    for (final task in goal.tasks) {
+      if (!task.isDeleted &&
+          task.classification == TaskClassification.regular) {
+        return task.id;
+      }
+    }
+  }
+  throw StateError('首屏 fixture 缺少未删除的普通任务');
 }
 
 String _sizeLabel(Size size) => '${size.width.toInt()}×${size.height.toInt()}';
@@ -268,12 +277,13 @@ Future<void> _expectAllInformationVisible(
   final state = tester.state<ScrollableState>(scrollable);
   final list = tester.getRect(find.byKey(chainList));
   // 三条链各自成段后每条链多出一行「累计/平均」：360×800 的预约恢复态
-  // （恢复条 + 3 条链 + 2 行信号 + 许可入口）需要一档以内的滚动。这里把上限
-  // 锁死在一个主操作高度（48dp），页面不能再退化成需要长滚。
+  // （恢复条 + 3 条链 + 2 行信号 + 许可入口）需要一档以内的滚动。开始专注
+  // 行动卡已并入列表顶部，这里把上限放宽到「行动卡 + 一档 48dp」，页面仍
+  // 不能退化成需要长滚。
   expect(
     state.position.maxScrollExtent,
-    lessThanOrEqualTo(48),
-    reason: '$viewport 预约恢复态只允许一档以内的滚动',
+    lessThanOrEqualTo(160),
+    reason: '$viewport 预约恢复态只允许行动卡与一档以内的滚动',
   );
 
   // 预约恢复条钉在列表顶部：先断言四段文案在第一屏完整可见。
@@ -469,16 +479,34 @@ class _Fixture {
         estimatedMinutes: 15,
       ),
     );
-    for (final mode in [FocusChainMode.elite, FocusChainMode.regular]) {
-      for (var round = 0; round < 3; round++) {
-        await focus.startSession(
-          taskId: task.id,
-          mode: mode,
-          duration: const Duration(minutes: 25),
-        );
-        now = now.add(const Duration(minutes: 25));
-        await focus.settleDueSessions();
-      }
+    // 精锐链的连胜由一条已达成的精锐任务提供；种子完成后删除该任务，
+    // 首屏的任务计数与普通任务保持原样。分类创建后双向锁定，不能在同一
+    // 任务上交替跑两条链。
+    final eliteGoal = await tasks.createGoal(
+      const GoalDraft(title: '精锐链种子', classification: TaskClassification.elite),
+    );
+    final eliteTask = await tasks.createTask(
+      eliteGoal.id,
+      const TaskDraft(title: '沉浸写作', classification: TaskClassification.elite),
+    );
+    for (var round = 0; round < 3; round++) {
+      await focus.startSession(
+        taskId: eliteTask.id,
+        mode: FocusChainMode.elite,
+        duration: const Duration(minutes: 25),
+      );
+      now = now.add(const Duration(minutes: 25));
+      await focus.settleDueSessions();
+    }
+    await tasks.deleteTask(eliteTask.id);
+    for (var round = 0; round < 3; round++) {
+      await focus.startSession(
+        taskId: task.id,
+        mode: FocusChainMode.regular,
+        duration: const Duration(minutes: 25),
+      );
+      now = now.add(const Duration(minutes: 25));
+      await focus.settleDueSessions();
     }
     return _Fixture(
       database: database,

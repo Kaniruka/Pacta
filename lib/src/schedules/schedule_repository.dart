@@ -6,6 +6,7 @@ import 'package:timezone/timezone.dart' as tz;
 import 'package:uuid/uuid.dart';
 
 import '../auth/user_lifecycle.dart';
+import '../sync/cloud_auto_upload_signal.dart';
 import '../tasks/task_database.dart';
 import '../time/pacta_time_zones.dart';
 import 'calendar_import_models.dart';
@@ -117,6 +118,7 @@ class LocalScheduleRepository implements ScheduleRepository {
     required this.userId,
     UserLifecycleAccess? lifecycleAccess,
     DateTime Function()? now,
+    this.autoUploadSignal,
   }) : lifecycleAccess =
            lifecycleAccess ?? const AlwaysActiveUserLifecycleAccess(),
        _now = now ?? DateTime.now;
@@ -124,12 +126,19 @@ class LocalScheduleRepository implements ScheduleRepository {
   final PactaDatabase database;
   final String userId;
   final UserLifecycleAccess lifecycleAccess;
+
+  /// 用户新建、编辑或结算日程后报告自动上传意图；日历浏览触发的重复日程
+  /// 懒物化与旧日历投影迁移不报告。
+  final CloudAutoUploadSignal? autoUploadSignal;
   final DateTime Function() _now;
 
   /// 已经真正建立数据库观察的订阅；未订阅的流不在这里。
   final _watches = <_ScheduleWatch>{};
   bool _disposed = false;
   final _uuid = const Uuid();
+
+  void _markPlanChanged() =>
+      autoUploadSignal?.call(CloudAutoUploadScope.planScheduleNotes);
 
   /// 校验提醒偏移并原样返回：0 到 7 天，null 表示不提醒。
   int? _validatedReminder(int? minutesBefore) {

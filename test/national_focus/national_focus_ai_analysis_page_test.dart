@@ -119,7 +119,14 @@ void main() {
     expect(find.text('Antigravity'), findsOneWidget);
     expect(find.text('(Antigravity)'), findsNothing);
     expect(find.text('生效中'), findsNothing);
-    expect(find.text('未开记忆'), findsOneWidget);
+    expect(find.text('未开记忆'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('national-focus-ai-grant-grant-1')),
+        matching: find.byIcon(Icons.chevron_right),
+      ),
+      findsOneWidget,
+    );
     expect(find.textContaining('到期，'), findsOneWidget);
     expect(find.text('尚未使用'), findsOneWidget);
     expect(find.byType(NationalFocusClientIcon), findsOneWidget);
@@ -178,9 +185,15 @@ void main() {
       findsOneWidget,
     );
 
-    // 3. 撤销单个连接后立即从列表移除（不再残留「已撤销」条目）
+    // 3. 从「连接设置」撤销单个连接后立即从列表移除。
     await tester.tap(
-      find.byKey(const ValueKey('national-focus-ai-revoke-grant-1')),
+      find.byKey(const ValueKey('national-focus-ai-grant-grant-1')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(
+        const ValueKey('national-focus-ai-connection-settings-revoke'),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.text('撤销「Antigravity」？'), findsOneWidget);
@@ -309,7 +322,7 @@ void main() {
     expect(grants.createdCalls.first.memoryAccess, GrantMemoryAccess.read);
   });
 
-  testWidgets('生效中连接就地调整记忆权限并提示外部客户端可能需要重连', (tester) async {
+  testWidgets('生效中连接在「连接设置」里就地调整记忆权限并提示重连', (tester) async {
     final now = DateTime.now().toUtc();
     final grants = _FakeNationalFocusAiGrantRepository()
       ..grants.addAll([
@@ -343,34 +356,64 @@ void main() {
     await tester.pumpAndSettle();
     final page = await _openMyAiPage(tester);
 
-    expect(find.text('未开记忆'), findsNWidgets(2));
     expect(find.byType(NationalFocusClientIcon), findsNWidgets(2));
+    expect(find.text('未开记忆'), findsNothing);
     // 客户端已由专属图标区分，标题旁不再重复括号预设文案。
     expect(find.text('(Codex)'), findsNothing);
     expect(find.text('(DSH)'), findsNothing);
 
-    // 只读连接只能提升到仅读记忆：菜单里的可读写项被禁用。
+    // 只读连接只能提升到仅读记忆：可读写段被禁用。
     await _scrollUntilVisible(
       tester,
       page,
-      find.byKey(const ValueKey('national-focus-ai-memory-access-memory-none')),
+      find.byKey(const ValueKey('national-focus-ai-grant-memory-none')),
     );
     await tester.tap(
-      find.byKey(const ValueKey('national-focus-ai-memory-access-memory-none')),
+      find.byKey(const ValueKey('national-focus-ai-grant-memory-none')),
     );
     await tester.pumpAndSettle();
+    final memorySelector = find.byKey(
+      const ValueKey('national-focus-ai-connection-settings-memory'),
+    );
+    final initial = tester.widget<SegmentedButton<GrantMemoryAccess>>(
+      memorySelector,
+    );
+    expect(initial.selected, {GrantMemoryAccess.none});
+    expect(
+      initial.segments
+          .where((segment) => segment.value == GrantMemoryAccess.readWrite)
+          .single
+          .enabled,
+      isFalse,
+    );
     await tester.tap(find.text('仅读记忆'));
     await tester.pumpAndSettle();
     expect(grants.setMemoryAccessCalls, [
       ('memory-none', GrantMemoryAccess.read),
     ]);
-    expect(find.text('记忆仅读'), findsOneWidget);
-    expect(find.text('已连接的外部客户端可能需要重连或刷新工具列表才能看到新工具'), findsOneWidget);
-
-    // 读写连接可以提升到可读写记忆。
-    await tester.tap(
-      find.byKey(const ValueKey('national-focus-ai-memory-access-memory-read')),
+    expect(find.text('已更新个人记忆权限，外部客户端可能需要重连才能看到变化。'), findsOneWidget);
+    final closeButton = find.byKey(
+      const ValueKey('national-focus-ai-connection-settings-close'),
     );
+    await tester.ensureVisible(closeButton);
+    await tester.pumpAndSettle();
+    await tester.tap(closeButton);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('national-focus-ai-connection-settings')),
+      findsNothing,
+    );
+
+    // 读写连接可以提升到可读写记忆；失败时不破坏当前值。
+    await _scrollUntilVisible(tester, page, find.text('读写连接'));
+    await tester.tap(find.text('读写连接'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('national-focus-ai-connection-settings')),
+      findsOneWidget,
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('可读写记忆'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('可读写记忆'));
     await tester.pumpAndSettle();
@@ -378,17 +421,15 @@ void main() {
       'memory-read',
       GrantMemoryAccess.readWrite,
     ));
-    expect(find.text('记忆读写'), findsOneWidget);
-
-    // 失败时不破坏当前行。
     grants.setMemoryAccessError = NationalFocusAiAccessError('42501');
-    await tester.tap(
-      find.byKey(const ValueKey('national-focus-ai-memory-access-memory-read')),
+    final memoryNoneSegment = find.descendant(
+      of: memorySelector,
+      matching: find.text('不可访问'),
     );
+    await tester.ensureVisible(memoryNoneSegment);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('不可访问').last);
+    await tester.tap(memoryNoneSegment);
     await tester.pumpAndSettle();
-    expect(find.text('记忆读写'), findsOneWidget);
     expect(find.text('当前账号状态不允许执行此操作，请重新登录后重试。'), findsOneWidget);
   });
 
@@ -535,10 +576,10 @@ void main() {
     expect(find.byIcon(Icons.visibility_outlined), findsOneWidget);
     expect(find.text('写入'), findsNothing);
     expect(find.text('读取'), findsNothing);
-    expect(find.text('第 9 版'), findsOneWidget);
+    expect(find.text('Codex  #9'), findsOneWidget);
     expect(find.text('r9'), findsNothing);
     expect(find.text('r8'), findsNothing);
-    expect(find.text('第 8 版'), findsNothing);
+    expect(find.text('Codex  #8'), findsOneWidget);
     expect(find.text('查询失败记录（2025-12-02 至 2026-12-01）'), findsOneWidget);
 
     await _scrollToTop(tester, page);
@@ -558,7 +599,7 @@ void main() {
     expect(find.text('云端暂无数据，可首次上传。'), findsOneWidget);
   });
 
-  testWidgets('长写入记录拆层显示计数微胶囊并原地展开编号明细', (tester) async {
+  testWidgets('长写入记录拆层显示计数微胶囊并原地展开干净明细', (tester) async {
     final now = DateTime.utc(2026, 11, 25, 12, 0);
     final grants = _FakeNationalFocusAiGrantRepository()
       ..auditLogs.addAll([
@@ -603,6 +644,7 @@ void main() {
     expect(find.text('低能量日'), findsOneWidget);
     expect(find.text('早晨精力最好'), findsOneWidget);
     expect(find.text('信息流灰区'), findsOneWidget);
+    expect(find.text('1.'), findsNothing);
     await tester.tap(
       find.byKey(const ValueKey('national-focus-ai-audit-memory-write')),
     );
@@ -659,22 +701,17 @@ void main() {
     final metaRect = tester.getRect(
       find.descendant(of: row, matching: find.textContaining('到期，')),
     );
-    final menuRect = tester.getRect(
-      find.byKey(const ValueKey('national-focus-ai-memory-access-layout-1')),
-    );
-    final revokeRect = tester.getRect(
-      find.byKey(const ValueKey('national-focus-ai-revoke-layout-1')),
+    final chevronRect = tester.getRect(
+      find.descendant(of: row, matching: find.byIcon(Icons.chevron_right)),
     );
 
-    // 三列结构：图标 | 标题/元数据列 | 记忆菜单 + 撤销。
+    // 两列结构：图标 | 标题/元数据列 | 进入设置的箭头。
     expect(titleRect.left, greaterThan(iconRect.right));
     expect(metaRect.left, titleRect.left);
     expect(metaRect.top, greaterThan(titleRect.bottom));
-    expect(menuRect.left, greaterThanOrEqualTo(metaRect.right));
-    expect(revokeRect.center.dx, greaterThan(menuRect.center.dx));
-    // 菜单与撤销居中于整行（与 36dp 图标同心），不随标题行下沉。
-    expect((menuRect.center.dy - iconRect.center.dy).abs(), lessThan(2));
-    expect((revokeRect.center.dy - iconRect.center.dy).abs(), lessThan(2));
+    expect(chevronRect.left, greaterThanOrEqualTo(metaRect.right));
+    // 箭头居中于整行（与 36dp 图标同心），不随标题行下沉。
+    expect((chevronRect.center.dy - iconRect.center.dy).abs(), lessThan(2));
     // 元数据仍完整保留到期与最近调用，不被截断。
     expect(
       find.text('19 天 6 小时后到期，最近调用 15 小时前'),
@@ -743,7 +780,7 @@ void main() {
     expect(fullBoxes, isNotEmpty);
   });
 
-  testWidgets('展开明细序号列容纳两位数且不换行', (tester) async {
+  testWidgets('展开 12 条明细不再显示序号前缀且全部可见', (tester) async {
     final now = DateTime.now().toUtc();
     final titles = [for (var i = 0; i < 12; i++) '主题$i'];
     final grants = _FakeNationalFocusAiGrantRepository()
@@ -775,11 +812,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final indexText = tester.widget<Text>(find.text('12.'));
-    expect(indexText.maxLines, 1);
-    expect(indexText.softWrap, isFalse);
-    final indexSize = tester.getSize(find.text('12.'));
-    expect(indexSize.height, lessThan(20));
+    expect(find.text('12.'), findsNothing);
+    for (var i = 0; i < 12; i++) {
+      expect(find.text('主题$i'), findsOneWidget);
+    }
     expect(tester.takeException(), isNull);
   });
 
@@ -849,14 +885,17 @@ void main() {
     final page = await _openMyAiPage(tester);
 
     await _scrollUntilVisible(tester, page, find.text('批量修改国策'));
-    final revision = tester.widget<Text>(find.text('第 45 版'));
+    final revision = tester.widget<Text>(
+      find.text('Antigravity  #45', skipOffstage: false),
+    );
     final time = tester.widget<Text>(find.text('6 天前', skipOffstage: false));
     expect(revision.style?.fontSize, greaterThan(0));
     expect(revision.style?.fontSize, time.style!.fontSize);
+    expect(find.text('第 45 版'), findsNothing);
 
     final titleRect = tester.getRect(find.text('批量修改国策'));
     final sourceRect = tester.getRect(
-      find.text('Antigravity', skipOffstage: false),
+      find.text('Antigravity  #45', skipOffstage: false),
     );
     expect(sourceRect.top - titleRect.bottom, 4);
   });
@@ -934,12 +973,23 @@ void main() {
     );
     expect(icon.preset, NationalFocusAgentPreset.urlToken);
     await tester.tap(
-      find.byKey(const ValueKey('national-focus-ai-memory-access-grant-1')),
+      find.byKey(const ValueKey('national-focus-ai-grant-grant-1')),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('仅读记忆').last);
     await tester.pumpAndSettle();
     expect(grants.grants.single.allowQueryToken, isTrue);
+    final closeSettings = find.byKey(
+      const ValueKey('national-focus-ai-connection-settings-close'),
+    );
+    await tester.ensureVisible(closeSettings);
+    await tester.pumpAndSettle();
+    await tester.tap(closeSettings);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('national-focus-ai-connection-settings')),
+      findsNothing,
+    );
     expect(find.text('URL 令牌，'), findsNothing);
   });
 
@@ -1221,6 +1271,61 @@ class _FakeNationalFocusAiGrantRepository
     final index = grants.indexWhere((grant) => grant.id == grantId);
     if (index < 0) throw StateError('grant unavailable');
     grants[index] = grants[index].copyWith(memoryAccess: access);
+    return grants[index];
+  }
+
+  @override
+  Future<NationalFocusAiGrant> renameGrant(String grantId, String label) async {
+    final index = grants.indexWhere((grant) => grant.id == grantId);
+    if (index < 0) throw StateError('grant unavailable');
+    grants[index] = grants[index].copyWith(label: label.trim());
+    return grants[index];
+  }
+
+  @override
+  Future<NationalFocusAiGrant> extendLease(
+    String grantId,
+    GrantLeaseExtension extension,
+  ) async {
+    final index = grants.indexWhere((grant) => grant.id == grantId);
+    if (index < 0) throw StateError('grant unavailable');
+    final grant = grants[index];
+    final expiresAt = switch (extension) {
+      GrantLeaseExtension.sevenDays =>
+        (grant.expiresAt ?? DateTime.now().toUtc()).add(
+          const Duration(days: 7),
+        ),
+      GrantLeaseExtension.thirtyDays =>
+        (grant.expiresAt ?? DateTime.now().toUtc()).add(
+          const Duration(days: 30),
+        ),
+      GrantLeaseExtension.never => null,
+    };
+    grants[index] = NationalFocusAiGrant(
+      id: grant.id,
+      label: grant.label,
+      agentPreset: grant.agentPreset,
+      scope: grant.scope,
+      tokenPrefix: grant.tokenPrefix,
+      createdAt: grant.createdAt,
+      expiresAt: expiresAt,
+      lastUsedAt: grant.lastUsedAt,
+      revokedAt: grant.revokedAt,
+      memoryAccess: grant.memoryAccess,
+      scheduleAccess: grant.scheduleAccess,
+      allowQueryToken: grant.allowQueryToken,
+    );
+    return grants[index];
+  }
+
+  @override
+  Future<NationalFocusAiGrant> setScheduleAccess(
+    String grantId,
+    GrantScheduleAccess access,
+  ) async {
+    final index = grants.indexWhere((grant) => grant.id == grantId);
+    if (index < 0) throw StateError('grant unavailable');
+    grants[index] = grants[index].copyWith(scheduleAccess: access);
     return grants[index];
   }
 

@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../auth/user_lifecycle.dart';
+import '../sync/cloud_auto_upload_signal.dart';
 import 'goal_task_order_store.dart';
 import 'task_database.dart';
 import 'task_models.dart';
@@ -47,6 +48,7 @@ class LocalTaskRepository implements TaskRepository {
     UserLifecycleAccess? lifecycleAccess,
     DateTime Function()? now,
     this.taskOrderStore = const GoalTaskOrderStore(),
+    this.autoUploadSignal,
   }) : lifecycleAccess =
            lifecycleAccess ?? const AlwaysActiveUserLifecycleAccess(),
        _now = now ?? DateTime.now;
@@ -54,6 +56,9 @@ class LocalTaskRepository implements TaskRepository {
   final PactaDatabase database;
   final String userId;
   final UserLifecycleAccess lifecycleAccess;
+
+  /// 用户完成计划/任务写入后报告自动上传意图；后台或替身写入不报告。
+  final CloudAutoUploadSignal? autoUploadSignal;
 
   /// 未完成任务的手动顺序；默认使用本机偏好存储，测试可注入替身。
   final GoalTaskOrderStore taskOrderStore;
@@ -137,6 +142,7 @@ class LocalTaskRepository implements TaskRepository {
       updatedAt: timestamp,
     );
     await _saveGoal(goal);
+    _markPlanChanged();
     await _publish();
     return goal;
   }
@@ -152,6 +158,7 @@ class LocalTaskRepository implements TaskRepository {
       updatedAt: _nextTimestamp(existing.updatedAt),
     );
     await _saveGoal(updated);
+    _markPlanChanged();
     await _publish();
     return (await getGoals()).firstWhere((goal) => goal.id == goalId);
   }
@@ -192,6 +199,7 @@ class LocalTaskRepository implements TaskRepository {
             ),
           );
     });
+    _markPlanChanged();
     await _publish();
   }
 
@@ -222,6 +230,7 @@ class LocalTaskRepository implements TaskRepository {
             updatedAt: Value(updatedAt),
           ),
         );
+    _markPlanChanged();
     await _publish();
   }
 
@@ -318,6 +327,7 @@ class LocalTaskRepository implements TaskRepository {
       updatedAt: timestamp,
     );
     await _saveTask(task);
+    _markPlanChanged();
     await _publish();
     return task;
   }
@@ -326,15 +336,21 @@ class LocalTaskRepository implements TaskRepository {
   Future<Task> updateTask(String taskId, TaskDraft draft) async {
     await lifecycleAccess.requireActive();
     final existing = await _findTask(taskId);
+    final requested = draft.classification;
+    // 创建后分类双向锁定：精锐不能变普通，普通也不能变精锐。
+    if (requested != null && requested != existing.classification) {
+      throw StateError('任务创建后不能再更改分类。');
+    }
     final updated = existing.copyWith(
       title: _requiredTitle(draft.title, '任务'),
       description: normalizeDescription(draft.description),
-      classification: draft.classification ?? existing.classification,
+      classification: existing.classification,
       estimatedMinutes: _validEstimatedMinutes(draft.estimatedMinutes),
       deadline: draft.deadline,
       updatedAt: _nextTimestamp(existing.updatedAt),
     );
     await _saveTask(updated);
+    _markPlanChanged();
     await _publish();
     return updated;
   }
@@ -352,6 +368,7 @@ class LocalTaskRepository implements TaskRepository {
         updatedAt: _nextTimestamp(existing.updatedAt),
       ),
     );
+    _markPlanChanged();
     await _publish();
   }
 
@@ -366,6 +383,7 @@ class LocalTaskRepository implements TaskRepository {
     await _saveTask(
       existing.copyWith(deletedAt: deletedAt, updatedAt: deletedAt),
     );
+    _markPlanChanged();
     await _publish();
   }
 
@@ -461,6 +479,9 @@ class LocalTaskRepository implements TaskRepository {
     if (!_changes.hasListener) return;
     _changes.add(null);
   }
+
+  void _markPlanChanged() =>
+      autoUploadSignal?.call(CloudAutoUploadScope.planScheduleNotes);
 
   Goal _goalFromRow(
     LocalGoal row, {

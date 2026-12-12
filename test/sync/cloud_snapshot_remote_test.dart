@@ -220,6 +220,103 @@ void main() {
     },
   );
 
+  test(
+    'automatic uploads pass p_source so the server can fold history',
+    () async {
+      final requests = <http.Request>[];
+      final client = await _authenticatedClient((request) async {
+        requests.add(request);
+        return http.Response(
+          jsonEncode(_snapshotRow(hardware: true)),
+          200,
+          headers: {'content-type': 'application/json'},
+          request: request,
+        );
+      });
+      addTearDown(client.dispose);
+
+      await SupabaseCloudSnapshotRemote(client).upload(
+        userId: 'user-a',
+        expectedRevision: 3,
+        payload: const {'schemaVersion': 7, 'userId': 'user-a', 'tables': {}},
+        deviceId: 'device-a',
+        deviceName: 'Phone A',
+        dataUpdatedAt: DateTime.utc(2026, 12, 13),
+        rowCount: 0,
+        source: 'auto',
+      );
+
+      final body = jsonDecode(requests.single.body) as Map<String, dynamic>;
+      expect(body['p_source'], 'auto');
+    },
+  );
+
+  test('unknown upload source is rejected before any RPC', () async {
+    var calls = 0;
+    final client = await _authenticatedClient((request) async {
+      calls++;
+      return http.Response('{}', 200, request: request);
+    });
+    addTearDown(client.dispose);
+
+    await expectLater(
+      SupabaseCloudSnapshotRemote(client).upload(
+        userId: 'user-a',
+        expectedRevision: 3,
+        payload: const {'schemaVersion': 7, 'userId': 'user-a', 'tables': {}},
+        deviceId: 'device-a',
+        deviceName: 'Phone A',
+        dataUpdatedAt: DateTime.utc(2026, 12, 13),
+        rowCount: 0,
+        source: 'mcp',
+      ),
+      throwsArgumentError,
+    );
+    expect(calls, 0);
+  });
+
+  test(
+    'upload falls back to the signature without p_source on an older service',
+    () async {
+      final requests = <http.Request>[];
+      final client = await _authenticatedClient((request) async {
+        requests.add(request);
+        if (requests.length == 1) {
+          return http.Response(
+            jsonEncode(_sourceMissingRpcError()),
+            404,
+            request: request,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response(
+          jsonEncode(_snapshotRow(hardware: true)),
+          200,
+          request: request,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+      addTearDown(client.dispose);
+
+      final saved = await SupabaseCloudSnapshotRemote(client).upload(
+        userId: 'user-a',
+        expectedRevision: 3,
+        payload: const {'schemaVersion': 7, 'userId': 'user-a', 'tables': {}},
+        deviceId: 'device-a',
+        deviceName: 'Phone A',
+        dataUpdatedAt: DateTime.utc(2026, 12, 13),
+        rowCount: 0,
+        source: 'auto',
+      );
+
+      expect(saved.revision, 4);
+      final first = jsonDecode(requests.first.body) as Map<String, dynamic>;
+      final second = jsonDecode(requests.last.body) as Map<String, dynamic>;
+      expect(first['p_source'], 'auto');
+      expect(second.containsKey('p_source'), isFalse);
+    },
+  );
+
   test('upload does not retry a transport failure', () async {
     var calls = 0;
     final client = await _authenticatedClient((request) async {
@@ -443,6 +540,14 @@ Map<String, Object?> _oldRpcError() => {
   'code': 'PGRST202',
   'message': 'Could not find the function public.save_cloud_business_snapshot(p_data_updated_at, p_device_id, p_device_manufacturer, p_device_model, p_device_name, p_expected_revision, p_payload, p_request_id, p_row_count) in the schema cache',
   'hint': 'Perhaps you meant to call the function public.save_cloud_business_snapshot(p_data_updated_at, p_device_id, p_device_manufacturer, p_device_model, p_device_name, p_expected_revision, p_payload, p_row_count)',
+};
+
+/// 服务端只剩 9 参数签名（无 p_source）时 PostgREST 的报错：
+/// message 列出客户端实际请求的 10 个参数，hint 列出已存在的 9 参数签名。
+Map<String, Object?> _sourceMissingRpcError() => {
+  'code': 'PGRST202',
+  'message': 'Could not find the function public.save_cloud_business_snapshot(p_data_updated_at, p_device_id, p_device_manufacturer, p_device_model, p_device_name, p_expected_revision, p_payload, p_request_id, p_row_count, p_source) in the schema cache',
+  'hint': 'Perhaps you meant to call the function public.save_cloud_business_snapshot(p_data_updated_at, p_device_id, p_device_manufacturer, p_device_model, p_device_name, p_expected_revision, p_payload, p_request_id, p_row_count)',
 };
 
 Future<CloudSnapshotMetadata> _upload(SupabaseCloudSnapshotRemote remote) =>

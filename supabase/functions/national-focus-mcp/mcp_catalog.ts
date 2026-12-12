@@ -8,6 +8,7 @@ import {
   type JsonObject,
   type McpEndpointMode,
   type MemoryAccess,
+  type ScheduleAccess,
   type ToolDispatchResult,
 } from './mcp_types.ts';
 import {
@@ -15,6 +16,12 @@ import {
   buildRefinePersonalMemoryPrompt,
   PERSONAL_MEMORY_PROMPT,
 } from './personal_memory.ts';
+import { FAILURE_REVIEW_TOOL, buildFailureReviewInstructions } from './failure_review.ts';
+import {
+  buildScheduleInstructions,
+  SCHEDULE_READ_TOOL,
+  SCHEDULE_WRITE_TOOL,
+} from './schedule_access.ts';
 
 export const METADATA_TOOL = {
   name: 'get_snapshot_metadata',
@@ -448,6 +455,7 @@ export const READWRITE_TOOLS = [
   SET_GROUP_MEMBERS_TOOL,
   DISBAND_GROUP_TOOL,
   BATCH_MUTATE_TOOL,
+  FAILURE_REVIEW_TOOL,
 ];
 
 export const WRITE_TOOL_NAMES = new Set([
@@ -470,7 +478,8 @@ export const PROMPTS = [
   },
   {
     name: 'review_national_focus_failures',
-    description: '基于近 30 个国策日的失败记录与冻结树快照复盘失效原因，区分主动熄灭、漏确认与连带影响。',
+    description:
+      '基于近 30 个国策日的失败记录与冻结树快照复盘失效原因，区分主动熄灭、漏确认与连带影响；读写连接可在用户确认后把联合回顾结论写回批次说明、单卡原因与回顾标记。',
     arguments: [
       {
         name: 'days',
@@ -629,6 +638,10 @@ export function getPromptResult(
               '已附带 better-national-focus 技能与失败复盘指南。',
               `请调用 get_snapshot_metadata 获取 revision，读取当前树与卡片库后，结合 maintenance.last_settled_checkpoint_at 锚定近 ${boundedDays} 个国策日窗口，通过 list_national_focus_failures（按 cursor 翻完分页）与 get_national_focus_failure 读取冻结快照。`,
               '区分主动熄灭、未完成今日确认与级联连带熄灭，分开原始原因与后续反思；输出「事实 → 可能解释 → 可试行调整」。',
+              '把复盘做成联合回顾：先逐条与用户核对事实与可能解释，再询问其认可的原因与下一步，不要替用户编造理由。',
+              mode === 'readwrite'
+                ? '用户明确确认后，调用 update_national_focus_failure_review，用当前 revision、失败记录 id、批次 shared_explanation、单卡 failure_reason（用户未填就保持 null）与 reviewed_at（epoch 秒）写回；该工具只碰这三个字段，冻结树、原因类型、连击与点亮状态不可修改，也不允许删除失败记录。'
+                : '当前为只读连接：把确认后的说明与原因整理成可直接粘贴的文本，由用户在 Pacta App 内填写；写回与删除仅在读写连接与 App 内可用。',
             ].join('\n'),
           },
         },
@@ -670,7 +683,11 @@ export function getPromptResult(
   return null;
 }
 
-export function buildInstructions(mode: McpEndpointMode, memoryAccess: MemoryAccess): string {
+export function buildInstructions(
+  mode: McpEndpointMode,
+  memoryAccess: MemoryAccess,
+  scheduleAccess: ScheduleAccess = 'none',
+): string {
   const skillsSummary = BUNDLED_SKILLS.filter(
     (s) => memoryAccess !== 'none' || s.name !== 'personal-memory',
   )
@@ -688,6 +705,8 @@ export function buildInstructions(mode: McpEndpointMode, memoryAccess: MemoryAcc
     'list_national_focus_failures returns compact summaries by default; call get_national_focus_failure(event_id, expected_revision) for frozen tree details (frozen cards and frozen groups). Call list_national_focus_icons to pick semantic icon_key values.',
     'National Focus groups (国策组) are N-of-M fault-tolerant containers: members are flat atomic cards, the derived state is lit when lit_count >= min_required_count, pending_today_confirmation when lit + pending reaches it, and extinguished otherwise. Exceeding tolerance cascades to downstream nodes only, never to sibling members.',
     ...buildPersonalMemoryInstructions(memoryAccess),
+    ...buildScheduleInstructions(scheduleAccess, mode),
+    ...buildFailureReviewInstructions(mode),
     mode === 'readwrite'
       ? 'Pre-write gate: align card drafts and verify snapshot freshness (source_device/uploaded_at) with the user before calling any write tool. Prefer batch_mutate_national_focus for multi-card edits (commit new cards to Library in batch 1 before moving or grouping them in batch 2); it also accepts create_group / update_group / set_group_members / disband_group so a structure and its members land in one atomic revision. Writes require expected_revision, create cloud backups, never alter lighting state/streaks/successful_days/failure history — group membership changes keep every card state exactly as it was — and require manual download in Pacta App.'
       : 'This endpoint is strictly read-only; propose edits as card drafts for the user to apply manually.',
