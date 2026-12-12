@@ -167,19 +167,11 @@ class _UpdatePromptSheet extends StatelessWidget {
             key: const ValueKey('update-download'),
             onPressed: controller.canDownload
                 ? () => controller.startDownload()
-                : null,
+                : () => controller.openReleasePage(),
             child: Text(controller.canDownload ? '下载并安装' : '前往网页下载'),
           ),
         ],
       ),
-      if (!controller.canDownload)
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton(
-            onPressed: () => controller.openReleasePage(),
-            child: const Text('打开下载页面'),
-          ),
-        ),
     ];
   }
 
