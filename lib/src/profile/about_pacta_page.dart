@@ -196,7 +196,7 @@ class AboutPactaPage extends StatelessWidget {
     );
   }
 
-  /// 品牌卡：锚点徽标 + 应用名 + 版本胶囊，三者一条阅读线。
+  /// 品牌卡：应用图标 + 应用名 + 版本胶囊，三者一条阅读线。
   Widget _brandCard(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -206,17 +206,15 @@ class AboutPactaPage extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                color: colors.primaryContainer,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.anchor_rounded,
-                size: PactaIconSizes.hero,
-                color: colors.onPrimaryContainer,
+            ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: Image.asset(
+                'assets/branding/pacta-icon.png',
+                key: const ValueKey('about-brand-mark'),
+                width: 56,
+                height: 56,
+                fit: BoxFit.cover,
+                semanticLabel: 'Pacta 图标',
               ),
             ),
             const SizedBox(width: PactaSpacing.lg),

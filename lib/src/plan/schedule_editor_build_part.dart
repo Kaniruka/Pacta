@@ -21,7 +21,6 @@ extension _ScheduleEditorBuild on _ScheduleEditorSheetState {
         children: [
           TextField(
             controller: _title,
-            autofocus: true,
             maxLength: 60,
             decoration: const InputDecoration(
               labelText: '名称',

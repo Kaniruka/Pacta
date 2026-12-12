@@ -88,6 +88,7 @@ flutter:
           weight: 600
 
   assets:
+    - assets/branding/pacta-icon.png
     - assets/fonts/MiSans-LICENSE.txt
     - assets/fixtures/national_focus_tree/reference_v13_8_18.json
     # 年度表逐文件声明：README 不随包发布。新增年份时补一行。
