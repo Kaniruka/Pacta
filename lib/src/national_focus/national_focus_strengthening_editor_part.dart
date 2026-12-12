@@ -64,6 +64,7 @@ class _StrengtheningLevelEditorPageState
   /// 有未保存输入时系统返回 / 顶栏返回都先确认：强化规则是用户手写的
   /// 判据，不能像普通弹层一样一按就吞掉。
   Future<void> _confirmDiscard() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     final discard = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -118,101 +119,104 @@ class _StrengtheningLevelEditorPageState
           ),
         ],
       ),
-      body: Form(
-        key: _formKey,
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 800),
-            child: ListView(
-              padding: PactaSpacing.pageInsets(context),
-              children: [
-                const PactaSectionHeader(
-                  title: '强化规则',
-                  padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
-                ),
-                Card(
-                  child: Padding(
-                    padding: PactaSpacing.cardInsets,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        TextFormField(
-                          key: const ValueKey('strengthened-rule'),
-                          controller: _action,
-                          minLines: 3,
-                          maxLines: 6,
-                          textCapitalization: TextCapitalization.sentences,
-                          decoration: pactaCardInputDecoration(
-                            context,
-                            labelText: '强化后的国策规则',
-                            helperText: '留空则沿用基础要求',
-                            alignLabelWithHint: true,
+      body: PactaTapToDismissKeyboard(
+        child: Form(
+          key: _formKey,
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 800),
+              child: ListView(
+                padding: PactaSpacing.pageInsets(context),
+                children: [
+                  const PactaSectionHeader(
+                    title: '强化规则',
+                    padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
+                  ),
+                  Card(
+                    child: Padding(
+                      padding: PactaSpacing.cardInsets,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          TextFormField(
+                            key: const ValueKey('strengthened-rule'),
+                            controller: _action,
+                            minLines: 3,
+                            maxLines: 6,
+                            textCapitalization: TextCapitalization.sentences,
+                            decoration: pactaCardInputDecoration(
+                              context,
+                              labelText: '强化后的国策规则',
+                              helperText: '留空则沿用基础要求',
+                              alignLabelWithHint: true,
+                            ),
                           ),
-                        ),
-                        FormField<bool>(
-                          validator: (_) =>
-                              _action.text.trim().isEmpty &&
-                                  (_legacyTriggerCondition ?? '').trim().isEmpty
-                              ? '填写强化后的国策规则。'
-                              : null,
-                          builder: (state) => state.hasError
-                              ? Padding(
-                                  padding: const EdgeInsets.only(
-                                    top: PactaSpacing.md,
-                                  ),
-                                  child: Text(
-                                    state.errorText!,
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      color: colors.error,
+                          FormField<bool>(
+                            validator: (_) =>
+                                _action.text.trim().isEmpty &&
+                                    (_legacyTriggerCondition ?? '')
+                                        .trim()
+                                        .isEmpty
+                                ? '填写强化后的国策规则。'
+                                : null,
+                            builder: (state) => state.hasError
+                                ? Padding(
+                                    padding: const EdgeInsets.only(
+                                      top: PactaSpacing.md,
                                     ),
-                                  ),
-                                )
-                              : const SizedBox.shrink(),
+                                    child: Text(
+                                      state.errorText!,
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(color: colors.error),
+                                    ),
+                                  )
+                                : const SizedBox.shrink(),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: PactaSpacing.lg),
+                  // 对照参考是只读材料：默认折叠，需要核对时展开同一张白卡。
+                  const PactaSectionHeader(
+                    title: '参考对照',
+                    padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
+                  ),
+                  Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: PactaDisclosureSection(
+                      leading: Icon(
+                        Icons.article_outlined,
+                        size: PactaIconSizes.md,
+                        color: colors.onSurfaceVariant,
+                      ),
+                      tilePadding: const EdgeInsets.symmetric(
+                        horizontal: PactaSpacing.lg,
+                        vertical: PactaSpacing.xs,
+                      ),
+                      childrenPadding: const EdgeInsets.fromLTRB(
+                        PactaSpacing.lg,
+                        0,
+                        PactaSpacing.lg,
+                        PactaSpacing.lg,
+                      ),
+                      title: const Text('对照基础规则'),
+                      children: [
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            widget.baseAction.trim().isEmpty
+                                ? '未设置'
+                                : widget.baseAction,
+                            style: theme.textTheme.bodyMedium,
+                          ),
                         ),
                       ],
                     ),
                   ),
-                ),
-                const SizedBox(height: PactaSpacing.lg),
-                // 对照参考是只读材料：默认折叠，需要核对时展开同一张白卡。
-                const PactaSectionHeader(
-                  title: '参考对照',
-                  padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
-                ),
-                Card(
-                  clipBehavior: Clip.antiAlias,
-                  child: PactaDisclosureSection(
-                    leading: Icon(
-                      Icons.article_outlined,
-                      size: PactaIconSizes.md,
-                      color: colors.onSurfaceVariant,
-                    ),
-                    tilePadding: const EdgeInsets.symmetric(
-                      horizontal: PactaSpacing.lg,
-                      vertical: PactaSpacing.xs,
-                    ),
-                    childrenPadding: const EdgeInsets.fromLTRB(
-                      PactaSpacing.lg,
-                      0,
-                      PactaSpacing.lg,
-                      PactaSpacing.lg,
-                    ),
-                    title: const Text('对照基础规则'),
-                    children: [
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          widget.baseAction.trim().isEmpty
-                              ? '未设置'
-                              : widget.baseAction,
-                          style: theme.textTheme.bodyMedium,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
