@@ -345,7 +345,9 @@ void main() {
     expect(find.text('当时树（只读）'), findsOneWidget);
 
     // 返回后仍是同一条记录上下文，可直接标记回顾。
-    await tester.pageBack();
+    await tester.tap(
+      find.byKey(const ValueKey('national-focus-failure-tree-back')),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(NationalFocusFailureHistoryPage), findsOneWidget);
     expect(find.textContaining('2 个节点'), findsOneWidget);

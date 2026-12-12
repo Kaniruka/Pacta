@@ -200,7 +200,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(NationalFocusTreePage), findsOneWidget);
         if (activeDays > 0) {
-          expect(find.text('全部确认（1）'), findsOneWidget);
+          expect(find.text('确认（1）'), findsOneWidget);
         }
         expect(find.byTooltip('更多'), findsOneWidget);
         // 国策树现在是践行内部的视图：切回数据仍是只读分析面。
@@ -432,7 +432,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('board-today-national-focus')));
     await tester.pumpAndSettle();
-    expect(find.text('全部确认（1）'), findsOneWidget);
+    expect(find.text('确认（1）'), findsOneWidget);
     expect(find.byTooltip('更多'), findsOneWidget);
     expect(find.text('失败记录'), findsNothing);
     expect(find.text('整理发布材料'), findsNothing);

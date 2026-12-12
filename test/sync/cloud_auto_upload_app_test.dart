@@ -164,8 +164,8 @@ void main() {
 
       await openNationalFocus(tester);
       await settleUi(tester);
-      expect(find.text('全部确认（1）'), findsOneWidget);
-      await tester.tap(find.text('全部确认（1）'));
+      expect(find.text('确认（1）'), findsOneWidget);
+      await tester.tap(find.text('确认（1）'));
       await settleUi(tester);
       expect(remote.uploadCalls, 0);
 
@@ -173,7 +173,7 @@ void main() {
       await addLitCard(database, '第二次复盘');
       await advanceToNextCheckpoint(database);
       await settleUi(tester);
-      expect(find.text('全部确认（2）'), findsOneWidget);
+      expect(find.text('确认（2）'), findsOneWidget);
       await openProfile(tester);
       await settleUi(tester);
       await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
@@ -190,7 +190,7 @@ void main() {
 
       await openNationalFocus(tester);
       await settleUi(tester);
-      await tester.tap(find.text('全部确认（2）'));
+      await tester.tap(find.text('确认（2）'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 10));
       await settleUi(tester);
@@ -259,7 +259,7 @@ void main() {
 
       await openNationalFocus(tester);
       await settleUi(tester);
-      await tester.tap(find.text('全部确认（1）'));
+      await tester.tap(find.text('确认（1）'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 10));
       await settleUi(tester);
@@ -308,7 +308,7 @@ void main() {
 
       await openNationalFocus(tester);
       await settleUi(tester);
-      await tester.tap(find.text('全部确认（1）'));
+      await tester.tap(find.text('确认（1）'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 10));
       await settleUi(tester);
@@ -365,7 +365,7 @@ void main() {
 
       await openNationalFocus(tester);
       await settleUi(tester);
-      await tester.tap(find.text('全部确认（1）'));
+      await tester.tap(find.text('确认（1）'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 10));
       await settleUi(tester);

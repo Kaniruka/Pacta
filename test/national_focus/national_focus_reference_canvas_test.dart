@@ -69,10 +69,10 @@ void main() {
     await tester.pumpAndSettle();
 
     // 确认动作：窄窗下按钮可见、可点，并真的把待确认数清零。
-    expect(find.text('全部确认（1）'), findsOneWidget);
-    await tester.tap(find.text('全部确认（1）'));
+    expect(find.text('确认（1）'), findsOneWidget);
+    await tester.tap(find.text('确认（1）'));
     await tester.pumpAndSettle();
-    expect(find.text('全部确认（0）'), findsOneWidget);
+    expect(find.text('今日已确认'), findsOneWidget);
 
     // 次级入口：卡片库入口可达，库卡可进入「选择位置」状态。
     final libraryEntry = find.byKey(
@@ -85,16 +85,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('为「${libraryCard.name}」选择位置：点顶层或一个节点。'), findsOneWidget);
 
-    // 放置状态：视图菜单仍可打开；放置中卡片库入口禁用、不叠加弹层，
-    // 取消入口可达，取消后次级入口恢复可点。
-    await tester.tap(find.text('简洁视图'));
-    await tester.pumpAndSettle();
+    // 放置状态：视图切换与卡片库入口禁用，不叠加弹层；取消入口可达，
+    // 取消后次级入口恢复可点。
+    expect(
+      tester
+          .widget<IconButton>(
+            find.byKey(const ValueKey('national-focus-view-toggle')),
+          )
+          .onPressed,
+      isNull,
+      reason: '放置模式下不接受视图切换以外的结构改动',
+    );
     await tester.tap(libraryEntry);
     await tester.pumpAndSettle();
-    expect(find.text('详细视图'), findsNothing);
     expect(find.text('国策卡片库'), findsNothing);
     expect(
-      tester.widget<TextButton>(libraryEntry).onPressed,
+      tester.widget<IconButton>(libraryEntry).onPressed,
       isNull,
       reason: '放置模式下不接受结构改动，卡片库入口禁用',
     );
@@ -103,7 +109,7 @@ void main() {
     await tester.tap(cancel);
     await tester.pumpAndSettle();
     expect(
-      tester.widget<TextButton>(libraryEntry).onPressed,
+      tester.widget<IconButton>(libraryEntry).onPressed,
       isNotNull,
       reason: '取消放置后卡片库入口恢复可用',
     );

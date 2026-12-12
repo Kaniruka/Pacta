@@ -433,6 +433,72 @@ void main() {
     await unmountShell(tester);
   });
 
+  testWidgets('践行切换器浮在国策树画布之上，沉浸画布随开关收起', (tester) async {
+    useView(tester, const Size(360, 800));
+
+    await tester.pumpWidget(buildShell());
+    await pumpShell(tester);
+    await tester.tap(floatingDestination('践行'));
+    await pumpShell(tester, frames: 6);
+
+    expect(find.byType(NationalFocusTreePage), findsOneWidget);
+    final surface = find
+        .ancestor(
+          of: find.byKey(const ValueKey('national-focus-canvas')),
+          matching: find.byType(RawGestureDetector),
+        )
+        .first;
+    final canvasRect = tester.getRect(surface);
+    expect(canvasRect.top, 0, reason: '画布铺到视口上缘');
+    expect(canvasRect.height, 800, reason: '切换器是浮层，不占画布高度');
+
+    final switcher = find.byType(PracticeSwitcher);
+    expect(switcher, findsOneWidget);
+    expect(
+      tester.getRect(switcher).bottom,
+      greaterThan(canvasRect.top),
+      reason: '切换器叠在画布上，而不是单独占一行',
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey('national-focus-immersive-toggle')),
+    );
+    await pumpShell(tester, frames: 6);
+    final animatedOpacity = tester.widget<AnimatedOpacity>(
+      find.ancestor(of: switcher, matching: find.byType(AnimatedOpacity)),
+    );
+    expect(animatedOpacity.opacity, 0, reason: '沉浸画布同时收起切换器');
+    expect(
+      tester
+          .widget<IgnorePointer>(
+            find
+                .ancestor(of: switcher, matching: find.byType(IgnorePointer))
+                .first,
+          )
+          .ignoring,
+      isTrue,
+    );
+    expect(
+      find.byKey(const ValueKey('national-focus-immersive-restore')),
+      findsOneWidget,
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey('national-focus-immersive-restore')),
+    );
+    await pumpShell(tester, frames: 6);
+    expect(
+      tester
+          .widget<AnimatedOpacity>(
+            find.ancestor(of: switcher, matching: find.byType(AnimatedOpacity)),
+          )
+          .opacity,
+      1,
+    );
+
+    await unmountShell(tester);
+  });
+
   testWidgets('启动页为践行时，国策树视图顶部也显示待确认提醒', (tester) async {
     SharedPreferences.setMockInitialValues({
       'pacta.device.startup_destination.v1': 'practice',

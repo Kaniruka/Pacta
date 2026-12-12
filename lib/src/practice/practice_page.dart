@@ -3,13 +3,9 @@ import 'package:flutter/material.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
+import '../ui/practice_canvas_chrome.dart';
 
-/// 践行目的地：在 `国策树 ⇄ 专注链` 两个视图之间就地切换。
-///
-/// 切换器是目的地内部的一枚分段胶囊，不再各占一枚底栏入口；两页用
-/// [IndexedStack] 常驻，来回切换保留各自滚动位置与展开状态。选中视图由
-/// 外壳持有，启动告警因此也能直接把用户送到国策树。
-class PracticePage extends StatelessWidget {
+class PracticePage extends StatefulWidget {
   const PracticePage({
     super.key,
     required this.selected,
@@ -24,41 +20,56 @@ class PracticePage extends StatelessWidget {
   final Widget focusChain;
 
   @override
+  State<PracticePage> createState() => _PracticePageState();
+}
+
+class _PracticePageState extends State<PracticePage> {
+  /// 国策树的「沉浸画布」也收起这枚切换器：切换器是画布浮层的一部分，
+  /// 而不是独立占一行高度的页头。
+  final ValueNotifier<bool> _immersive = ValueNotifier<bool>(false);
+
+  @override
+  void dispose() {
+    _immersive.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              maxWidth: PactaSpacing.maxContentWidth,
-            ),
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                PactaSpacing.gutterFor(MediaQuery.sizeOf(context).width),
-                0,
-                PactaSpacing.gutterFor(MediaQuery.sizeOf(context).width),
-                0,
-              ),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: PracticeSwitcher(
-                  selected: selected,
-                  onSelected: onSelected,
+    final media = MediaQuery.of(context);
+    final gutter = PactaSpacing.gutterFor(media.size.width);
+    return PracticeCanvasChrome(
+      immersive: _immersive,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          IndexedStack(
+            key: const ValueKey('practice-views'),
+            index: widget.selected.index,
+            children: [widget.nationalFocus, widget.focusChain],
+          ),
+          Positioned(
+            top: media.padding.top + PactaSpacing.sm,
+            left: gutter,
+            child: ValueListenableBuilder<bool>(
+              valueListenable: _immersive,
+              builder: (context, immersive, child) => IgnorePointer(
+                ignoring: immersive,
+                child: AnimatedOpacity(
+                  opacity: immersive ? 0 : 1,
+                  duration: const Duration(milliseconds: 140),
+                  curve: Curves.easeOutCubic,
+                  child: child,
                 ),
               ),
+              child: PracticeSwitcher(
+                selected: widget.selected,
+                onSelected: widget.onSelected,
+              ),
             ),
           ),
-        ),
-        Expanded(
-          child: IndexedStack(
-            key: const ValueKey('practice-views'),
-            index: selected.index,
-            children: [nationalFocus, focusChain],
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -99,8 +110,10 @@ class PracticeSwitcher extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Material(
-      color: colors.surfaceContainerHighest,
-      borderRadius: BorderRadius.circular(PactaSpacing.pillRadius),
+      color: colors.surfaceContainerHigh,
+      elevation: 2,
+      shadowColor: colors.shadow,
+      shape: StadiumBorder(side: BorderSide(color: colors.outlineVariant)),
       clipBehavior: Clip.antiAlias,
       child: Padding(
         padding: const EdgeInsets.all(2),

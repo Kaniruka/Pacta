@@ -22,80 +22,111 @@ class NationalFocusFailureTreePage extends StatelessWidget {
     final textScaler = MediaQuery.textScalerOf(context);
     final nodeHeight = _historyNodeHeight(context);
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('当时树（只读）'),
-        // 只读页的全部静态说明收进顶栏这一枚 ⓘ：正文只留这份快照的数据，
-        // 不再用一段免责文字占住首屏。
-        actions: const [_FailureTreeInfoButton()],
-      ),
+      // 二级冻结树是全幅画布页：不再用实心 AppBar 占住上缘，返回与说明
+      // 收成两枚 46dp 悬浮圆钮，画面本身铺到屏幕边缘。
       body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 800),
-            child: ListView(
-              padding: PactaSpacing.pageInsets(context, top: PactaSpacing.sm),
-              children: [
-                Text(
-                  '检查点时的完整树快照',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '$checkpointLabel（${failure.cause.label}）',
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-                const SizedBox(height: 12),
-                if (index.roots.isEmpty)
-                  const NationalFocusTreeMessage(
-                    icon: Icons.account_tree_outlined,
-                    title: '当时树没有节点',
-                    message: '这份快照里没有位于树中的节点。',
-                  )
-                else
-                  NationalFocusTreeCanvas(
-                    treeWidth: _historyForestWidth(
-                      index,
-                      _historyNodeWidth,
-                      textScaler,
-                    ),
-                    treeHeight: _historyForestHeight(
-                      index,
-                      nodeHeight,
-                      textScaler,
-                    ),
-                    fitViewportToContent: true,
-                    // 与实时树一致：多根森林横向并排，初始按整树适应视口展示，
-                    // 再由用户按需捏合放大或拖动画布查看细节。
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        for (
-                          var position = 0;
-                          position < index.roots.length;
-                          position++
-                        )
-                          _buildBranch(
-                            context: context,
-                            node: index.roots[position],
-                            path: '${position + 1}',
-                            index: index,
-                            nodeHeight: nodeHeight,
-                            textScaler: textScaler,
-                          ),
-                      ],
-                    ),
+        bottom: false,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 800),
+                child: ListView(
+                  padding: PactaSpacing.pageInsets(
+                    context,
+                    // 顶部为悬浮圆钮与标题胶囊让出一条高度。
+                    top: 64,
+                    bottom: PactaSpacing.xl,
                   ),
-                if (index.library.isNotEmpty) ...[
-                  const SizedBox(height: 20),
-                  _HistoricalLibrarySection(
-                    cards: index.library,
-                    onOpen: (card) => _openNode(context, card, index),
-                  ),
-                ],
-              ],
+                  children: [
+                    Text(
+                      '检查点时的完整树快照',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '$checkpointLabel（${failure.cause.label}）',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: 12),
+                    if (index.roots.isEmpty)
+                      const NationalFocusTreeMessage(
+                        icon: Icons.account_tree_outlined,
+                        title: '当时树没有节点',
+                        message: '这份快照里没有位于树中的节点。',
+                      )
+                    else
+                      NationalFocusTreeCanvas(
+                        treeWidth: _historyForestWidth(
+                          index,
+                          _historyNodeWidth,
+                          textScaler,
+                        ),
+                        treeHeight: _historyForestHeight(
+                          index,
+                          nodeHeight,
+                          textScaler,
+                        ),
+                        fitViewportToContent: true,
+                        // 与实时树一致：多根森林横向并排，初始按整树适应视口展示，
+                        // 再由用户按需捏合放大或拖动画布查看细节。
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            for (
+                              var position = 0;
+                              position < index.roots.length;
+                              position++
+                            )
+                              _buildBranch(
+                                context: context,
+                                node: index.roots[position],
+                                path: '${position + 1}',
+                                index: index,
+                                nodeHeight: nodeHeight,
+                                textScaler: textScaler,
+                              ),
+                          ],
+                        ),
+                      ),
+                    if (index.library.isNotEmpty) ...[
+                      const SizedBox(height: 20),
+                      _HistoricalLibrarySection(
+                        cards: index.library,
+                        onOpen: (card) => _openNode(context, card, index),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ),
-          ),
+            Positioned(
+              top: PactaSpacing.xs,
+              left: PactaSpacing.sm,
+              child: _FailureTreeCircleButton(
+                key: const ValueKey('national-focus-failure-tree-back'),
+                tooltip: '返回',
+                icon: Icons.arrow_back,
+                onPressed: () => Navigator.of(context).maybePop(),
+              ),
+            ),
+            Positioned(
+              top: PactaSpacing.sm,
+              left: 64,
+              right: 64,
+              child: _CanvasTitlePill(
+                text: '当时树（只读）',
+                description: checkpointLabel,
+              ),
+            ),
+            const Positioned(
+              top: PactaSpacing.xs,
+              right: PactaSpacing.sm,
+              child: _FailureTreeInfoButton(),
+            ),
+          ],
         ),
       ),
     );
@@ -325,7 +356,7 @@ class NationalFocusFailureTreePage extends StatelessWidget {
   }
 }
 
-/// 只读历史树的唯一说明入口：顶栏 ⓘ，点按与悬停都弹同一条说明。
+/// 二级画布页的唯一说明入口：悬浮圆钮，点按与悬停都弹同一条说明。
 class _FailureTreeInfoButton extends StatefulWidget {
   const _FailureTreeInfoButton();
 
@@ -337,25 +368,105 @@ class _FailureTreeInfoButtonState extends State<_FailureTreeInfoButton> {
   final _tooltipKey = GlobalKey<TooltipState>();
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(right: PactaSpacing.sm),
-    child: Semantics(
-      label: '当时树说明',
-      button: true,
-      child: Tooltip(
-        key: _tooltipKey,
-        triggerMode: TooltipTriggerMode.tap,
-        message:
-            '点按节点查看当时状态与冻结要求；快照固定在检查点，此页只读，'
-            '不能恢复、改写或用当前规则重算当时节点。',
-        child: IconButton(
-          key: const ValueKey('national-focus-failure-tree-info'),
-          onPressed: () => _tooltipKey.currentState?.ensureTooltipVisible(),
-          icon: const Icon(Icons.info_outline, size: PactaIconSizes.md),
-        ),
+  Widget build(BuildContext context) => Semantics(
+    label: '当时树说明',
+    button: true,
+    child: Tooltip(
+      key: _tooltipKey,
+      triggerMode: TooltipTriggerMode.tap,
+      message:
+          '点按节点查看当时状态与冻结要求；快照固定在检查点，此页只读，'
+          '不能恢复、改写或用当前规则重算当时节点。',
+      child: _FailureTreeCircleButton(
+        key: const ValueKey('national-focus-failure-tree-info'),
+        tooltip: null,
+        icon: Icons.info_outline,
+        onPressed: () => _tooltipKey.currentState?.ensureTooltipVisible(),
       ),
     ),
   );
+}
+
+/// 全幅画布二级页的悬浮圆钮：46dp 视觉直径、48dp 命中区。
+class _FailureTreeCircleButton extends StatelessWidget {
+  const _FailureTreeCircleButton({
+    super.key,
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  final String? tooltip;
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final button = IconButton(
+      tooltip: tooltip,
+      constraints: const BoxConstraints.tightFor(width: 46, height: 46),
+      padding: EdgeInsets.zero,
+      onPressed: onPressed,
+      icon: Icon(icon, size: PactaIconSizes.md, color: colors.onSurface),
+    );
+    return Material(
+      color: colors.surfaceContainerHigh,
+      elevation: 2,
+      shadowColor: colors.shadow,
+      shape: CircleBorder(side: BorderSide(color: colors.outlineVariant)),
+      clipBehavior: Clip.antiAlias,
+      child: button,
+    );
+  }
+}
+
+/// 顶栏悬浮标题胶囊：在无 AppBar 的只读画布上仍能一眼读到页面身份。
+class _CanvasTitlePill extends StatelessWidget {
+  const _CanvasTitlePill({required this.text, this.description});
+
+  final String text;
+  final String? description;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Material(
+      color: colors.surfaceContainerHigh,
+      elevation: 2,
+      shadowColor: colors.shadow,
+      shape: StadiumBorder(side: BorderSide(color: colors.outlineVariant)),
+      clipBehavior: Clip.antiAlias,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 46),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleSmall,
+              ),
+              if (description != null)
+                Text(
+                  description!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 const _historyNodeWidth = 228.0;
