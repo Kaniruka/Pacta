@@ -15,6 +15,29 @@ String encodeNationalFocusTreeSnapshot({
   required List<Map<String, Object?>> groups,
 }) => jsonEncode({'cards': cards, 'groups': groups});
 
+/// 冻结树快照里出现过的全部卡片 id（含当时在卡片库的节点）。
+///
+/// 只读 `{"cards": [...], "groups": [...]}` 的 `cards` 结构，不改写快照。
+/// 结构不是 v5 对象时抛出 [StateError]：历史引用可能由此丢失，调用方应
+/// 放弃删除而不是冒删错卡的风险。
+Set<String> decodeNationalFocusSnapshotCardIds(String raw) {
+  Object? decoded;
+  try {
+    decoded = jsonDecode(raw);
+  } on FormatException {
+    throw StateError('国策历史快照格式无效；为保护历史记录，无法删除这批失败记录。');
+  }
+  final cards = decoded is Map<String, dynamic> ? decoded['cards'] : null;
+  if (cards is! List<dynamic>) {
+    throw StateError('国策历史快照格式无效；为保护历史记录，无法删除这批失败记录。');
+  }
+  return {
+    for (final entry in cards)
+      if (entry is Map<String, dynamic> && entry['id'] is String)
+        entry['id'] as String,
+  };
+}
+
 /// 快照里的国策组结构（只冻结结构，不冻结任何统计）。
 List<NationalFocusGroup> decodeNationalFocusSnapshotGroups(Object? raw) {
   if (raw is! List) return const [];

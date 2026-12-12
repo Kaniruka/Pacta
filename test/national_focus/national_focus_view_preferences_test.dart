@@ -60,28 +60,26 @@ void main() {
 
   testWidgets('详细视图跨页面重建恢复并按本机用户隔离', (tester) async {
     await pumpPage(tester, 'user-a');
-    expect(find.text('简洁视图'), findsOneWidget);
+    expect(find.byTooltip('切到详细视图'), findsOneWidget);
 
-    await tester.tap(find.text('简洁视图'));
+    await tester.tap(find.byKey(const ValueKey('national-focus-view-toggle')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('详细视图').last);
-    await tester.pumpAndSettle();
-    expect(find.text('详细视图'), findsOneWidget);
+    expect(find.byTooltip('切到简洁视图'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
     await pumpPage(tester, 'user-a');
-    expect(find.text('详细视图'), findsOneWidget);
+    expect(find.byTooltip('切到简洁视图'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
     await pumpPage(tester, 'user-b');
-    expect(find.text('简洁视图'), findsOneWidget);
+    expect(find.byTooltip('切到详细视图'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
     await pumpPage(tester, 'user-a');
-    expect(find.text('详细视图'), findsOneWidget);
+    expect(find.byTooltip('切到简洁视图'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });
@@ -108,13 +106,13 @@ void main() {
       brightness: Brightness.dark,
     );
     expect(tester.takeException(), isNull);
-    expect(find.text('简洁视图'), findsOneWidget);
+    expect(find.byTooltip('切到详细视图'), findsOneWidget);
     expect(find.text('视图偏好读取失败，暂用简洁视图。'), findsOneWidget);
     expect(find.text('重试读取'), findsOneWidget);
 
     await tester.tap(find.text('重试读取'));
     await tester.pumpAndSettle();
-    expect(find.text('详细视图'), findsOneWidget);
+    expect(find.byTooltip('切到简洁视图'), findsOneWidget);
     expect(find.text('视图偏好读取失败，暂用简洁视图。'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
@@ -132,9 +130,7 @@ void main() {
     );
 
     await pumpPage(tester, 'user-a', viewPreferences: viewPreferences);
-    await tester.tap(find.text('简洁视图'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('详细视图').last);
+    await tester.tap(find.byKey(const ValueKey('national-focus-view-toggle')));
     await tester.pumpAndSettle();
     expect(find.text('视图偏好未保存，请重试。'), findsOneWidget);
     expect(find.text('重试保存'), findsOneWidget);
@@ -142,25 +138,23 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
     await pumpPage(tester, 'user-a', viewPreferences: viewPreferences);
-    expect(find.text('简洁视图'), findsOneWidget);
+    expect(find.byTooltip('切到详细视图'), findsOneWidget);
 
     failingPreferences.failNextWrite();
-    await tester.tap(find.text('简洁视图'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('详细视图').last);
+    await tester.tap(find.byKey(const ValueKey('national-focus-view-toggle')));
     await tester.pumpAndSettle();
     expect(find.text('视图偏好未保存，请重试。'), findsOneWidget);
     expect(find.text('重试保存'), findsOneWidget);
 
     await tester.tap(find.text('重试保存'));
     await tester.pumpAndSettle();
-    expect(find.text('详细视图'), findsOneWidget);
+    expect(find.byTooltip('切到简洁视图'), findsOneWidget);
     expect(find.text('视图偏好未保存，请重试。'), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
     await pumpPage(tester, 'user-a', viewPreferences: viewPreferences);
-    expect(find.text('详细视图'), findsOneWidget);
+    expect(find.byTooltip('切到简洁视图'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });
@@ -201,7 +195,7 @@ void main() {
     expect(afterDownload.payload, beforeUpload.payload);
 
     await pumpPage(tester, 'user-a');
-    expect(find.text('简洁视图'), findsOneWidget);
+    expect(find.byTooltip('切到详细视图'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
     expect(await viewPreferences.load('user-a'), isFalse);
@@ -224,13 +218,13 @@ void main() {
     );
     await pumpPage(tester, 'user-a', viewPreferences: delayedStore);
     await pumpPage(tester, 'user-b', viewPreferences: delayedStore);
-    expect(find.text('简洁视图'), findsOneWidget);
+    expect(find.byTooltip('切到详细视图'), findsOneWidget);
     delayedRead.complete(preferences);
     await tester.pumpAndSettle();
-    expect(find.text('简洁视图'), findsOneWidget);
+    expect(find.byTooltip('切到详细视图'), findsOneWidget);
     expect(find.text('正在更新视图…'), findsNothing);
     await pumpPage(tester, 'user-a', viewPreferences: delayedStore);
-    expect(find.text('详细视图'), findsOneWidget);
+    expect(find.byTooltip('切到简洁视图'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });
@@ -241,13 +235,13 @@ void main() {
     await viewPreferences.save('user-b', false);
 
     await pumpPage(tester, 'user-a', viewPreferences: viewPreferences);
-    expect(find.text('详细视图'), findsOneWidget);
+    expect(find.byTooltip('切到简洁视图'), findsOneWidget);
 
     await pumpPage(tester, 'user-b', viewPreferences: viewPreferences);
-    expect(find.text('简洁视图'), findsOneWidget);
+    expect(find.byTooltip('切到详细视图'), findsOneWidget);
 
     await pumpPage(tester, 'user-a', viewPreferences: viewPreferences);
-    expect(find.text('详细视图'), findsOneWidget);
+    expect(find.byTooltip('切到简洁视图'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });

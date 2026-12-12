@@ -91,7 +91,7 @@ void main() {
     await moveToPending();
     await pumpPage(tester);
 
-    await tester.tap(find.text('全部确认（2）'));
+    await tester.tap(find.text('确认（2）'));
     await settleUi(tester);
     expect(confirmed, 1);
     expect(
@@ -132,7 +132,7 @@ void main() {
     await moveToPending();
     await pumpPage(tester);
 
-    await tester.tap(find.text('全部确认（2）'));
+    await tester.tap(find.text('确认（2）'));
     await settleUi(tester);
     expect(find.text('确认今日继续有效？'), findsOneWidget);
     await tester.tap(find.text('确认'));
@@ -157,7 +157,7 @@ void main() {
     await moveToPending();
     await pumpPage(tester);
 
-    await tester.tap(find.text('全部确认（3）'));
+    await tester.tap(find.text('确认（3）'));
     await settleUi(tester);
     await tester.tap(find.text('确认'));
     await settleUi(tester);

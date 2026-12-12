@@ -165,6 +165,9 @@ class UnavailableNationalFocusRepository implements NationalFocusRepository {
   Future<void> markFailureReviewed({required String batchId}) => _unavailable();
 
   @override
+  Future<void> deleteFailureBatch({required String batchId}) => _unavailable();
+
+  @override
   Future<void> dispose() async {}
 
   Future<T> _unavailable<T>() async {
