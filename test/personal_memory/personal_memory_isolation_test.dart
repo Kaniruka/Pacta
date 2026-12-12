@@ -68,7 +68,7 @@ void main() {
     final tables = (captured.payload['tables'] as Map<String, dynamic>).keys;
     expect(tables, isNot(contains('personal_memory')));
     expect(tables, isNot(contains('local_personal_memory')));
-    expect(tables, hasLength(20));
+    expect(tables, hasLength(22));
 
     // 云端恢复清空本机业务表：个人记忆缓存保持原样。
     final uploaded = await snapshot.captureLocalState();

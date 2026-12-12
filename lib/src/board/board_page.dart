@@ -4,12 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/app_providers.dart';
-import '../focus/focus_clock_review_page.dart';
-import '../focus/focus_models.dart';
 import '../focus/focus_repository.dart';
-import '../national_focus/national_focus_models.dart';
 import '../national_focus/national_focus_repository.dart';
-import '../national_focus/national_focus_tree_page.dart';
 import '../profile/profile_repository.dart';
 import '../schedules/schedule_repository.dart';
 import '../tasks/task_models.dart';
@@ -21,133 +17,41 @@ import '../ui/pacta_hold_action_reorder.dart';
 import '../ui/pacta_page_header.dart';
 import 'board_calendar_controller.dart';
 import 'board_pinned_goal_actions.dart';
+import 'board_review_prompts.dart';
 import 'focus_national_calendar_card.dart';
-
-class _FocusClockReviewPrompt extends StatelessWidget {
-  const _FocusClockReviewPrompt({
-    required this.repository,
-    this.displayTimeZoneId,
-  });
-
-  final FocusRepository repository;
-  final String? displayTimeZoneId;
-
-  @override
-  Widget build(BuildContext context) {
-    return StreamBuilder<List<FocusClockReviewCase>>(
-      stream: repository.watchClockReviewCases(),
-      builder: (context, snapshot) {
-        final cases = snapshot.data ?? const <FocusClockReviewCase>[];
-        if (cases.isEmpty) return const SizedBox.shrink();
-        final deferredCount = cases.where((item) => item.isDeferred).length;
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Card(
-            color: Theme.of(context).colorScheme.tertiaryContainer,
-            child: ListTile(
-              leading: const Icon(
-                Icons.schedule_outlined,
-                size: PactaIconSizes.md,
-              ),
-              title: Text('${cases.length} 段专注时间待核对'),
-              subtitle: Text(
-                deferredCount == 0
-                    ? '时钟变化后的区间保留待核对，不会直接判为失败。'
-                    : '$deferredCount 段已暂缓；可靠时间仍可继续使用。',
-              ),
-              trailing: const Icon(
-                Icons.chevron_right,
-                size: PactaIconSizes.compact,
-              ),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => FocusClockReviewPage(
-                    repository: repository,
-                    displayTimeZoneId: displayTimeZoneId,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// Ticket 11：看板对未回顾失败记录的提示入口。
-///
-/// 提示只负责把用户带到国策树里的失败记录页（10 号已有的入口），
-/// 标记回顾不会介入专注、预约或结算。
-class _FailureReviewPrompt extends StatelessWidget {
-  const _FailureReviewPrompt({
-    required this.repository,
-    required this.displayTimeZoneId,
-    required this.checkpointTimeZoneId,
-  });
-
-  final NationalFocusRepository repository;
-  final String displayTimeZoneId;
-  final String checkpointTimeZoneId;
-
-  @override
-  Widget build(BuildContext context) {
-    return StreamBuilder<List<NationalFocusFailure>>(
-      stream: repository.watchFailures(),
-      builder: (context, snapshot) {
-        final pendingBatches = <String>{
-          for (final failure in snapshot.data ?? const <NationalFocusFailure>[])
-            if (failure.needsReflection) failure.batchId,
-        };
-        if (pendingBatches.isEmpty) return const SizedBox.shrink();
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Card(
-            color: Theme.of(context).colorScheme.tertiaryContainer,
-            child: ListTile(
-              key: const ValueKey('board-failure-review-hint'),
-              leading: const Icon(
-                Icons.history_toggle_off,
-                size: PactaIconSizes.md,
-              ),
-              title: Text('${pendingBatches.length} 组国策失败待回顾'),
-              subtitle: const Text('稍后再看也可以；回顾只做标记，不改动当时的失败结果。'),
-              trailing: const Icon(
-                Icons.chevron_right,
-                size: PactaIconSizes.compact,
-              ),
-              // 直达 10 号已有的失败记录页，而不是只切换主导航；
-              // 完整回顾仍在那一页里进入冻结树二级页。
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => NationalFocusFailureHistoryPage(
-                    repository: repository,
-                    displayTimeZoneId: displayTimeZoneId,
-                    accountCheckpointTimeZoneId: checkpointTimeZoneId,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
 
 class BoardPage extends ConsumerStatefulWidget {
   const BoardPage({
     super.key,
     required this.onOpenNationalFocus,
-    required this.onOpenPlan,
+    this.onOpenPlan,
     this.onOpenPlanDay,
+    this.embedded = false,
+    this.readOnly = false,
+    this.bottomPadding = PactaSpacing.xl + PactaSpacing.xs,
   });
 
   final VoidCallback onOpenNationalFocus;
-  final VoidCallback onOpenPlan;
+
+  /// 去计划页管理目标与置顶顺序；为空时不渲染任何计划管理入口。
+  final VoidCallback? onOpenPlan;
 
   /// 「有效专注 / 当日安排」下钻：带所选日期直达计划日历。
   final ValueChanged<DateTime>? onOpenPlanDay;
+
+  /// 嵌入 `数据` 目的地时的占位排版：标题改为「数据」，不再重复页头动作。
+  ///
+  /// T05 会用完整的只读分析页替换这层组合；在此之前整块沿用看板的投影
+  /// 与卡片，避免两套分析口径。
+  final bool embedded;
+
+  /// 只读组合：`数据` 目的地只保留分析面（KPI、热力月历与日期详情），
+  /// 不渲染置顶目标区块、重排/取消置顶与「管理」等操作入口。看板投影
+  /// 本身仍然只读，这里收掉的是会写 `local_goals.sort_order` 的交互。
+  final bool readOnly;
+
+  /// 可滚动正文的底部留白：移动端由外壳补上悬浮胶囊的高度。
+  final double bottomPadding;
 
   @override
   ConsumerState<BoardPage> createState() => _BoardPageState();
@@ -220,12 +124,20 @@ class _BoardPageState extends ConsumerState<BoardPage> {
       nationalFocusRepository: nationalFocusRepository,
       scheduleRepository: scheduleRepository,
     );
-    return _BoardContent(
-      controller: controller,
-      onOpenNationalFocus: widget.onOpenNationalFocus,
-      onOpenPlan: widget.onOpenPlan,
-      onOpenPlanDay: widget.onOpenPlanDay,
-      onRetryProjection: _retryProjection,
+    // 投影是异步流：目标、卡片与月份晚于首帧到达时，置顶摘要与两栏布局
+    // 必须跟着重建，而不是等某个外层页面碰巧重建才出现。
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => _BoardContent(
+        controller: controller,
+        onOpenNationalFocus: widget.onOpenNationalFocus,
+        onOpenPlan: widget.onOpenPlan,
+        onOpenPlanDay: widget.onOpenPlanDay,
+        onRetryProjection: _retryProjection,
+        embedded: widget.embedded,
+        readOnly: widget.readOnly,
+        bottomPadding: widget.bottomPadding,
+      ),
     );
   }
 }
@@ -237,13 +149,19 @@ class _BoardContent extends StatelessWidget {
     required this.onOpenPlan,
     required this.onOpenPlanDay,
     required this.onRetryProjection,
+    required this.embedded,
+    required this.readOnly,
+    required this.bottomPadding,
   });
 
   final BoardCalendarController controller;
   final VoidCallback onOpenNationalFocus;
-  final VoidCallback onOpenPlan;
+  final VoidCallback? onOpenPlan;
   final ValueChanged<DateTime>? onOpenPlanDay;
   final VoidCallback onRetryProjection;
+  final bool embedded;
+  final bool readOnly;
+  final double bottomPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -257,18 +175,27 @@ class _BoardContent extends StatelessWidget {
               AccountTimeZones.defaultNationalFocusTimeZoneId
         : AccountTimeZones.defaultNationalFocusTimeZoneId;
     final gutter = PactaSpacing.gutterFor(MediaQuery.sizeOf(context).width);
+    // 嵌入 `数据` 时沿用同一块投影，但不重复看板的行动入口与提示卡：
+    // 标题换成「数据」，尾部不再挂「打开计划」，回顾提示归启动目的地。
     final header = PactaPageHeader(
-      title: '看板',
-      trailing: TextButton.icon(
-        onPressed: onOpenPlan,
-        icon: const Icon(Icons.event_note_outlined, size: PactaIconSizes.sm),
-        label: const Text('打开计划'),
-      ),
+      title: embedded ? '数据' : '看板',
+      trailing: embedded || onOpenPlan == null
+          ? null
+          : TextButton.icon(
+              onPressed: onOpenPlan,
+              icon: const Icon(
+                Icons.event_note_outlined,
+                size: PactaIconSizes.sm,
+              ),
+              label: const Text('打开计划'),
+            ),
     );
     // 宽屏左栏的置顶摘要：没有置顶、也没有读取失败时，整块「置顶目标」
     // 标题、「管理」入口与空卡片都不存在，融合卡直接贴着页头。单栏不用
-    // 这个区块——置顶目标并进了融合卡顶槽的胶囊切换。
-    final showPinnedSection = pinned.isNotEmpty || state.goalsFailed;
+    // 这个区块——置顶目标并进了融合卡顶槽的胶囊切换。只读组合（`数据`）
+    // 不渲染任何置顶操作入口。
+    final showPinnedSection =
+        !readOnly && (pinned.isNotEmpty || state.goalsFailed);
     final pinnedSection = showPinnedSection
         ? _PinnedGoalSummarySection(
             repository: controller.taskRepository,
@@ -279,21 +206,24 @@ class _BoardContent extends StatelessWidget {
           )
         : null;
     // 两个回顾提示在有内容时自带 bottom: 8 的间距、无内容时是零高度；
-    // 外面不再套固定 SizedBox，避免顶部凭空多出 16dp 死空间。
-    final prompts = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _FocusClockReviewPrompt(
-          repository: controller.focusRepository,
-          displayTimeZoneId: displayTimeZoneId,
-        ),
-        _FailureReviewPrompt(
-          repository: controller.nationalFocusRepository,
-          displayTimeZoneId: displayTimeZoneId,
-          checkpointTimeZoneId: checkpointTimeZoneId,
-        ),
-      ],
-    );
+    // 外面不再套固定 SizedBox，避免顶部凭空多出 16dp 死空间。嵌入 `数据`
+    // 时它们由启动目的地承接，这里不再重复。
+    final prompts = embedded
+        ? const SizedBox.shrink()
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              PactaFocusClockReviewPrompt(
+                repository: controller.focusRepository,
+                displayTimeZoneId: displayTimeZoneId,
+              ),
+              PactaFailureReviewPrompt(
+                repository: controller.nationalFocusRepository,
+                displayTimeZoneId: displayTimeZoneId,
+                checkpointTimeZoneId: checkpointTimeZoneId,
+              ),
+            ],
+          );
     return LayoutBuilder(
       builder: (context, constraints) {
         final twoColumn =
@@ -307,14 +237,20 @@ class _BoardContent extends StatelessWidget {
         // 仍高居首屏；宽屏：左栏保留独立置顶摘要，右栏融合卡不重复渲染。
         final fusedCard = FocusNationalCalendarCard(
           controller: controller,
-          showPinnedSlot: !twoColumn,
+          showPinnedSlot: !twoColumn && !readOnly,
+          allowPinnedGoalActions: !readOnly,
           onOpenNationalFocus: onOpenNationalFocus,
           onRetryProjection: onRetryProjection,
           onOpenPlan: onOpenPlan,
           onOpenPlanDay: onOpenPlanDay,
         );
         return ListView(
-          padding: EdgeInsets.fromLTRB(gutter, PactaSpacing.lg, gutter, 28),
+          padding: EdgeInsets.fromLTRB(
+            gutter,
+            PactaSpacing.lg,
+            gutter,
+            bottomPadding,
+          ),
           children: [
             // 页头横跨整个目的地宽度：宽屏两栏时尾部操作仍在页面右缘，
             // 与计划/专注链/国策/我的保持同一条标题行。
@@ -398,7 +334,9 @@ class _PinnedGoalSummarySection extends StatelessWidget {
 
   final TaskRepository repository;
   final List<Goal> goals;
-  final VoidCallback onOpenPlan;
+
+  /// 去计划页管理；为空时连「管理」入口都不渲染。
+  final VoidCallback? onOpenPlan;
 
   /// 目标列表读取失败时不能渲染成"还没有置顶目标"。
   final bool failed;
@@ -439,7 +377,8 @@ class _PinnedGoalSummarySection extends StatelessWidget {
         Row(
           children: [
             Expanded(child: Text('置顶目标', style: theme.textTheme.titleMedium)),
-            TextButton(onPressed: onOpenPlan, child: const Text('管理')),
+            if (onOpenPlan case final open?)
+              TextButton(onPressed: open, child: const Text('管理')),
           ],
         ),
         if (failed)

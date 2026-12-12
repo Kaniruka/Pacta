@@ -2,12 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../app/app_providers.dart';
 import '../focus/effective_duration_text.dart';
-import '../focus/focus_flow_helpers.dart';
-import '../focus/focus_models.dart';
-import '../focus/focus_session_pages.dart';
-import '../focus/focus_setup_dialog.dart';
 import '../tasks/task_models.dart';
 import '../tasks/task_repository.dart';
 import '../theme/pacta_fonts.dart';
@@ -17,7 +12,9 @@ import '../theme/pacta_surfaces.dart';
 import '../ui/pacta_check_circle.dart';
 import '../ui/pacta_date_format.dart';
 import '../ui/pacta_hold_action_reorder.dart';
+import '../ui/pacta_keyboard_dismissal.dart';
 import '../ui/pacta_time_picker.dart';
+import 'start_task_focus.dart';
 
 /// 未完成任务行的圆角：拖拽代理、按住水波纹与空态起手行共用同一个 12dp。
 const double _taskRowRadius = 12;
@@ -28,15 +25,12 @@ const double _taskRowRadius = 12;
 /// 阴影会从透明区域透出来，在目标卡上留下孤立暗块。
 Color _taskProxyBaseColor(BuildContext context) {
   final theme = Theme.of(context);
-  // cardTheme 是卡片底色的唯一来源；宿主没注入主题扩展时按亮度取同一份
-  // 语义令牌，绝不让断言把组件树打穿。
   final base = theme.cardTheme.color ?? PactaSurfaces.cardFor(theme.brightness);
   return base.withValues(alpha: 1);
 }
 
-/// 浮起后的代理底色：卡片实底上叠一档 surfaceContainerHigh 的抬升色调。
-///
-/// 结果强制 alpha = 1：动画 t = 0..1 全程都是不透明填充，不会有透明穿透。
+/// 浮起后的代理底色：卡片实底上叠一档 surfaceContainerHigh 的抬升色调，
+/// 并强制 alpha = 1：动画全程都是不透明填充，不会有透明穿透。
 Color _taskProxyLiftColor(BuildContext context, Color base) {
   final tint = Theme.of(context).colorScheme.surfaceContainerHigh;
   return Color.alphaBlend(
@@ -178,8 +172,6 @@ class GoalCardState extends State<GoalCard> {
     final allCompletedHidden =
         widget.hideCompletedTasks && goal.tasks.isNotEmpty && openTasks.isEmpty;
     // 是否有可展开的内容：决定头部下边距，收起态上下边距因此严格对称。
-    // 底部「显示/隐藏已完成」按钮移除后，展开区只由空态行、全隐藏提示、
-    // 未完成任务列表与已完成任务行构成，收起态的 16/16 对称因此恒成立。
     final hasExpandedContent =
         goal.tasks.isEmpty ||
         allCompletedHidden ||
@@ -441,87 +433,6 @@ class TaskTile extends ConsumerWidget {
   }
 }
 
-/// 开始专注的唯一起点：任务行右侧按钮与任务长按菜单共用同一条路径。
-///
-/// 已有活动预约/进行中的专注优先交接，其次才打开新的专注设置；
-/// 这里不写任务完成状态，专注结束仍由 09/11 的结算逻辑处理。
-Future<void> startFocusForTask({
-  required BuildContext context,
-  required WidgetRef ref,
-  required TaskRepository repository,
-  required Task task,
-}) async {
-  final focusRepository = ref.read(focusRepositoryProvider);
-  final activeAppointment = await focusRepository.getActiveAppointment();
-  if (!context.mounted) return;
-  if (activeAppointment != null) {
-    final goals = await repository.getGoals(includeDeleted: true);
-    if (!context.mounted) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => AppointmentPreparationPage(
-          appointment: activeAppointment,
-          taskTitle: findTaskTitle(goals, activeAppointment.taskId) ?? '原预约任务',
-        ),
-      ),
-    );
-    return;
-  }
-  final activeSession = await focusRepository.getActiveSession();
-  if (!context.mounted) return;
-  if (activeSession != null) {
-    final goals = await repository.getGoals(includeDeleted: true);
-    if (!context.mounted) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => FocusSessionPage(
-          session: activeSession,
-          taskTitle: findTaskTitle(goals, activeSession.taskId) ?? '原任务',
-        ),
-      ),
-    );
-    return;
-  }
-  final mode = await focusRepository.getLastMode();
-  if (!context.mounted) return;
-  final result = await showDialog<Object>(
-    context: context,
-    builder: (_) => FocusSetupDialog(
-      task: task,
-      initialMode: initialFocusModeFor(task.classification, mode),
-    ),
-  );
-  if (result is FocusSession && context.mounted) {
-    var taskTitle = task.title;
-    if (result.taskId != task.id) {
-      final goals = await repository.getGoals(includeDeleted: true);
-      if (!context.mounted) return;
-      taskTitle = findTaskTitle(goals, result.taskId) ?? '原任务';
-    }
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => FocusSessionPage(session: result, taskTitle: taskTitle),
-      ),
-    );
-  }
-  if (result is AppointmentPreparation && context.mounted) {
-    var taskTitle = task.title;
-    if (result.taskId != task.id) {
-      final goals = await repository.getGoals(includeDeleted: true);
-      if (!context.mounted) return;
-      taskTitle = findTaskTitle(goals, result.taskId) ?? '原任务';
-    }
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => AppointmentPreparationPage(
-          appointment: result,
-          taskTitle: taskTitle,
-        ),
-      ),
-    );
-  }
-}
-
 /// 删除目标的确认框：长按菜单与既有入口共用同一段文案与墓碑语义。
 Future<void> confirmDeleteGoal(
   BuildContext context,
@@ -579,23 +490,20 @@ Future<void> confirmDeleteTask(
   if (confirmed == true) await repository.deleteTask(task.id);
 }
 
-Future<GoalDraft?> showGoalDialog(BuildContext context, {Goal? initial}) {
-  return showDialog<GoalDraft>(
-    context: context,
-    builder: (_) => _GoalDialog(initial: initial),
-  );
-}
+Future<GoalDraft?> showGoalDialog(BuildContext context, {Goal? initial}) =>
+    showDialog<GoalDraft>(
+      context: context,
+      builder: (_) => _GoalDialog(initial: initial),
+    );
 
 Future<TaskDraft?> showTaskDialog(
   BuildContext context, {
   Goal? goal,
   Task? task,
-}) {
-  return showDialog<TaskDraft>(
-    context: context,
-    builder: (_) => _TaskDialog(goal: goal, initial: task),
-  );
-}
+}) => showDialog<TaskDraft>(
+  context: context,
+  builder: (_) => _TaskDialog(goal: goal, initial: task),
+);
 
 final _descriptionInputFormatters = <TextInputFormatter>[
   FilteringTextInputFormatter.deny(
@@ -660,33 +568,36 @@ class _GoalDialogState extends State<_GoalDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: Text(widget.initial == null ? '新建目标' : '编辑目标'),
-    content: SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            controller: _title,
-            autofocus: true,
-            decoration: const InputDecoration(labelText: '目标名称'),
-          ),
-          const SizedBox(height: 12),
-          DescriptionField(controller: _description),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<TaskClassification>(
-            initialValue: _classification,
-            decoration: const InputDecoration(labelText: '新任务默认分类'),
-            items: [
-              for (final classification in TaskClassification.values)
-                DropdownMenuItem(
-                  value: classification,
-                  child: Text(classification.label),
-                ),
-            ],
-            onChanged: (value) {
-              if (value != null) setState(() => _classification = value);
-            },
-          ),
-        ],
+    content: PactaTapToDismissKeyboard(
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _title,
+              decoration: const InputDecoration(labelText: '目标名称'),
+            ),
+            const SizedBox(height: 12),
+            DescriptionField(controller: _description),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<TaskClassification>(
+              initialValue: _classification,
+              decoration: const InputDecoration(labelText: '新任务默认分类'),
+              // 下拉层是模态的：先清掉输入框焦点，菜单收起后键盘不会弹回。
+              onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+              items: [
+                for (final classification in TaskClassification.values)
+                  DropdownMenuItem(
+                    value: classification,
+                    child: Text(classification.label),
+                  ),
+              ],
+              onChanged: (value) {
+                if (value != null) setState(() => _classification = value);
+              },
+            ),
+          ],
+        ),
       ),
     ),
     actions: [
@@ -752,6 +663,8 @@ class _TaskDialogState extends State<_TaskDialog> {
   }
 
   Future<void> _pickDeadline() async {
+    // 选择器是模态的：先清掉输入框焦点，返回后键盘不会自动弹回。
+    FocusManager.instance.primaryFocus?.unfocus();
     final initialDate = _deadline ?? DateTime.now();
     final date = await showDatePicker(
       context: context,
@@ -855,90 +768,100 @@ class _TaskDialogState extends State<_TaskDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: Text(widget.initial == null ? '新建任务' : '编辑任务'),
-    content: SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            controller: _title,
-            autofocus: true,
-            decoration: const InputDecoration(labelText: '任务名称'),
-          ),
-          const SizedBox(height: 12),
-          DescriptionField(controller: _description),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<TaskClassification>(
-            initialValue: _classification,
-            decoration: const InputDecoration(labelText: '适用专注链'),
-            items: [
-              for (final classification in TaskClassification.values)
-                DropdownMenuItem(
-                  value: classification,
-                  child: Text(classification.label),
-                ),
-            ],
-            onChanged: (value) {
-              if (value != null) setState(() => _classification = value);
-            },
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _estimatedValue,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(
-              labelText: '预计时长（可选）',
-              errorText: _estimateError,
-              errorMaxLines: 2,
+    content: PactaTapToDismissKeyboard(
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _title,
+              decoration: const InputDecoration(labelText: '任务名称'),
             ),
-          ),
-          const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: SizedBox(
-              width: 132,
-              child: DropdownButtonFormField<String>(
-                initialValue: _estimateUnit.name,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: '单位'),
-                items: [
-                  for (final unit in _EstimateUnit.values)
-                    DropdownMenuItem(value: unit.name, child: Text(unit.label)),
-                ],
-                onChanged: (value) {
-                  if (value == null) return;
-                  _switchEstimateUnit(
-                    _EstimateUnit.values.firstWhere(
-                      (unit) => unit.name == value,
-                    ),
-                  );
-                },
+            const SizedBox(height: 12),
+            DescriptionField(controller: _description),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<TaskClassification>(
+              initialValue: _classification,
+              decoration: const InputDecoration(labelText: '适用专注链'),
+              // 下拉层是模态的：先清掉输入框焦点，菜单收起后键盘不会弹回。
+              onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+              items: [
+                for (final classification in TaskClassification.values)
+                  DropdownMenuItem(
+                    value: classification,
+                    child: Text(classification.label),
+                  ),
+              ],
+              onChanged: (value) {
+                if (value != null) setState(() => _classification = value);
+              },
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _estimatedValue,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: InputDecoration(
+                labelText: '预计时长（可选）',
+                errorText: _estimateError,
+                errorMaxLines: 2,
               ),
             ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  _deadline == null
-                      ? '未设置截止时间'
-                      : '截止 ${formatPactaDateTime(_deadline!)}',
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: SizedBox(
+                width: 132,
+                child: DropdownButtonFormField<String>(
+                  initialValue: _estimateUnit.name,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: '单位'),
+                  // 下拉层是模态的：先清掉输入框焦点，菜单收起后键盘不会弹回。
+                  onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+                  items: [
+                    for (final unit in _EstimateUnit.values)
+                      DropdownMenuItem(
+                        value: unit.name,
+                        child: Text(unit.label),
+                      ),
+                  ],
+                  onChanged: (value) {
+                    if (value == null) return;
+                    _switchEstimateUnit(
+                      _EstimateUnit.values.firstWhere(
+                        (unit) => unit.name == value,
+                      ),
+                    );
+                  },
                 ),
               ),
-              IconButton(
-                tooltip: '设置截止时间',
-                onPressed: _pickDeadline,
-                icon: const Icon(Icons.event_outlined),
-              ),
-              if (_deadline != null)
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _deadline == null
+                        ? '未设置截止时间'
+                        : '截止 ${formatPactaDateTime(_deadline!)}',
+                  ),
+                ),
                 IconButton(
-                  tooltip: '清除截止时间',
-                  onPressed: () => setState(() => _deadline = null),
-                  icon: const Icon(Icons.clear),
+                  tooltip: '设置截止时间',
+                  onPressed: _pickDeadline,
+                  icon: const Icon(Icons.event_outlined),
                 ),
-            ],
-          ),
-        ],
+                if (_deadline != null)
+                  IconButton(
+                    tooltip: '清除截止时间',
+                    onPressed: () => setState(() => _deadline = null),
+                    icon: const Icon(Icons.clear),
+                  ),
+              ],
+            ),
+          ],
+        ),
       ),
     ),
     actions: [

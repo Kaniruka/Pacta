@@ -85,7 +85,7 @@ void main() {
         const GoalDraft(
           title: '季度规划',
           description: '每周回顾并调整计划',
-          classification: TaskClassification.both,
+          classification: TaskClassification.regular,
         ),
       );
       final task = await tasks.createTask(
@@ -93,7 +93,7 @@ void main() {
         const TaskDraft(
           title: '整理发布材料',
           description: '先核对发布清单',
-          classification: TaskClassification.both,
+          classification: TaskClassification.regular,
           estimatedMinutes: 30,
         ),
       );
@@ -529,7 +529,7 @@ void _boardPilot(IntegrationTestWidgetsFlutterBinding binding) {
           GoalDraft(
             title: scenario == 'few' ? '今日目标' : goalTitle,
             description: description,
-            classification: TaskClassification.both,
+            classification: TaskClassification.regular,
           ),
         );
         final task = await tasks.createTask(
@@ -539,7 +539,7 @@ void _boardPilot(IntegrationTestWidgetsFlutterBinding binding) {
             description: description,
             estimatedMinutes: 120,
             deadline: DateTime(2026, 11, 15, 18, 30),
-            classification: TaskClassification.both,
+            classification: TaskClassification.regular,
           ),
         );
         // 看板只显示置顶摘要：让长标题以「下一项」形式进入摘要。

@@ -16,7 +16,7 @@ import 'package:pacta/src/ui/pacta_grouped_list.dart';
 import 'package:pacta/src/ui/pacta_page_header.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../support/fake_auth_repository.dart';
+import '../support/board_host.dart';
 import '../support/plan_navigation.dart';
 import '../support/test_database.dart';
 
@@ -57,8 +57,7 @@ void main() {
     useTestView(tester, const Size(360, 800));
     final fixture = await _BoardLayoutFixture.create(cards: treeCards());
     try {
-      await tester.pumpWidget(fixture.app());
-      await tester.pumpAndSettle();
+      await fixture.pump(tester);
 
       final cardFinder = find.byKey(
         const ValueKey('board-focus-national-card'),
@@ -216,8 +215,7 @@ void main() {
     useTestView(tester, const Size(360, 1200));
     final fixture = await _BoardLayoutFixture.create(cards: treeCards());
     try {
-      await tester.pumpWidget(fixture.app());
-      await tester.pumpAndSettle();
+      await fixture.pump(tester);
 
       final cardFinder = find.byKey(
         const ValueKey('board-focus-national-card'),
@@ -308,8 +306,7 @@ void main() {
       pinned: true,
     );
     try {
-      await tester.pumpWidget(fixture.app());
-      await tester.pumpAndSettle();
+      await fixture.pump(tester);
 
       expect(find.text('还没有置顶目标'), findsNothing);
       expect(find.text('置顶目标（1）'), findsOneWidget);
@@ -364,8 +361,7 @@ void main() {
       pinnedGoalCount: 2,
     );
     try {
-      await tester.pumpWidget(fixture.app());
-      await tester.pumpAndSettle();
+      await fixture.pump(tester);
       await tester.tap(find.byKey(const ValueKey('board-top-slot-pinned')));
       await tester.pumpAndSettle();
 
@@ -452,7 +448,7 @@ class _BoardLayoutFixture {
         await tasks.createGoal(
           GoalDraft(
             title: index == 0 ? '把重要的事情向前推进' : '第二个置顶目标',
-            classification: TaskClassification.both,
+            classification: TaskClassification.regular,
           ),
         ),
       );
@@ -462,7 +458,7 @@ class _BoardLayoutFixture {
       goal.id,
       const TaskDraft(
         title: '写 13 分钟',
-        classification: TaskClassification.both,
+        classification: TaskClassification.regular,
       ),
     );
     final session = await focus.startSession(
@@ -508,16 +504,22 @@ class _BoardLayoutFixture {
     );
   }
 
-  Widget app() => PactaApp(
-    authRepository: FakeAuthRepository()..signedInUser = user,
-    taskRepositoryFactory: (_) => tasks,
-    focusRepositoryFactory: (_) => focus,
-    scheduleRepositoryFactory: (_) => schedules,
-    nationalFocusRepositoryFactory: (_) => nationalFocus,
-    profileRepositoryFactory: (_) =>
-        const _FixedZoneProfileRepository('Asia/Shanghai'),
-    displayClock: () => now,
-    cloudCheckClock: () => now,
+  /// 直接挂载看板组合：07 起「数据」目的地是只读分析面，置顶目标区块与
+  /// 卡槽对称性仍属于看板组件本身，因此不经目的地导航覆盖。
+  Future<void> pump(WidgetTester tester) async {
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+  }
+
+  Widget app() => boardHost(
+    taskRepository: tasks,
+    focusRepository: focus,
+    scheduleRepository: schedules,
+    nationalFocusRepository: nationalFocus,
+    profileRepository: const _FixedZoneProfileRepository('Asia/Shanghai'),
+    now: () => now,
+    userId: user,
+    onOpenPlan: () {},
   );
 
   Future<void> dispose(WidgetTester tester) async {

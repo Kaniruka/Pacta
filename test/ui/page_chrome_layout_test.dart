@@ -66,7 +66,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('我的与看板不再出现 MiSans 声明、专注记录核对与仅本机生效', (tester) async {
+    testWidgets('我的与数据不再出现 MiSans 声明、专注记录核对与仅本机生效', (tester) async {
       final removed = ['本应用使用 MiSans 字体', '专注记录核对', '仅本机生效'];
       await tester.pumpWidget(
         PactaApp(
@@ -74,11 +74,14 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      // 默认启动页是计划；数据承接原看板的只读分析面。
+      expect(find.byType(PlanPage), findsOneWidget);
+      await openData(tester);
       expect(find.byType(BoardPage), findsOneWidget);
       expect(
         find.descendant(
           of: find.byType(PactaPageHeader),
-          matching: find.text('看板'),
+          matching: find.text('数据'),
         ),
         findsOneWidget,
       );
@@ -86,7 +89,7 @@ void main() {
         expect(
           find.textContaining(text),
           findsNothing,
-          reason: '看板不再出现已移除声明：$text',
+          reason: '数据不再出现已移除声明：$text',
         );
       }
 
@@ -325,14 +328,14 @@ void main() {
       final pinnedGoal = await tasks.createGoal(
         const GoalDraft(
           title: '把重要的事情向前推进',
-          classification: TaskClassification.both,
+          classification: TaskClassification.regular,
         ),
       );
       await tasks.setGoalPinned(pinnedGoal.id, isPinned: true);
       await tasks.createGoal(
         const GoalDraft(
           title: '未置顶目标',
-          classification: TaskClassification.both,
+          classification: TaskClassification.regular,
         ),
       );
       try {

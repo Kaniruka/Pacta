@@ -36,13 +36,16 @@ void main() {
 
   Future<Task> createTask(String title, {int? estimatedMinutes}) async {
     final goal = await taskRepository.createGoal(
-      const GoalDraft(title: '本周工作', classification: TaskClassification.both),
+      const GoalDraft(
+        title: '本周工作',
+        classification: TaskClassification.regular,
+      ),
     );
     return taskRepository.createTask(
       goal.id,
       TaskDraft(
         title: title,
-        classification: TaskClassification.both,
+        classification: TaskClassification.regular,
         estimatedMinutes: estimatedMinutes,
       ),
     );
@@ -184,11 +187,17 @@ void main() {
         now: () => persistentNow,
       );
       final goal = await persistentTaskRepository.createGoal(
-        const GoalDraft(title: '重开看板', classification: TaskClassification.both),
+        const GoalDraft(
+          title: '重开看板',
+          classification: TaskClassification.regular,
+        ),
       );
       final task = await persistentTaskRepository.createTask(
         goal.id,
-        const TaskDraft(title: '恢复进度', classification: TaskClassification.both),
+        const TaskDraft(
+          title: '恢复进度',
+          classification: TaskClassification.regular,
+        ),
       );
       final session = await persistentFocusRepository.startSession(
         taskId: task.id,

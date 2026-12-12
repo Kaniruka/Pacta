@@ -152,6 +152,7 @@ class _NationalFocusGroupFormDialogState
   }
 
   Future<void> _pickParent() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     final picked = await showNationalFocusGroupParentPickerSheet(
       context,
       options: _parentOptions,
@@ -184,6 +185,7 @@ class _NationalFocusGroupFormDialogState
 
   /// 打开二级成员选择器；返回的集合直接替换当前选择。
   Future<void> _pickMembers() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     final picked = await showNationalFocusGroupMemberPickerSheet(
       context,
       candidates: _memberCandidates,
@@ -218,183 +220,186 @@ class _NationalFocusGroupFormDialogState
       _allowedFailures,
       memberCount,
     );
-    return AlertDialog(
-      scrollable: true,
-      title: Text(editing ? '编辑国策组' : '新建国策组'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextField(
-            key: const ValueKey('national-focus-group-name-field'),
-            controller: _name,
-            autofocus: true,
-            maxLength: 40,
-            onChanged: (_) => setState(() {}),
-            decoration: pactaCardInputDecoration(
-              context,
-              labelText: '国策组名称',
-              hintText: '例如：晨间习惯',
-              contentPadding: pactaFormControlContentPadding,
-            ),
-          ),
-          const SizedBox(height: PactaSpacing.sm),
-          NationalFocusGroupIconField(
-            iconKey: _iconKey,
-            onChanged: (value) => setState(() => _iconKey = value),
-          ),
-          const SizedBox(height: PactaSpacing.md),
-          InkWell(
-            key: const ValueKey('national-focus-group-parent-field'),
-            borderRadius: BorderRadius.circular(12),
-            onTap: _pickParent,
-            child: InputDecorator(
+    return PactaTapToDismissKeyboard(
+      child: AlertDialog(
+        scrollable: true,
+        title: Text(editing ? '编辑国策组' : '新建国策组'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              key: const ValueKey('national-focus-group-name-field'),
+              controller: _name,
+              maxLength: 40,
+              onChanged: (_) => setState(() {}),
               decoration: pactaCardInputDecoration(
                 context,
-                labelText: '父节点',
+                labelText: '国策组名称',
+                hintText: '例如：晨间习惯',
                 contentPadding: pactaFormControlContentPadding,
               ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      _parentFieldLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyLarge,
-                    ),
-                  ),
-                  const Icon(
-                    Icons.chevron_right,
-                    size: PactaIconSizes.compact,
-                    semanticLabel: '选择父节点',
-                  ),
-                ],
-              ),
             ),
-          ),
-          const SizedBox(height: PactaSpacing.md),
-          InputDecorator(
-            decoration: pactaCardInputDecoration(
-              context,
-              labelText: '容错项数',
-              helperText: '0 表示需要全部成员点亮；最多允许成员数减一项熄灭。',
-              contentPadding: pactaFormControlContentPadding,
+            const SizedBox(height: PactaSpacing.sm),
+            NationalFocusGroupIconField(
+              iconKey: _iconKey,
+              onChanged: (value) => setState(() => _iconKey = value),
             ),
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<int>(
-                key: const ValueKey(
-                  'national-focus-group-allowed-failures-field',
-                ),
-                value: allowedFailures,
-                isExpanded: true,
-                isDense: true,
-                iconSize: PactaIconSizes.md,
-                dropdownColor:
-                    theme.extension<PactaSurfaces>()?.card ?? colors.surface,
-                borderRadius: BorderRadius.circular(12),
-                alignment: AlignmentDirectional.centerStart,
-                style: theme.textTheme.bodyLarge,
-                items: [
-                  for (var value = 0; value <= maxAllowedFailures; value++)
-                    DropdownMenuItem<int>(
-                      value: value,
-                      child: Text(value == 0 ? '需全亮（容错 0 项）' : '容错 $value 项'),
-                    ),
-                ],
-                onChanged: (value) =>
-                    setState(() => _allowedFailures = value ?? 0),
-              ),
-            ),
-          ),
-          if (!editing) ...[
             const SizedBox(height: PactaSpacing.md),
-            // 成员不再内联铺开一整列复选框：对话框只保留一个与其它控件等高
-            // 的可点字段，真正的多选放到二级弹层，窄屏上表单不再被成员列表
-            // 撑成一页滚动。
             InkWell(
-              key: const ValueKey('national-focus-group-members-field'),
+              key: const ValueKey('national-focus-group-parent-field'),
               borderRadius: BorderRadius.circular(12),
-              onTap: candidates.isEmpty ? null : _pickMembers,
+              onTap: _pickParent,
               child: InputDecorator(
                 decoration: pactaCardInputDecoration(
                   context,
-                  labelText: '成员（至少 1 张）',
+                  labelText: '父节点',
                   contentPadding: pactaFormControlContentPadding,
                 ),
                 child: Row(
                   children: [
                     Expanded(
                       child: Text(
-                        _memberFieldLabel,
-                        maxLines: 2,
+                        _parentFieldLabel,
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          color: _selected.isEmpty
-                              ? colors.onSurfaceVariant
-                              : colors.onSurface,
-                        ),
+                        style: theme.textTheme.bodyLarge,
                       ),
                     ),
                     const Icon(
                       Icons.chevron_right,
                       size: PactaIconSizes.compact,
+                      semanticLabel: '选择父节点',
                     ),
                   ],
                 ),
               ),
             ),
-            if (_hasExtinguishedSelection && _parentHealthy) ...[
-              const SizedBox(height: PactaSpacing.md),
-              Text('所选卡片中有已熄灭的成员', style: theme.textTheme.titleSmall),
-              const SizedBox(height: PactaSpacing.xxs),
-              NationalFocusGroupLitChoice(
-                keyPrefix: 'national-focus-group-create',
-                lightImmediately: _lightUnlitMembers,
-                onChanged: (value) =>
-                    setState(() => _lightUnlitMembers = value),
+            const SizedBox(height: PactaSpacing.md),
+            InputDecorator(
+              decoration: pactaCardInputDecoration(
+                context,
+                labelText: '容错项数',
+                helperText: '0 表示需要全部成员点亮；最多允许成员数减一项熄灭。',
+                contentPadding: pactaFormControlContentPadding,
               ),
-            ],
-            if (_hasExtinguishedSelection && _parentBlockReason != null) ...[
-              const SizedBox(height: PactaSpacing.md),
-              Text(
-                _blockedMembersHint(_parentBlockReason!),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<int>(
+                  key: const ValueKey(
+                    'national-focus-group-allowed-failures-field',
+                  ),
+                  value: allowedFailures,
+                  isExpanded: true,
+                  isDense: true,
+                  iconSize: PactaIconSizes.md,
+                  dropdownColor:
+                      theme.extension<PactaSurfaces>()?.card ?? colors.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  alignment: AlignmentDirectional.centerStart,
+                  style: theme.textTheme.bodyLarge,
+                  // 下拉层是模态的：先清掉名称输入框焦点，菜单收起后键盘不会弹回。
+                  onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+                  items: [
+                    for (var value = 0; value <= maxAllowedFailures; value++)
+                      DropdownMenuItem<int>(
+                        value: value,
+                        child: Text(value == 0 ? '需全亮（容错 0 项）' : '容错 $value 项'),
+                      ),
+                  ],
+                  onChanged: (value) =>
+                      setState(() => _allowedFailures = value ?? 0),
                 ),
               ),
-            ],
-          ],
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
-        ),
-        FilledButton(
-          key: const ValueKey('national-focus-group-submit'),
-          onPressed:
-              _name.text.trim().isEmpty || (!editing && _selected.isEmpty)
-              ? null
-              : () => Navigator.of(context).pop(
-                  NationalFocusGroupFormResult(
-                    draft: NationalFocusGroupDraft(
-                      name: _name.text,
-                      iconKey: _iconKey,
-                      allowedFailures: allowedFailures,
-                    ),
-                    memberCardIds: [..._selected],
-                    parentCardId: _parentCardId,
-                    parentGroupId: _parentGroupId,
-                    lightUnlitMembers: _parentHealthy
-                        ? _lightUnlitMembers
-                        : false,
+            ),
+            if (!editing) ...[
+              const SizedBox(height: PactaSpacing.md),
+              // 成员不再内联铺开一整列复选框：对话框只保留一个与其它控件等高
+              // 的可点字段，真正的多选放到二级弹层，窄屏上表单不再被成员列表
+              // 撑成一页滚动。
+              InkWell(
+                key: const ValueKey('national-focus-group-members-field'),
+                borderRadius: BorderRadius.circular(12),
+                onTap: candidates.isEmpty ? null : _pickMembers,
+                child: InputDecorator(
+                  decoration: pactaCardInputDecoration(
+                    context,
+                    labelText: '成员（至少 1 张）',
+                    contentPadding: pactaFormControlContentPadding,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _memberFieldLabel,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            color: _selected.isEmpty
+                                ? colors.onSurfaceVariant
+                                : colors.onSurface,
+                          ),
+                        ),
+                      ),
+                      const Icon(
+                        Icons.chevron_right,
+                        size: PactaIconSizes.compact,
+                      ),
+                    ],
                   ),
                 ),
-          child: Text(editing ? '保存' : '新建国策组'),
+              ),
+              if (_hasExtinguishedSelection && _parentHealthy) ...[
+                const SizedBox(height: PactaSpacing.md),
+                Text('所选卡片中有已熄灭的成员', style: theme.textTheme.titleSmall),
+                const SizedBox(height: PactaSpacing.xxs),
+                NationalFocusGroupLitChoice(
+                  keyPrefix: 'national-focus-group-create',
+                  lightImmediately: _lightUnlitMembers,
+                  onChanged: (value) =>
+                      setState(() => _lightUnlitMembers = value),
+                ),
+              ],
+              if (_hasExtinguishedSelection && _parentBlockReason != null) ...[
+                const SizedBox(height: PactaSpacing.md),
+                Text(
+                  _blockedMembersHint(_parentBlockReason!),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ],
+          ],
         ),
-      ],
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            key: const ValueKey('national-focus-group-submit'),
+            onPressed:
+                _name.text.trim().isEmpty || (!editing && _selected.isEmpty)
+                ? null
+                : () => Navigator.of(context).pop(
+                    NationalFocusGroupFormResult(
+                      draft: NationalFocusGroupDraft(
+                        name: _name.text,
+                        iconKey: _iconKey,
+                        allowedFailures: allowedFailures,
+                      ),
+                      memberCardIds: [..._selected],
+                      parentCardId: _parentCardId,
+                      parentGroupId: _parentGroupId,
+                      lightUnlitMembers: _parentHealthy
+                          ? _lightUnlitMembers
+                          : false,
+                    ),
+                  ),
+            child: Text(editing ? '保存' : '新建国策组'),
+          ),
+        ],
+      ),
     );
   }
 }

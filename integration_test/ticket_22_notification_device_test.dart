@@ -36,14 +36,14 @@ void main() {
     final goal = await taskRepository.createGoal(
       const GoalDraft(
         title: 'Ticket 22 本地验收',
-        classification: TaskClassification.both,
+        classification: TaskClassification.regular,
       ),
     );
     final task = await taskRepository.createTask(
       goal.id,
       const TaskDraft(
         title: '后台专注通知验收',
-        classification: TaskClassification.both,
+        classification: TaskClassification.regular,
       ),
     );
 

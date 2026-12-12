@@ -17,13 +17,7 @@ import 'focus_setup_dialog.dart';
 import 'focus_start_selection.dart';
 
 class FocusTaskPickerPage extends ConsumerStatefulWidget {
-  const FocusTaskPickerPage({
-    super.key,
-    this.initialMode = FocusChainMode.regular,
-    this.streaks,
-  });
-
-  final FocusChainMode initialMode;
+  const FocusTaskPickerPage({super.key, this.streaks});
 
   /// 父级已读到的当前连续；为空时本页自行读取，读不到按 0 显示。
   final Map<FocusChainMode, int>? streaks;
@@ -498,12 +492,9 @@ class _FocusTaskPickerPageState extends ConsumerState<FocusTaskPickerPage> {
     return switch (filter) {
       null => true,
       TaskClassification.elite =>
-        task.classification == TaskClassification.elite ||
-            task.classification == TaskClassification.both,
+        task.classification == TaskClassification.elite,
       TaskClassification.regular =>
-        task.classification == TaskClassification.regular ||
-            task.classification == TaskClassification.both,
-      TaskClassification.both => true,
+        task.classification == TaskClassification.regular,
     };
   }
 
@@ -524,10 +515,7 @@ class _FocusTaskPickerPageState extends ConsumerState<FocusTaskPickerPage> {
             context: context,
             builder: (_) => FocusSetupDialog(
               task: task,
-              initialMode: initialFocusModeFor(
-                task.classification,
-                widget.initialMode,
-              ),
+              initialMode: initialFocusModeFor(task.classification),
               // 本页已读到的当前连续直接交给弹窗：选择器首帧就是真数字，
               // 不必等弹窗自己再查一次。
               streaks: _streaks,
@@ -551,7 +539,7 @@ class _FocusTaskPickerPageState extends ConsumerState<FocusTaskPickerPage> {
   }
 }
 
-/// 任务卡左侧的柔色圆底图标井：精锐 / 普通 / 双模式各一档图标与底色。
+/// 任务卡左侧的柔色圆底图标井：精锐 / 普通各一档图标与底色。
 class TaskTypeWell extends StatelessWidget {
   const TaskTypeWell({super.key, required this.classification});
 
@@ -574,11 +562,6 @@ class TaskTypeWell extends StatelessWidget {
         Icons.all_inclusive,
         colors.secondaryContainer,
         colors.onSecondaryContainer,
-      ),
-      TaskClassification.both => (
-        Icons.swap_horiz,
-        colors.tertiaryContainer,
-        colors.onTertiaryContainer,
       ),
     };
     return Container(

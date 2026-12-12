@@ -10,9 +10,12 @@ import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
 import 'package:pacta/src/ui/pacta_page_header.dart';
 
-import '../support/fake_auth_repository.dart';
+import '../support/board_host.dart';
 
 /// 工单 04：看板置顶目标"按住拖动排序 / 按住不动开面板"，触屏与鼠标一致。
+///
+/// 07 起「数据」目的地是只读分析面，不再渲染置顶目标区块；这些能力仍属于
+/// 看板组合本身，因此直接挂 [BoardPage] 覆盖，而不经目的地导航。
 const _user = 'board-goal-reorder-user';
 
 class _Harness {
@@ -46,10 +49,13 @@ class _Harness {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      PactaApp(
-        authRepository: FakeAuthRepository()..signedInUser = _user,
-        taskRepositoryFactory: (_) => tasks,
-        focusRepositoryFactory: (_) => focus,
+      boardHost(
+        taskRepository: tasks,
+        focusRepository: focus,
+        userId: _user,
+        // 看板挂在外壳里时「在计划中查看」是真实入口；这里给一个空回调
+        // 保留同一份操作面板文案。
+        onOpenPlan: () {},
       ),
     );
     await tester.pumpAndSettle();

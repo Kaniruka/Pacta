@@ -170,8 +170,8 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpWidget(app);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('计划'));
-      await tester.pumpAndSettle();
+      // 计划是默认启动页：页头与底栏同名，只认页头里的那一处。
+      expect(find.text('Existing cached goal'), findsOneWidget);
 
       expect(find.text('Existing cached goal'), findsOneWidget);
     });

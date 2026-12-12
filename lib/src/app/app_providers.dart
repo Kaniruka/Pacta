@@ -25,6 +25,7 @@ import '../sync/cloud_version_check.dart';
 import '../tasks/task_repository.dart';
 import '../time/account_time_zone.dart';
 import '../time/pacta_time_zones.dart';
+import 'startup_destination.dart';
 
 final _authUserIdChangesProvider = StreamProvider<String?>((ref) {
   final auth = ref.watch(authRepositoryProvider);
@@ -89,6 +90,12 @@ final cloudAutoUploadPreferenceProvider = Provider<CloudAutoUploadPreference>(
 final cloudAutoUploadQueueStoreProvider = Provider<CloudAutoUploadQueueStore>(
   (ref) => const SharedPreferencesCloudAutoUploadQueueStore(),
 );
+
+/// 设备级默认启动页偏好；不随账号或云端快照迁移。
+final startupDestinationPreferenceProvider =
+    Provider<StartupDestinationPreference>(
+      (ref) => const StartupDestinationPreference(),
+    );
 
 /// 今日确认后的自动上传协调器。它与版本检查共用同一仓储、访问判定与时钟，
 /// 因此自动上传和手动同步看到的是同一份云端状态。
@@ -310,6 +317,19 @@ Future<String> resolveAccountDisplayTimeZoneId(
 ) async {
   final profile = await profileRepository.getProfile();
   return AccountTimeZones.effectiveId(profile.displayTimeZoneId);
+}
+
+/// 下载覆盖本机数据后的统一失效：让受影响的仓储重新读表，并把已经不再
+/// 成立的国策检查点结算掉。
+///
+/// 我的页同步入口、开放能力内的手动同步与通知入口共用这一段，避免三处
+/// 各写一份、漏掉某张表。
+Future<void> invalidateAfterCloudDownload(WidgetRef ref) async {
+  ref.invalidate(taskRepositoryProvider);
+  ref.invalidate(focusRepositoryProvider);
+  ref.invalidate(nationalFocusRepositoryProvider);
+  ref.invalidate(calendarRepositoryProvider);
+  await ref.read(nationalFocusRepositoryProvider).settleDueCheckpoints();
 }
 
 /// 当前账号的显示时区；未设置或读不到时为 null，调用方回退设备本地时间。

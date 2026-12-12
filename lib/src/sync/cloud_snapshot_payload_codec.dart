@@ -21,9 +21,15 @@ import 'cloud_snapshot_reference_rules.dart';
 /// `national_focus_card_id`（可空，与 `task_id` 互斥）。账号签名
 /// `personal_signature` 属于账号资料，不进入业务快照。
 ///
-/// 客户端与读取侧都只走这一版：v6 是严格当前形状，缺表缺列整体拒绝；旧版
-/// v1–v5 载荷不再被接受，客户端也不写出任何旧版形状。
-const int cloudSnapshotSchemaVersion = 6;
+/// 版本 7（v0.7）在 v6 之上加入两张业务表：`local_quick_notes`（随手记，
+/// 账号显示时区公民日 + 一句短句 + 可选单枚标签）与
+/// `local_national_focus_lighting_logs`（国策手动点亮日志）。分类字段同步
+/// 收窄为 `elite` / `regular`：任何来源的旧 `both` 在导入时直接归一为
+/// `regular`，不做兼容读取分支。
+///
+/// 客户端与读取侧都只走这一版：v7 是严格当前形状，缺表缺列整体拒绝；旧版
+/// v1–v6 载荷不再被接受，客户端也不写出任何旧版形状。
+const int cloudSnapshotSchemaVersion = 7;
 
 /// Whole-account snapshot payload: exports the current shape, validates a
 /// downloaded one, and computes change fingerprints.
@@ -61,6 +67,9 @@ class CloudSnapshotPayloadCodec {
     // parent_group_id 的引用目标。
     'local_national_focus_groups',
     'local_national_focus_cards',
+    // v7 的点亮日志紧跟卡片：导入按本列表顺序写入，引用目标（卡片）必须先
+    // 于引用它的行落地。
+    'local_national_focus_lighting_logs',
     'local_national_focus_strengthening_levels',
     // v6 的卡片编辑历史。紧跟强化等级、位于卡片之后：导入按本列表顺序写入，
     // 引用目标（卡片）必须先于引用它的行落地。
@@ -79,6 +88,8 @@ class CloudSnapshotPayloadCodec {
     'local_calendar_blocks',
     'local_schedules',
     'local_schedule_recurrences',
+    // v7 的随手记：不引用任何业务对象，放在清单末尾即可。
+    'local_quick_notes',
   ];
 
   Future<Map<String, dynamic>> exportPayload() async {
@@ -162,6 +173,14 @@ class CloudSnapshotPayloadCodec {
     if (rawTables['local_national_focus_card_edits'] is! List) {
       throw StateError('快照缺少国策卡编辑历史表，已整体拒绝；请重新上传完整快照。');
     }
+    // v7：随手记与国策点亮日志整表随快照同步。缺表就分不清"没有记录"与
+    // "这一端没带表"，与 v5/v6 一样按严格当前形状整体拒绝。
+    if (rawTables['local_quick_notes'] is! List) {
+      throw StateError('快照缺少随手记表，已整体拒绝；请重新上传完整快照。');
+    }
+    if (rawTables['local_national_focus_lighting_logs'] is! List) {
+      throw StateError('快照缺少国策点亮日志表，已整体拒绝；请重新上传完整快照。');
+    }
     const expectedTables = businessTables;
     if (rawTables.keys.length != expectedTables.length ||
         !expectedTables.every(rawTables.containsKey)) {
@@ -218,6 +237,11 @@ class CloudSnapshotPayloadCodec {
             );
           } on ArgumentError {
             throw StateError('Invalid value in $table.description.');
+          }
+          // v7：分类只允许 elite / regular；旧 both 直接归一为 regular，
+          // 不做兼容读取分支。
+          if (row['classification'] == 'both') {
+            row['classification'] = 'regular';
           }
         }
         rows.add(row);

@@ -19,6 +19,7 @@ import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
 
 import '../support/fake_auth_repository.dart';
+import '../support/plan_navigation.dart';
 
 /// Public entry points of the 专注链 first screen.
 const historyEntry = ValueKey('focus-history-entry');
@@ -349,16 +350,11 @@ Future<void> _pumpApp(
   await tester.pumpAndSettle();
 }
 
-Future<void> _openDestination(WidgetTester tester, String label) async {
-  final host = find.byType(NavigationBar).evaluate().isNotEmpty
-      ? find.byType(NavigationBar)
-      : find.byType(NavigationRail);
-  await tester.tap(find.descendant(of: host, matching: find.text(label)));
-  await tester.pumpAndSettle();
-}
+Future<void> _openDestination(WidgetTester tester, String label) =>
+    openDestination(tester, label);
 
 Future<void> _openFocusChain(WidgetTester tester) =>
-    _openDestination(tester, '专注链');
+    openDestination(tester, '专注链');
 
 Finder _chainScrollable(WidgetTester tester) => find.descendant(
   of: find.byKey(chainList),
@@ -454,14 +450,14 @@ class _Fixture {
     final goal = await tasks.createGoal(
       const GoalDraft(
         title: '把重要的事情向前推进',
-        classification: TaskClassification.both,
+        classification: TaskClassification.regular,
       ),
     );
     final task = await tasks.createTask(
       goal.id,
       const TaskDraft(
         title: '阅读一章，留下三个要点',
-        classification: TaskClassification.both,
+        classification: TaskClassification.regular,
         estimatedMinutes: 30,
       ),
     );

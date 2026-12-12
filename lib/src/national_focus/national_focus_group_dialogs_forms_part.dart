@@ -74,64 +74,95 @@ Future<NationalFocusGroupFormResult?> showNationalFocusGroupEditDialog(
 Future<NationalFocusGroupDraft?> showNationalFocusUpgradeToGroupDialog(
   BuildContext context, {
   required NationalFocusCard card,
-}) {
-  final name = TextEditingController(text: card.name);
-  var iconKey = card.iconKey;
-  return showDialog<NationalFocusGroupDraft>(
-    context: context,
-    builder: (dialogContext) => StatefulBuilder(
-      builder: (dialogContext, setState) => AlertDialog(
-        scrollable: true,
-        title: const Text('升级为国策组'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              '「${card.name}」会成为国策组的第一名成员，它原有的下游节点改挂到组下，'
-              '之后还可以继续把卡片库或树上的卡片加入这个组。',
-              style: Theme.of(dialogContext).textTheme.bodyMedium,
-            ),
-            const SizedBox(height: PactaSpacing.lg),
-            // 字段顺序与「新建国策组」逐字一致：先名称、再图标。升级是同一张
-            // 表单的另一种入口，光标落点与两段间距都不该另起一套。
-            TextField(
-              key: const ValueKey('national-focus-upgrade-group-name'),
-              controller: name,
-              maxLength: 40,
-              decoration: pactaCardInputDecoration(
-                dialogContext,
-                labelText: '国策组名称',
-                contentPadding: pactaFormControlContentPadding,
-              ),
-            ),
-            const SizedBox(height: PactaSpacing.sm),
-            NationalFocusGroupIconField(
-              iconKey: iconKey,
-              onChanged: (value) => setState(() => iconKey = value),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('取消'),
+}) => showDialog<NationalFocusGroupDraft>(
+  context: context,
+  builder: (_) => _NationalFocusUpgradeGroupDialog(card: card),
+);
+
+/// 升级表单持有名称控制器：它必须随对话框一起释放，不能在 showDialog 前
+/// 创建后无人 dispose。
+class _NationalFocusUpgradeGroupDialog extends StatefulWidget {
+  const _NationalFocusUpgradeGroupDialog({required this.card});
+
+  final NationalFocusCard card;
+
+  @override
+  State<_NationalFocusUpgradeGroupDialog> createState() =>
+      _NationalFocusUpgradeGroupDialogState();
+}
+
+class _NationalFocusUpgradeGroupDialogState
+    extends State<_NationalFocusUpgradeGroupDialog> {
+  late final TextEditingController _name;
+  late String? _iconKey;
+
+  @override
+  void initState() {
+    super.initState();
+    _name = TextEditingController(text: widget.card.name);
+    _iconKey = widget.card.iconKey;
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final card = widget.card;
+    return AlertDialog(
+      scrollable: true,
+      title: const Text('升级为国策组'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '「${card.name}」会成为国策组的第一名成员，它原有的下游节点改挂到组下，'
+            '之后还可以继续把卡片库或树上的卡片加入这个组。',
+            style: Theme.of(context).textTheme.bodyMedium,
           ),
-          FilledButton(
-            key: const ValueKey('national-focus-upgrade-group-submit'),
-            onPressed: () {
-              final normalized = name.text.trim();
-              if (normalized.isEmpty) return;
-              Navigator.of(dialogContext).pop(
-                NationalFocusGroupDraft(name: normalized, iconKey: iconKey),
-              );
-            },
-            child: const Text('升级为国策组'),
+          const SizedBox(height: PactaSpacing.lg),
+          // 字段顺序与「新建国策组」逐字一致：先名称、再图标。升级是同一张
+          // 表单的另一种入口，光标落点与两段间距都不该另起一套。
+          TextField(
+            key: const ValueKey('national-focus-upgrade-group-name'),
+            controller: _name,
+            maxLength: 40,
+            decoration: pactaCardInputDecoration(
+              context,
+              labelText: '国策组名称',
+              contentPadding: pactaFormControlContentPadding,
+            ),
+          ),
+          const SizedBox(height: PactaSpacing.sm),
+          NationalFocusGroupIconField(
+            iconKey: _iconKey,
+            onChanged: (value) => setState(() => _iconKey = value),
           ),
         ],
       ),
-    ),
-  );
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          key: const ValueKey('national-focus-upgrade-group-submit'),
+          onPressed: () {
+            final normalized = _name.text.trim();
+            if (normalized.isEmpty) return;
+            Navigator.of(
+              context,
+            ).pop(NationalFocusGroupDraft(name: normalized, iconKey: _iconKey));
+          },
+          child: const Text('升级为国策组'),
+        ),
+      ],
+    );
+  }
 }
 
 /// 添加成员：从卡片库或树上的无子卡片中多选。
@@ -492,6 +523,7 @@ class NationalFocusGroupIconField extends StatelessWidget {
       key: const ValueKey('national-focus-group-icon-field'),
       borderRadius: BorderRadius.circular(12),
       onTap: () async {
+        FocusManager.instance.primaryFocus?.unfocus();
         final selection = await showNationalFocusIconPicker(
           context,
           selectedKey: iconKey,

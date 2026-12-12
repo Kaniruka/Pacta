@@ -6,6 +6,7 @@ import 'package:pacta/src/personal_memory/personal_memory_page.dart';
 import 'package:pacta/src/personal_memory/personal_memory_repository.dart';
 
 import '../support/fake_auth_repository.dart';
+import '../support/plan_navigation.dart';
 
 class _FakePersonalMemoryRepository implements PersonalMemoryRepository {
   _FakePersonalMemoryRepository({PersonalMemory? initial})
@@ -714,6 +715,20 @@ void main() {
     expect(find.byKey(const ValueKey('personal-memory-page')), findsOneWidget);
   });
 
+  testWidgets('顶栏不再有刷新按钮，F5 快捷键重新读取当前内容', (tester) async {
+    final repository = _FakePersonalMemoryRepository(initial: _populated());
+    await pumpPage(tester, repository);
+
+    // AppBar 只保留说明入口：刷新改由下拉与 F5/Ctrl+R 承担。
+    expect(find.byIcon(Icons.refresh), findsNothing);
+
+    final loadsBefore = repository.loadCalls;
+    await tester.sendKeyEvent(LogicalKeyboardKey.f5);
+    await tester.pumpAndSettle();
+    expect(repository.loadCalls, greaterThan(loadsBefore));
+    expect(find.text('核心摘要'), findsOneWidget);
+  });
+
   testWidgets('360dp 窄屏与 393x873 长屏、深色主题下顶对齐且无溢出', (tester) async {
     final repository = _FakePersonalMemoryRepository(initial: _populated());
 
@@ -746,15 +761,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final navigation = find.byType(NavigationBar);
-    final rail = find.byType(NavigationRail);
-    if (navigation.evaluate().isNotEmpty) {
-      await tester.tap(
-        find.descendant(of: navigation, matching: find.text('我的')),
-      );
-    } else if (rail.evaluate().isNotEmpty) {
-      await tester.tap(find.descendant(of: rail, matching: find.text('我的')));
-    }
+    await openProfile(tester);
     await tester.pumpAndSettle();
 
     final openCapabilities = find.byKey(
@@ -847,15 +854,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final navigation = find.byType(NavigationBar);
-    final rail = find.byType(NavigationRail);
-    if (navigation.evaluate().isNotEmpty) {
-      await tester.tap(
-        find.descendant(of: navigation, matching: find.text('我的')),
-      );
-    } else if (rail.evaluate().isNotEmpty) {
-      await tester.tap(find.descendant(of: rail, matching: find.text('我的')));
-    }
+    await openProfile(tester);
     await tester.pumpAndSettle();
 
     final openCapabilities = find.byKey(

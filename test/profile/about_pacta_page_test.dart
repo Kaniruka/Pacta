@@ -7,6 +7,7 @@ import 'package:pacta/src/profile/about_pacta_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fake_auth_repository.dart';
+import '../support/plan_navigation.dart';
 
 /// MiSans 官方许可 PDF 的完整地址，独立抄自 `assets/fonts/README.md`。
 const _misansLicenseUrl =
@@ -33,12 +34,26 @@ void main() {
     // 版本胶囊与 pubspec 同源：单一常量同时喂给版本胶囊与许可页。
     expect(find.text('v0.6.1+8'), findsOneWidget);
     expect(find.byKey(const ValueKey('about-version-pill')), findsOneWidget);
+    // 品牌卡渲染正式应用图标，不再使用旧的锚点图标。
+    final brandMark = tester.widget<Image>(
+      find.byKey(const ValueKey('about-brand-mark')),
+    );
+    expect(brandMark.image, isA<AssetImage>());
+    expect(
+      (brandMark.image as AssetImage).assetName,
+      'assets/branding/pacta-icon.png',
+    );
+    expect(find.byIcon(Icons.anchor_rounded), findsNothing);
     expect(find.text('Pacta'), findsOneWidget);
+    // v0.7 在关于页预留法务入口：条款与许可分组内先放占位入口。
+    expect(find.text('条款与许可'), findsOneWidget);
+    expect(find.text('用户协议'), findsOneWidget);
+    expect(find.text('隐私政策'), findsOneWidget);
     expect(find.text('理论出处'), findsOneWidget);
     expect(find.text('知乎原回答'), findsOneWidget);
+    expect(find.text('开源许可'), findsOneWidget);
     expect(find.text('字体与开源许可'), findsOneWidget);
     // 知乎行只保留人类可读的短副标题，长 URL 不再铺在页面上。
-    expect(find.text('知乎问题 19888447'), findsOneWidget);
     expect(find.text(pactaTheorySourceUrl), findsNothing);
     // GitHub 项目地址仍完整可见。
     expect(find.text('GitHub 项目主页'), findsOneWidget);
@@ -245,7 +260,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final theoryParagraph = tester.renderObject<RenderParagraph>(
-      find.text('知乎问题 19888447'),
+      find.text('知乎原回答'),
     );
     expect(theoryParagraph.didExceedMaxLines, isFalse);
 
@@ -301,6 +316,30 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('法务占位入口明确说明文档未就绪而不编造条款', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: pactaTheme(Brightness.light),
+        home: const AboutPactaPage(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    for (final entry in [
+      ('about-terms-entry', '用户协议'),
+      ('about-privacy-entry', '隐私政策'),
+    ]) {
+      await tester.tap(find.byKey(ValueKey(entry.$1)));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.text('这份文档还在准备中，发布后会在这里直接查看。'), findsOneWidget);
+      await tester.tap(find.text('知道了'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('我的页不再常驻退出登录，改为关于 Pacta 入口', (tester) async {
     tester.view.physicalSize = const Size(800, 1200);
     tester.view.devicePixelRatio = 1;
@@ -312,12 +351,7 @@ void main() {
       PactaApp(authRepository: FakeAuthRepository()..signedInUser = 'about-me'),
     );
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text('我的'),
-      ),
-    );
+    await openProfile(tester);
     await tester.pumpAndSettle();
 
     expect(find.byType(MyPage), findsOneWidget);

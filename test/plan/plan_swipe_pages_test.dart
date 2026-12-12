@@ -315,7 +315,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(_calendarOnScreen(tester), isTrue);
 
-      await openBoard(tester);
+      await openData(tester);
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);

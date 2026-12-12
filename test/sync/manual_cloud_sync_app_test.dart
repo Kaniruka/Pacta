@@ -11,6 +11,7 @@ import 'package:pacta/src/auth/user_lifecycle.dart';
 import 'package:pacta/src/focus/focus_models.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
+import 'package:pacta/src/open_capabilities/open_capabilities_page.dart';
 import 'package:pacta/src/schedules/schedule_models.dart';
 import 'package:pacta/src/schedules/schedule_repeat.dart';
 import 'package:pacta/src/schedules/schedule_repository.dart';
@@ -24,6 +25,7 @@ import 'package:pacta/src/tasks/task_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fake_auth_repository.dart';
+import '../support/plan_navigation.dart';
 
 const _userId = 'manual-cloud-device-user';
 
@@ -95,14 +97,11 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          await tester.tap(find.text('我的'));
-          await tester.pumpAndSettle();
+          await openProfile(tester);
           expect(find.text('尚未同步'), findsOneWidget);
           await tester.tap(find.text('开放能力'));
           await tester.pumpAndSettle();
-          await tester.tap(find.text('前往数据同步'));
-          await tester.pumpAndSettle();
-          await tester.tap(find.byTooltip('查看云同步'));
+          await tester.tap(find.text('数据同步'));
           await tester.pumpAndSettle();
           await tester.ensureVisible(find.text('上传'));
           await tester.tap(find.text('上传'));
@@ -112,17 +111,27 @@ void main() {
           expect(find.text('上传完成，已覆盖云端数据。'), findsOneWidget);
           resultStore.release();
           await tester.pumpAndSettle();
-          await tester.pageBack();
-          await tester.pumpAndSettle();
-          await tester.pageBack();
-          await tester.pumpAndSettle();
+          // 同步面板直接叠在《开放能力》上；逐层退回到外壳（面板成功后会
+          // 自行关闭，若仍在《开放能力》再退一层）。
+          if (find.byType(NationalFocusAiAnalysisPage).evaluate().isNotEmpty) {
+            await tester.pageBack();
+            await tester.pumpAndSettle();
+          }
+          if (find.byType(NationalFocusAiAnalysisPage).evaluate().isNotEmpty) {
+            await tester.pageBack();
+            await tester.pumpAndSettle();
+          }
+          expect(find.byType(NationalFocusAiAnalysisPage), findsNothing);
           expect(find.text('尚未同步'), findsNothing);
           expect(find.text('2 小时前'), findsOneWidget);
+          // 上传成功的 SnackBar 叠在悬浮底栏上方；等它过期再点底栏，避免
+          // 点击落在提示条上。
+          await tester.pump(const Duration(seconds: 5));
+          await tester.pumpAndSettle();
 
           // A second successful upload must replace an already visible summary
           // and the baseline used by this still-mounted card's next preview.
-          await tester.tap(find.text('计划'));
-          await tester.pumpAndSettle();
+          await openPlan(tester);
           await tester.tap(find.text('新建目标'));
           await tester.pumpAndSettle();
           await tester.enterText(
@@ -131,9 +140,8 @@ void main() {
           );
           await tester.tap(find.text('保存'));
           await tester.pumpAndSettle();
-          await tester.tap(find.text('我的'));
-          await tester.pumpAndSettle();
-          await tester.tap(find.byTooltip('查看云同步'));
+          await openProfile(tester);
+          await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
           await tester.pumpAndSettle();
           // 基线与覆盖后果只出现在所选方向的确认里。
           await tester.ensureVisible(find.text('下载'));
@@ -145,9 +153,7 @@ void main() {
           syncTime = DateTime(2026, 10, 26, 11, 30, 0);
           await tester.tap(find.text('开放能力'));
           await tester.pumpAndSettle();
-          await tester.tap(find.text('前往数据同步'));
-          await tester.pumpAndSettle();
-          await tester.tap(find.byTooltip('查看云同步'));
+          await tester.tap(find.text('数据同步'));
           await tester.pumpAndSettle();
           await tester.ensureVisible(find.text('上传'));
           await tester.tap(find.text('上传'));
@@ -155,13 +161,18 @@ void main() {
           await tester.tap(find.text('覆盖云端'));
           await tester.pumpAndSettle();
           expect(find.text('上传完成，已覆盖云端数据。'), findsOneWidget);
-          await tester.pageBack();
-          await tester.pumpAndSettle();
-          await tester.pageBack();
-          await tester.pumpAndSettle();
+          for (var i = 0; i < 2; i++) {
+            if (find.byType(NationalFocusAiAnalysisPage).evaluate().isEmpty) {
+              break;
+            }
+            await tester.pageBack();
+            await tester.pumpAndSettle();
+          }
           expect(find.text('30 分钟前'), findsOneWidget);
           expect(find.text('2 小时前'), findsNothing);
-          await tester.tap(find.byTooltip('查看云同步'));
+          await tester.pump(const Duration(seconds: 5));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
           await tester.pumpAndSettle();
           await tester.ensureVisible(find.text('下载'));
           await tester.tap(find.text('下载'));
@@ -225,9 +236,8 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.text('我的'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip('查看云同步'));
+        await openProfile(tester);
+        await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
         await tester.pumpAndSettle();
         await tester.ensureVisible(find.text('上传'));
         await tester.tap(find.text('上传'));
@@ -353,12 +363,13 @@ void main() {
             final localBeforeUpload = await cloudRepository.captureLocalState();
             expect(localBeforeUpload.rowCount, greaterThanOrEqualTo(2));
 
-            await tester.tap(find.text('我的'));
-            await tester.pumpAndSettle();
+            await openProfile(tester);
             expect(find.text('尚未同步'), findsOneWidget);
-            await tester.ensureVisible(find.byTooltip('查看云同步'));
+            await tester.ensureVisible(
+              find.byKey(const ValueKey('my-cloud-sync-entry')),
+            );
             await tester.pumpAndSettle();
-            await tester.tap(find.byTooltip('查看云同步'));
+            await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
             await tester.pumpAndSettle();
             expect(cloudRemote.inspectCalls, 2);
             expect(
@@ -404,7 +415,7 @@ void main() {
                 title: Value('Local-only edit to replace'),
               ),
             );
-            await tester.tap(find.byTooltip('查看云同步'));
+            await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
             await tester.pumpAndSettle();
             expect(
               find.text('云端来源：Android emulator test mirror'),
@@ -456,13 +467,16 @@ void main() {
               database.localGoals,
             )..where((row) => row.userId.equals(_userId))).getSingle();
             expect(restoredGoal.title, 'Device snapshot before upload');
-            await tester.tap(find.text('看板'));
+            // 下载成功的 SnackBar 叠在悬浮底栏上方；等它过期再点底栏。
+            await tester.pump(const Duration(seconds: 5));
             await tester.pumpAndSettle();
-            await tester.tap(find.text('我的'));
+            await tester.tap(
+              find.descendant(of: destinationHost(), matching: find.text('我的')),
+            );
             await tester.pumpAndSettle();
             expect(find.text('2 小时前'), findsOneWidget);
             await cloudRemote.publishOtherDevice();
-            await tester.tap(find.byTooltip('查看云同步'));
+            await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
             await tester.pumpAndSettle();
             expect(find.textContaining('设备标识'), findsNothing);
             await tester.tap(find.text('关闭'));
@@ -483,7 +497,7 @@ void main() {
               mode: FocusChainMode.regular,
               duration: const Duration(minutes: 25),
             );
-            await tester.tap(find.byTooltip('查看云同步'));
+            await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
             await tester.pumpAndSettle();
             expect(find.text('本机有未结束的专注或预约，请先处理后再下载。'), findsOneWidget);
             expect(
@@ -499,7 +513,7 @@ void main() {
             await tester.tap(find.text('取消'));
             await tester.pumpAndSettle();
             await focusSeeder.dispose();
-            await tester.tap(find.byTooltip('查看云同步'));
+            await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
             await tester.pumpAndSettle();
             await tester.ensureVisible(find.text('上传'));
             await tester.tap(find.text('上传'));
@@ -520,7 +534,7 @@ void main() {
               successfulTime,
             );
             cloudRemote.failInspect = true;
-            await tester.tap(find.byTooltip('查看云同步'));
+            await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
             await tester.pumpAndSettle();
             expect(find.textContaining('同步未完成'), findsOneWidget);
             expect(
@@ -640,9 +654,8 @@ void main() {
     try {
       await pumpApp(deviceA, cloudA);
       expect(find.byType(AppShell), findsOneWidget);
-      await tester.tap(find.text('我的'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('查看云同步'));
+      await openProfile(tester);
+      await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('上传'));
       await tester.tap(find.text('上传'));
@@ -661,9 +674,8 @@ void main() {
         now: () => DateTime(2026, 11, 15, 9),
       );
       await pumpApp(deviceB, cloudB);
-      await tester.tap(find.text('我的'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('查看云同步'));
+      await openProfile(tester);
+      await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('下载'));
       await tester.tap(find.text('下载'));

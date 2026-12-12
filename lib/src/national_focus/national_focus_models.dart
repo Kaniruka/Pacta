@@ -286,6 +286,24 @@ class NationalFocusFailure {
   bool get needsReflection => reviewedAt == null;
 }
 
+/// 一次手动点亮事件（Cloud Snapshot v7 的 `local_national_focus_lighting_logs`）。
+///
+/// 只在用户新点亮或复亮一张国策卡时追加；常规「每日确认」不产生记录。
+/// [litAt] 是事件时刻，[dateKey] 是同一时刻在账号时区下的 `YYYY-MM-DD`。
+class NationalFocusLightingLog {
+  const NationalFocusLightingLog({
+    required this.id,
+    required this.cardId,
+    required this.litAt,
+    required this.dateKey,
+  });
+
+  final String id;
+  final String cardId;
+  final DateTime litAt;
+  final String dateKey;
+}
+
 /// 国策组的派生指标（Q3/Q4）。
 ///
 /// 全部由成员当前状态推导，组本身不存任何统计。

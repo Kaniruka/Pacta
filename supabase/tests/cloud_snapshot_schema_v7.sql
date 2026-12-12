@@ -1,17 +1,18 @@
--- Rollback-only probe for whole-snapshot version 6 (v5 shape + the hidden
--- national focus card edit history and the schedule national focus card link).
+-- Rollback-only probe for whole-snapshot version 7 (v6 shape + the two v7
+-- business tables: minimalist Quick Notes and the National Focus manual
+-- lighting log).
 -- Run against an isolated Supabase project after applying
--- 202612040002_cloud_snapshot_schema_v6_and_mcp_card_edits.sql (and the
--- migrations it builds on). Requires one isolated active user identity; every
--- step is asserted and the whole script rolls back. No production project is
--- contacted.
+-- 202612120001_cloud_snapshot_schema_v7.sql (and the migrations it builds on).
+-- Requires one isolated active user identity; every step is asserted and the
+-- whole script rolls back. No production project is contacted.
 --
--- Version 6 is the current union shape: everything version 5 carried, plus
--- local_national_focus_card_edits (a read-only per-card edit timeline capped at
--- 50 rows per card) and national_focus_card_id on local_schedules and
--- local_schedule_recurrences (the lighting-plan link, mutually exclusive with
--- task_id). Fresh uploads must be complete 6; versions 1 through 5 are refused
--- with PT426. Compare-and-swap is unchanged.
+-- Version 7 is the current union shape: everything version 6 carried, plus
+-- local_quick_notes (one short sentence anchored to the account civil day,
+-- optional single tag) and local_national_focus_lighting_logs (manual lighting
+-- milestones with card_id, lit_at and date_key). Classification values are
+-- strictly elite | regular; a legacy both is normalized to regular. Fresh
+-- uploads must be complete 7; versions 1 through 6 are refused with PT426.
+-- Compare-and-swap is unchanged.
 
 begin;
 
@@ -42,7 +43,7 @@ begin
   delete from public.cloud_business_snapshot_history where user_id = owner_id;
   delete from public.cloud_business_snapshots where user_id = owner_id;
   delete from public.national_focus_mcp_grants where user_id = owner_id;
-  perform set_config('schema_v6_test.owner_id', owner_id::text, true);
+  perform set_config('schema_v7_test.owner_id', owner_id::text, true);
 end
 $setup$;
 
@@ -51,7 +52,7 @@ do $owner_claim$
 begin
   perform set_config(
     'request.jwt.claim.sub',
-    current_setting('schema_v6_test.owner_id'),
+    current_setting('schema_v7_test.owner_id'),
     true
   );
 end
@@ -59,12 +60,12 @@ $owner_claim$;
 
 do $accept_complete_version_six$
 declare
-  owner_id text := current_setting('schema_v6_test.owner_id');
+  owner_id text := current_setting('schema_v7_test.owner_id');
   payload jsonb := replace(
     $snapshot_v5_fixture$
 
   {
-    "schemaVersion": 6,
+    "schemaVersion": 7,
     "userId": "__OWNER_ID__",
     "tables": {
       "local_goals": [
@@ -299,7 +300,27 @@ declare
           "updated_at": 1763251200
         }
       ],
-      "local_national_focus_card_edits": []
+      "local_national_focus_card_edits": [],
+      "local_quick_notes": [
+        {
+          "user_id": "__OWNER_ID__",
+          "id": "note-1",
+          "date_key": "2026-11-16",
+          "text": "今天状态不错",
+          "tag": "mood",
+          "created_at": 1763251200,
+          "updated_at": 1763251200
+        }
+      ],
+      "local_national_focus_lighting_logs": [
+        {
+          "user_id": "__OWNER_ID__",
+          "id": "lighting-1",
+          "card_id": "card-1",
+          "lit_at": 1763251200,
+          "date_key": "2026-11-16"
+        }
+      ]
     }
   }
 $snapshot_v5_fixture$,
@@ -311,37 +332,46 @@ begin
   saved := public.save_cloud_business_snapshot(
     0, payload, 'probe-device', 'Probe device',
     '2026-11-15T02:00:00Z'::timestamptz, 3, null, null, null,
-    'schema-v6-accept'
+    'schema-v7-accept'
   );
-  if saved.revision <> 1 or saved.payload ->> 'schemaVersion' <> '6' then
-    raise exception 'complete version 6 upload was not stored as revision 1';
+  if saved.revision <> 1 or saved.payload ->> 'schemaVersion' <> '7' then
+    raise exception 'complete version 7 upload was not stored as revision 1';
   end if;
-  if (select count(*) from jsonb_object_keys(saved.payload -> 'tables')) <> 20 then
-    raise exception 'complete version 6 upload did not store exactly 20 tables';
+  if (select count(*) from jsonb_object_keys(saved.payload -> 'tables')) <> 22 then
+    raise exception 'complete version 7 upload did not store exactly 22 tables';
+  end if;
+  if jsonb_typeof(saved.payload -> 'tables' -> 'local_quick_notes')
+      is distinct from 'array' then
+    raise exception 'stored version 7 payload lost the quick notes table';
+  end if;
+  if jsonb_typeof(
+      saved.payload -> 'tables' -> 'local_national_focus_lighting_logs')
+      is distinct from 'array' then
+    raise exception 'stored version 7 payload lost the lighting log table';
   end if;
   if jsonb_typeof(saved.payload -> 'tables' -> 'local_national_focus_card_edits')
       is distinct from 'array' then
-    raise exception 'stored version 6 payload lost the card edit history table';
+    raise exception 'stored version 7 payload lost the card edit history table';
   end if;
   if not jsonb_exists(
       saved.payload -> 'tables' -> 'local_schedules' -> 0,
       'national_focus_card_id') then
-    raise exception 'stored version 6 payload lost the schedule lighting-plan link column';
+    raise exception 'stored version 7 payload lost the schedule lighting-plan link column';
   end if;
   if not jsonb_exists(
       saved.payload -> 'tables' -> 'local_schedule_recurrences' -> 0,
       'national_focus_card_id') then
-    raise exception 'stored version 6 payload lost the recurrence lighting-plan link column';
+    raise exception 'stored version 7 payload lost the recurrence lighting-plan link column';
   end if;
 
   -- Retrying the same request returns the revision it produced, not a new one.
   saved := public.save_cloud_business_snapshot(
     1, payload, 'probe-device', 'Probe device',
     '2026-11-15T02:00:00Z'::timestamptz, 3, null, null, null,
-    'schema-v6-accept'
+    'schema-v7-accept'
   );
   if saved.revision <> 1 then
-    raise exception 'retried version 6 request produced a new revision';
+    raise exception 'retried version 7 request produced a new revision';
   end if;
 end
 $accept_complete_version_six$;
@@ -350,11 +380,11 @@ $accept_complete_version_six$;
 -- them (upgrade the client, then upload), so the code is PT426.
 do $reject_older_versions$
 declare
-  owner_id text := current_setting('schema_v6_test.owner_id');
+  owner_id text := current_setting('schema_v7_test.owner_id');
   payload jsonb;
   version text;
 begin
-  foreach version in array array['1', '2', '3', '4', '5'] loop
+  foreach version in array array['1', '2', '3', '4', '5', '6'] loop
     payload := jsonb_build_object(
       'schemaVersion', version,
       'userId', owner_id,
@@ -365,7 +395,7 @@ begin
         1, payload, 'probe-device', 'Probe device',
         '2026-11-15T02:00:00Z'::timestamptz, 0, null, null, null, null
       );
-      raise exception 'version % upload was accepted by the version 6 writer', version;
+      raise exception 'version % upload was accepted by the version 7 writer', version;
     exception
       when sqlstate 'PT426' then null;
     end;
@@ -373,12 +403,12 @@ begin
 end
 $reject_older_versions$;
 
--- A version 6 payload without the card edit table is incomplete.
+-- A version 7 payload without the card edit table is incomplete.
 do $reject_missing_card_edits$
 declare
-  owner_id text := current_setting('schema_v6_test.owner_id');
+  owner_id text := current_setting('schema_v7_test.owner_id');
   payload jsonb := jsonb_build_object(
-    'schemaVersion', '6',
+    'schemaVersion', '7',
     'userId', owner_id,
     'tables', jsonb_build_object('local_goals', '[]'::jsonb)
   );
@@ -388,7 +418,7 @@ begin
       1, payload, 'probe-device', 'Probe device',
       '2026-11-15T02:00:00Z'::timestamptz, 0, null, null, null, null
     );
-    raise exception 'incomplete version 6 payload was accepted';
+    raise exception 'incomplete version 7 payload was accepted';
   exception
     when sqlstate 'PT426' then null;
   end;
@@ -400,7 +430,7 @@ $reject_missing_card_edits$;
 -- external write as a local edit.
 do $reject_bad_edit_source$
 declare
-  owner_id text := current_setting('schema_v6_test.owner_id');
+  owner_id text := current_setting('schema_v7_test.owner_id');
   table_set jsonb;
 begin
   select saved.payload -> 'tables' into table_set
@@ -432,7 +462,7 @@ begin
     perform public.save_cloud_business_snapshot(
       1,
       jsonb_build_object(
-        'schemaVersion', '6',
+        'schemaVersion', '7',
         'userId', owner_id,
         'tables', table_set
       ),
@@ -450,7 +480,7 @@ $reject_bad_edit_source$;
 -- malformed: restoring it would leave a history row pointing at nothing.
 do $reject_dangling_edit$
 declare
-  owner_id text := current_setting('schema_v6_test.owner_id');
+  owner_id text := current_setting('schema_v7_test.owner_id');
   table_set jsonb;
 begin
   select saved.payload -> 'tables' into table_set
@@ -482,7 +512,7 @@ begin
     perform public.save_cloud_business_snapshot(
       1,
       jsonb_build_object(
-        'schemaVersion', '6',
+        'schemaVersion', '7',
         'userId', owner_id,
         'tables', table_set
       ),
@@ -500,7 +530,7 @@ $reject_dangling_edit$;
 -- the two links are mutually exclusive, one schedule serves one goal.
 do $reject_double_link$
 declare
-  owner_id text := current_setting('schema_v6_test.owner_id');
+  owner_id text := current_setting('schema_v7_test.owner_id');
   schedules jsonb;
 begin
   select saved.payload -> 'tables' -> 'local_schedules' into schedules
@@ -516,7 +546,7 @@ begin
     perform public.save_cloud_business_snapshot(
       1,
       jsonb_build_object(
-        'schemaVersion', '6',
+        'schemaVersion', '7',
         'userId', owner_id,
         'tables', jsonb_set(
           (select saved.payload -> 'tables'
@@ -534,5 +564,39 @@ begin
   end;
 end
 $reject_double_link$;
+
+-- v7 收窄了任务分类：与目标一样只接受 elite / regular。旧 both 必须由
+-- 客户端在导入时归一为 regular；服务端放行 unknown 值会让读取端拿到无法
+-- 渲染的分类，因此整份拒绝。
+do $reject_unknown_task_classification$
+declare
+  owner_id text := current_setting('schema_v7_test.owner_id');
+  table_set jsonb;
+  tasks jsonb;
+begin
+  select saved.payload -> 'tables' into table_set
+  from public.cloud_business_snapshots as saved
+  where saved.user_id = auth.uid();
+
+  tasks := table_set -> 'local_tasks';
+  tasks := jsonb_set(tasks, '{0,classification}', '"both"'::jsonb);
+
+  begin
+    perform public.save_cloud_business_snapshot(
+      1,
+      jsonb_build_object(
+        'schemaVersion', '7',
+        'userId', owner_id,
+        'tables', jsonb_set(table_set, '{local_tasks}', tasks)
+      ),
+      'probe-device', 'Probe device',
+      '2026-11-15T02:00:00Z'::timestamptz, 3, null, null, null, null
+    );
+    raise exception 'task with legacy classification both was accepted';
+  exception
+    when sqlstate 'PT426' then null;
+  end;
+end
+$reject_unknown_task_classification$;
 
 rollback;

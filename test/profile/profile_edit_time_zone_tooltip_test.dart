@@ -1,15 +1,13 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pacta/src/app/startup_destination.dart';
+import 'package:pacta/src/profile/account_preferences_page.dart';
 import 'package:pacta/src/profile/avatar_image.dart';
-import 'package:pacta/src/profile/avatar_picker.dart';
-import 'package:pacta/src/profile/profile_edit_page.dart';
 import 'package:pacta/src/profile/profile_models.dart';
 import 'package:pacta/src/profile/profile_repository.dart';
 import 'package:pacta/src/time/account_time_zone.dart';
 
-/// 只回显账号当前资料；编辑页的 ⓘ 说明不依赖保存或同步。
+/// 只回显账号当前资料；账号与偏好页的 ⓘ 说明不依赖保存或同步。
 class _FakeRepository implements ProfileRepository {
   _FakeRepository(this.account);
 
@@ -42,13 +40,6 @@ class _FakeRepository implements ProfileRepository {
   Future<void> dispose() async {}
 }
 
-class _NoPicker implements AvatarPicker {
-  const _NoPicker();
-
-  @override
-  Future<Uint8List?> pickSingleImage() async => null;
-}
-
 const _baseLines = <String>[
   '时区属于账号资料：各设备显示同一时区，城市按夏令时规则换算。',
   '国策检查点按账号时区的 04:00 结算，时区改变后结算时刻随之移动。',
@@ -64,10 +55,10 @@ String? _deviceDiffFor(
   deviceOffsetOverride: deviceOffset,
 );
 
-/// 编辑页时区 ⓘ 的设备墙钟对照。
+/// 账号与偏好页时区 ⓘ 的设备墙钟对照。
 ///
-/// 二级页的对照行与编辑页的 ⓘ 必须同源：账号时区与设备偏移不同时，两边都
-/// 要说明结算点落在本机几点；偏移一致时编辑页不重复「每日结算：04:00」。
+/// 二级页的对照行与摘要行 ⓘ 必须同源：账号时区与设备偏移不同时，两边都要
+/// 说明结算点落在本机几点；偏移一致时 ⓘ 不重复「每日结算：04:00」。
 void main() {
   const deviceOffset = Duration(hours: 8);
 
@@ -141,7 +132,7 @@ Future<void> _pumpPage(
   addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(
     MaterialApp(
-      home: ProfileEditPage(
+      home: AccountPreferencesPage(
         repository: _FakeRepository(
           ProfileAccount(
             userId: 'user-a',
@@ -149,7 +140,7 @@ Future<void> _pumpPage(
             displayTimeZoneId: displayTimeZoneId,
           ),
         ),
-        avatarPicker: const _NoPicker(),
+        startupDestinationPreference: const StartupDestinationPreference(),
         deviceOffsetOverride: deviceOffsetOverride,
       ),
     ),

@@ -2,76 +2,37 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
-import '../auth/auth_repository.dart';
-import '../auth/user_lifecycle.dart';
-import '../notifications/focus_notification_service.dart';
-import '../sync/cloud_snapshot_repository.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
-import '../time/account_time_zone.dart';
 import '../ui/pacta_error_text.dart';
 import '../ui/pacta_form_controls.dart';
-import '../ui/pacta_grouped_list.dart';
 import '../ui/pacta_hold_action_reorder.dart';
+import '../ui/pacta_keyboard_dismissal.dart';
 import 'avatar_crop_page.dart';
 import 'avatar_image.dart';
 import 'avatar_picker.dart';
-import 'change_password_page.dart';
 import 'profile_repository.dart';
-import 'profile_time_zone_page.dart';
-import 'profile_time_zone_section.dart';
-
-part 'profile_reset_confirm_part.dart';
 
 /// 有未保存改动时，退出编辑页的三个出口。
 enum _LeaveAction { discard, save, cancel }
 
-const Key _resetRecordsKey = ValueKey('profile-reset-records-entry');
-
-/// Edits the account display name, avatar and account-level display time zone.
+/// `编辑资料`：头像、昵称与个性签名。
 ///
-/// 头像只有一个入口：可点的大圆头像 + 一颗「更换头像 / 选择头像」按钮，
-/// 更换/重新裁剪/移除收进同一张操作面板；时区收成一行摘要，点进去是
-/// [ProfileTimeZonePage] 二级页，规则说明折进行内 ⓘ。保存失败只在页内呈现
-/// 并可就地重试。有未保存改动时返回会先问「放弃 / 保存 / 取消」。
+/// 时区、修改密码、退出登录与重置记录都已迁到 `账号与偏好`；本页因此只有
+/// 一个保存动作与一份未保存改动判定。头像只有一个入口：可点的大圆头像 +
+/// 一颗「更换头像 / 选择头像」按钮，更换/重新裁剪/移除收进同一张操作面板。
+/// 保存失败只在页内呈现并可就地重试；有未保存改动时返回会先问
+/// 「放弃 / 保存 / 取消」。
 class ProfileEditPage extends StatefulWidget {
   const ProfileEditPage({
     super.key,
     required this.repository,
     required this.avatarPicker,
-    this.authRepository,
-    this.lifecycleRepository,
-    this.notificationService,
-    this.cloudSnapshotRepository,
-    this.onCancelPendingUpload,
-    this.onRecordsReset,
-    this.deviceOffsetOverride,
   });
 
   final ProfileRepository repository;
   final AvatarPicker avatarPicker;
-
-  /// 账号自助动作的依赖。未注入时（隔离组件测试、无 Supabase 环境）不渲染
-  /// 「账号安全」分组：修改密码必须有可用的登录会话，入口缺省比点开再报错好。
-  final AuthRepository? authRepository;
-  final UserLifecycleStatusRepository? lifecycleRepository;
-
-  /// 明确退出登录时先取消本机已登记的提醒；未注入时只清登录状态。
-  final FocusNotificationService? notificationService;
-
-  /// 「重置所有记录」的依赖。未注入时（隔离组件测试、未登录环境）不渲染
-  /// 危险操作区：重置必须由《我的》提供仓储与既存数据的失效回调。
-  final CloudSnapshotRepository? cloudSnapshotRepository;
-
-  /// 重置前取消待传的自动上传：刚清空的记录不能再被队列送回云端。
-  final Future<void> Function()? onCancelPendingUpload;
-
-  /// 重置成功后由宿主失效受影响的仓储并清掉待发提醒。
-  final Future<void> Function()? onRecordsReset;
-
-  /// 测试用设备时区偏移覆盖；生产环境为 null，沿用本机时区偏移。
-  final Duration? deviceOffsetOverride;
 
   @override
   State<ProfileEditPage> createState() => _ProfileEditPageState();
@@ -90,24 +51,13 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   bool _picking = false;
   bool _syncFailed = false;
   bool _nameEdited = false;
-  String? _timeZoneId;
-  String? _loadedTimeZoneId;
 
   /// 载入时的昵称与签名原文，用于判断「有没有未保存的改动」。
   ///
-  /// 只比文本：头像改动由 [_pickedAvatar] / [_clearAvatar] 单独跟踪，时区由
-  /// [_timeZoneId] 与 [_loadedTimeZoneId] 比对。三处合成 [_hasUnsavedChanges]。
+  /// 只比文本：头像改动由 [_pickedAvatar] / [_clearAvatar] 单独跟踪。
   String _loadedName = '';
   String _loadedSignature = '';
   String? _error;
-  bool _signingOut = false;
-  bool _resetting = false;
-
-  /// 载入时预检到的「本机有未结束的专注或预约」。
-  ///
-  /// 只用于禁用「重置所有记录」入口，不参与保存或未保存改动的判定；点击时
-  /// 仍会重新捕获本机状态，作为载入后流程才开始时的安全网。
-  bool _hasUnfinishedFlow = false;
 
   @override
   void initState() {
@@ -133,28 +83,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
       if (!_nameEdited) _nameController.text = profile.displayName;
       _loadedName = profile.displayName;
       _storedAvatar = profile.avatar?.bytes;
-      _timeZoneId = profile.displayTimeZoneId;
-      _loadedTimeZoneId = profile.displayTimeZoneId;
     });
-    await _preflightUnfinishedFlow();
-  }
-
-  /// 载入时预检本机是否有未结束的专注或预约。
-  ///
-  /// 有进行中的流程时「重置所有记录」从一开始就禁用，用户不必先点一次才看到
-  /// 拒绝；点击时的 [CloudSnapshotRepository.captureLocalState] 仍保留为安全网
-  /// （页面打开后流程才开始，或状态在别处变化时由它拦下）。预检失败不让
-  /// 编辑页不可用：点击重置时会重新捕获并按失败给出提示。
-  Future<void> _preflightUnfinishedFlow() async {
-    final repository = widget.cloudSnapshotRepository;
-    if (repository == null) return;
-    try {
-      final state = await repository.captureLocalState();
-      if (!mounted) return;
-      setState(() => _hasUnfinishedFlow = state.hasUnfinishedFlow);
-    } on Object {
-      // 保持入口可用；真正的安全检查在点击时仍会执行。
-    }
   }
 
   Uint8List? get _visibleAvatar =>
@@ -163,10 +92,9 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   /// 本页是否有尚未提交的改动。
   ///
   /// 昵称与签名按归一化后的文本比对：多打一个空格又删掉不算改动，用户不会
-  /// 因此被拦一次。时区比对当前选择与载入值。头像只要选过或标记清除就算改动。
+  /// 因此被拦一次。头像只要选过或标记清除就算改动。
   bool get _hasUnsavedChanges {
     if (_pickedAvatar != null || _clearAvatar) return true;
-    if (_timeZoneId != _loadedTimeZoneId) return true;
     if (_nameController.text.trim() != _loadedName.trim()) return true;
     return normalizePersonalSignature(_signatureController.text) !=
         _loadedSignature;
@@ -286,11 +214,6 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   }
 
   Future<void> _save() async {
-    // 只有本页真正改过时才上传时区：仅改昵称/头像时省略，账号存储保留
-    // 自己的值，避免把本机缓存的旧时区重新推成"最新选择"。
-    final requestedTimeZoneId = _timeZoneId == _loadedTimeZoneId
-        ? null
-        : _timeZoneId;
     setState(() {
       _busy = true;
       _error = null;
@@ -305,38 +228,21 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                 mimeType: AvatarImageFormat.png.mimeType,
               ),
         clearAvatar: _clearAvatar,
-        timeZoneId: requestedTimeZoneId,
         personalSignature: normalizePersonalSignature(
           _signatureController.text,
         ),
       );
       if (!mounted) return;
-      // 账号时区可能已被另一台设备更新。账号存储按修订号保留了最新接受值，
-      // 这里必须如实说明"采用的是账号最新值"，不能把本次点击说成已生效。
-      final timeZoneReplaced =
-          requestedTimeZoneId != null &&
-          saved.syncError == null &&
-          saved.displayTimeZoneId != requestedTimeZoneId;
       final saveError = saved.syncError;
-      final effectiveZoneId = AccountTimeZones.effectiveId(
-        saved.displayTimeZoneId,
-      );
       setState(() {
         _storedAvatar = saved.avatar?.bytes;
         _pickedAvatar = null;
-        _timeZoneId = saved.displayTimeZoneId;
-        _loadedTimeZoneId = saved.displayTimeZoneId;
-        _error =
-            (saveError == null
-                ? null
-                : formatUserError(saveError, fallback: '保存未完成，请稍后重试。')) ??
-            (timeZoneReplaced
-                ? '账号时区已被其他设备更新，已采用最新值：$effectiveZoneId。'
-                      '如仍想使用刚才的选择，请重新选择后再保存。'
-                : null);
+        _error = saveError == null
+            ? null
+            : formatUserError(saveError, fallback: '保存未完成，请稍后重试。');
         _syncFailed = saveError != null;
       });
-      if (saved.syncError == null && !timeZoneReplaced) {
+      if (saved.syncError == null) {
         Navigator.of(context).pop();
       }
     } on AvatarValidationException catch (error) {
@@ -359,129 +265,17 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
     }
   }
 
-  /// 修改密码是独立二级页：它有自己的表单与本页无关的失败原因，
-  /// 因此不把输入框塞进资料表单。
-  Future<void> _openChangePassword() async {
-    final authRepository = widget.authRepository;
-    if (authRepository == null) return;
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => ChangePasswordPage(
-          authRepository: authRepository,
-          lifecycleRepository: widget.lifecycleRepository,
-        ),
-      ),
-    );
-  }
-
-  /// 退出登录：与「修改密码」同属账号安全分组，因此放在同一段列表里。
-  ///
-  /// 先取消本机已登记的提醒（明确登出才取消，正常关应用保留未来项），再清
-  /// 登录状态；若编辑页是推入的子页，登出后一并回根路由，避免停在已被登录门
-  /// 替换掉的页面上。
-  Future<void> _signOut() async {
-    final authRepository = widget.authRepository;
-    if (authRepository == null || _signingOut) return;
-    setState(() {
-      _signingOut = true;
-      _error = null;
-    });
-    final navigator = Navigator.of(context);
-    try {
-      await widget.notificationService?.releaseUser(
-        authRepository.currentUserId,
-      );
-      await authRepository.signOut();
-      if (!mounted) return;
-      navigator.popUntil((route) => route.isFirst);
-    } on Object catch (error) {
-      if (mounted) {
-        setState(
-          () => _error = formatUserError(error, fallback: '退出登录未完成，请稍后重试。'),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _signingOut = false);
-    }
-  }
-
-  bool get _resetEnabled =>
-      !_busy && !_picking && !_signingOut && !_resetting && !_hasUnfinishedFlow;
-
-  /// 「重置所有记录」：先按确认前的本机状态预检，再二次强确认，最后才动数据。
-  ///
-  /// 顺序是刻意的：未结束的专注/预约先被拦住（清空会抹掉仍在进行的流程），
-  /// 而确认对话框拿到的指纹就是这次清空的唯一范围，之后任何不一致都由
-  /// 仓储在事务内拒绝，而不是按旧范围继续删。
-  Future<void> _resetAllRecords() async {
-    final repository = widget.cloudSnapshotRepository;
-    if (repository == null || _resetting) return;
-    final messenger = ScaffoldMessenger.of(context);
-    // 不碰 _error：它属于资料保存，失败时会带出「重试同步」；重置自己的失败
-    // 走 SnackBar，两类原因因此不会混在同一条提示里。
-    setState(() => _resetting = true);
-    try {
-      final state = await repository.captureLocalState();
-      if (!mounted) return;
-      if (state.hasUnfinishedFlow) {
-        // 载入后流程才开始（或状态在别处变化）：既拦下这次点击，也让入口保持
-        // 禁用，避免用户反复点到同一条提示。
-        setState(() => _hasUnfinishedFlow = true);
-        messenger.showSnackBar(
-          const SnackBar(content: Text('预约或专注尚未结束，请先结束当前专注或预约，再重置数据。')),
-        );
-        return;
-      }
-      if (!await _showResetRecordsConfirmDialog(context)) return;
-      if (!mounted) return;
-      // 先取消待传队列：否则重置后的本机会被队列悄悄传成新的云端版本。
-      await widget.onCancelPendingUpload?.call();
-      await repository.resetAllRecords(expectedFingerprint: state.fingerprint);
-      await widget.onRecordsReset?.call();
-      if (!mounted) return;
-      messenger.showSnackBar(
-        const SnackBar(content: Text('已重置所有记录；卡片、规则与任务已保留。')),
-      );
-    } on Object catch (error) {
-      if (!mounted) return;
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(formatUserError(error, fallback: '重置未完成，请稍后重试。')),
-        ),
-      );
-    } finally {
-      if (mounted) setState(() => _resetting = false);
-    }
-  }
-
   Future<void> _retry() async {
     setState(() => _busy = true);
     try {
       final synced = await widget.repository.syncProfile();
       if (!mounted) return;
       final syncError = synced.syncError;
-      // 重试成功也可能遇到并发时区覆盖：账号存储按修订号保留了最新接受值，
-      // 这里与 _save() 用同一套说法，不静默停留在旧选择上。
-      final timeZoneReplaced =
-          syncError == null &&
-          _timeZoneId != null &&
-          synced.displayTimeZoneId != _timeZoneId;
-      final effectiveZoneId = AccountTimeZones.effectiveId(
-        synced.displayTimeZoneId,
-      );
       setState(() {
         _storedAvatar = synced.avatar?.bytes;
-        if (timeZoneReplaced) {
-          _timeZoneId = synced.displayTimeZoneId;
-          _loadedTimeZoneId = synced.displayTimeZoneId;
-          _error =
-              '账号时区已被其他设备更新，已采用最新值：$effectiveZoneId。'
-              '如仍想使用刚才的选择，请重新选择后再保存。';
-        } else {
-          _error = syncError == null
-              ? null
-              : formatUserError(syncError, fallback: '保存未完成，请稍后重试。');
-        }
+        _error = syncError == null
+            ? null
+            : formatUserError(syncError, fallback: '保存未完成，请稍后重试。');
         _syncFailed = syncError != null;
       });
     } finally {
@@ -495,9 +289,8 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
       // 有未保存改动时不直接退出：让用户在「放弃 / 保存 / 取消」之间显式
       // 选一次，避免辛苦填的签名被一次误触返回吃掉。
       canPop: !_hasUnsavedChanges,
-      onPopInvokedWithResult: (didPop, _) async {
-        if (didPop) return;
-        await _confirmDiscardChanges();
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmDiscardChanges();
       },
       child: PactaSurfaces.wrapIfMissing(
         context,
@@ -515,164 +308,102 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
               },
             ),
           ),
-          // 顶对齐：长屏下 `Center` 会把头像与首个输入框压到页面中部。
-          body: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 640),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _avatarSection(context),
-                    const SizedBox(height: 20),
-                    TextField(
-                      key: const ValueKey('profile-nickname-field'),
-                      controller: _nameController,
-                      onChanged: (_) => setState(() => _nameEdited = true),
-                      enabled: !_busy,
-                      maxLength: maxDisplayNameLength,
-                      decoration: pactaCardInputDecoration(
-                        context,
-                        labelText: '昵称',
-                        enabled: !_busy,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      key: const ValueKey('profile-signature-field'),
-                      controller: _signatureController,
-                      // 让未保存判定在打字时就能生效（PopScope.canPop 依赖它）。
-                      onChanged: (_) => setState(() {}),
-                      enabled: !_busy,
-                      decoration: pactaCardInputDecoration(
-                        context,
-                        labelText: '个性签名',
-                        hintText: '写一句提醒或激励自己的话（选填）',
-                        counterText: '',
-                        enabled: !_busy,
-                      ),
-                      maxLength: maxPersonalSignatureLength,
-                      maxLines: 2,
-                      textInputAction: TextInputAction.done,
-                    ),
-                    const SizedBox(height: 8),
-                    ProfileTimeZoneSection(
-                      selectedTimeZoneId: _timeZoneId,
-                      enabled: !_busy,
-                      onPick: _openTimeZonePicker,
-                      deviceOffsetOverride: widget.deviceOffsetOverride,
-                    ),
-                    if (_error != null) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        _error!,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
-                      if (_syncFailed)
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: TextButton.icon(
-                            onPressed: _busy ? null : _retry,
-                            icon: const Icon(Icons.refresh),
-                            label: const Text('重试同步'),
-                          ),
-                        ),
-                    ],
-                    const SizedBox(height: 16),
-                    SizedBox(
-                      height: 48,
-                      child: FilledButton(
-                        onPressed: _busy || _picking ? null : _save,
-                        child: Text(_busy ? '正在保存…' : '保存'),
-                      ),
-                    ),
-                    if (_busy) ...[
-                      const SizedBox(height: 12),
-                      const LinearProgressIndicator(),
-                    ],
-                    if (widget.authRepository != null) ...[
-                      const SizedBox(height: PactaSpacing.xl),
-                      const PactaSectionHeader(title: '账号安全'),
-                      PactaGroupedList(
-                        children: [
-                          PactaSettingsTile(
-                            tileKey: const ValueKey(
-                              'profile-change-password-entry',
-                            ),
-                            leadingIcon: Icons.lock_outline,
-                            title: '修改密码',
-                            subtitle: '验证当前密码后更新登录密码',
-                            onTap: _busy || _picking
-                                ? null
-                                : _openChangePassword,
-                          ),
-                          // 退出登录跟着账号安全走：浏览型的《我的》不再常驻一颗
-                          // 危险按钮，这里与修改密码成对出现。
-                          PactaSettingsTile(
-                            tileKey: const ValueKey('profile-sign-out-entry'),
-                            leadingIcon: Icons.logout,
-                            title: '退出登录',
-                            subtitle: '取消本机提醒并清空本机的登录状态',
-                            showChevron: false,
-                            enabled: !_busy && !_picking && !_signingOut,
-                            onTap: _signOut,
-                          ),
-                        ],
-                      ),
-                    ],
-                    if (widget.cloudSnapshotRepository != null) ...[
-                      const SizedBox(height: PactaSpacing.xl),
-                      PactaSectionHeader(
-                        title: '危险操作',
-                        titleColor: Theme.of(context).colorScheme.error,
-                      ),
-                      PactaGroupedList(
-                        children: [
-                          PactaSettingsTile(
-                            tileKey: _resetRecordsKey,
-                            leading: Icon(
-                              Icons.restart_alt_outlined,
-                              size: PactaIconSizes.md,
-                              color: _resetEnabled
-                                  ? Theme.of(context).colorScheme.error
-                                  : null,
-                            ),
-                            title: '重置所有记录',
-                            subtitle: _hasUnfinishedFlow
-                                ? '请先结束当前专注或预约，再重置记录'
-                                : '清空记录与进度，保留卡片、规则与任务',
-                            showChevron: false,
-                            enabled: _resetEnabled,
-                            onTap: _resetAllRecords,
-                          ),
-                        ],
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
+          body: _buildBody(context),
         ),
       ),
     );
   }
 
+  Widget _buildBody(BuildContext context) => PactaTapToDismissKeyboard(
+    child: Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _avatarSection(context),
+              const SizedBox(height: 20),
+              TextField(
+                key: const ValueKey('profile-nickname-field'),
+                controller: _nameController,
+                onChanged: (_) => setState(() => _nameEdited = true),
+                enabled: !_busy,
+                maxLength: maxDisplayNameLength,
+                decoration: pactaCardInputDecoration(
+                  context,
+                  labelText: '昵称',
+                  enabled: !_busy,
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                key: const ValueKey('profile-signature-field'),
+                controller: _signatureController,
+                // 让未保存判定在打字时就能生效（PopScope.canPop 依赖它）。
+                onChanged: (_) => setState(() {}),
+                enabled: !_busy,
+                decoration: pactaCardInputDecoration(
+                  context,
+                  labelText: '个性签名',
+                  hintText: '写一句提醒或激励自己的话（选填）',
+                  counterText: '',
+                  enabled: !_busy,
+                ),
+                maxLength: maxPersonalSignatureLength,
+                maxLines: 2,
+                textInputAction: TextInputAction.done,
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _error!,
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(color: Theme.of(context).colorScheme.error),
+                ),
+                if (_syncFailed)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: _busy ? null : _retry,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('重试同步'),
+                    ),
+                  ),
+              ],
+              const SizedBox(height: 16),
+              SizedBox(
+                height: 48,
+                child: FilledButton(
+                  onPressed: _busy || _picking ? null : _save,
+                  child: Text(_busy ? '正在保存…' : '保存'),
+                ),
+              ),
+              if (_busy) ...[
+                const SizedBox(height: 12),
+                const LinearProgressIndicator(),
+              ],
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
   /// 「放弃 / 保存 / 取消」三选：有未保存改动时退出前的显式确认。
   ///
-  /// 三个出口都写清楚后果：放弃会丢掉本页的全部改动（昵称、签名、头像、
-  /// 时区），保存等同点「保存」按钮，取消回到编辑状态继续改。
+  /// 三个出口都写清楚后果：放弃会丢掉本页的全部改动（昵称、签名、头像），
+  /// 保存等同点「保存」按钮，取消回到编辑状态继续改。
   Future<void> _confirmDiscardChanges() async {
     if (_busy) return;
+    FocusManager.instance.primaryFocus?.unfocus();
     final action = await showDialog<_LeaveAction>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('要保存这次修改吗？'),
-        content: const Text('昵称、个性签名、头像与时区的改动还没有保存；直接离开会丢掉它们。'),
+        content: const Text('昵称、个性签名与头像的改动还没有保存；直接离开会丢掉它们。'),
         actions: [
           TextButton(
             key: const ValueKey('profile-discard-changes'),
@@ -738,15 +469,5 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
         ),
       ],
     );
-  }
-
-  /// 打开时区二级页；只带回「当前选择」，不写库。
-  Future<void> _openTimeZonePicker() async {
-    final picked = await showProfileTimeZonePage(
-      context,
-      initialTimeZoneId: _timeZoneId,
-    );
-    if (!mounted || picked == null) return;
-    setState(() => _timeZoneId = picked);
   }
 }

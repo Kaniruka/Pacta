@@ -30,11 +30,17 @@ void main() {
       now: () => now,
     );
     final goal = await tasks.createGoal(
-      const GoalDraft(title: '夏令时验收', classification: TaskClassification.both),
+      const GoalDraft(
+        title: '夏令时验收',
+        classification: TaskClassification.regular,
+      ),
     );
     final task = await tasks.createTask(
       goal.id,
-      const TaskDraft(title: '跨时区投入', classification: TaskClassification.both),
+      const TaskDraft(
+        title: '跨时区投入',
+        classification: TaskClassification.regular,
+      ),
     );
     taskId = task.id;
   });

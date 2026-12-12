@@ -657,14 +657,15 @@ class Suspension:
         return f'已停用（剩 {days} 天可清除）'
 
 
-# Cloud Snapshot v6 business table keys. Keep this list in sync with the
-# client's `_businessTables` in lib/src/sync/cloud_snapshot_repository.dart;
+# Cloud Snapshot v7 business table keys. Keep this list in sync with the
+# client's `businessTables` in lib/src/sync/cloud_snapshot_payload_codec.dart;
 # the admin tests compare both directions so a schema bump cannot drift.
-EXPECTED_V6_TABLE_KEYS = (
+EXPECTED_V7_TABLE_KEYS = (
     'local_goals',
     'local_tasks',
     'local_national_focus_groups',
     'local_national_focus_cards',
+    'local_national_focus_lighting_logs',
     'local_national_focus_strengthening_levels',
     'local_national_focus_card_edits',
     'local_national_focus_maintenance',
@@ -681,6 +682,7 @@ EXPECTED_V6_TABLE_KEYS = (
     'local_calendar_blocks',
     'local_schedules',
     'local_schedule_recurrences',
+    'local_quick_notes',
 )
 
 
@@ -1097,7 +1099,7 @@ class SupabaseAdminClient:
             '&order=revision.desc&limit=1',
             '读取云端业务快照失败',
         )
-        expected = set(EXPECTED_V6_TABLE_KEYS)
+        expected = set(EXPECTED_V7_TABLE_KEYS)
         if row is None:
             return {
                 'user_id': user.user_id,

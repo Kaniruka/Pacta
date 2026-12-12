@@ -88,10 +88,16 @@ void main() {
       now: () => DateTime.utc(2026, 10, 3, 10),
     );
     await phoneTasks.createGoal(
-      const GoalDraft(title: '手机独有', classification: TaskClassification.both),
+      const GoalDraft(
+        title: '手机独有',
+        classification: TaskClassification.regular,
+      ),
     );
     await desktopTasks.createGoal(
-      const GoalDraft(title: '电脑记录', classification: TaskClassification.both),
+      const GoalDraft(
+        title: '电脑记录',
+        classification: TaskClassification.regular,
+      ),
     );
     final desktopSync = CloudSnapshotRepository(
       database: desktop,
@@ -903,7 +909,10 @@ void main() {
       now: () => DateTime.utc(2026, 10, 3, 10),
     );
     await desktopTasks.createGoal(
-      const GoalDraft(title: '电脑记录', classification: TaskClassification.both),
+      const GoalDraft(
+        title: '电脑记录',
+        classification: TaskClassification.regular,
+      ),
     );
     final desktopSync = CloudSnapshotRepository(
       database: desktop,
@@ -925,7 +934,10 @@ void main() {
       now: () => DateTime.utc(2026, 10, 4, 10),
     );
     await phoneTasks.createGoal(
-      const GoalDraft(title: '手机独有', classification: TaskClassification.both),
+      const GoalDraft(
+        title: '手机独有',
+        classification: TaskClassification.regular,
+      ),
     );
     final commitStarted = Completer<void>();
     final commitGate = Completer<void>();
@@ -1257,7 +1269,10 @@ class _CloudFixture {
       now: () => desktopTime,
     );
     await desktopTasks.createGoal(
-      const GoalDraft(title: '电脑记录', classification: TaskClassification.both),
+      const GoalDraft(
+        title: '电脑记录',
+        classification: TaskClassification.regular,
+      ),
     );
     final desktopSync = CloudSnapshotRepository(
       database: desktop,
@@ -1279,7 +1294,10 @@ class _CloudFixture {
       now: () => phoneTime,
     );
     await tasks.createGoal(
-      const GoalDraft(title: '手机独有', classification: TaskClassification.both),
+      const GoalDraft(
+        title: '手机独有',
+        classification: TaskClassification.regular,
+      ),
     );
     final phoneSync = CloudSnapshotRepository(
       database: phone,

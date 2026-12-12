@@ -2,10 +2,11 @@ import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pacta/src/app/pacta_destinations.dart';
+import 'package:pacta/src/app/startup_destination.dart';
 import 'package:pacta/src/focus/focus_models.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
-import 'package:pacta/src/profile/avatar_picker.dart';
-import 'package:pacta/src/profile/profile_edit_page.dart';
+import 'package:pacta/src/profile/account_preferences_page.dart';
 import 'package:pacta/src/profile/profile_repository.dart';
 import 'package:pacta/src/sync/cloud_recovery_point.dart';
 import 'package:pacta/src/sync/cloud_snapshot_repository.dart';
@@ -13,14 +14,7 @@ import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class _NoPicker implements AvatarPicker {
-  const _NoPicker();
-
-  @override
-  Future<Uint8List?> pickSingleImage() async => null;
-}
-
-/// 「重置所有记录」的入口与确认流程。
+/// 「重置所有记录」的入口与确认流程（账号与偏好页的危险操作区）。
 void main() {
   late PactaDatabase database;
   late CloudSnapshotRepository cloud;
@@ -49,9 +43,9 @@ void main() {
     bool injectCloud = true,
   }) => MaterialApp(
     theme: pactaTheme(Brightness.light),
-    home: ProfileEditPage(
+    home: AccountPreferencesPage(
       repository: profile,
-      avatarPicker: const _NoPicker(),
+      startupDestinationPreference: const StartupDestinationPreference(),
       cloudSnapshotRepository: injectCloud ? cloud : null,
       onCancelPendingUpload: onCancelPendingUpload,
       onRecordsReset: onRecordsReset,
@@ -66,14 +60,14 @@ void main() {
     expect(find.byIcon(Icons.restart_alt_outlined), findsNothing);
   });
 
-  testWidgets('编辑资料底部提供重置所有记录的分组行', (tester) async {
+  testWidgets('账号与偏好底部提供重置所有记录的分组行', (tester) async {
     await pumpPage(tester, page());
 
     expect(find.text('危险操作'), findsOneWidget);
     expect(find.text('重置所有记录'), findsOneWidget);
     expect(find.text('清空记录与进度，保留卡片、规则与任务'), findsOneWidget);
     expect(find.byIcon(Icons.restart_alt_outlined), findsOneWidget);
-    // 重置行挂在《编辑资料》底部的危险操作区，与「账号安全」各自成段：
+    // 重置行挂在《账号与偏好》底部的危险操作区，与「账号安全」各自成段：
     // 未注入登录仓储时账号安全不出现，重置入口也不依赖它。
     expect(
       find.byKey(const ValueKey('profile-reset-records-entry')),
@@ -224,33 +218,23 @@ void main() {
     );
     expect(await cloud.listLocalRecoveryPoints(), isEmpty);
 
-    // 预检标志只约束危险入口：普通保存不受影响，照常落库。
-    await tester.enterText(
-      find.byKey(const ValueKey('profile-nickname-field')),
-      '专注中也能改名',
+    // 预检标志只约束危险入口：同一页上的普通设置不受影响，照常保存。
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('startup-destination-segmented')),
     );
-    final nicknameField = tester.widget<TextField>(
-      find.byKey(const ValueKey('profile-nickname-field')),
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('startup-destination-segmented')),
+        matching: find.text('数据'),
+      ),
     );
-    expect(nicknameField.controller!.text, '专注中也能改名');
-    FocusManager.instance.primaryFocus?.unfocus();
     await tester.pumpAndSettle();
-    final saveButton = find.widgetWithText(FilledButton, '保存');
-    await tester.ensureVisible(saveButton);
-    await tester.pumpAndSettle();
-    expect(tester.widget<FilledButton>(saveButton).onPressed, isNotNull);
-    expect(saveButton.hitTestable(), findsOneWidget);
-    tester.widget<FilledButton>(saveButton).onPressed!();
-    // 仓储在 setUp（根 Zone）建立，操作队列的首个 Future 也属于根 Zone；
-    // 假时钟不会调度它，保存会一直停在「正在保存」。穿插 runAsync 让真实
-    // 事件循环走完队列首跳，保存未来随即在后续 pump 中落库。
-    for (var index = 0; index < 10; index++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)),
-      );
-      await tester.pump(const Duration(milliseconds: 20));
-    }
-    expect((await profile.getProfile()).displayName, '专注中也能改名');
+    expect(
+      await const StartupDestinationPreference().load(),
+      PactaDestination.data,
+      reason: '进行中的专注只锁危险操作，不锁启动页等普通设置',
+    );
 
     // 结算看门狗是 1 秒周期计时器：框架在测试体结束时就校验 pending timer，
     // addTearDown 里的 dispose 来不及取消它，必须在测试体内结束专注。

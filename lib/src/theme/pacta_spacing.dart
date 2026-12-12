@@ -24,11 +24,26 @@ abstract final class PactaSpacing {
   /// 达到该逻辑宽度后按宽屏排版。
   static const double wideBreakpoint = 720;
 
+  /// 达到该逻辑宽度后外壳改用左侧 `NavigationRail`，窄于此值用悬浮胶囊底栏。
+  static const double navigationRailBreakpoint = 840;
+
   /// 正文内容的最大宽度，与 AppShell 的目的地约束一致。
   static const double maxContentWidth = 960;
 
   /// 卡片圆角：页面级卡片统一用一个值，避免每处各写一遍。
   static const double cardRadius = 20;
+
+  /// 胶囊形圆角：悬浮底栏、分段切换器与胶囊按钮共用的全圆角。
+  static const double pillRadius = 999;
+
+  /// 外壳悬浮底栏占用的底部留白（胶囊高度 + 距底间距 + 系统安全区）。
+  ///
+  /// 外壳用 `Scaffold.extendBody` 让正文铺到胶囊下面，Scaffold 因此把底栏
+  /// 实际高度注入 `MediaQuery.padding.bottom`。可滚动页面用它补最后一行的
+  /// 滚动留白；全幅画布（国策树）不补，直接透到胶囊下方。这是底部留白的
+  /// 唯一来源，页面不再叠加固定常量。
+  static double bottomBarInset(BuildContext context) =>
+      MediaQuery.paddingOf(context).bottom;
 
   /// 弹出菜单项圆角：外层容器保持 20dp，菜单项在内缘留 4dp 后取 12dp。
   static const double menuItemRadius = 12;

@@ -10,6 +10,7 @@ import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../support/board_host.dart';
 import '../support/fake_auth_repository.dart';
 import '../support/plan_navigation.dart';
 
@@ -176,10 +177,18 @@ void main() {
       expect(find.text('编辑目标'), findsNothing, reason: '拖动不应弹目标菜单');
 
       // 看板读同一份仓储：置顶摘要的"下一项"必须跟着手动顺序走。
-      await openBoard(tester);
-      // 1000 宽减去 AppShell 80dp 侧边栏后 BoardPage 只有 920 < 960（单栏），
-      // 且这里没有国策节点：顶槽默认停在「国策状态」，置顶摘要在胶囊后面。
-      // 先切到置顶目标页签再断言；宽屏双栏没有胶囊，摘要本来就在左栏。
+      // 数据目的地是只读分析面，置顶摘要只属于看板组合本身，因此直接挂看板。
+      await tester.pumpWidget(
+        boardHost(
+          taskRepository: harness.tasks,
+          focusRepository: harness.focus,
+          userId: _user,
+          onOpenPlan: () {},
+        ),
+      );
+      await tester.pumpAndSettle();
+      // 单栏且这里没有国策节点：顶槽默认停在「国策状态」，置顶摘要在胶囊
+      // 后面。先切到置顶目标页签再断言。
       final pinnedTab = find.byKey(const ValueKey('board-top-slot-pinned'));
       if (pinnedTab.evaluate().isNotEmpty) {
         await tester.ensureVisible(pinnedTab);

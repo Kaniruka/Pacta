@@ -1,21 +1,35 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/main.dart';
+import 'package:pacta/src/app/pacta_floating_nav_bar.dart';
+import 'package:pacta/src/auth/user_lifecycle.dart';
 import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/open_capabilities/open_capabilities_access.dart';
 import 'package:pacta/src/open_capabilities/open_capabilities_client_icons.dart';
 import 'package:pacta/src/open_capabilities/open_capabilities_page.dart';
+import 'package:pacta/src/sync/cloud_snapshot_repository.dart';
+
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fake_auth_repository.dart';
+import '../support/test_database.dart';
 
 void main() {
   const mcpUrl = 'https://pacta.example/functions/v1/national-focus-mcp/mcp';
   String? copiedText;
 
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('dev.fluttercommunity.plus/connectivity_status'),
+          (_) async => null,
+        );
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(SystemChannels.platform, (call) async {
           if (call.method == 'Clipboard.setData') {
@@ -29,6 +43,11 @@ void main() {
     copiedText = null;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(SystemChannels.platform, null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('dev.fluttercommunity.plus/connectivity_status'),
+          null,
+        );
   });
 
   testWidgets('创建只读与读写连接、切换多端配置格式并撤销单个与全部连接', (tester) async {
@@ -455,7 +474,7 @@ void main() {
     expect(find.text('正在用的 Codex'), findsOneWidget);
   });
 
-  testWidgets('展示最近调用与写入记录并支持进入手动同步', (tester) async {
+  testWidgets('展示最近调用与写入记录并支持进入数据同步', (tester) async {
     final now = DateTime.utc(2026, 11, 25, 12, 0);
     final grants = _FakeNationalFocusAiGrantRepository()
       ..auditLogs.addAll([
@@ -480,12 +499,32 @@ void main() {
           createdAt: now.subtract(const Duration(minutes: 5)),
         ),
       ]);
+    final database = openTestDatabase();
+    addTearDown(database.close);
+    final cloud = CloudSnapshotRepository(
+      database: database,
+      remote: InMemoryCloudSnapshotRemote(),
+      userId: 'user@example.com',
+      deviceId: 'device-a',
+      deviceName: 'Device A',
+    );
 
+    final auth = FakeAuthRepository()..signedInUser = 'user@example.com';
     await tester.pumpWidget(
       PactaApp(
-        authRepository: FakeAuthRepository()..signedInUser = 'user@example.com',
+        authRepository: auth,
         nationalFocusMcpUrl: mcpUrl,
         nationalFocusAiGrantRepositoryFactory: (_) => grants,
+        cloudSnapshotRepositoryFactory: (_) => cloud,
+        // 版本检查需要可用的账号状态：默认的不可用仓储会让检查一直失败，
+        // 数据同步入口因此先走「重试检查」而不是直接打开面板。
+        userLifecycleRepositoryFactory: (userId) => UserLifecycleRepository(
+          authRepository: auth,
+          localAccess: LocalUserLifecycleAccess(
+            database: database,
+            userId: userId,
+          ),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -503,10 +542,20 @@ void main() {
     expect(find.text('查询失败记录（2025-12-02 至 2026-12-01）'), findsOneWidget);
 
     await _scrollToTop(tester, page);
-    await tester.tap(find.byKey(const ValueKey('national-focus-ai-open-sync')));
+    // 数据同步直接打开同一个云同步操作面板，不再有推入式的「手动同步」页。
+    final syncEntry = find.byKey(const ValueKey('national-focus-ai-open-sync'));
+    expect(syncEntry, findsOneWidget);
+    await tester.ensureVisible(syncEntry);
     await tester.pumpAndSettle();
-    expect(find.text('手动同步'), findsOneWidget);
-    expect(find.textContaining('仅进入本页不会上传或下载'), findsOneWidget);
+    // 直接调用按钮回调：确保按到的是真正挂上的那个按钮。
+    final syncButton = tester.widget<OutlinedButton>(syncEntry);
+    expect(syncButton.onPressed, isNotNull);
+    unawaited(Future<void>.sync(() => syncButton.onPressed!()));
+    await tester.pumpAndSettle();
+    final modalTitle = find.text('云端与本机');
+    expect(modalTitle, findsOneWidget, reason: '点击数据同步应打开云同步操作面板');
+    expect(find.text('手动同步'), findsNothing);
+    expect(find.text('云端暂无数据，可首次上传。'), findsOneWidget);
   });
 
   testWidgets('长写入记录拆层显示计数微胶囊并原地展开编号明细', (tester) async {
@@ -997,7 +1046,17 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('国策树').last);
+    // 国策树是践行内部的视图：先落到践行，再点内部切换器。
+    await tester.tap(
+      find.descendant(
+        of: find.byType(PactaFloatingNavBar).evaluate().isNotEmpty
+            ? find.byType(PactaFloatingNavBar)
+            : find.byType(NavigationRail),
+        matching: find.text('践行'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('practice-switcher-tree')));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('更多'));
     await tester.pumpAndSettle();
@@ -1274,11 +1333,11 @@ Future<Finder> _openMyAiPage(
   bool selectMyTab = true,
 }) async {
   if (selectMyTab) {
-    final navigation = find.byType(NavigationBar);
+    final floating = find.byType(PactaFloatingNavBar);
     final rail = find.byType(NavigationRail);
-    if (navigation.evaluate().isNotEmpty) {
+    if (floating.evaluate().isNotEmpty) {
       await tester.tap(
-        find.descendant(of: navigation, matching: find.text('我的')),
+        find.descendant(of: floating, matching: find.text('我的')),
       );
     } else if (rail.evaluate().isNotEmpty) {
       await tester.tap(find.descendant(of: rail, matching: find.text('我的')));

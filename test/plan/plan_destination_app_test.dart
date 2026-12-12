@@ -17,9 +17,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fake_auth_repository.dart';
 
-/// 票 07「计划目的地」的 App 级覆盖：五目的地、目标/任务完整管理、
+/// 票 07「计划目的地」的 App 级覆盖：四目的地、目标/任务完整管理、
 /// 置顶与手动顺序持久化、一条任务多条安排、独立事项、提醒存储，
-/// 以及看板只保留摘要、安排完成与任务完成仍然分开。
+/// 以及数据只保留摘要、安排完成与任务完成仍然分开。
 const _user = 'plan-destination-app';
 
 class _Harness {
@@ -195,12 +195,12 @@ void main() {
         );
   });
 
-  testWidgets('五个目的地按顺序出现，计划页提供目标与日历两个视图', (tester) async {
+  testWidgets('四个目的地按顺序出现，计划页提供目标与日历两个视图', (tester) async {
     final harness = _Harness(PactaDatabase(NativeDatabase.memory()));
     try {
       await harness.pump(tester);
 
-      const labels = ['看板', '计划', '国策树', '专注链', '我的'];
+      const labels = ['计划', '践行', '数据', '我的'];
       for (final label in labels) {
         expect(_navDestination(label), findsOneWidget, reason: '目的地 $label');
       }
@@ -221,22 +221,27 @@ void main() {
       expect(find.text('新建安排'), findsOneWidget);
       expect(find.text('添加事项'), findsNothing);
 
-      await _switchDestination(tester, '国策树');
+      // 国策树与专注链是践行内部的两个视图。
+      await _switchDestination(tester, '践行');
       expect(find.byType(NationalFocusTreePage), findsOneWidget);
-
-      await _switchDestination(tester, '专注链');
+      await tester.tap(find.byKey(const ValueKey('practice-switcher-focus')));
+      await tester.pumpAndSettle();
       expect(find.byType(FocusChainPage), findsOneWidget);
+      expect(
+        find.byType(NationalFocusTreePage, skipOffstage: false),
+        findsOneWidget,
+      );
 
       await _switchDestination(tester, '我的');
       expect(find.byType(MyPage), findsOneWidget);
 
-      await _switchDestination(tester, '看板');
+      await _switchDestination(tester, '数据');
       expect(find.byType(BoardPage), findsOneWidget);
-      // 看板标题改回「看板」：底部导航也有同名文案，必须精确到页头。
+      // 数据页头标题是「数据」：底部导航也有同名文案，必须精确到页头。
       expect(
         find.descendant(
           of: find.byType(PactaPageHeader),
-          matching: find.text('看板'),
+          matching: find.text('数据'),
         ),
         findsOneWidget,
       );
@@ -552,7 +557,7 @@ void main() {
     }
   });
 
-  testWidgets('看板只保留摘要，任务管理与专注入口都在计划页', (tester) async {
+  testWidgets('数据只保留摘要，任务管理与专注入口都在计划页', (tester) async {
     final harness = _Harness(PactaDatabase(NativeDatabase.memory()));
     try {
       await harness.pump(tester);
@@ -571,31 +576,33 @@ void main() {
       );
       await harness.tasks.setGoalPinned(goal.id, isPinned: true);
       await tester.pumpAndSettle();
+      await _openDestination(tester, '数据');
 
-      // 默认视口 800x600 是单栏且没有国策节点：顶槽默认停在「国策状态」，
-      // 置顶摘要收在「置顶目标（1）」胶囊后面。先断言胶囊与条数，再切页签；
-      // 宽屏双栏没有胶囊，置顶摘要直接在当前版面里。
-      final pinnedTab = find.byKey(const ValueKey('board-top-slot-pinned'));
-      if (pinnedTab.evaluate().isNotEmpty) {
-        expect(pinnedTab, findsOneWidget);
-        expect(find.text('置顶目标（1）'), findsOneWidget);
-        await tester.ensureVisible(pinnedTab);
-        await tester.pumpAndSettle();
-        await tester.tap(pinnedTab);
-        await tester.pumpAndSettle();
-      } else {
-        expect(find.text('置顶目标'), findsOneWidget);
-      }
-      expect(find.text('发布'), findsOneWidget);
-      expect(find.text('下一项：整理素材'), findsOneWidget);
-      expect(find.text('整理素材'), findsNothing, reason: '看板不展开任务列表');
+      // 数据是只读分析面：即便有置顶目标，也不渲染置顶摘要、顶槽置顶页签、
+      // 「管理」入口或任何可重排/取消置顶的行。
+      expect(find.text('置顶目标'), findsNothing);
+      expect(find.textContaining('置顶目标（'), findsNothing);
+      expect(find.byKey(const ValueKey('board-top-slot-pinned')), findsNothing);
+      expect(find.text('管理'), findsNothing);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget.key is ValueKey<String> &&
+              (widget.key! as ValueKey<String>).value.startsWith(
+                'board-pinned-goal-',
+              ),
+        ),
+        findsNothing,
+        reason: '数据不得渲染可重排的置顶目标行',
+      );
+      expect(find.text('发布'), findsNothing);
+      expect(find.text('整理素材'), findsNothing, reason: '数据不展开任务列表');
       expect(find.text('添加任务'), findsNothing);
       expect(find.byTooltip('开始专注'), findsNothing);
       // 原「国策状态」与「近期专注活动」融合为一张「专注与国策」卡片。
       expect(find.text('专注与国策'), findsOneWidget);
 
-      await tester.tap(find.text('打开计划'));
-      await tester.pumpAndSettle();
+      await _openPlan(tester);
       expect(find.byType(PlanPage), findsOneWidget);
       expect(find.text('整理素材'), findsOneWidget);
       expect(find.byTooltip('开始专注'), findsOneWidget);
@@ -604,13 +611,14 @@ void main() {
     }
   });
 
-  testWidgets('看板「当日安排」子卡重复点按同一天仍重新定位计划日历', (tester) async {
+  testWidgets('数据「当日安排」子卡重复点按同一天仍重新定位计划日历', (tester) async {
     final harness = _Harness(PactaDatabase(NativeDatabase.memory()));
     try {
       await harness.pump(
         tester,
         displayClock: () => DateTime.utc(2026, 11, 15, 12),
       );
+      await _openDestination(tester, '数据');
       final schedulePanel = find.byKey(
         const ValueKey('board-focus-schedule-panel'),
       );
@@ -627,9 +635,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('11月20日（0 项安排）'), findsOneWidget);
 
-      // 回看板再次点同一个「当日安排」：新请求序号必须把日历重置回 15 日，
+      // 回数据再次点同一个「当日安排」：新请求序号必须把日历重置回 15 日，
       // 不能被 PlanPage.didUpdateWidget 的相等判断吞掉。
-      await _openDestination(tester, '看板');
+      await _openDestination(tester, '数据');
       await tester.pumpAndSettle();
       await tester.ensureVisible(schedulePanel);
       await tester.pumpAndSettle();

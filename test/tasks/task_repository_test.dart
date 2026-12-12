@@ -54,7 +54,7 @@ void main() {
       goal.id,
       TaskDraft(
         title: '读一章',
-        classification: TaskClassification.both,
+        classification: TaskClassification.regular,
         estimatedMinutes: 60,
         deadline: DateTime.utc(2026, 10, 1),
       ),
@@ -113,7 +113,10 @@ void main() {
 
   test('本地写入可重启读取', () async {
     final goal = await repository.createGoal(
-      const GoalDraft(title: '离线工作', classification: TaskClassification.both),
+      const GoalDraft(
+        title: '离线工作',
+        classification: TaskClassification.regular,
+      ),
     );
     await repository.createTask(
       goal.id,

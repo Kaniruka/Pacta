@@ -9,15 +9,18 @@ import 'package:pacta/main.dart';
 import 'package:pacta/src/focus/focus_models.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
+import 'package:pacta/src/profile/account_preferences_page.dart';
 import 'package:pacta/src/profile/avatar_image.dart';
 import 'package:pacta/src/profile/profile_remote.dart';
 import 'package:pacta/src/profile/profile_repository.dart';
+import 'package:pacta/src/profile/profile_time_zone_page.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fake_auth_repository.dart';
+import '../support/plan_navigation.dart';
 
 /// 账号资料存储的内存替身：按用户隔离；时区初始化与真实 RPC 一致，只更新已
 /// 有资料行，不为"还没有资料"的账号伪造昵称。
@@ -186,6 +189,10 @@ void main() {
 
     await tester.pumpWidget(buildApp(deviceTimeZoneId: 'Asia/Tokyo'));
     await tester.pump();
+    await tester.tap(
+      find.descendant(of: destinationHost(), matching: find.text('数据')),
+    );
+    await tester.pump();
 
     // 迁移未完成：显示按固定 fallback（UTC）分摊，而不是设备时区；整段
     // 30 分钟落在 9/22，9/23 的有效专注仍为 0。
@@ -218,6 +225,7 @@ void main() {
     );
 
     await tester.pumpWidget(buildApp(deviceTimeZoneId: 'America/Los_Angeles'));
+    await openData(tester);
     await pumpBoard(tester);
 
     await expectDayValue(tester, 23, '30 分钟');
@@ -234,6 +242,7 @@ void main() {
 
   testWidgets('账号还没有资料时只写空昵称与时区，不伪造昵称', (tester) async {
     await tester.pumpWidget(buildApp(deviceTimeZoneId: 'Asia/Tokyo'));
+    await openData(tester);
     await pumpBoard(tester);
 
     expect(remote.initializeCalls, greaterThan(0));
@@ -252,7 +261,9 @@ void main() {
     await expectDayValue(tester, 22, '0 分钟');
 
     // 昵称未设置时，"我的"仍显示占位称呼而不是空白。
-    await tester.tap(find.text('我的'));
+    await tester.tap(
+      find.descendant(of: destinationHost(), matching: find.text('我的')),
+    );
     await pumpBoard(tester);
     expect(find.text('当前用户'), findsWidgets);
 
@@ -260,18 +271,33 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1));
   });
 
-  testWidgets('没有昵称的账号可以只在修改资料里改时区', (tester) async {
+  testWidgets('没有昵称的账号可以在账号与偏好里改时区', (tester) async {
     await tester.pumpWidget(buildApp(deviceTimeZoneId: 'Asia/Tokyo'));
+    await openData(tester);
     await pumpBoard(tester);
     // 初始化已经用空昵称建好账号行，账号值是设备时区的一次性迁移。
     expect(remote.stored['user-a']?.displayName, isEmpty);
 
-    await tester.tap(find.text('我的'));
+    await tester.tap(
+      find.descendant(of: destinationHost(), matching: find.text('我的')),
+    );
     await pumpBoard(tester);
-    await tester.tap(find.byTooltip('编辑资料'));
+    final scrollable = find
+        .descendant(of: find.byType(MyPage), matching: find.byType(Scrollable))
+        .first;
+    final preferencesEntry = find.byKey(
+      const ValueKey('my-account-preferences-entry'),
+    );
+    await tester.scrollUntilVisible(
+      preferencesEntry,
+      160,
+      scrollable: scrollable,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(preferencesEntry);
     await tester.pumpAndSettle();
 
-    // 不输入昵称，只选择另一个城市并保存。时区选择在二级页里完成。
+    // 不输入昵称，只选择另一个城市。时区属于账号与偏好，选中即保存。
     await tester.ensureVisible(
       find.byKey(const ValueKey('profile-timezone-entry')),
     );
@@ -282,14 +308,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('新加坡'));
     await tester.pumpAndSettle();
-    // 选中即确定：直接返回，选择随之带回编辑页。
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    expect(find.textContaining('新加坡（Asia/Singapore）'), findsOneWidget);
-    await tester.ensureVisible(find.text('保存'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('保存'));
+    // 选中即确定：直接返回，选择随之带回账号与偏好并立即保存。
+    // 选择页叠在账号与偏好之上，两层都有返回键，必须限定在选择页内。
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ProfileTimeZonePage),
+        matching: find.byType(BackButton),
+      ),
+    );
     await pumpBoard(tester);
+    expect(find.textContaining('新加坡（Asia/Singapore）'), findsOneWidget);
 
     final stored = remote.stored['user-a'];
     expect(stored?.displayName, isEmpty, reason: '时区保存不得伪造昵称');
@@ -299,8 +327,17 @@ void main() {
     expect(cached?.displayTimeZoneId, 'Asia/Singapore');
     expect(cached?.syncError, isNull);
 
-    // 返回看板：按新加坡（UTC+8）分摊，9/22 有 10 分钟、9/23 有 20 分钟。
-    await tester.tap(find.text('看板'));
+    // 返回数据：按新加坡（UTC+8）分摊，9/22 有 10 分钟、9/23 有 20 分钟。
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AccountPreferencesPage),
+        matching: find.byType(BackButton),
+      ),
+    );
+    await pumpBoard(tester);
+    await tester.tap(
+      find.descendant(of: destinationHost(), matching: find.text('数据')),
+    );
     await pumpBoard(tester);
     await expectDayValue(tester, 23, '20 分钟');
     await expectDayValue(tester, 22, '10 分钟');
@@ -347,6 +384,7 @@ void main() {
     );
 
     await tester.pumpWidget(buildApp(deviceTimeZoneId: 'Asia/Tokyo'));
+    await openData(tester);
     await pumpBoard(tester);
     await expectDayValue(tester, 23, '30 分钟');
 
@@ -358,6 +396,11 @@ void main() {
         focusRepository: focusB,
         profileRepository: profileB,
       ),
+    );
+    // 新账号重建外壳后重新落到数据页：切号本身不保留上一账号的页面状态。
+    await tester.pump();
+    await tester.tap(
+      find.descendant(of: destinationHost(), matching: find.text('数据')),
     );
     await pumpBoard(tester);
     await expectDayValue(tester, 22, '30 分钟');
@@ -373,8 +416,8 @@ void main() {
 
 /// 可见证据：点选热力月历中的某一天后，日期详情显示的有效专注时长。
 ///
-/// 看板已把"近期专注活动"列表融合成一张热力月历，日期时长不再以列表行呈现，
-/// 而是落在同卡片的「日期详情」里；这里只读页面文字，不依赖无障碍语义。
+/// 数据页沿用看板的热力月历，日期时长不再以列表行呈现，而是落在同卡片的
+/// 「日期详情」里；这里只读页面文字，不依赖无障碍语义。
 Future<void> expectDayValue(
   WidgetTester tester,
   int day,
@@ -425,11 +468,11 @@ Future<void> _seedSession({
   required void Function(Duration) advance,
 }) async {
   final goal = await tasks.createGoal(
-    const GoalDraft(title: '时区验收', classification: TaskClassification.both),
+    const GoalDraft(title: '时区验收', classification: TaskClassification.regular),
   );
   final task = await tasks.createTask(
     goal.id,
-    const TaskDraft(title: '跨日投入', classification: TaskClassification.both),
+    const TaskDraft(title: '跨日投入', classification: TaskClassification.regular),
   );
   final session = await focus.startSession(
     taskId: task.id,

@@ -73,6 +73,27 @@ class AboutPactaPage extends StatelessWidget {
     messenger.showSnackBar(const SnackBar(content: Text('链接已复制')));
   }
 
+  /// 协议占位：文档尚未发布时明确说明，不编造任何条款内容。
+  Future<void> _showUnavailableDocument(
+    BuildContext context,
+    String title,
+  ) async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: ValueKey('about-$title-placeholder'),
+        title: Text(title),
+        content: const Text('这份文档还在准备中，发布后会在这里直接查看。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('知道了'),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// 长 URL 不铺在行里：弹层先展示可复制的完整地址，再让用户选择复制或打开。
   Future<void> _showLinkSheet(
     BuildContext context, {
@@ -105,27 +126,28 @@ class AboutPactaPage extends StatelessWidget {
             padding: PactaSpacing.pageInsets(context, top: PactaSpacing.sm),
             children: [
               _brandCard(context),
-              PactaSectionHeader(title: '理论出处'),
+              PactaSectionHeader(title: '条款与许可'),
               PactaGroupedList(
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      PactaSpacing.lg,
-                      PactaSpacing.lg,
-                      PactaSpacing.lg,
-                      PactaSpacing.lg,
-                    ),
-                    child: Text(
-                      'Pacta 把「聚焦」当作可以训练的动作：先确定此刻唯一要做的事，'
-                      '再用可回看的记录替代意志力。方法论灵感来自下面的知乎原回答。',
-                      style: theme.textTheme.bodyMedium,
-                    ),
+                  // T09 落正式文本；v0.7 只预留入口：正式文本尚未就绪，
+                  // 点开明确说明即可，不在这里写任何法务措辞。
+                  PactaSettingsTile(
+                    tileKey: const ValueKey('about-terms-entry'),
+                    leadingIcon: Icons.description_outlined,
+                    title: '用户协议',
+                    onTap: () => _showUnavailableDocument(context, '用户协议'),
+                  ),
+                  PactaSettingsTile(
+                    tileKey: const ValueKey('about-privacy-entry'),
+                    leadingIcon: Icons.privacy_tip_outlined,
+                    title: '隐私政策',
+                    onTap: () => _showUnavailableDocument(context, '隐私政策'),
                   ),
                   PactaSettingsTile(
                     tileKey: const ValueKey('about-theory-source-entry'),
                     leadingIcon: Icons.menu_book_outlined,
-                    title: '知乎原回答',
-                    subtitle: '知乎问题 19888447',
+                    title: '理论出处',
+                    subtitle: '知乎原回答',
                     trailing: Icon(
                       Icons.open_in_new_outlined,
                       size: PactaIconSizes.compact,
@@ -136,6 +158,17 @@ class AboutPactaPage extends StatelessWidget {
                       title: '知乎原回答',
                       url: pactaTheorySourceUrl,
                       urlKey: const ValueKey('about-theory-link-url'),
+                    ),
+                  ),
+                  PactaSettingsTile(
+                    tileKey: const ValueKey('about-license-entry'),
+                    leadingIcon: Icons.article_outlined,
+                    title: '开源许可',
+                    subtitle: 'Flutter 与各依赖包的许可全文',
+                    onTap: () => showLicensePage(
+                      context: context,
+                      applicationName: 'Pacta',
+                      applicationVersion: pactaAppVersion,
                     ),
                   ),
                 ],
@@ -175,17 +208,6 @@ class AboutPactaPage extends StatelessWidget {
                       urlKey: const ValueKey('about-misans-license-url'),
                     ),
                   ),
-                  PactaSettingsTile(
-                    tileKey: const ValueKey('about-license-entry'),
-                    leadingIcon: Icons.article_outlined,
-                    title: '开放源代码许可',
-                    subtitle: 'Flutter 与各依赖包的许可全文',
-                    onTap: () => showLicensePage(
-                      context: context,
-                      applicationName: 'Pacta',
-                      applicationVersion: pactaAppVersion,
-                    ),
-                  ),
                 ],
               ),
               const SizedBox(height: PactaSpacing.xl),
@@ -196,7 +218,7 @@ class AboutPactaPage extends StatelessWidget {
     );
   }
 
-  /// 品牌卡：锚点徽标 + 应用名 + 版本胶囊，三者一条阅读线。
+  /// 品牌卡：应用图标 + 应用名 + 版本胶囊，三者一条阅读线。
   Widget _brandCard(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -206,17 +228,15 @@ class AboutPactaPage extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                color: colors.primaryContainer,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.anchor_rounded,
-                size: PactaIconSizes.hero,
-                color: colors.onPrimaryContainer,
+            ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: Image.asset(
+                'assets/branding/pacta-icon.png',
+                key: const ValueKey('about-brand-mark'),
+                width: 56,
+                height: 56,
+                fit: BoxFit.cover,
+                semanticLabel: 'Pacta 图标',
               ),
             ),
             const SizedBox(width: PactaSpacing.lg),

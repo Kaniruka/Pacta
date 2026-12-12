@@ -5,13 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/user_lifecycle_models.dart';
-import '../board/board_page.dart';
+import '../data/data_page.dart';
 import '../focus/focus_chain_page.dart';
 import '../focus/focus_flow_helpers.dart';
 import '../focus/focus_models.dart';
 import '../focus/focus_session_pages.dart';
 import '../national_focus/national_focus_checkpoint_scheduler.dart';
 import '../national_focus/national_focus_models.dart';
+import '../national_focus/national_focus_repository.dart';
 import '../national_focus/national_focus_tree_page.dart';
 import '../notifications/focus_notification_service.dart';
 import '../notifications/schedule_reminder_plan.dart';
@@ -20,12 +21,20 @@ import '../open_capabilities/open_capabilities_access.dart';
 import '../open_capabilities/open_capabilities_page.dart';
 import '../plan/plan_page.dart';
 import '../plan/plan_target.dart';
+import '../practice/practice_page.dart';
 import '../profile/my_page.dart';
 import '../profile/profile_models.dart';
 import '../schedules/schedule_models.dart';
+import '../sync/cloud_auto_upload.dart';
 import '../theme/pacta_spacing.dart';
 import '../time/account_time_zone.dart';
 import 'app_providers.dart';
+import 'pacta_destinations.dart';
+import 'pacta_floating_nav_bar.dart';
+import 'pacta_startup_alerts.dart';
+
+part 'app_shell_destinations_part.dart';
+part 'app_shell_notifications_part.dart';
 
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key});
@@ -36,7 +45,16 @@ class AppShell extends ConsumerStatefulWidget {
 
 class _AppShellState extends ConsumerState<AppShell>
     with WidgetsBindingObserver {
-  int _index = 0;
+  /// 当前目的地；启动时按设备偏好落位。
+  var _destination = PactaDestination.plan;
+  var _practiceView = PracticeView.tree;
+
+  /// 设备偏好里的启动目的地：提醒只出现在这一站的首屏顶部。
+  var _startupDestination = PactaDestination.plan;
+
+  /// 冷启动读取设备偏好前保持 `计划`，避免首帧闪到错误目的地。
+  var _startupResolved = false;
+
   PlanTarget? _planTarget;
 
   /// 每次主动跳转计划页都递增的请求序号。
@@ -58,19 +76,6 @@ class _AppShellState extends ConsumerState<AppShell>
   late StreamSubscription<List<NationalFocusCard>>
   _nationalFocusReminderSubscription;
   late final NationalFocusCheckpointScheduler _nationalFocusCheckpointScheduler;
-
-  static const _destinations = [
-    _Destination('看板', Icons.dashboard_outlined, Icons.dashboard),
-    _Destination('计划', Icons.event_note_outlined, Icons.event_note),
-    _Destination('国策树', Icons.account_tree_outlined, Icons.account_tree),
-    _Destination('专注链', Icons.bolt_outlined, Icons.bolt),
-    _Destination('我的', Icons.person_outline, Icons.person),
-  ];
-
-  /// 目的地下标：新增计划后所有跳转都按名字固定，避免再散落魔法数字。
-  static const _boardIndex = 0;
-  static const _planIndex = 1;
-  static const _nationalFocusIndex = 2;
 
   @override
   void initState() {
@@ -120,6 +125,7 @@ class _AppShellState extends ConsumerState<AppShell>
             // Notification reconciliation never changes National Focus state.
           },
         );
+    unawaited(_resolveStartupDestination());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_refreshLocalState(checkCloud: true));
       // The daily reminder belongs to this device, so it is reconciled on
@@ -138,6 +144,47 @@ class _AppShellState extends ConsumerState<AppShell>
       if (scheduleRequest != null) {
         unawaited(_openScheduleReminder(scheduleRequest));
       }
+    });
+  }
+
+  Future<void> _resolveStartupDestination() async {
+    final destination = await ref
+        .read(startupDestinationPreferenceProvider)
+        .load();
+    if (!mounted) return;
+    setState(() {
+      _destination = destination;
+      _startupDestination = destination;
+      _startupResolved = true;
+    });
+  }
+
+  /// 账号与偏好里改过默认启动页后，本进程下一次进入外壳时立即生效。
+  void _applyStartupDestination(PactaDestination destination) {
+    if (!mounted) return;
+    setState(() {
+      _destination = destination;
+      _startupDestination = destination;
+      _startupResolved = true;
+    });
+  }
+
+  void _selectDestination(PactaDestination destination) {
+    if (_destination == destination) return;
+    setState(() => _destination = destination);
+  }
+
+  void _selectPracticeView(PracticeView view) {
+    if (_practiceView == view) return;
+    setState(() => _practiceView = view);
+  }
+
+  /// 打开践行并切到国策树（启动告警与国策状态卡共用）。
+  void _openNationalFocus() {
+    if (!mounted) return;
+    setState(() {
+      _destination = PactaDestination.practice;
+      _practiceView = PracticeView.tree;
     });
   }
 
@@ -271,130 +318,17 @@ class _AppShellState extends ConsumerState<AppShell>
         );
   }
 
-  Future<void> _openScheduleReminder(ScheduleReminderRequest request) async {
-    if (!mounted) return;
-    _focusNotificationService.takePendingScheduleRequest();
-    final userId = ref.read(authRepositoryProvider).currentUserId;
-    // A notification shown before an account switch must never open the next
-    // account's data: the payload carries the owner that registered it.
-    if (userId == null || request.ownerId != userId) return;
-    final repository = ref.read(scheduleRepositoryProvider);
-    final date = DateTime.tryParse(request.dateKey);
-    if (date == null) return;
-    List<Schedule> rows;
-    try {
-      rows = await repository.getSchedules(
-        from: date.subtract(const Duration(days: 1)),
-        to: date.add(const Duration(days: 2)),
-      );
-    } catch (_) {
-      // A reminder whose rows cannot be read must not navigate to a guess.
-      return;
-    }
-    final owned = rows.any(
-      (row) => row.id == request.scheduleId && !row.isRecurrenceCancelled,
-    );
-    if (!owned) return;
-    if (!mounted) return;
-    final handler = ref.read(scheduleReminderOpenHandlerProvider);
-    if (handler != null) {
-      await handler(request);
-      return;
-    }
-    // 计划目的地已集成：按真正的日历日与已拥有安排定位，不进入专注流程。
-    final day = DateTime(date.year, date.month, date.day);
-    _openPlanTarget(PlanTarget(day: day, scheduleId: request.scheduleId));
-  }
-
   /// 打开计划目的地并带上本次跳转请求序号（每次点击都生效）。
   void _openPlanTarget(PlanTarget target) {
     if (!mounted) return;
     setState(() {
-      _index = _planIndex;
+      _destination = PactaDestination.plan;
       _planTarget = target.withRequestId(++_planNavigationRequest);
     });
   }
 
   void _openPlanDay(DateTime day) {
     _openPlanTarget(PlanTarget(day: DateTime(day.year, day.month, day.day)));
-  }
-
-  Future<void> _openFocusFlow(String payload) async {
-    if (!mounted) return;
-    // 普通安排提醒只打开计划页的日历日/安排，不进入专注流程。
-    final planTarget = PlanTarget.tryParse(payload);
-    if (planTarget != null) {
-      _openPlanTarget(planTarget);
-      return;
-    }
-    if (payload.startsWith('daily-open-reminder:')) {
-      setState(() => _index = _boardIndex);
-      return;
-    }
-    if (payload.startsWith('national-focus-reminder:')) {
-      setState(() => _index = _nationalFocusIndex);
-      return;
-    }
-    final separator = payload.indexOf(':');
-    if (separator <= 0 || separator == payload.length - 1) return;
-    final kind = payload.substring(0, separator);
-    final id = payload.substring(separator + 1);
-    final focusRepository = ref.read(focusRepositoryProvider);
-    final taskRepository = ref.read(taskRepositoryProvider);
-    try {
-      FocusSession? session;
-      AppointmentPreparation? appointment;
-      if (kind == 'session') {
-        session = await focusRepository.getSession(id);
-      } else if (kind == 'appointment') {
-        await focusRepository.settleDueAppointments();
-        appointment = await focusRepository.getAppointment(id);
-        final sessionId = appointment?.sessionId;
-        if (sessionId != null) {
-          session = await focusRepository.getSession(sessionId);
-        }
-      }
-      final taskId = session?.taskId ?? appointment?.taskId;
-      if (taskId == null || !mounted) return;
-      final goals = await taskRepository.getGoals();
-      if (!mounted) return;
-      final title = findTaskTitle(goals, taskId) ?? '已删除的任务';
-      if (session != null) {
-        await Navigator.of(context).push<void>(
-          MaterialPageRoute<void>(
-            builder: (_) =>
-                FocusSessionPage(session: session!, taskTitle: title),
-          ),
-        );
-      } else if (appointment != null && appointment.isActive) {
-        await Navigator.of(context).push<void>(
-          MaterialPageRoute<void>(
-            builder: (_) => AppointmentPreparationPage(
-              appointment: appointment!,
-              taskTitle: title,
-            ),
-          ),
-        );
-      }
-    } catch (_) {
-      // Opening a stale notification never changes a settled focus record.
-    }
-  }
-
-  void _openNationalFocusAiAnalysis() {
-    Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => NationalFocusAiAnalysisPage(
-          onOpenSync: () => openAiManualSync(context, ref),
-          mcpUrl: ref.read(nationalFocusMcpUrlProvider),
-          repository: ref.read(nationalFocusAiGrantRepositoryProvider),
-          personalMemoryRepository: ref.read(personalMemoryRepositoryProvider),
-          accountTimeZoneIdLoader: () async =>
-              (await ref.read(profileRepositoryProvider).getProfile())
-                  .displayTimeZoneId,
-        ),
-      ),
-    );
   }
 
   @override
@@ -446,41 +380,18 @@ class _AppShellState extends ConsumerState<AppShell>
     final lifecycleStatusRepository = ref.watch(
       userLifecycleStatusRepositoryProvider,
     );
-    final pages = [
-      BoardPage(
-        onOpenNationalFocus: () => setState(() => _index = _nationalFocusIndex),
-        onOpenPlan: () => setState(() => _index = _planIndex),
-        onOpenPlanDay: _openPlanDay,
-      ),
-      PlanPage(
-        displayTimeZoneLoader: () => resolveAccountDisplayTimeZoneId(
-          ref.read(profileRepositoryProvider),
-        ),
-        navigationTarget: _planTarget,
-      ),
-      NationalFocusTreePage(
-        key: ValueKey(ref.watch(authRepositoryProvider).currentUserId),
-        userId: ref.watch(authRepositoryProvider).currentUserId,
-        repository: nationalFocusRepository,
-        onOpenAiAnalysis: _openNationalFocusAiAnalysis,
-        onTodayConfirmed: autoUpload?.enqueue,
-        onNotificationCapabilityUse: () => unawaited(
-          _focusNotificationService.ensureNotificationPermissionForUse(),
-        ),
-        // 展示用账号时区；国策结算检查点按账号显示时区 04:00（未设时回落 Asia/Shanghai）。
-        displayTimeZoneLoader: () => resolveAccountDisplayTimeZoneId(
-          ref.read(profileRepositoryProvider),
-        ),
-        scheduleRepository: ref.watch(scheduleRepositoryProvider),
-        scheduleGoalsLoader: () =>
-            ref.read(taskRepositoryProvider).getGoals(includeDeleted: true),
-      ),
-      const FocusChainPage(),
-      const MyPage(),
-    ];
-
-    final wide = MediaQuery.sizeOf(context).width >= 840;
+    final pages = _buildDestinationPages(
+      autoUpload: autoUpload,
+      nationalFocusRepository: nationalFocusRepository,
+    );
+    final wide =
+        MediaQuery.sizeOf(context).width >=
+        PactaSpacing.navigationRailBreakpoint;
+    // 底部安全区/悬浮胶囊的留白只由 Scaffold 的 `extendBody` 注入一次：
+    // 这里只让出顶部与左右，底部 `MediaQuery.padding` 原样留给页面，可滚动
+    // 页面按需补最后一行的滚动留白，全幅画布则直接透到胶囊下方。
     final content = SafeArea(
+      bottom: false,
       child: StreamBuilder<UserLifecycleStatus?>(
         stream: lifecycleStatusRepository.watchStatus(),
         builder: (context, snapshot) => Column(
@@ -516,77 +427,69 @@ class _AppShellState extends ConsumerState<AppShell>
                 ),
               ),
             Expanded(
-              child: IndexedStack(index: _index, children: pages),
+              child: IndexedStack(
+                key: const ValueKey('app-shell-destinations'),
+                index: _destination.index,
+                children: pages,
+              ),
             ),
           ],
         ),
       ),
     );
-    return Scaffold(
-      body: Row(
-        children: [
-          if (wide) ...[
-            NavigationRail(
-              selectedIndex: _index,
-              labelType: NavigationRailLabelType.all,
-              onDestinationSelected: (value) => setState(() => _index = value),
-              destinations: [
-                for (final item in _destinations)
-                  NavigationRailDestination(
-                    icon: Icon(item.icon),
-                    selectedIcon: Icon(item.selectedIcon),
-                    label: Text(item.label),
-                  ),
-              ],
-            ),
-            const VerticalDivider(width: 1),
-          ],
-          Expanded(
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  // 国策树与计划页自己按 960dp 阅读线内居中：外壳不再先裁一层，
-                  // 分页视图才能铺满整窗宽度接住鼠标横拖与触控板横滑。
-                  maxWidth:
-                      _index == _nationalFocusIndex || _index == _planIndex
-                      ? double.infinity
-                      : PactaSpacing.maxContentWidth,
+    final body = Row(
+      children: [
+        if (wide) ...[
+          NavigationRail(
+            selectedIndex: _destination.index,
+            labelType: NavigationRailLabelType.all,
+            // 四个目的地垂直居中：桌面首屏不再在左上角挤成一列。
+            groupAlignment: 0.0,
+            onDestinationSelected: (value) =>
+                _selectDestination(pactaDestinations[value]),
+            destinations: [
+              for (final item in pactaDestinations)
+                NavigationRailDestination(
+                  icon: Icon(item.icon),
+                  selectedIcon: Icon(item.selectedIcon),
+                  label: Text(item.label),
                 ),
-                child: content,
+            ],
+          ),
+          const VerticalDivider(width: 1),
+        ],
+        Expanded(
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                // 国策树、计划与数据自己按阅读线内居中：外壳不再先裁一层，
+                // 分页视图才能铺满整窗宽度接住鼠标横拖与触控板横滑。
+                maxWidth: _destination.allowsFullWidth
+                    ? double.infinity
+                    : PactaSpacing.maxContentWidth,
               ),
+              child: content,
             ),
           ),
-        ],
-      ),
+        ),
+      ],
+    );
+    return Scaffold(
+      // 移动端把胶囊放进 `bottomNavigationBar` 槽并让正文铺到它下面：
+      // 全幅画布仍然通到屏幕底缘，而 SnackBar 会停在胶囊上方，不会被
+      // 悬浮底栏盖住，也不会挡住底栏的点击。
+      extendBody: !wide,
+      body: body,
       bottomNavigationBar: wide
           ? null
-          : NavigationBar(
-              selectedIndex: _index,
-              // 窄屏默认只画图标：未选中的目的地居中只显示图标，切换时图标与
-              // 胶囊指示器上移、选中项标题由 Material 3 内置的
-              // `Curves.easeInOutCubicEmphasized` 平滑淡入展开。标签始终在树里
-              // （`FadeTransition(alwaysIncludeSemantics: true)`），因此按标题
-              // 定位目的地的现有测试继续有效。
-              labelBehavior:
-                  NavigationDestinationLabelBehavior.onlyShowSelected,
-              onDestinationSelected: (value) => setState(() => _index = value),
-              destinations: [
-                for (final item in _destinations)
-                  NavigationDestination(
-                    icon: Icon(item.icon),
-                    selectedIcon: Icon(item.selectedIcon),
-                    label: item.label,
-                  ),
-              ],
+          : SafeArea(
+              top: false,
+              child: PactaFloatingNavBar(
+                selected: _destination,
+                onSelected: _selectDestination,
+              ),
             ),
     );
   }
-}
-
-class _Destination {
-  const _Destination(this.label, this.icon, this.selectedIcon);
-  final String label;
-  final IconData icon;
-  final IconData selectedIcon;
 }
