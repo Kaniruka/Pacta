@@ -12,7 +12,7 @@ import '../support/test_database.dart';
 
 /// 专注默认模式、预约交接与到期/后台/提前完成结算回归。
 ///
-/// 覆盖：单精锐/单普通/双分类默认模式、预约交接保持所选模式、计划直接完成、
+/// 覆盖：单精锐/单普通默认模式、预约交接保持所选模式、计划直接完成、
 /// 预约交接后完成、后台→前台结算、暂停后依据规则提前完成、已有累计进度累加。
 /// 每个用例 finally 卸载控件树并 dispose 仓储，计时相关只用有界 pump。
 void main() {
@@ -332,22 +332,15 @@ void main() {
     }
   });
 
-  testWidgets('对照组 计划双分类任务沿用上次成功模式', (tester) async {
+  testWidgets('对照组 普通任务固定预选普通链，不再沿用上次成功模式', (tester) async {
     try {
-      await h.seedTask('双模式任务', TaskClassification.both);
+      await h.seedTask('普通任务', TaskClassification.regular);
       await h.show(tester);
       await h.openTab(tester, '计划');
 
       await tester.tap(find.byTooltip('开始专注'));
       await _boundedSettle(tester);
-      expect(
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.text('普通链'),
-        ),
-        findsOneWidget,
-        reason: '首次且无上次模式时双分类任务默认普通链',
-      );
+      expect(_selectedChainMode(tester), FocusChainMode.regular);
       await _selectMode(tester, '精锐链');
       await tester.tap(find.text('开始倒计时'));
       await _boundedSettle(tester);
@@ -363,12 +356,9 @@ void main() {
       await tester.tap(find.byTooltip('开始专注'));
       await _boundedSettle(tester);
       expect(
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.text('精锐链'),
-        ),
-        findsOneWidget,
-        reason: '双分类任务应沿用上次成功开始的精锐链',
+        _selectedChainMode(tester),
+        FocusChainMode.regular,
+        reason: 'both 已移除，普通任务 1:1 预选普通链，不沿用上次精锐',
       );
     } finally {
       await h.teardown(tester);
@@ -378,6 +368,13 @@ void main() {
 
 Finder _metric(String chainTitle, String label) =>
     find.byKey(ValueKey('focus-chain-stat-$chainTitle-$label'));
+
+FocusChainMode _selectedChainMode(WidgetTester tester) => tester
+    .widget<SegmentedButton<FocusChainMode>>(
+      find.byType(SegmentedButton<FocusChainMode>),
+    )
+    .selected
+    .single;
 
 Future<void> _selectMode(WidgetTester tester, String label) async {
   final segment = find.descendant(

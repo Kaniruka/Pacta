@@ -1382,17 +1382,25 @@ void main() {
     });
   });
 
-  group('v6 国策卡编辑历史与卡链接载荷', () {
-    test('v6 载荷把编辑历史与日程卡链接完整往返，且业务表共 20 张', () async {
+  group('v7 国策卡编辑历史、卡链接、随手记与点亮日志载荷', () {
+    test('v7 载荷把编辑历史、日程卡链接、随手记与点亮日志完整往返，业务表共 22 张', () async {
       await _seedGroupTree(database, userId: 'user-a');
       await _seedCardEdit(database, userId: 'user-a');
       await _seedCardSchedule(database, userId: 'user-a');
       final local = await repository.captureLocalState();
       final tables = local.payload['tables'] as Map<String, dynamic>;
-      expect(tables.keys, hasLength(20));
+      expect(tables.keys, hasLength(22));
+      final cardIndex = tables.keys.toList().indexOf(
+        'local_national_focus_cards',
+      );
+      expect(
+        tables.keys.toList().indexOf('local_national_focus_lighting_logs'),
+        cardIndex + 1,
+        reason: '点亮日志必须紧跟卡片，导入时引用目标已落库',
+      );
       expect(
         tables.keys.toList().indexOf('local_national_focus_card_edits'),
-        tables.keys.toList().indexOf('local_national_focus_cards') + 2,
+        cardIndex + 3,
         reason: '编辑历史必须排在卡片与强化等级之后，导入时引用目标已落库',
       );
 

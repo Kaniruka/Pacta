@@ -303,7 +303,7 @@ class _HistoryTaskRepository extends UnavailableTaskRepository {
     Goal(
       id: 'goal',
       title: '目标',
-      classification: TaskClassification.both,
+      classification: TaskClassification.regular,
       createdAt: DateTime.utc(2026, 11, 1),
       updatedAt: DateTime.utc(2026, 11, 1),
       tasks: [
@@ -311,7 +311,7 @@ class _HistoryTaskRepository extends UnavailableTaskRepository {
           id: 'task',
           goalId: 'goal',
           title: '专注任务',
-          classification: TaskClassification.both,
+          classification: TaskClassification.regular,
           estimatedMinutes: 25,
           deadline: null,
           isComplete: false,

@@ -161,7 +161,10 @@ class _SyncHarness {
       now: () => _desktopUploadedAt,
     );
     await desktopTasks.createGoal(
-      const GoalDraft(title: '电脑记录', classification: TaskClassification.both),
+      const GoalDraft(
+        title: '电脑记录',
+        classification: TaskClassification.regular,
+      ),
     );
     final desktopSync = CloudSnapshotRepository(
       database: desktop,
@@ -184,7 +187,10 @@ class _SyncHarness {
       now: () => _localDataUpdatedAt,
     );
     await tasks.createGoal(
-      const GoalDraft(title: '手机独有', classification: TaskClassification.both),
+      const GoalDraft(
+        title: '手机独有',
+        classification: TaskClassification.regular,
+      ),
     );
 
     final harness = _SyncHarness._(

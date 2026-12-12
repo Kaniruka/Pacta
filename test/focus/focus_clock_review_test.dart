@@ -57,12 +57,12 @@ void main() {
     final goal = await taskRepository.createGoal(
       const GoalDraft(
         title: 'T12 设备时钟核对',
-        classification: TaskClassification.both,
+        classification: TaskClassification.regular,
       ),
     );
     return taskRepository.createTask(
       goal.id,
-      TaskDraft(title: title, classification: TaskClassification.both),
+      TaskDraft(title: title, classification: TaskClassification.regular),
     );
   }
 

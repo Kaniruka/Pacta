@@ -452,7 +452,7 @@ class _BoardLayoutFixture {
         await tasks.createGoal(
           GoalDraft(
             title: index == 0 ? '把重要的事情向前推进' : '第二个置顶目标',
-            classification: TaskClassification.both,
+            classification: TaskClassification.regular,
           ),
         ),
       );
@@ -462,7 +462,7 @@ class _BoardLayoutFixture {
       goal.id,
       const TaskDraft(
         title: '写 13 分钟',
-        classification: TaskClassification.both,
+        classification: TaskClassification.regular,
       ),
     );
     final session = await focus.startSession(

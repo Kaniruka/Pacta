@@ -25,7 +25,10 @@ void main() {
     );
     addTearDown(database.close);
     final goal = await tasks.createGoal(
-      const GoalDraft(title: '导航验收目标', classification: TaskClassification.both),
+      const GoalDraft(
+        title: '导航验收目标',
+        classification: TaskClassification.regular,
+      ),
     );
     await tasks.createTask(
       goal.id,
@@ -44,11 +47,17 @@ void main() {
     );
     await tasks.createTask(
       goal.id,
-      const TaskDraft(title: '双模式任务', classification: TaskClassification.both),
+      const TaskDraft(
+        title: '双模式任务',
+        classification: TaskClassification.regular,
+      ),
     );
     final completed = await tasks.createTask(
       goal.id,
-      const TaskDraft(title: '已完成任务', classification: TaskClassification.both),
+      const TaskDraft(
+        title: '已完成任务',
+        classification: TaskClassification.regular,
+      ),
     );
     await tasks.setTaskCompletion(completed.id, isComplete: true);
     await tester.pumpWidget(
@@ -87,7 +96,7 @@ void main() {
     await tester.tap(find.text('精锐').first);
     await tester.pumpAndSettle();
     expect(find.text('普通任务'), findsNothing);
-    expect(find.text('双模式任务'), findsOneWidget);
+    expect(find.text('双模式任务'), findsNothing, reason: '旧双分类任务已归一为普通');
     await tester.tap(find.text('精锐任务'));
     await tester.pumpAndSettle();
     expect(find.text('开始倒计时'), findsOneWidget);
@@ -121,13 +130,16 @@ void main() {
     final h = _Harness();
     addTearDown(h.database.close);
     final goal = await h.tasks.createGoal(
-      const GoalDraft(title: '长列表目标', classification: TaskClassification.both),
+      const GoalDraft(
+        title: '长列表目标',
+        classification: TaskClassification.regular,
+      ),
     );
     for (var i = 0; i < 60; i++) {
       h.now = h.now.add(const Duration(seconds: 1));
       await h.tasks.createTask(
         goal.id,
-        TaskDraft(title: '浏览任务 $i', classification: TaskClassification.both),
+        TaskDraft(title: '浏览任务 $i', classification: TaskClassification.regular),
       );
     }
     await h.show(tester);
@@ -182,24 +194,33 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1));
   });
 
-  testWidgets('成功预约后取消并重建应用仍沿用预约模式', (tester) async {
+  testWidgets('普通任务固定预选普通链，不再沿用上次成功模式', (tester) async {
     final h = _Harness();
     addTearDown(h.database.close);
     final goal = await h.tasks.createGoal(
-      const GoalDraft(title: '模式目标', classification: TaskClassification.both),
+      const GoalDraft(
+        title: '模式目标',
+        classification: TaskClassification.regular,
+      ),
     );
     await h.tasks.createTask(
       goal.id,
-      const TaskDraft(title: '可选模式任务', classification: TaskClassification.both),
+      const TaskDraft(
+        title: '可选模式任务',
+        classification: TaskClassification.regular,
+      ),
     );
     await h.show(tester);
     await tester.tap(find.text('选择任务'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('精锐').first);
-    await tester.pumpAndSettle();
     await tester.tap(find.text('可选模式任务'));
     await tester.pumpAndSettle();
-    // 双分类任务沿用上次模式；筛选不再替代本次明确的模式选择。
+    // 普通任务 1:1 预选普通链；both 已移除，不再回落到上次成功模式。
+    expect(
+      find.descendant(of: find.byType(AlertDialog), matching: find.text('普通链')),
+      findsOneWidget,
+    );
+    // 分类锁定在 T03，本票只移除 both；用户仍可在弹窗里手动选精锐链。
     await _selectMode(tester, '精锐链');
     await tester.tap(find.text('开始准备（15 分钟）'));
     await tester.pumpAndSettle();
@@ -220,34 +241,9 @@ void main() {
     await tester.tap(find.text('可选模式任务'));
     await tester.pumpAndSettle();
     expect(
-      find.descendant(of: find.byType(AlertDialog), matching: find.text('精锐链')),
-      findsOneWidget,
-    );
-    await _selectMode(tester, '普通链');
-    await tester.tap(find.text('取消'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('可选模式任务'));
-    await tester.pumpAndSettle();
-    expect(
-      find.descendant(of: find.byType(AlertDialog), matching: find.text('精锐链')),
-      findsOneWidget,
-    );
-    await _selectMode(tester, '普通链');
-    await tester.tap(find.text('开始倒计时'));
-    await tester.pumpAndSettle();
-    final session = (await h.focus.getActiveSession())!;
-    expect(session.mode, FocusChainMode.regular);
-    await h.focus.abandonSession(sessionId: session.id, failureReason: '重建验收');
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpAndSettle();
-    await h.show(tester);
-    await tester.tap(find.text('选择任务'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('可选模式任务'));
-    await tester.pumpAndSettle();
-    expect(
       find.descendant(of: find.byType(AlertDialog), matching: find.text('普通链')),
       findsOneWidget,
+      reason: '普通任务不沿用上次的精锐链',
     );
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 1));
@@ -257,11 +253,17 @@ void main() {
     final h = _Harness();
     addTearDown(h.database.close);
     final goal = await h.tasks.createGoal(
-      const GoalDraft(title: '入口目标', classification: TaskClassification.both),
+      const GoalDraft(
+        title: '入口目标',
+        classification: TaskClassification.regular,
+      ),
     );
     await h.tasks.createTask(
       goal.id,
-      const TaskDraft(title: '入口任务', classification: TaskClassification.both),
+      const TaskDraft(
+        title: '入口任务',
+        classification: TaskClassification.regular,
+      ),
     );
     await h.show(tester);
     await tester.tap(
@@ -311,13 +313,16 @@ void main() {
     final h = _Harness();
     addTearDown(h.database.close);
     final goal = await h.tasks.createGoal(
-      const GoalDraft(title: '恢复目标', classification: TaskClassification.both),
+      const GoalDraft(
+        title: '恢复目标',
+        classification: TaskClassification.regular,
+      ),
     );
     final task = await h.tasks.createTask(
       goal.id,
       const TaskDraft(
         title: '准备一项名称很长的任务并保留原来的预约',
-        classification: TaskClassification.both,
+        classification: TaskClassification.regular,
       ),
     );
     final appointment = await h.focus.startAppointment(
@@ -356,11 +361,17 @@ void main() {
       final h = _Harness();
       addTearDown(h.database.close);
       final goal = await h.tasks.createGoal(
-        const GoalDraft(title: '原目标', classification: TaskClassification.both),
+        const GoalDraft(
+          title: '原目标',
+          classification: TaskClassification.regular,
+        ),
       );
       final task = await h.tasks.createTask(
         goal.id,
-        const TaskDraft(title: '原任务', classification: TaskClassification.both),
+        const TaskDraft(
+          title: '原任务',
+          classification: TaskClassification.regular,
+        ),
       );
       final String id;
       if (state == 'appointment') {

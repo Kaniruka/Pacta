@@ -285,7 +285,7 @@ void main() {
     final goal = await tasks.createGoal(
       const GoalDraft(
         title: '发布前逐项核实跨团队验收与产品规划的长目标名称',
-        classification: TaskClassification.both,
+        classification: TaskClassification.regular,
       ),
     );
     final task = await tasks.createTask(
@@ -295,7 +295,7 @@ void main() {
         description: '先检查版本说明、截图和所有待确认事项',
         estimatedMinutes: 120,
         deadline: DateTime(2026, 11, 15, 18, 30),
-        classification: TaskClassification.both,
+        classification: TaskClassification.regular,
       ),
     );
     for (final disposition in [
@@ -389,13 +389,13 @@ void main() {
       now: () => now,
     );
     final goal = await taskRepository.createGoal(
-      const GoalDraft(title: '发布', classification: TaskClassification.both),
+      const GoalDraft(title: '发布', classification: TaskClassification.regular),
     );
     final task = await taskRepository.createTask(
       goal.id,
       const TaskDraft(
         title: '整理发布材料',
-        classification: TaskClassification.both,
+        classification: TaskClassification.regular,
         estimatedMinutes: 10,
       ),
     );

@@ -16199,6 +16199,827 @@ class LocalScheduleMigrationsCompanion
   }
 }
 
+class $LocalQuickNotesTable extends LocalQuickNotes
+    with TableInfo<$LocalQuickNotesTable, LocalQuickNote> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LocalQuickNotesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+    'user_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _dateKeyMeta = const VerificationMeta(
+    'dateKey',
+  );
+  @override
+  late final GeneratedColumn<String> dateKey = GeneratedColumn<String>(
+    'date_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _noteTextMeta = const VerificationMeta(
+    'noteText',
+  );
+  @override
+  late final GeneratedColumn<String> noteText = GeneratedColumn<String>(
+    'text',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _tagMeta = const VerificationMeta('tag');
+  @override
+  late final GeneratedColumn<String> tag = GeneratedColumn<String>(
+    'tag',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    userId,
+    id,
+    dateKey,
+    noteText,
+    tag,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'local_quick_notes';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LocalQuickNote> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('user_id')) {
+      context.handle(
+        _userIdMeta,
+        userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_userIdMeta);
+    }
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('date_key')) {
+      context.handle(
+        _dateKeyMeta,
+        dateKey.isAcceptableOrUnknown(data['date_key']!, _dateKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dateKeyMeta);
+    }
+    if (data.containsKey('text')) {
+      context.handle(
+        _noteTextMeta,
+        noteText.isAcceptableOrUnknown(data['text']!, _noteTextMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_noteTextMeta);
+    }
+    if (data.containsKey('tag')) {
+      context.handle(
+        _tagMeta,
+        tag.isAcceptableOrUnknown(data['tag']!, _tagMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {userId, id};
+  @override
+  LocalQuickNote map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LocalQuickNote(
+      userId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}user_id'],
+      )!,
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      dateKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}date_key'],
+      )!,
+      noteText: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}text'],
+      )!,
+      tag: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}tag'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $LocalQuickNotesTable createAlias(String alias) {
+    return $LocalQuickNotesTable(attachedDatabase, alias);
+  }
+}
+
+class LocalQuickNote extends DataClass implements Insertable<LocalQuickNote> {
+  final String userId;
+  final String id;
+
+  /// 账号显示时区下的公民日，`YYYY-MM-DD`。
+  final String dateKey;
+
+  /// 必填短句。SQLite 列名固定为 `text`；Dart 侧改名以避开继承的
+  /// `text()` 列构建方法。
+  final String noteText;
+
+  /// 可选单枚轻标签：`mood` / `event` / `idea`；空值表示未选。
+  final String? tag;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const LocalQuickNote({
+    required this.userId,
+    required this.id,
+    required this.dateKey,
+    required this.noteText,
+    this.tag,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['user_id'] = Variable<String>(userId);
+    map['id'] = Variable<String>(id);
+    map['date_key'] = Variable<String>(dateKey);
+    map['text'] = Variable<String>(noteText);
+    if (!nullToAbsent || tag != null) {
+      map['tag'] = Variable<String>(tag);
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  LocalQuickNotesCompanion toCompanion(bool nullToAbsent) {
+    return LocalQuickNotesCompanion(
+      userId: Value(userId),
+      id: Value(id),
+      dateKey: Value(dateKey),
+      noteText: Value(noteText),
+      tag: tag == null && nullToAbsent ? const Value.absent() : Value(tag),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory LocalQuickNote.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LocalQuickNote(
+      userId: serializer.fromJson<String>(json['userId']),
+      id: serializer.fromJson<String>(json['id']),
+      dateKey: serializer.fromJson<String>(json['dateKey']),
+      noteText: serializer.fromJson<String>(json['noteText']),
+      tag: serializer.fromJson<String?>(json['tag']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'userId': serializer.toJson<String>(userId),
+      'id': serializer.toJson<String>(id),
+      'dateKey': serializer.toJson<String>(dateKey),
+      'noteText': serializer.toJson<String>(noteText),
+      'tag': serializer.toJson<String?>(tag),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  LocalQuickNote copyWith({
+    String? userId,
+    String? id,
+    String? dateKey,
+    String? noteText,
+    Value<String?> tag = const Value.absent(),
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => LocalQuickNote(
+    userId: userId ?? this.userId,
+    id: id ?? this.id,
+    dateKey: dateKey ?? this.dateKey,
+    noteText: noteText ?? this.noteText,
+    tag: tag.present ? tag.value : this.tag,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  LocalQuickNote copyWithCompanion(LocalQuickNotesCompanion data) {
+    return LocalQuickNote(
+      userId: data.userId.present ? data.userId.value : this.userId,
+      id: data.id.present ? data.id.value : this.id,
+      dateKey: data.dateKey.present ? data.dateKey.value : this.dateKey,
+      noteText: data.noteText.present ? data.noteText.value : this.noteText,
+      tag: data.tag.present ? data.tag.value : this.tag,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalQuickNote(')
+          ..write('userId: $userId, ')
+          ..write('id: $id, ')
+          ..write('dateKey: $dateKey, ')
+          ..write('noteText: $noteText, ')
+          ..write('tag: $tag, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(userId, id, dateKey, noteText, tag, createdAt, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LocalQuickNote &&
+          other.userId == this.userId &&
+          other.id == this.id &&
+          other.dateKey == this.dateKey &&
+          other.noteText == this.noteText &&
+          other.tag == this.tag &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class LocalQuickNotesCompanion extends UpdateCompanion<LocalQuickNote> {
+  final Value<String> userId;
+  final Value<String> id;
+  final Value<String> dateKey;
+  final Value<String> noteText;
+  final Value<String?> tag;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const LocalQuickNotesCompanion({
+    this.userId = const Value.absent(),
+    this.id = const Value.absent(),
+    this.dateKey = const Value.absent(),
+    this.noteText = const Value.absent(),
+    this.tag = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LocalQuickNotesCompanion.insert({
+    required String userId,
+    required String id,
+    required String dateKey,
+    required String noteText,
+    this.tag = const Value.absent(),
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : userId = Value(userId),
+       id = Value(id),
+       dateKey = Value(dateKey),
+       noteText = Value(noteText),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<LocalQuickNote> custom({
+    Expression<String>? userId,
+    Expression<String>? id,
+    Expression<String>? dateKey,
+    Expression<String>? noteText,
+    Expression<String>? tag,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (userId != null) 'user_id': userId,
+      if (id != null) 'id': id,
+      if (dateKey != null) 'date_key': dateKey,
+      if (noteText != null) 'text': noteText,
+      if (tag != null) 'tag': tag,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LocalQuickNotesCompanion copyWith({
+    Value<String>? userId,
+    Value<String>? id,
+    Value<String>? dateKey,
+    Value<String>? noteText,
+    Value<String?>? tag,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return LocalQuickNotesCompanion(
+      userId: userId ?? this.userId,
+      id: id ?? this.id,
+      dateKey: dateKey ?? this.dateKey,
+      noteText: noteText ?? this.noteText,
+      tag: tag ?? this.tag,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (userId.present) {
+      map['user_id'] = Variable<String>(userId.value);
+    }
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (dateKey.present) {
+      map['date_key'] = Variable<String>(dateKey.value);
+    }
+    if (noteText.present) {
+      map['text'] = Variable<String>(noteText.value);
+    }
+    if (tag.present) {
+      map['tag'] = Variable<String>(tag.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalQuickNotesCompanion(')
+          ..write('userId: $userId, ')
+          ..write('id: $id, ')
+          ..write('dateKey: $dateKey, ')
+          ..write('noteText: $noteText, ')
+          ..write('tag: $tag, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $LocalNationalFocusLightingLogsTable
+    extends LocalNationalFocusLightingLogs
+    with
+        TableInfo<
+          $LocalNationalFocusLightingLogsTable,
+          LocalNationalFocusLightingLog
+        > {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LocalNationalFocusLightingLogsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+    'user_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _cardIdMeta = const VerificationMeta('cardId');
+  @override
+  late final GeneratedColumn<String> cardId = GeneratedColumn<String>(
+    'card_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _litAtMeta = const VerificationMeta('litAt');
+  @override
+  late final GeneratedColumn<DateTime> litAt = GeneratedColumn<DateTime>(
+    'lit_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _dateKeyMeta = const VerificationMeta(
+    'dateKey',
+  );
+  @override
+  late final GeneratedColumn<String> dateKey = GeneratedColumn<String>(
+    'date_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [userId, id, cardId, litAt, dateKey];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'local_national_focus_lighting_logs';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LocalNationalFocusLightingLog> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('user_id')) {
+      context.handle(
+        _userIdMeta,
+        userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_userIdMeta);
+    }
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('card_id')) {
+      context.handle(
+        _cardIdMeta,
+        cardId.isAcceptableOrUnknown(data['card_id']!, _cardIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_cardIdMeta);
+    }
+    if (data.containsKey('lit_at')) {
+      context.handle(
+        _litAtMeta,
+        litAt.isAcceptableOrUnknown(data['lit_at']!, _litAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_litAtMeta);
+    }
+    if (data.containsKey('date_key')) {
+      context.handle(
+        _dateKeyMeta,
+        dateKey.isAcceptableOrUnknown(data['date_key']!, _dateKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dateKeyMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {userId, id};
+  @override
+  LocalNationalFocusLightingLog map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LocalNationalFocusLightingLog(
+      userId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}user_id'],
+      )!,
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      cardId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}card_id'],
+      )!,
+      litAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}lit_at'],
+      )!,
+      dateKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}date_key'],
+      )!,
+    );
+  }
+
+  @override
+  $LocalNationalFocusLightingLogsTable createAlias(String alias) {
+    return $LocalNationalFocusLightingLogsTable(attachedDatabase, alias);
+  }
+}
+
+class LocalNationalFocusLightingLog extends DataClass
+    implements Insertable<LocalNationalFocusLightingLog> {
+  final String userId;
+  final String id;
+  final String cardId;
+  final DateTime litAt;
+  final String dateKey;
+  const LocalNationalFocusLightingLog({
+    required this.userId,
+    required this.id,
+    required this.cardId,
+    required this.litAt,
+    required this.dateKey,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['user_id'] = Variable<String>(userId);
+    map['id'] = Variable<String>(id);
+    map['card_id'] = Variable<String>(cardId);
+    map['lit_at'] = Variable<DateTime>(litAt);
+    map['date_key'] = Variable<String>(dateKey);
+    return map;
+  }
+
+  LocalNationalFocusLightingLogsCompanion toCompanion(bool nullToAbsent) {
+    return LocalNationalFocusLightingLogsCompanion(
+      userId: Value(userId),
+      id: Value(id),
+      cardId: Value(cardId),
+      litAt: Value(litAt),
+      dateKey: Value(dateKey),
+    );
+  }
+
+  factory LocalNationalFocusLightingLog.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LocalNationalFocusLightingLog(
+      userId: serializer.fromJson<String>(json['userId']),
+      id: serializer.fromJson<String>(json['id']),
+      cardId: serializer.fromJson<String>(json['cardId']),
+      litAt: serializer.fromJson<DateTime>(json['litAt']),
+      dateKey: serializer.fromJson<String>(json['dateKey']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'userId': serializer.toJson<String>(userId),
+      'id': serializer.toJson<String>(id),
+      'cardId': serializer.toJson<String>(cardId),
+      'litAt': serializer.toJson<DateTime>(litAt),
+      'dateKey': serializer.toJson<String>(dateKey),
+    };
+  }
+
+  LocalNationalFocusLightingLog copyWith({
+    String? userId,
+    String? id,
+    String? cardId,
+    DateTime? litAt,
+    String? dateKey,
+  }) => LocalNationalFocusLightingLog(
+    userId: userId ?? this.userId,
+    id: id ?? this.id,
+    cardId: cardId ?? this.cardId,
+    litAt: litAt ?? this.litAt,
+    dateKey: dateKey ?? this.dateKey,
+  );
+  LocalNationalFocusLightingLog copyWithCompanion(
+    LocalNationalFocusLightingLogsCompanion data,
+  ) {
+    return LocalNationalFocusLightingLog(
+      userId: data.userId.present ? data.userId.value : this.userId,
+      id: data.id.present ? data.id.value : this.id,
+      cardId: data.cardId.present ? data.cardId.value : this.cardId,
+      litAt: data.litAt.present ? data.litAt.value : this.litAt,
+      dateKey: data.dateKey.present ? data.dateKey.value : this.dateKey,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalNationalFocusLightingLog(')
+          ..write('userId: $userId, ')
+          ..write('id: $id, ')
+          ..write('cardId: $cardId, ')
+          ..write('litAt: $litAt, ')
+          ..write('dateKey: $dateKey')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(userId, id, cardId, litAt, dateKey);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LocalNationalFocusLightingLog &&
+          other.userId == this.userId &&
+          other.id == this.id &&
+          other.cardId == this.cardId &&
+          other.litAt == this.litAt &&
+          other.dateKey == this.dateKey);
+}
+
+class LocalNationalFocusLightingLogsCompanion
+    extends UpdateCompanion<LocalNationalFocusLightingLog> {
+  final Value<String> userId;
+  final Value<String> id;
+  final Value<String> cardId;
+  final Value<DateTime> litAt;
+  final Value<String> dateKey;
+  final Value<int> rowid;
+  const LocalNationalFocusLightingLogsCompanion({
+    this.userId = const Value.absent(),
+    this.id = const Value.absent(),
+    this.cardId = const Value.absent(),
+    this.litAt = const Value.absent(),
+    this.dateKey = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LocalNationalFocusLightingLogsCompanion.insert({
+    required String userId,
+    required String id,
+    required String cardId,
+    required DateTime litAt,
+    required String dateKey,
+    this.rowid = const Value.absent(),
+  }) : userId = Value(userId),
+       id = Value(id),
+       cardId = Value(cardId),
+       litAt = Value(litAt),
+       dateKey = Value(dateKey);
+  static Insertable<LocalNationalFocusLightingLog> custom({
+    Expression<String>? userId,
+    Expression<String>? id,
+    Expression<String>? cardId,
+    Expression<DateTime>? litAt,
+    Expression<String>? dateKey,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (userId != null) 'user_id': userId,
+      if (id != null) 'id': id,
+      if (cardId != null) 'card_id': cardId,
+      if (litAt != null) 'lit_at': litAt,
+      if (dateKey != null) 'date_key': dateKey,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LocalNationalFocusLightingLogsCompanion copyWith({
+    Value<String>? userId,
+    Value<String>? id,
+    Value<String>? cardId,
+    Value<DateTime>? litAt,
+    Value<String>? dateKey,
+    Value<int>? rowid,
+  }) {
+    return LocalNationalFocusLightingLogsCompanion(
+      userId: userId ?? this.userId,
+      id: id ?? this.id,
+      cardId: cardId ?? this.cardId,
+      litAt: litAt ?? this.litAt,
+      dateKey: dateKey ?? this.dateKey,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (userId.present) {
+      map['user_id'] = Variable<String>(userId.value);
+    }
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (cardId.present) {
+      map['card_id'] = Variable<String>(cardId.value);
+    }
+    if (litAt.present) {
+      map['lit_at'] = Variable<DateTime>(litAt.value);
+    }
+    if (dateKey.present) {
+      map['date_key'] = Variable<String>(dateKey.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalNationalFocusLightingLogsCompanion(')
+          ..write('userId: $userId, ')
+          ..write('id: $id, ')
+          ..write('cardId: $cardId, ')
+          ..write('litAt: $litAt, ')
+          ..write('dateKey: $dateKey, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $LocalUserLifecycleStatesTable extends LocalUserLifecycleStates
     with TableInfo<$LocalUserLifecycleStatesTable, LocalUserLifecycleState> {
   @override
@@ -18291,6 +19112,11 @@ abstract class _$PactaDatabase extends GeneratedDatabase {
       $LocalScheduleRecurrencesTable(this);
   late final $LocalScheduleMigrationsTable localScheduleMigrations =
       $LocalScheduleMigrationsTable(this);
+  late final $LocalQuickNotesTable localQuickNotes = $LocalQuickNotesTable(
+    this,
+  );
+  late final $LocalNationalFocusLightingLogsTable
+  localNationalFocusLightingLogs = $LocalNationalFocusLightingLogsTable(this);
   late final $LocalUserLifecycleStatesTable localUserLifecycleStates =
       $LocalUserLifecycleStatesTable(this);
   late final $LocalProfileAccountsTable localProfileAccounts =
@@ -18332,6 +19158,8 @@ abstract class _$PactaDatabase extends GeneratedDatabase {
     localSchedules,
     localScheduleRecurrences,
     localScheduleMigrations,
+    localQuickNotes,
+    localNationalFocusLightingLogs,
     localUserLifecycleStates,
     localProfileAccounts,
     localProfileClearMarks,
@@ -26470,6 +27298,490 @@ typedef $$LocalScheduleMigrationsTableProcessedTableManager =
       LocalScheduleMigration,
       PrefetchHooks Function()
     >;
+typedef $$LocalQuickNotesTableCreateCompanionBuilder =
+    LocalQuickNotesCompanion Function({
+      required String userId,
+      required String id,
+      required String dateKey,
+      required String noteText,
+      Value<String?> tag,
+      required DateTime createdAt,
+      required DateTime updatedAt,
+      Value<int> rowid,
+    });
+typedef $$LocalQuickNotesTableUpdateCompanionBuilder =
+    LocalQuickNotesCompanion Function({
+      Value<String> userId,
+      Value<String> id,
+      Value<String> dateKey,
+      Value<String> noteText,
+      Value<String?> tag,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$LocalQuickNotesTableFilterComposer
+    extends Composer<_$PactaDatabase, $LocalQuickNotesTable> {
+  $$LocalQuickNotesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get dateKey => $composableBuilder(
+    column: $table.dateKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get noteText => $composableBuilder(
+    column: $table.noteText,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get tag => $composableBuilder(
+    column: $table.tag,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$LocalQuickNotesTableOrderingComposer
+    extends Composer<_$PactaDatabase, $LocalQuickNotesTable> {
+  $$LocalQuickNotesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get dateKey => $composableBuilder(
+    column: $table.dateKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get noteText => $composableBuilder(
+    column: $table.noteText,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get tag => $composableBuilder(
+    column: $table.tag,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$LocalQuickNotesTableAnnotationComposer
+    extends Composer<_$PactaDatabase, $LocalQuickNotesTable> {
+  $$LocalQuickNotesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
+
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get dateKey =>
+      $composableBuilder(column: $table.dateKey, builder: (column) => column);
+
+  GeneratedColumn<String> get noteText =>
+      $composableBuilder(column: $table.noteText, builder: (column) => column);
+
+  GeneratedColumn<String> get tag =>
+      $composableBuilder(column: $table.tag, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$LocalQuickNotesTableTableManager
+    extends
+        RootTableManager<
+          _$PactaDatabase,
+          $LocalQuickNotesTable,
+          LocalQuickNote,
+          $$LocalQuickNotesTableFilterComposer,
+          $$LocalQuickNotesTableOrderingComposer,
+          $$LocalQuickNotesTableAnnotationComposer,
+          $$LocalQuickNotesTableCreateCompanionBuilder,
+          $$LocalQuickNotesTableUpdateCompanionBuilder,
+          (
+            LocalQuickNote,
+            BaseReferences<
+              _$PactaDatabase,
+              $LocalQuickNotesTable,
+              LocalQuickNote
+            >,
+          ),
+          LocalQuickNote,
+          PrefetchHooks Function()
+        > {
+  $$LocalQuickNotesTableTableManager(
+    _$PactaDatabase db,
+    $LocalQuickNotesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LocalQuickNotesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$LocalQuickNotesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$LocalQuickNotesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> userId = const Value.absent(),
+                Value<String> id = const Value.absent(),
+                Value<String> dateKey = const Value.absent(),
+                Value<String> noteText = const Value.absent(),
+                Value<String?> tag = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LocalQuickNotesCompanion(
+                userId: userId,
+                id: id,
+                dateKey: dateKey,
+                noteText: noteText,
+                tag: tag,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String userId,
+                required String id,
+                required String dateKey,
+                required String noteText,
+                Value<String?> tag = const Value.absent(),
+                required DateTime createdAt,
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => LocalQuickNotesCompanion.insert(
+                userId: userId,
+                id: id,
+                dateKey: dateKey,
+                noteText: noteText,
+                tag: tag,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$LocalQuickNotesTable, LocalQuickNote>(table),
+                  BaseReferences<
+                    _$PactaDatabase,
+                    $LocalQuickNotesTable,
+                    LocalQuickNote
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$LocalQuickNotesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$PactaDatabase,
+      $LocalQuickNotesTable,
+      LocalQuickNote,
+      $$LocalQuickNotesTableFilterComposer,
+      $$LocalQuickNotesTableOrderingComposer,
+      $$LocalQuickNotesTableAnnotationComposer,
+      $$LocalQuickNotesTableCreateCompanionBuilder,
+      $$LocalQuickNotesTableUpdateCompanionBuilder,
+      (
+        LocalQuickNote,
+        BaseReferences<_$PactaDatabase, $LocalQuickNotesTable, LocalQuickNote>,
+      ),
+      LocalQuickNote,
+      PrefetchHooks Function()
+    >;
+typedef $$LocalNationalFocusLightingLogsTableCreateCompanionBuilder =
+    LocalNationalFocusLightingLogsCompanion Function({
+      required String userId,
+      required String id,
+      required String cardId,
+      required DateTime litAt,
+      required String dateKey,
+      Value<int> rowid,
+    });
+typedef $$LocalNationalFocusLightingLogsTableUpdateCompanionBuilder =
+    LocalNationalFocusLightingLogsCompanion Function({
+      Value<String> userId,
+      Value<String> id,
+      Value<String> cardId,
+      Value<DateTime> litAt,
+      Value<String> dateKey,
+      Value<int> rowid,
+    });
+
+class $$LocalNationalFocusLightingLogsTableFilterComposer
+    extends Composer<_$PactaDatabase, $LocalNationalFocusLightingLogsTable> {
+  $$LocalNationalFocusLightingLogsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cardId => $composableBuilder(
+    column: $table.cardId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get litAt => $composableBuilder(
+    column: $table.litAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get dateKey => $composableBuilder(
+    column: $table.dateKey,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$LocalNationalFocusLightingLogsTableOrderingComposer
+    extends Composer<_$PactaDatabase, $LocalNationalFocusLightingLogsTable> {
+  $$LocalNationalFocusLightingLogsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get cardId => $composableBuilder(
+    column: $table.cardId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get litAt => $composableBuilder(
+    column: $table.litAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get dateKey => $composableBuilder(
+    column: $table.dateKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$LocalNationalFocusLightingLogsTableAnnotationComposer
+    extends Composer<_$PactaDatabase, $LocalNationalFocusLightingLogsTable> {
+  $$LocalNationalFocusLightingLogsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
+
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get cardId =>
+      $composableBuilder(column: $table.cardId, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get litAt =>
+      $composableBuilder(column: $table.litAt, builder: (column) => column);
+
+  GeneratedColumn<String> get dateKey =>
+      $composableBuilder(column: $table.dateKey, builder: (column) => column);
+}
+
+class $$LocalNationalFocusLightingLogsTableTableManager
+    extends
+        RootTableManager<
+          _$PactaDatabase,
+          $LocalNationalFocusLightingLogsTable,
+          LocalNationalFocusLightingLog,
+          $$LocalNationalFocusLightingLogsTableFilterComposer,
+          $$LocalNationalFocusLightingLogsTableOrderingComposer,
+          $$LocalNationalFocusLightingLogsTableAnnotationComposer,
+          $$LocalNationalFocusLightingLogsTableCreateCompanionBuilder,
+          $$LocalNationalFocusLightingLogsTableUpdateCompanionBuilder,
+          (
+            LocalNationalFocusLightingLog,
+            BaseReferences<
+              _$PactaDatabase,
+              $LocalNationalFocusLightingLogsTable,
+              LocalNationalFocusLightingLog
+            >,
+          ),
+          LocalNationalFocusLightingLog,
+          PrefetchHooks Function()
+        > {
+  $$LocalNationalFocusLightingLogsTableTableManager(
+    _$PactaDatabase db,
+    $LocalNationalFocusLightingLogsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LocalNationalFocusLightingLogsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$LocalNationalFocusLightingLogsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$LocalNationalFocusLightingLogsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> userId = const Value.absent(),
+                Value<String> id = const Value.absent(),
+                Value<String> cardId = const Value.absent(),
+                Value<DateTime> litAt = const Value.absent(),
+                Value<String> dateKey = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LocalNationalFocusLightingLogsCompanion(
+                userId: userId,
+                id: id,
+                cardId: cardId,
+                litAt: litAt,
+                dateKey: dateKey,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String userId,
+                required String id,
+                required String cardId,
+                required DateTime litAt,
+                required String dateKey,
+                Value<int> rowid = const Value.absent(),
+              }) => LocalNationalFocusLightingLogsCompanion.insert(
+                userId: userId,
+                id: id,
+                cardId: cardId,
+                litAt: litAt,
+                dateKey: dateKey,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $LocalNationalFocusLightingLogsTable,
+                    LocalNationalFocusLightingLog
+                  >(table),
+                  BaseReferences<
+                    _$PactaDatabase,
+                    $LocalNationalFocusLightingLogsTable,
+                    LocalNationalFocusLightingLog
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$LocalNationalFocusLightingLogsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$PactaDatabase,
+      $LocalNationalFocusLightingLogsTable,
+      LocalNationalFocusLightingLog,
+      $$LocalNationalFocusLightingLogsTableFilterComposer,
+      $$LocalNationalFocusLightingLogsTableOrderingComposer,
+      $$LocalNationalFocusLightingLogsTableAnnotationComposer,
+      $$LocalNationalFocusLightingLogsTableCreateCompanionBuilder,
+      $$LocalNationalFocusLightingLogsTableUpdateCompanionBuilder,
+      (
+        LocalNationalFocusLightingLog,
+        BaseReferences<
+          _$PactaDatabase,
+          $LocalNationalFocusLightingLogsTable,
+          LocalNationalFocusLightingLog
+        >,
+      ),
+      LocalNationalFocusLightingLog,
+      PrefetchHooks Function()
+    >;
 typedef $$LocalUserLifecycleStatesTableCreateCompanionBuilder =
     LocalUserLifecycleStatesCompanion Function({
       required String userId,
@@ -27675,6 +28987,14 @@ class $PactaDatabaseManager {
       $$LocalScheduleMigrationsTableTableManager(
         _db,
         _db.localScheduleMigrations,
+      );
+  $$LocalQuickNotesTableTableManager get localQuickNotes =>
+      $$LocalQuickNotesTableTableManager(_db, _db.localQuickNotes);
+  $$LocalNationalFocusLightingLogsTableTableManager
+  get localNationalFocusLightingLogs =>
+      $$LocalNationalFocusLightingLogsTableTableManager(
+        _db,
+        _db.localNationalFocusLightingLogs,
       );
   $$LocalUserLifecycleStatesTableTableManager get localUserLifecycleStates =>
       $$LocalUserLifecycleStatesTableTableManager(

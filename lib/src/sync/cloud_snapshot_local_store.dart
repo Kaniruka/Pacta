@@ -167,6 +167,11 @@ class CloudSnapshotLocalStore {
       'DELETE FROM local_national_focus_failures WHERE user_id = ?',
       [userId],
     );
+    // v7 的手动点亮日志是运行期里程碑记录：与失败记录同口径，重置整表清空。
+    await database.customStatement(
+      'DELETE FROM local_national_focus_lighting_logs WHERE user_id = ?',
+      [userId],
+    );
     await database.customStatement(
       'DELETE FROM local_national_focus_maintenance WHERE user_id = ?',
       [userId],
@@ -312,6 +317,8 @@ class CloudSnapshotLocalStore {
       'local_schedules',
       'local_schedule_recurrences',
       'local_calendar_blocks',
+      // v7 的随手记属于运行期记录，与日程同口径整表清空。
+      'local_quick_notes',
     ]) {
       await database.customStatement(
         'DELETE FROM "${codec.quoteIdentifier(table)}" WHERE user_id = ?',

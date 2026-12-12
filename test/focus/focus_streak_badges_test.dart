@@ -589,7 +589,7 @@ Task _task({required String title}) => Task(
 Goal _goal({required String id, required String title}) => Goal(
   id: id,
   title: title,
-  classification: TaskClassification.both,
+  classification: TaskClassification.regular,
   createdAt: DateTime.utc(2026, 11, 1),
   updatedAt: DateTime.utc(2026, 11, 1),
   tasks: [
@@ -597,7 +597,7 @@ Goal _goal({required String id, required String title}) => Goal(
       id: '$id-task',
       goalId: id,
       title: '可开始任务',
-      classification: TaskClassification.both,
+      classification: TaskClassification.regular,
       estimatedMinutes: 25,
       deadline: null,
       isComplete: false,

@@ -498,12 +498,9 @@ class _FocusTaskPickerPageState extends ConsumerState<FocusTaskPickerPage> {
     return switch (filter) {
       null => true,
       TaskClassification.elite =>
-        task.classification == TaskClassification.elite ||
-            task.classification == TaskClassification.both,
+        task.classification == TaskClassification.elite,
       TaskClassification.regular =>
-        task.classification == TaskClassification.regular ||
-            task.classification == TaskClassification.both,
-      TaskClassification.both => true,
+        task.classification == TaskClassification.regular,
     };
   }
 
@@ -551,7 +548,7 @@ class _FocusTaskPickerPageState extends ConsumerState<FocusTaskPickerPage> {
   }
 }
 
-/// 任务卡左侧的柔色圆底图标井：精锐 / 普通 / 双模式各一档图标与底色。
+/// 任务卡左侧的柔色圆底图标井：精锐 / 普通各一档图标与底色。
 class TaskTypeWell extends StatelessWidget {
   const TaskTypeWell({super.key, required this.classification});
 
@@ -574,11 +571,6 @@ class TaskTypeWell extends StatelessWidget {
         Icons.all_inclusive,
         colors.secondaryContainer,
         colors.onSecondaryContainer,
-      ),
-      TaskClassification.both => (
-        Icons.swap_horiz,
-        colors.tertiaryContainer,
-        colors.onTertiaryContainer,
       ),
     };
     return Container(

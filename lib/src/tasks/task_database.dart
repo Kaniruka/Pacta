@@ -4,6 +4,7 @@ import 'package:drift_flutter/drift_flutter.dart';
 import '../auth/user_lifecycle_models.dart';
 
 part 'task_database.g.dart';
+part 'task_database_v7_tables_part.dart';
 
 class LocalGoals extends Table {
   TextColumn get userId => text()();
@@ -633,6 +634,8 @@ class LocalCloudRecoveryPoints extends Table {
     LocalSchedules,
     LocalScheduleRecurrences,
     LocalScheduleMigrations,
+    LocalQuickNotes,
+    LocalNationalFocusLightingLogs,
     LocalUserLifecycleStates,
     LocalProfileAccounts,
     LocalProfileClearMarks,
@@ -668,6 +671,8 @@ class PactaDatabase extends _$PactaDatabase {
       UNION SELECT user_id FROM local_national_focus_strengthening_levels
       UNION SELECT user_id FROM local_national_focus_maintenance
       UNION SELECT user_id FROM local_national_focus_cards
+      UNION SELECT user_id FROM local_national_focus_lighting_logs
+      UNION SELECT user_id FROM local_quick_notes
       UNION SELECT user_id FROM local_tasks
       UNION SELECT user_id FROM local_goals
       UNION SELECT user_id FROM local_user_lifecycle_states
@@ -751,6 +756,8 @@ class PactaDatabase extends _$PactaDatabase {
       await (delete(
         localNationalFocusCards,
       )..where((row) => row.userId.equals(userId))).go();
+      // v7 的随手记与国策点亮日志同属该账号的业务数据，清除后不得残留。
+      await deleteV7UserRows(this, userId);
       await (delete(
         localTasks,
       )..where((row) => row.userId.equals(userId))).go();
@@ -790,23 +797,15 @@ class PactaDatabase extends _$PactaDatabase {
   /// the account display time zone and the one-shot upload intent on top of
   /// them; it keeps the next free number rather than reusing 32, because the
   /// integration branch moved past that number while this ticket was isolated.
-  /// Both time-zone columns are added
-  /// defensively (see the migration below), because provisional 30 fixtures can
-  /// already carry `time_zone_id` while a plain 30 database does not.
-  ///
-  /// 36 adds the cached server revision of that account value. It is a separate
-  /// step because a development database already upgraded to this ticket's 35
-  /// must still receive the new column. 35 is also claimed by the goal-pin
-  /// ticket, so the final integrating schema has to reconcile both bodies above
-  /// 36; this step stays structurally guarded instead of encoding a number.
-  ///
-  /// 42 is Wave 2 Stage 1: the account signature on `local_profile_accounts`,
-  /// the optional national-focus card link on schedules and recurrence rules,
-  /// and the append-only `local_national_focus_card_edits` table. Like every
-  /// step since 39 it is guarded by structure probes, never by a version range
-  /// of another ticket.
+  /// Both time-zone columns are added defensively, because provisional 30
+  /// fixtures can already carry `time_zone_id` while a plain 30 database does
+  /// not. 36 adds the cached server revision of that account value. 42 is Wave
+  /// 2 Stage 1: the account signature, the national-focus card link on
+  /// schedules and recurrence rules, and the append-only card edit history.
+  /// 43 is Wave 1 of v0.7: the v7 tables `local_quick_notes` and
+  /// `local_national_focus_lighting_logs` (see the v7 tables part file).
   @override
-  int get schemaVersion => 42;
+  int get schemaVersion => 43;
 
   /// 仍然携带 `review_disposition` 的本地表。旧多端核对流程已废除，
   /// 这些列只保留给历史数据库的结构兼容，业务上一律按 `accepted` 读取。

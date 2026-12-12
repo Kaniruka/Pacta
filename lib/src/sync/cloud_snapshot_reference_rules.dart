@@ -4,6 +4,8 @@ import '../schedules/schedule_models.dart';
 import '../schedules/schedule_repeat.dart';
 import '../time/pacta_time_zones.dart';
 
+part 'cloud_snapshot_reference_rules_v7_part.dart';
+
 /// 快照时间戳列的可接受区间（Unix 秒）：1970-01-01 起，到 9999-12-31 止。
 ///
 /// SQLite 里日期列是整数秒；超出这个区间的值无法还原成公历时间，会在恢复
@@ -243,6 +245,7 @@ class CloudSnapshotReferenceRules {
         '请重新上传完整快照。',
       );
     }
+    _requireV7Rows(tables, cardIds, requireRule, requireReference);
     // 失败记录冻结的是 v5 的整棵树对象：{"cards": [...], "groups": [...]}。
     // 裸数组是已废弃的 v4 形状，按脏数据整体拒绝，不做兼容读取。
     for (final row in tables['local_national_focus_failures']!) {

@@ -52,22 +52,21 @@ Future<void> main() async {
   final candidateGoal = await tasks.createGoal(
     const GoalDraft(
       title: 'Issue 66 候选任务（80）',
-      classification: TaskClassification.both,
+      classification: TaskClassification.regular,
     ),
   );
   for (var index = 0; index < 80; index++) {
     final classification = switch (index) {
       0 => TaskClassification.regular,
       1 => TaskClassification.elite,
-      2 => TaskClassification.both,
+      2 => TaskClassification.regular,
       _ when index % 3 == 0 => TaskClassification.regular,
       _ when index % 3 == 1 => TaskClassification.elite,
-      _ => TaskClassification.both,
+      _ => TaskClassification.regular,
     };
     final modeLabel = switch (classification) {
       TaskClassification.regular => '普通',
       TaskClassification.elite => '精锐',
-      TaskClassification.both => '两者',
     };
     final title = 'I66-${index.toString().padLeft(2, '0')}-$modeLabel';
     await tasks.createTask(

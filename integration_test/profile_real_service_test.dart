@@ -149,7 +149,7 @@ Future<void> _verifyBusinessSnapshotRestoreKeepsProfile({
   await tasks.createGoal(
     GoalDraft(
       title: '资料隔离验收 ${Platform.operatingSystem}',
-      classification: TaskClassification.both,
+      classification: TaskClassification.regular,
     ),
   );
   final baseline = await sync.captureLocalState();
@@ -162,7 +162,7 @@ Future<void> _verifyBusinessSnapshotRestoreKeepsProfile({
   await tasks.createGoal(
     GoalDraft(
       title: '恢复前本机临时 ${Platform.operatingSystem}',
-      classification: TaskClassification.both,
+      classification: TaskClassification.regular,
     ),
   );
   final beforeRestore = await sync.captureLocalState();

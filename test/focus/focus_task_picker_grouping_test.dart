@@ -349,7 +349,7 @@ Goal _goal({
   return Goal(
     id: id,
     title: title,
-    classification: TaskClassification.both,
+    classification: TaskClassification.regular,
     createdAt: created,
     updatedAt: created,
     isPinned: isPinned,
@@ -360,7 +360,7 @@ Goal _goal({
 Task _task(
   String id,
   String title, {
-  TaskClassification classification = TaskClassification.both,
+  TaskClassification classification = TaskClassification.regular,
 }) {
   final created = DateTime.utc(2026, 11, 1);
   return Task(

@@ -86,7 +86,7 @@ void main() {
             await tasks.createGoal(
               GoalDraft(
                 title: '隔离验收 ${Platform.operatingSystem} ${index + 1}',
-                classification: TaskClassification.both,
+                classification: TaskClassification.regular,
               ),
             );
             final requestId = const Uuid().v4();

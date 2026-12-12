@@ -37,13 +37,16 @@ void main() {
 
   Future<Task> createTask(String title, {int? estimatedMinutes}) async {
     final goal = await taskRepository.createGoal(
-      const GoalDraft(title: '本周工作', classification: TaskClassification.both),
+      const GoalDraft(
+        title: '本周工作',
+        classification: TaskClassification.regular,
+      ),
     );
     return taskRepository.createTask(
       goal.id,
       TaskDraft(
         title: title,
-        classification: TaskClassification.both,
+        classification: TaskClassification.regular,
         estimatedMinutes: estimatedMinutes,
       ),
     );
@@ -117,11 +120,17 @@ void main() {
     try {
       expect(await owner.getLastMode(), FocusChainMode.regular);
       final goal = await tasks.createGoal(
-        const GoalDraft(title: '持久目标', classification: TaskClassification.both),
+        const GoalDraft(
+          title: '持久目标',
+          classification: TaskClassification.regular,
+        ),
       );
       final task = await tasks.createTask(
         goal.id,
-        const TaskDraft(title: '持久任务', classification: TaskClassification.both),
+        const TaskDraft(
+          title: '持久任务',
+          classification: TaskClassification.regular,
+        ),
       );
       await owner.startAppointment(
         taskId: task.id,
@@ -1064,12 +1073,15 @@ void main() {
       final goal = await persistentTaskRepository.createGoal(
         const GoalDraft(
           title: '本地重开验收',
-          classification: TaskClassification.both,
+          classification: TaskClassification.regular,
         ),
       );
       final task = await persistentTaskRepository.createTask(
         goal.id,
-        const TaskDraft(title: '恢复预约', classification: TaskClassification.both),
+        const TaskDraft(
+          title: '恢复预约',
+          classification: TaskClassification.regular,
+        ),
       );
       final appointment = await persistentFocusRepository.startAppointment(
         taskId: task.id,
