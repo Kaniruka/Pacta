@@ -66,6 +66,7 @@ extension _PlanPageCalendar on _PlanPageState {
           nationalFocusCards: cardSnapshot.data ?? const [],
           displayTimeZoneId: displayTimeZoneId,
           calendarRepository: ref.watch(calendarRepositoryProvider),
+          quickNoteRepository: ref.watch(quickNoteRepositoryProvider),
           initialDay: widget.navigationTarget?.day,
           highlightScheduleId: widget.navigationTarget?.scheduleId,
           // 与专注倒计时共用同一个注入时钟：日期、今天标记和月视图都能

@@ -27,6 +27,7 @@ Future<bool> showResetRecordsConfirmDialog(BuildContext context) async {
             const SizedBox(height: PactaSpacing.xxs),
             const Text(
               '• 点亮、连击、内化与失败记录\n'
+              '• 全部随手记与国策点亮记录\n'
               '• 专注与预约记录\n'
               '• 任务的完成状态与专注进度\n'
               '• 全部日程、重复规则与导入副本',

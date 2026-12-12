@@ -5,6 +5,7 @@ extension _PlanCalendarBuild on _PlanCalendarViewState {
     // 订阅身份只从渲染输入推导：仓储、显示时区、月窗口任何一处变了，这里
     // 都会先清掉旧数据再订阅新流，不依赖每个改月入口各自记得刷新。
     _ensureScheduleStream(_sourceFor(_visibleMonth));
+    _ensureQuickNotes();
     final schedules = _schedules;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -126,6 +127,7 @@ extension _PlanCalendarBuild on _PlanCalendarViewState {
 
   Widget _buildMonthGrid(BuildContext context, List<Schedule> schedules) {
     final dayStates = _dayStates(schedules);
+    final noteKeys = _quickNoteDateKeys;
     final firstWeekday = DateTime(
       _visibleMonth.year,
       _visibleMonth.month,
@@ -161,7 +163,14 @@ extension _PlanCalendarBuild on _PlanCalendarViewState {
         _visibleMonth.month,
         index - leading + 1,
       );
-      cells.add(_buildDayCell(context, day, dayStates[day]));
+      cells.add(
+        _buildDayCell(
+          context,
+          day,
+          dayStates[day],
+          hasQuickNote: noteKeys.contains(_dayStorageKey(day)),
+        ),
+      );
     }
     final rows = <Widget>[];
     for (var start = 0; start < cells.length; start += 7) {
@@ -183,16 +192,18 @@ extension _PlanCalendarBuild on _PlanCalendarViewState {
 
   /// 三层语义的日格：背景只表达业务（全部完成/有安排/放假日），没有业务
   /// 数据的普通有效日统一铺看板同款 heat0 中性圆角底块；选中与今天都只改
-  /// 描边，因此颜色永远不会被选区覆写，今天另有居中的独立 '今' 微字。
+  /// 描边，因此颜色永远不会被选区覆写。今天不再有格内字形：农历/节气槽在
+  /// 今天换成主色“今天”，四角保持干净。
   ///
-  /// 与看板热力月历共用同一套几何：顶部 12dp 的 '今' 行、底部 2dp 间隔 +
-  /// 8dp 指示槽；农历/节气第二行恒定占 20dp，所以加载前后、有无副标签都
-  /// 不会推动公历数字的垂直基线。
+  /// 与数据热力月历共用同一套几何：日期数字 + 固定 20dp 副标签行 + 底部
+  /// 2dp 间隔与 8dp 等高等高微点轨。农历/节气行恒定占位，加载前后、有无
+  /// 副标签、有无状态点都不会推动公历数字的垂直基线。
   Widget _buildDayCell(
     BuildContext context,
     DateTime day,
-    _DayScheduleState? dayState,
-  ) {
+    _DayScheduleState? dayState, {
+    required bool hasQuickNote,
+  }) {
     final theme = Theme.of(context);
     final selected = day == _selectedDay;
     final today = day == _todayKey();
@@ -205,7 +216,7 @@ extension _PlanCalendarBuild on _PlanCalendarViewState {
     final hasIncomplete = state == _DayScheduleState.hasIncomplete;
     // 背景色的唯一优先级：当日安排全部完成 > 有安排 > 放假日兜底 > 普通日
     // 的 heat0 中性底块。选中与今天都不参与背景，蓝/中性语义全部交给单层
-    // 描边与 '今' 微字。
+    // 描边与今天的文字槽。
     final Color background;
     final Color foreground;
     if (allComplete) {
@@ -234,32 +245,41 @@ extension _PlanCalendarBuild on _PlanCalendarViewState {
     };
     final todayLabel = today ? '，今天' : '';
     final storageKey = _dayStorageKey(day);
-    // 未完成圆点与全部完成勾都收进底部居中指示槽，右上角不再挂任何孤立
-    // 标记；Key 保持稳定，读屏由日格 semanticLabel 统一播报。
-    final Widget? bottomDot = allComplete
-        ? ExcludeSemantics(
-            child: Icon(
-              Icons.check,
-              key: ValueKey('plan-day-check-$storageKey'),
-              // 底部槽只有 8dp：勾也用 8dp，完整落在槽内，避免在 8dp
-              // 高度里上下各溢出 1dp。
-              size: 8,
-              color: markerColor,
-            ),
+    // 底部统一 5.5dp 微点轨：未完成空心环 / 全部完成实心点 / 主蓝实心点
+    // （当天有随手记）。三种标记等比等高，四个角不再挂任何标记。
+    final stateDot = allComplete
+        ? PactaCalendarMicroDot(
+            key: ValueKey('plan-day-complete-$storageKey'),
+            style: PactaCalendarMicroDotStyle.solid,
+            color: markerColor,
           )
         : hasIncomplete
-        ? ExcludeSemantics(
-            child: Container(
-              key: ValueKey('plan-day-dot-$storageKey'),
-              width: 5,
-              height: 5,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: markerColor,
-              ),
-            ),
+        ? PactaCalendarMicroDot(
+            key: ValueKey('plan-day-dot-$storageKey'),
+            style: PactaCalendarMicroDotStyle.hollow,
+            color: markerColor,
           )
         : null;
+    final noteDot = hasQuickNote
+        ? PactaCalendarMicroDot(
+            key: ValueKey('plan-day-note-$storageKey'),
+            style: PactaCalendarMicroDotStyle.note,
+            color: calendarColors.noteDotColor,
+          )
+        : null;
+    final bottomDot = stateDot == null && noteDot == null
+        ? null
+        : ExcludeSemantics(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ?stateDot,
+                if (stateDot != null && noteDot != null)
+                  const SizedBox(width: 3),
+                ?noteDot,
+              ],
+            ),
+          );
     return LayoutBuilder(
       builder: (context, constraints) {
         // 与看板热力月历同一条间隙规则：≥46dp 让出 2dp 视觉间隙，更窄
@@ -282,12 +302,28 @@ extension _PlanCalendarBuild on _PlanCalendarViewState {
               // 用户自己换了日子，就不再强调通知带来的那一条。
               _clearHighlightedSchedule();
             }),
-            // 第二行恒定占 20dp：加载前后、有无农历/节气标签都不会推动
+            // 副标签行恒定占 20dp：加载前后、农历/节气/“今天”都不会推动
             // 公历数字的垂直基线。字号最多放到 1.15x，单行省略不换行，
             // 320dp × 2.0 系统字号下也留在槽内。
             subLabel: SizedBox(
               height: 20,
-              child: info == null
+              child: today
+                  ? Center(
+                      child: Text(
+                        '今天',
+                        key: ValueKey('plan-day-today-$storageKey'),
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        textScaler: MediaQuery.textScalerOf(context)
+                            .clamp(minScaleFactor: 1.0, maxScaleFactor: 1.15),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: Theme.of(context).colorScheme.primary,
+                          fontWeight: PactaFonts.semibold,
+                        ),
+                      ),
+                    )
+                  : info == null
                   ? null
                   : Center(
                       child: Text(
@@ -303,16 +339,13 @@ extension _PlanCalendarBuild on _PlanCalendarViewState {
                       ),
                     ),
             ),
-            // 统一看板热力月历的排版：'今' 居中置顶；未完成点/完成勾全部
-            // 收进底部居中指示槽，右上角不再挂孤立标记。
-            centerTodayLabel: true,
             reserveBottomSlot: true,
-            topRightMarker: null,
             bottomDot: bottomDot,
             semanticLabel:
                 '${formatPactaChineseMonthDay(day)}'
                 '${info == null ? '' : ' ${info.shortLabel}'}'
-                '$stateLabel$todayLabel',
+                '$stateLabel$todayLabel'
+                '${hasQuickNote ? '，有随手记' : ''}',
           ),
         );
       },
@@ -377,6 +410,16 @@ extension _PlanCalendarBuild on _PlanCalendarViewState {
               onReschedule: () => _reschedule(schedule),
               onDelete: () => _confirmDelete(schedule),
             ),
+        if (widget.quickNoteRepository case final quickNotes?)
+          PlanQuickNoteSection(
+            repository: quickNotes,
+            dateKey: _dayStorageKey(_selectedDay),
+            notes: _quickNotesOn(_selectedDay),
+            loading: _loadingNotes,
+            error: _notesError,
+            onRetry: _retryQuickNotes,
+            onChanged: _reloadQuickNotes,
+          ),
       ],
     );
   }
