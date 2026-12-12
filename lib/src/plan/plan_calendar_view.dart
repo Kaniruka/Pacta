@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:timezone/timezone.dart' as timezone;
 
 import '../national_focus/national_focus_models.dart';
+import '../quick_notes/quick_note_repository.dart';
 import '../schedules/schedule_models.dart';
 import '../schedules/schedule_repeat.dart';
 import '../schedules/schedule_repeat_editor.dart';
@@ -14,20 +15,24 @@ import '../schedules/system_calendar/manual_system_calendar_import.dart';
 import '../schedules/system_calendar/system_calendar_repository.dart';
 import '../tasks/task_models.dart';
 import '../theme/pacta_calendar_colors.dart';
+import '../theme/pacta_fonts.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../time/pacta_time_zones.dart';
 import '../ui/pacta_calendar_day_cell.dart';
+import '../ui/pacta_calendar_micro_dot.dart';
 import '../ui/pacta_check_circle.dart';
 import '../ui/pacta_date_format.dart';
 import '../ui/pacta_hold_action_reorder.dart';
 import '../ui/pacta_popup_menu_button.dart';
 import 'calendar_almanac.dart';
+import 'plan_quick_notes_section.dart';
 import 'schedule_editor_dialogs.dart';
 
 export 'schedule_editor_dialogs.dart';
 
 part 'plan_calendar_actions_part.dart';
 part 'plan_calendar_build_part.dart';
+part 'plan_calendar_quick_notes_part.dart';
 
 /// 日期格的三档安排状态：无安排 / 仍有未完成 / 当天全部完成。
 part 'plan_calendar_stream_part.dart';
@@ -59,12 +64,16 @@ class PlanCalendarView extends StatefulWidget {
     this.onOpenNotificationSettings,
     this.nationalFocusCards = const [],
     this.onOpenNationalFocusCard,
+    this.quickNoteRepository,
   });
 
   final ScheduleRepository repository;
   final List<Goal> goals;
   final String displayTimeZoneId;
   final DateTime Function()? now;
+
+  /// 随手记仓储（R2）；为 null 时日历不显示随手记区，也不画蓝色微点。
+  final QuickNoteRepository? quickNoteRepository;
 
   /// 可关联的国策卡（含已软删除的卡，用于保留既有链接的可读身份）。
   ///
@@ -131,6 +140,14 @@ class _PlanCalendarViewState extends State<PlanCalendarView> {
   /// 旧历/节气/休班知识；加载完成前只显示公历日期，不阻塞日历。
   CalendarAlmanac? _almanac;
 
+  /// 可见月份的随手记：仓储 + 月份窗口一份读取；CRUD 后整月重读。
+  QuickNoteRepository? _quickNoteSource;
+  DateTime? _quickNoteMonth;
+  List<QuickNote> _monthNotes = const <QuickNote>[];
+  bool _loadingNotes = false;
+  Object? _notesError;
+  int _notesGeneration = 0;
+
   StreamSubscription<List<Schedule>>? _scheduleSubscription;
 
   timezone.Location get _location =>
@@ -160,6 +177,14 @@ class _PlanCalendarViewState extends State<PlanCalendarView> {
     final sourceChanged =
         !identical(widget.repository, oldWidget.repository) ||
         widget.displayTimeZoneId != oldWidget.displayTimeZoneId;
+    if (!identical(widget.quickNoteRepository, oldWidget.quickNoteRepository)) {
+      // 换账号/换仓储：下一帧 build 会按新仓储显式换源并丢弃旧月份结果。
+      _quickNoteSource = null;
+      _quickNoteMonth = null;
+      _monthNotes = const <QuickNote>[];
+      _notesError = null;
+      _loadingNotes = false;
+    }
     if (!idChanged && !dayChanged && !sourceChanged) return;
     _targetRequest += 1;
     setState(() {

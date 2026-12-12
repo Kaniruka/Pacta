@@ -26,6 +26,12 @@ abstract interface class NationalFocusLightingLogRepository {
     required String fromDateKey,
     required String toDateKey,
   });
+
+  /// 与 [listByDateRange] 同口径的实时流：新点亮/复亮写入后立即推给数据页。
+  Stream<List<NationalFocusLightingLog>> watchByDateRange({
+    required String fromDateKey,
+    required String toDateKey,
+  });
 }
 
 class LocalNationalFocusLightingLogRepository
@@ -100,25 +106,47 @@ class LocalNationalFocusLightingLogRepository
     if (toDateKey.compareTo(fromDateKey) < 0) {
       throw ArgumentError('结束日期不能早于开始日期。');
     }
-    final rows =
-        await (database.select(database.localNationalFocusLightingLogs)
-              ..where((row) => row.userId.equals(userId))
-              ..where((row) => row.dateKey.isBiggerOrEqualValue(fromDateKey))
-              ..where((row) => row.dateKey.isSmallerOrEqualValue(toDateKey))
-              ..orderBy([
-                (row) => OrderingTerm.asc(row.dateKey),
-                (row) => OrderingTerm.asc(row.litAt),
-                (row) => OrderingTerm.asc(row.id),
-              ]))
-            .get();
-    return [
-      for (final row in rows)
-        NationalFocusLightingLog(
-          id: row.id,
-          cardId: row.cardId,
-          litAt: row.litAt,
-          dateKey: row.dateKey,
-        ),
-    ];
+    final rows = await _rangeQuery(fromDateKey, toDateKey).get();
+    return [for (final row in rows) _fromRow(row)];
   }
+
+  @override
+  Stream<List<NationalFocusLightingLog>> watchByDateRange({
+    required String fromDateKey,
+    required String toDateKey,
+  }) {
+    requirePactaDateKey(fromDateKey);
+    requirePactaDateKey(toDateKey);
+    if (toDateKey.compareTo(fromDateKey) < 0) {
+      throw ArgumentError('结束日期不能早于开始日期。');
+    }
+    return _rangeQuery(
+      fromDateKey,
+      toDateKey,
+    ).watch().map((rows) => [for (final row in rows) _fromRow(row)]);
+  }
+
+  SimpleSelectStatement<
+    $LocalNationalFocusLightingLogsTable,
+    LocalNationalFocusLightingLog
+  >
+  _rangeQuery(String fromDateKey, String toDateKey) {
+    return database.select(database.localNationalFocusLightingLogs)
+      ..where((row) => row.userId.equals(userId))
+      ..where((row) => row.dateKey.isBiggerOrEqualValue(fromDateKey))
+      ..where((row) => row.dateKey.isSmallerOrEqualValue(toDateKey))
+      ..orderBy([
+        (row) => OrderingTerm.asc(row.dateKey),
+        (row) => OrderingTerm.asc(row.litAt),
+        (row) => OrderingTerm.asc(row.id),
+      ]);
+  }
+
+  NationalFocusLightingLog _fromRow(LocalNationalFocusLightingLog row) =>
+      NationalFocusLightingLog(
+        id: row.id,
+        cardId: row.cardId,
+        litAt: row.litAt,
+        dateKey: row.dateKey,
+      );
 }

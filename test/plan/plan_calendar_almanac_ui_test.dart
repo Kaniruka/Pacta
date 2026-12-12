@@ -157,9 +157,17 @@ void main() {
   testWidgets('窄屏 360 宽不溢出，节日标签可读', (tester) async {
     final host = _Host.create();
     try {
-      await host.pump(tester, DateTime(2026, 4, 5), size: const Size(360, 800));
+      await host.pump(tester, DateTime(2026, 4, 6), size: const Size(360, 800));
 
       expect(find.text('清明'), findsWidgets);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('plan-day-2026-04-06')),
+          matching: find.text('今天'),
+        ),
+        findsOneWidget,
+        reason: '今天把节气槽让位给“今天”',
+      );
       expect(tester.takeException(), isNull);
     } finally {
       await host.dispose(tester);

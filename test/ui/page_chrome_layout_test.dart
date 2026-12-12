@@ -76,7 +76,7 @@ void main() {
       // 默认启动页是计划；数据承接原看板的只读分析面。
       expect(find.byType(PlanPage), findsOneWidget);
       await openData(tester);
-      expect(find.byType(BoardPage), findsOneWidget);
+      expect(find.byType(DataPage), findsOneWidget);
       expect(
         find.descendant(
           of: find.byType(PactaPageHeader),

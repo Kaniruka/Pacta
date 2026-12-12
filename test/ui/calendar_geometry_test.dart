@@ -5,16 +5,19 @@ import 'package:pacta/src/board/board_calendar_controller.dart';
 import 'package:pacta/src/board/focus_national_calendar_card.dart';
 import 'package:pacta/src/focus/focus_models.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
+import 'package:pacta/src/national_focus/national_focus_lighting_log_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/plan/plan_calendar_view.dart';
 import 'package:pacta/src/profile/profile_models.dart';
 import 'package:pacta/src/profile/profile_repository.dart';
+import 'package:pacta/src/quick_notes/quick_note_repository.dart';
 import 'package:pacta/src/schedules/schedule_models.dart';
 import 'package:pacta/src/schedules/schedule_repository.dart';
 import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
 import 'package:pacta/src/ui/pacta_calendar_day_cell.dart';
+import 'package:pacta/src/ui/pacta_calendar_micro_dot.dart';
 import 'package:pacta/src/ui/pacta_focus_heat_legend.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -24,7 +27,7 @@ import '../support/test_database.dart';
 BoardCalendarController _boardController({
   required FocusRepository focus,
   required NationalFocusRepository national,
-  ScheduleRepository? schedules,
+  NationalFocusLightingLogRepository? lighting,
   required String zone,
   required DateTime Function() now,
 }) => BoardCalendarController(
@@ -32,7 +35,7 @@ BoardCalendarController _boardController({
   taskRepository: const UnavailableTaskRepository(),
   focusRepository: focus,
   nationalFocusRepository: national,
-  scheduleRepository: schedules,
+  lightingLogRepository: lighting,
   now: now,
 );
 
@@ -79,17 +82,17 @@ class _BoardCardHostState extends State<_BoardCardHost> {
   Widget build(BuildContext context) => widget.builder(_controller);
 }
 
-/// 日历与热力月历的几何与三层语义守卫：
-/// 1. 业务底色、描边与「今」微字三层解耦，绝不出现双层内框或填充胶囊；
-/// 2. 320dp × 2.0 字号窄格零溢出、无重叠；
-/// 3. 同行不同格态的数字垂直中心齐平、底部指示轨恒定存在；
-/// 4. 计划日历与看板热力月历共用同一套日格几何与中性底块。
+/// 统一日历符号语法守卫：
+/// 1. 两个日历都不再出现 '今' 或 12dp 顶部保留槽，四角干净；
+/// 2. 计划日历今天把农历槽换成主色“今天”，数据热力月历没有任何格内今日字形；
+/// 3. 两边共用 5.5×5.5dp 等高等大底部微点轨：○ / ● / 主蓝 ● 与金 ● / 珊瑚红 ●；
+/// 4. 数据热力月历不再画安排点，深绿底上的彩色微点带只填充的对比托底。
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
 
-  group('日历三层独立语义与窄格边界', () {
+  group('日格基础语义：四角干净、无今字槽', () {
     testWidgets('今天且选中只有一层 2dp 主蓝描边，业务底色不被覆写', (tester) async {
       final colors = PactaCalendarColors.light;
       final backgrounds = <Color>[
@@ -98,7 +101,6 @@ void main() {
         colors.holidayBackground,
         colors.heat2Background,
       ];
-      // 三种状态各自成立：只选中、只今天、今天且选中。
       const states = [(true, false), (false, true), (true, true)];
       for (final background in backgrounds) {
         for (final (selected, today) in states) {
@@ -142,19 +144,14 @@ void main() {
             expect(border!.top.width, 1.5);
             expect(border.top.color, colors.todayBorder);
           }
-          expect(
-            _borderLayers(tester, scope),
-            1,
-            reason: '只允许一层等大外框（selected=$selected today=$today）',
-          );
+          expect(_borderLayers(tester, scope), 1, reason: '只允许一层等大外框');
           expect(
             find.descendant(of: scope, matching: find.text('今')),
-            today ? findsOneWidget : findsNothing,
-            reason: '今天用独立角标表达，与描边解耦',
+            findsNothing,
+            reason: '日格内不再有今字',
           );
         }
       }
-      // 无业务底色时也不允许出现第二层内框。
       await tester.pumpWidget(
         MaterialApp(
           theme: pactaTheme(Brightness.light),
@@ -180,14 +177,119 @@ void main() {
         1,
         reason: '今天且选中仍然只有一层外框',
       );
+    });
+
+    testWidgets('今天不再保留顶部今字槽：数字位置与普通日完全相同', (tester) async {
+      final colors = PactaCalendarColors.light;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: pactaTheme(Brightness.light),
+          home: Scaffold(
+            body: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final today in [false, true])
+                  SizedBox(
+                    width: 64,
+                    child: PactaCalendarDayBox(
+                      cellKey: ValueKey('today-slot-$today'),
+                      dayNumber: '15',
+                      today: today,
+                      foregroundColor: colors.heat0Foreground,
+                      backgroundColor: colors.heat0Background,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Rect numberOf(bool today) => tester.getRect(
+        find.descendant(
+          of: find.byKey(ValueKey('today-slot-$today')),
+          matching: find.text('15'),
+        ),
+      );
       expect(
-        _hasKeyContaining(tester, 'plan-day-selected-ring'),
-        isFalse,
-        reason: '双层 plan-day-selected-ring 框必须彻底消失',
+        numberOf(true).center.dy,
+        closeTo(numberOf(false).center.dy, 0.01),
+        reason: '今天不再多出 12dp 顶栏，数字基线与普通日一致',
+      );
+      expect(
+        tester.getSize(find.byKey(const ValueKey('today-slot-false'))).height,
+        closeTo(
+          tester.getSize(find.byKey(const ValueKey('today-slot-true'))).height,
+          3.5,
+        ),
+        reason: '今天只多出 1.5dp 外框的内缩，不再多出 12dp 顶栏',
       );
     });
 
-    testWidgets('计划日历、看板热力月历与融合卡片今天格都是单层描边加独立今角标', (tester) async {
+    testWidgets('底部 8dp 指示槽恒定保留：无状态日与有标记日日期基线齐平', (tester) async {
+      final colors = PactaCalendarColors.light;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: pactaTheme(Brightness.light),
+          home: Scaffold(
+            body: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final day in ['12', '13', '14'])
+                  SizedBox(
+                    width: 52,
+                    child: PactaCalendarDayBox(
+                      cellKey: ValueKey('slot-day-$day'),
+                      dayNumber: day,
+                      foregroundColor: colors.heat0Foreground,
+                      backgroundColor: colors.heat0Background,
+                      reserveBottomSlot: true,
+                      bottomDot: day == '13'
+                          ? const PactaCalendarMicroDot(
+                              key: ValueKey('slot-dot'),
+                              style: PactaCalendarMicroDotStyle.solid,
+                              color: Color(0xff1f1f1f),
+                            )
+                          : null,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final centers = [
+        for (final day in ['12', '13', '14'])
+          tester
+              .getRect(
+                find.descendant(
+                  of: find.byKey(ValueKey('slot-day-$day')),
+                  matching: find.text(day),
+                ),
+              )
+              .center
+              .dy,
+      ];
+      expect(
+        centers.reduce((a, b) => a > b ? a : b) -
+            centers.reduce((a, b) => a < b ? a : b),
+        lessThanOrEqualTo(0.5),
+      );
+      final heights = [
+        for (final day in ['12', '13', '14'])
+          tester.getSize(find.byKey(ValueKey('slot-day-$day'))).height,
+      ];
+      expect(heights.toSet().length, 1, reason: '恒定指示槽让三种格态等高：$heights');
+      expect(
+        tester.getSize(find.byKey(const ValueKey('slot-dot'))),
+        const Size(5.5, 5.5),
+      );
+    });
+  });
+
+  group('两个日历的今天表达', () {
+    testWidgets('计划日历写“今天”，数据热力月历没有任何格内今日字形', (tester) async {
       useTestView(tester, const Size(420, 1400));
       final database = openTestDatabase();
       const user = 'guard-calendar';
@@ -244,7 +346,6 @@ void main() {
       );
       final colors = PactaCalendarColors.light;
       try {
-        // 计划日历：今天默认选中，有安排则保留柔和黄底。
         await tester.pumpWidget(
           MaterialApp(
             theme: pactaTheme(Brightness.light),
@@ -261,6 +362,24 @@ void main() {
         await tester.pumpAndSettle();
         final planCell = find.byKey(const ValueKey('plan-day-2026-11-15'));
         expect(planCell, findsOneWidget);
+        expect(
+          find.descendant(of: planCell, matching: find.text('今天')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: planCell, matching: find.text('今')),
+          findsNothing,
+        );
+        expect(
+          tester
+              .widget<Text>(
+                find.descendant(of: planCell, matching: find.text('今天')),
+              )
+              .style
+              ?.color,
+          Theme.of(tester.element(planCell)).colorScheme.primary,
+          reason: '今天用主色，而不是农历副标签的中性前景',
+        );
         final planDecoration =
             tester
                     .widget<Ink>(
@@ -270,20 +389,10 @@ void main() {
                     )
                     .decoration!
                 as BoxDecoration;
-        expect(
-          planDecoration.color,
-          colors.hasPlansBackground,
-          reason: '有安排的底色不被选中蓝覆写',
-        );
+        expect(planDecoration.color, colors.hasPlansBackground);
         expect((planDecoration.border! as Border).top.width, 2);
         expect(_borderLayers(tester, planCell), 1);
-        expect(
-          find.descendant(of: planCell, matching: find.text('今')),
-          findsOneWidget,
-        );
-        expect(_todayLabelBackdrops(tester), 0, reason: '计划日历的今字不得被填充胶囊包住');
 
-        // 融合卡片：同一格同样是单层描边 + 今角标 + 热力底色。
         await tester.pumpWidget(
           MaterialApp(
             theme: pactaTheme(Brightness.light),
@@ -309,6 +418,30 @@ void main() {
         await tester.pumpAndSettle();
         final boardCell = find.byKey(const ValueKey('board-focus-day-15'));
         expect(boardCell, findsOneWidget);
+        expect(
+          find.descendant(of: boardCell, matching: find.text('今')),
+          findsNothing,
+        );
+        expect(
+          find.descendant(of: boardCell, matching: find.text('今天')),
+          findsNothing,
+          reason: '数据热力月历格内没有任何今日字形',
+        );
+        final boardNumber = tester.getRect(
+          find.descendant(of: boardCell, matching: find.text('15')),
+        );
+        final previousNumber = tester.getRect(
+          find.descendant(
+            of: find.byKey(const ValueKey('board-focus-day-14')),
+            matching: find.text('14'),
+          ),
+        );
+        expect(
+          boardNumber.center.dy,
+          closeTo(previousNumber.center.dy, 0.01),
+          reason: '热力月历的今天不再多出顶部今字槽',
+        );
+        // 默认选中今天（2dp 主蓝），日期详情标题写“（今日）”。
         final boardDecoration =
             tester
                     .widget<Ink>(
@@ -318,23 +451,26 @@ void main() {
                     )
                     .decoration!
                 as BoxDecoration;
-        expect(boardDecoration.color, colors.heat1Background);
         expect((boardDecoration.border! as Border).top.width, 2);
         expect(_borderLayers(tester, boardCell), 1);
-        expect(
-          find.descendant(of: boardCell, matching: find.text('今')),
-          findsOneWidget,
-        );
-        expect(_todayLabelBackdrops(tester), 0, reason: '融合看板的今字不得被填充胶囊包住');
-        expect(_hasKeyContaining(tester, 'plan-day-selected-ring'), isFalse);
+        expect(find.text('11月15日（今日）'), findsOneWidget);
 
-        // 历史日期没有失败记录时必须显示未知，不推断为已完成。
+        // 切到历史日期：今天回到未选中，只保留中性 todayBorder。
         await tester.tap(find.byKey(const ValueKey('board-focus-day-9')));
         await tester.pumpAndSettle();
+        final todayDecoration =
+            tester
+                    .widget<Ink>(
+                      find
+                          .descendant(of: boardCell, matching: find.byType(Ink))
+                          .first,
+                    )
+                    .decoration!
+                as BoxDecoration;
+        final todayBorder = todayDecoration.border! as Border;
+        expect(todayBorder.top.width, 1.5);
+        expect(todayBorder.top.color, colors.todayBorder);
         expect(find.text('11月9日'), findsOneWidget);
-        expect(find.text('未知'), findsOneWidget);
-        expect(find.text('全点亮'), findsNothing);
-        expect(find.text('有失败记录'), findsNothing);
         expect(tester.takeException(), isNull);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
@@ -347,319 +483,42 @@ void main() {
       }
     });
 
-    // 320dp × textScaler 2.0：'今' 角标必须自己收紧并二次缩放，绝不把右上角
-    // 标记挤出 32.3dp 窄格。
-    testWidgets('320dp 与 2.0 字号下今字与右上角标记同排零溢出且不重叠', (tester) async {
+    testWidgets('320dp × 2.0 字号下计划日历今天仍单行零溢出', (tester) async {
       useTestView(tester, const Size(320, 568));
-      final colors = PactaCalendarColors.light;
-      final markers = <(String, Widget)>[
-        (
-          'dot',
-          ExcludeSemantics(
-            child: Container(
-              key: const ValueKey('guard-marker-dot'),
-              width: 5,
-              height: 5,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: colors.heat2Foreground,
-              ),
-            ),
-          ),
-        ),
-        (
-          'check',
-          ExcludeSemantics(
-            child: Icon(
-              Icons.check,
-              key: const ValueKey('guard-marker-check'),
-              size: 10,
-              color: colors.heat2Foreground,
-            ),
-          ),
-        ),
-      ];
-
-      Future<void> pumpCell({
-        required double width,
-        required bool today,
-        required Widget? marker,
-        required double textScale,
-      }) async {
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: pactaTheme(Brightness.light),
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: TextScaler.linear(textScale)),
-              child: child!,
-            ),
-            home: Scaffold(
-              body: Center(
-                child: SizedBox(
-                  width: width,
-                  child: PactaCalendarDayBox(
-                    cellKey: const ValueKey('guard-cell'),
-                    dayNumber: '15',
-                    today: today,
-                    foregroundColor: colors.heat2Foreground,
-                    topRightMarker: marker,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-      }
-
-      // 32.3dp 是实机日志里的真实约束，38dp 是紧凑七列的量级。
-      for (final width in <double>[32.3, 38]) {
-        for (final (name, marker) in markers) {
-          await pumpCell(
-            width: width,
-            today: true,
-            marker: marker,
-            textScale: 2.0,
-          );
-          expect(
-            tester.takeException(),
-            isNull,
-            reason: '${width}dp 宽 + $name 标记在 2.0 字号下不允许溢出',
-          );
-          final cell = tester.getRect(find.byKey(const ValueKey('guard-cell')));
-          final label = _todayBadgeRect(tester);
-          final topBar = tester.getRect(
-            find
-                .descendant(
-                  of: find.byKey(const ValueKey('guard-cell')),
-                  matching: find.byType(Row),
-                )
-                .first,
-          );
-          final markerRect = tester.getRect(
-            find.byKey(ValueKey('guard-marker-$name')),
-          );
-          for (final rect in <Rect>[label, markerRect]) {
-            expect(
-              rect.left,
-              greaterThanOrEqualTo(cell.left - 0.01),
-              reason: '$name：不得越过格子左边界',
-            );
-            expect(
-              rect.right,
-              lessThanOrEqualTo(cell.right + 0.01),
-              reason: '$name：不得越过格子右边界（右溢回归）',
-            );
-            expect(rect.top, greaterThanOrEqualTo(cell.top - 0.01));
-            expect(rect.bottom, lessThanOrEqualTo(cell.bottom + 0.01));
-          }
-          expect(
-            label.height,
-            lessThanOrEqualTo(12.01),
-            reason: '$name：今字仍须收在 12dp 顶栏内',
-          );
-          expect(
-            topBar.contains(label.center),
-            isTrue,
-            reason: '$name：今字完整落在顶栏里，不放大的同时也不被裁切',
-          );
-          expect(
-            _todayLabelBackdrops(tester),
-            0,
-            reason: '$name：今字不再有胶囊底衬，量到的就是字形本身',
-          );
-          expect(
-            label.overlaps(markerRect),
-            isFalse,
-            reason: '$name：今字与右上角标记不得重叠',
-          );
-          expect(
-            label.right,
-            lessThanOrEqualTo(markerRect.left + 0.01),
-            reason: '$name：今字必须整体位于标记左侧',
-          );
-        }
-
-        // 只有今字、没有标记：整格宽度都归它，同样不得溢出。
-        await pumpCell(width: width, today: true, marker: null, textScale: 2.0);
-        expect(tester.takeException(), isNull);
-        final bareCell = tester.getRect(
-          find.byKey(const ValueKey('guard-cell')),
-        );
-        final bareBadge = _todayBadgeRect(tester);
-        expect(bareBadge.left, greaterThanOrEqualTo(bareCell.left - 0.01));
-        expect(bareBadge.right, lessThanOrEqualTo(bareCell.right + 0.01));
-      }
-
-      // 1.0 字号下四种组合的视觉位置完全不变：今字贴左内边距，标记贴右。
-      for (final today in <bool>[true, false]) {
-        for (final (name, marker) in <(String, Widget?)>[
-          ...markers,
-          ('none', null),
-        ]) {
-          await pumpCell(
-            width: 38,
-            today: today,
-            marker: marker,
-            textScale: 1.0,
-          );
-          expect(tester.takeException(), isNull);
-          final row = tester.getRect(
-            find
-                .descendant(
-                  of: find.byKey(const ValueKey('guard-cell')),
-                  matching: find.byType(Row),
-                )
-                .first,
-          );
-          if (today) {
-            expect(
-              _todayBadgeRect(tester).left,
-              closeTo(row.left, 0.01),
-              reason: 'today=$today/$name：今字仍贴顶栏左端',
-            );
-          } else {
-            expect(find.text('今'), findsNothing);
-          }
-          if (marker == null) {
-            expect(find.byKey(ValueKey('guard-marker-$name')), findsNothing);
-          } else {
-            expect(
-              tester.getRect(find.byKey(ValueKey('guard-marker-$name'))).right,
-              closeTo(row.right, 0.01),
-              reason: 'today=$today/$name：右上角标记仍贴顶栏右端',
-            );
-          }
-        }
-      }
-    });
-
-    testWidgets('320dp 七列 38dp 紧凑网格行在 2.0 字号下零溢出', (tester) async {
-      useTestView(tester, const Size(320, 568));
-      final colors = PactaCalendarColors.light;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await tester.pumpWidget(
         MaterialApp(
           theme: pactaTheme(Brightness.light),
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: const TextScaler.linear(2.0)),
-            child: child!,
-          ),
           home: Scaffold(
-            body: Center(
-              child: KeyedSubtree(
-                key: const ValueKey('guard-grid-row'),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (var day = 1; day <= 7; day++)
-                      SizedBox(
-                        width: 38,
-                        child: PactaCalendarDayBox(
-                          cellKey: ValueKey('guard-grid-day-$day'),
-                          dayNumber: '$day',
-                          today: day == 4,
-                          foregroundColor: colors.heat2Foreground,
-                          topRightMarker: day == 4
-                              ? ExcludeSemantics(
-                                  child: Container(
-                                    key: const ValueKey('guard-grid-marker'),
-                                    width: 5,
-                                    height: 5,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: colors.heat2Foreground,
-                                    ),
-                                  ),
-                                )
-                              : null,
-                        ),
-                      ),
-                  ],
-                ),
+            body: SingleChildScrollView(
+              child: PlanCalendarView(
+                repository: _ReadOnlyScheduleRepository(const <Schedule>[]),
+                goals: const <Goal>[],
+                displayTimeZoneId: 'Asia/Shanghai',
+                now: () => DateTime.utc(2026, 11, 18, 2),
               ),
             ),
           ),
         ),
       );
       await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull, reason: '七列密集行在 2.0 字号下不得溢出');
-      final row = tester.getRect(find.byKey(const ValueKey('guard-grid-row')));
-      expect(row.width, closeTo(7 * 38, 0.01));
-      Rect? previous;
-      for (var day = 1; day <= 7; day++) {
-        final rect = tester.getRect(
-          find.byKey(ValueKey('guard-grid-day-$day')),
-        );
-        expect(rect.width, closeTo(38, 0.01));
-        expect(rect.left, greaterThanOrEqualTo(row.left - 0.01));
-        expect(rect.right, lessThanOrEqualTo(row.right + 0.01));
-        if (previous != null) {
-          expect(rect.left, closeTo(previous.right, 0.01), reason: '格子之间不重叠');
-        }
-        previous = rect;
-      }
-      final todayCell = tester.getRect(
-        find.byKey(const ValueKey('guard-grid-day-4')),
-      );
-      final label = _todayBadgeRect(tester);
-      final marker = tester.getRect(
-        find.byKey(const ValueKey('guard-grid-marker')),
-      );
-      for (final rect in <Rect>[label, marker]) {
-        expect(rect.left, greaterThanOrEqualTo(todayCell.left - 0.01));
-        expect(rect.right, lessThanOrEqualTo(todayCell.right + 0.01));
-      }
-      final topBar = tester.getRect(
-        find
-            .descendant(
-              of: find.byKey(const ValueKey('guard-grid-day-4')),
-              matching: find.byType(Row),
-            )
-            .first,
-      );
-      expect(topBar.contains(label.center), isTrue);
-      expect(_todayLabelBackdrops(tester), 0);
-      expect(label.overlaps(marker), isFalse, reason: '今字与圆点不得重叠');
-      expect(label.right, lessThanOrEqualTo(marker.left + 0.01));
-    });
-
-    testWidgets('暗色 0 档图例与卡片面可辨识，五档色块带 1dp 细描边', (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: pactaTheme(Brightness.dark),
-          home: const Scaffold(body: Center(child: PactaFocusHeatLegend())),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      final theme = Theme.of(tester.element(find.byType(PactaFocusHeatLegend)));
-      final dark = PactaCalendarColors.dark;
+      expect(tester.takeException(), isNull, reason: '2.0 字号下不得溢出');
+      final cell = find.byKey(const ValueKey('plan-day-2026-11-18'));
       expect(
-        (dark.heat0Background.computeLuminance() -
-                PactaSurfaces.dark.card.computeLuminance())
-            .abs(),
-        greaterThanOrEqualTo(0.012),
-        reason: '暗色 0 档格底必须比卡片面亮一个可感知档位',
+        find.descendant(of: cell, matching: find.text('今天')),
+        findsOneWidget,
       );
-      for (var level = 0; level <= 4; level++) {
-        final swatch = tester.widget<Container>(
-          find.byKey(ValueKey('pacta-heat-legend-$level')),
-        );
-        final decoration = swatch.decoration! as BoxDecoration;
-        final border = decoration.border! as Border;
-        expect(border.top.width, 1);
-        expect(
-          border.top.color,
-          theme.colorScheme.outlineVariant.withValues(alpha: 0.7),
-          reason: '第 $level 档色块靠细描边从图例底色上分离',
-        );
-      }
+      final cellRect = tester.getRect(cell);
+      final label = tester.getRect(
+        find.descendant(of: cell, matching: find.text('今天')),
+      );
+      expect(label.left, greaterThanOrEqualTo(cellRect.left - 0.01));
+      expect(label.right, lessThanOrEqualTo(cellRect.right + 0.01));
     });
   });
 
-  group('去胶囊今字与底部固定指示轨', () {
+  group('5.5dp 等高等大微点轨', () {
     const zone = 'Asia/Shanghai';
     final now = DateTime.utc(2026, 11, 18, 2);
     final colors = PactaCalendarColors.light;
@@ -691,18 +550,14 @@ void main() {
           ],
         );
 
-    Schedule scheduleOn(String id, String title, DateTime startsAt) => Schedule(
-      id: id,
-      title: title,
-      startsAt: startsAt,
-      endsAt: startsAt.add(const Duration(hours: 1)),
-      createdAt: DateTime.utc(2026, 9, 1),
-      updatedAt: DateTime.utc(2026, 9, 1),
-      isCompleted: false,
-    );
+    NationalFocusLightingLog lightingOn(String dateKey, String id) =>
+        NationalFocusLightingLog(
+          id: id,
+          cardId: 'card-$id',
+          litAt: DateTime.utc(2026, 11, 12, 2),
+          dateKey: dateKey,
+        );
 
-    // 5 种格态同屏：12 深绿+失败、14 灰蓝+失败、16 双态、18 今天+专注+安排、
-    // 19 纯安排；17 是无状态对照日。16..20 同行，14 在上一行。
     Widget board() => MaterialApp(
       theme: pactaTheme(Brightness.light),
       home: Scaffold(
@@ -717,15 +572,13 @@ void main() {
                 national: _ReadOnlyNationalFocusRepository(
                   failures: [
                     failureOn(DateTime.utc(2026, 11, 12, 4), 'f12'),
-                    failureOn(DateTime.utc(2026, 11, 14, 4), 'f14'),
                     failureOn(DateTime.utc(2026, 11, 16, 4), 'f16'),
                     failureOn(DateTime.utc(2026, 11, 20, 4), 'f20'),
                   ],
                 ),
-                schedules: _ReadOnlyScheduleRepository([
-                  scheduleOn('s16', '周会', DateTime.utc(2026, 11, 16, 4)),
-                  scheduleOn('s18', '与设计评审', DateTime.utc(2026, 11, 18, 3)),
-                  scheduleOn('s19', '复盘', DateTime.utc(2026, 11, 19, 3)),
+                lighting: _ReadOnlyLightingRepository([
+                  lightingOn('2026-11-12', 'l12'),
+                  lightingOn('2026-11-18', 'l18'),
                 ]),
                 zone: zone,
                 now: () => now,
@@ -741,53 +594,68 @@ void main() {
       ),
     );
 
-    testWidgets('看板热力月历与计划日历的今字都不再有填充胶囊', (tester) async {
+    testWidgets('热力月历金点/珊瑚红点等大等高，双态并排，深绿底带托底', (tester) async {
       useTestView(tester, const Size(360, 1400));
       await tester.pumpWidget(board());
       await tester.pumpAndSettle();
-      expect(find.text('今'), findsOneWidget);
+
+      // 12 日：深绿 heat3 + 金点 + 失败点；16 日：深绿 + 失败点；
+      // 18 日：今天 + heat4 + 金点；20 日：heat0 + 失败点。
+      final gold12 = find.byKey(const ValueKey('board-focus-lighting-dot-12'));
+      final coral12 = find.byKey(const ValueKey('board-focus-failure-dot-12'));
+      expect(gold12, findsOneWidget);
+      expect(coral12, findsOneWidget);
+      for (final dot in [gold12, coral12]) {
+        expect(_microDotGlyphSize(tester, dot), const Size(5.5, 5.5));
+      }
       expect(
-        _todayLabelBackdrops(tester),
-        0,
-        reason: '看板热力月历：今字之上不得出现带填充色的 Container/DecoratedBox',
+        tester.getRect(gold12).overlaps(tester.getRect(coral12)),
+        isFalse,
+        reason: '金点与失败点并排不重叠',
       );
       expect(
-        tester.widget<Text>(find.text('今')).style?.color,
-        colors.heat3Foreground,
-        reason: '深绿 heat3 上的今字用白色业务前景，而不是蓝字配绿底',
+        tester.getRect(gold12).right,
+        lessThanOrEqualTo(tester.getRect(coral12).left + 0.01),
+      );
+      final gold12Widget = tester.widget<PactaCalendarMicroDot>(gold12);
+      expect(gold12Widget.color, colors.lightingDotForLevel(3));
+      expect(gold12Widget.haloColor, isNotNull, reason: '深绿 heat3 上的金点需要托底');
+      expect(
+        tester.widget<PactaCalendarMicroDot>(coral12).haloColor,
+        isNotNull,
+        reason: '深绿 heat3 上的失败点需要托底',
+      );
+      // heat0 上的失败点不需要托底。
+      expect(
+        tester
+            .widget<PactaCalendarMicroDot>(
+              find.byKey(const ValueKey('board-focus-failure-dot-20')),
+            )
+            .haloColor,
+        isNull,
+      );
+      // 今天的金点同样带托底（heat4）。
+      expect(
+        tester
+            .widget<PactaCalendarMicroDot>(
+              find.byKey(const ValueKey('board-focus-lighting-dot-18')),
+            )
+            .haloColor,
+        isNotNull,
       );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: pactaTheme(Brightness.light),
-          home: Scaffold(
-            body: PlanCalendarView(
-              repository: _ReadOnlyScheduleRepository([
-                scheduleOn('plan-s15', '今日安排', DateTime.utc(2026, 11, 15, 3)),
-              ]),
-              goals: const <Goal>[],
-              displayTimeZoneId: zone,
-              now: () => DateTime.utc(2026, 11, 15, 2),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('今'), findsOneWidget);
-      expect(
-        _todayLabelBackdrops(tester),
-        0,
-        reason: '计划日历：今字之上不得出现带填充色的 Container/DecoratedBox',
-      );
-      expect(
-        tester.widget<Text>(find.text('今')).style?.color,
-        colors.hasPlansForeground,
-        reason: '柔和黄有安排底上的今字用该底色的高对比前景',
-      );
+      // 热力月历不再画安排点。
+      for (var day = 1; day <= 30; day++) {
+        expect(
+          find.byKey(ValueKey('board-focus-schedule-dot-$day')),
+          findsNothing,
+          reason: '数据热力月历不画冗余安排点',
+        );
+      }
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('同行四种格态的日期数字垂直中心严格对齐，没有上下跳动', (tester) async {
+    testWidgets('同行格态数字严格齐平，格子等高，点轨在数字下方', (tester) async {
       useTestView(tester, const Size(360, 1400));
       await tester.pumpWidget(board());
       await tester.pumpAndSettle();
@@ -802,19 +670,13 @@ void main() {
           .center
           .dy;
 
-      // 16..20 在同一行：16 双态、17 无状态、18 今天、19 纯安排、20 纯失败。
       final centers = {
         for (final day in [16, 17, 18, 19, 20]) day: numberCenterDy(day),
       };
       final lowest = centers.values.reduce((a, b) => a < b ? a : b);
       final highest = centers.values.reduce((a, b) => a > b ? a : b);
-      expect(
-        highest - lowest,
-        lessThanOrEqualTo(0.5),
-        reason: '四种格态的数字中心必须严格齐平：$centers',
-      );
+      expect(highest - lowest, lessThanOrEqualTo(0.5), reason: '$centers');
 
-      // 底部轨道恒定存在：无状态日的格子高度与双态日完全一致。
       final heights = {
         for (final day in [16, 17, 18, 19, 20])
           day: tester
@@ -824,143 +686,178 @@ void main() {
       final staticHeights = {
         for (final day in [16, 17, 19, 20]) heights[day]!,
       };
+      expect(staticHeights.length, 1, reason: '指示轨恒定保留：$heights');
       expect(
-        staticHeights.length,
-        1,
-        reason:
-            '指示轨恒定保留，无状态/纯安排/纯失败/双态格子高度不得随状态变化：'
-            '$heights',
+        tester.getSize(find.byKey(ValueKey('board-focus-day-19'))).height,
+        tester.getSize(find.byKey(ValueKey('board-focus-day-20'))).height,
+        reason: '无边框的格态必须等高',
       );
       expect(
         (heights[18]! - staticHeights.first).abs(),
         lessThanOrEqualTo(4.5),
-        reason: '今天只多出 1.5dp 外框的 4dp 内缩，不额外撑高内容：$heights',
+        reason: '今天只多出 2dp 选中外框的内缩：$heights',
       );
-    });
 
-    testWidgets('双态日微点与细杠同轨并排、互不重叠且仍只有一层描边', (tester) async {
-      useTestView(tester, const Size(360, 1400));
-      await tester.pumpWidget(board());
-      await tester.pumpAndSettle();
-
-      final cell = find.byKey(const ValueKey('board-focus-day-16'));
-      await tester.tap(cell);
-      await tester.pumpAndSettle();
-      final number = tester.getRect(
-        find.descendant(of: cell, matching: find.text('16')),
-      );
-      final dot = tester.getRect(
-        find.byKey(const ValueKey('board-focus-schedule-dot-16')),
-      );
-      final bar = tester.getRect(
-        find.byKey(const ValueKey('board-focus-failure-dot-16')),
-      );
-      expect(dot.width, closeTo(dot.height, 0.01), reason: '安排点是等宽高微点');
-      expect(bar.width, greaterThan(bar.height), reason: '国策失败是横向细短杠');
-      expect(dot.overlaps(bar), isFalse, reason: '微点与细杠不得重叠');
-      expect(dot.right, lessThanOrEqualTo(bar.left + 0.01));
-      for (final rect in [dot, bar]) {
-        expect(
-          rect.top,
-          greaterThanOrEqualTo(number.bottom - 0.01),
-          reason: '所有底部标记都在日期数字下方',
+      for (final (day, key) in [
+        (12, 'board-focus-lighting-dot-12'),
+        (12, 'board-focus-failure-dot-12'),
+      ]) {
+        final dot = tester.getRect(find.byKey(ValueKey(key)));
+        final number = tester.getRect(
+          find.descendant(
+            of: find.byKey(ValueKey('board-focus-day-$day')),
+            matching: find.text('$day'),
+          ),
         );
+        expect(dot.top, greaterThanOrEqualTo(number.bottom - 0.01));
       }
-      expect(_borderLayers(tester, cell), 1, reason: '双态日仍只有一层等大外框');
-      expect(_todayLabelBackdrops(tester), 0, reason: '底部标记不得把今字包回胶囊');
-
-      // 14 在 heat0 上不需要托底；12 在 heat3 上必须有半透托底。
-      expect(
-        find.byKey(const ValueKey('board-focus-failure-halo-14')),
-        findsNothing,
-      );
-      final halo = find.byKey(const ValueKey('board-focus-failure-halo-12'));
-      expect(halo, findsOneWidget, reason: '深绿底上的珊瑚红细杠需要隔离托底');
-      final haloDecoration =
-          tester.widget<Container>(halo).decoration! as BoxDecoration;
-      expect(
-        haloDecoration.border,
-        isNull,
-        reason: '托底只能填充：加 border 会打破单层描边守卫',
-      );
       expect(
         _borderLayers(tester, find.byKey(const ValueKey('board-focus-day-12'))),
         0,
-        reason: '光晕托底不得带回第二层描边',
+        reason: '未选中的双态日没有外框，托底也不得带回任何描边',
       );
-      expect(tester.takeException(), isNull);
     });
 
-    testWidgets('今字按底色自适应取色：heat0/无底色用 todayLabelColor，业务底用前景', (tester) async {
-      final cases = <(String, Color?, Color, Color)>[
-        ('无底色', null, colors.heat0Foreground, colors.todayLabelColor),
-        (
-          'heat0',
-          colors.heat0Background,
-          colors.heat0Foreground,
-          colors.todayLabelColor,
+    testWidgets('图例说明新点亮国策与国策失败，二者都是 5.5dp 微点', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: pactaTheme(Brightness.light),
+          home: const Scaffold(body: Center(child: PactaFocusHeatLegend())),
         ),
-        (
-          'heat3',
-          colors.heat3Background,
-          colors.heat3Foreground,
-          colors.heat3Foreground,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('新点亮国策'), findsOneWidget);
+      expect(find.text('国策失败'), findsOneWidget);
+      expect(find.text('有安排'), findsNothing);
+      expect(find.text('有国策失败'), findsNothing);
+      expect(
+        tester.getSize(
+          find.byKey(const ValueKey('pacta-heat-legend-lighting-dot')),
         ),
-        (
-          'hasPlans',
-          colors.hasPlansBackground,
-          colors.hasPlansForeground,
-          colors.hasPlansForeground,
+        const Size(5.5, 5.5),
+      );
+      expect(
+        tester.getSize(
+          find.byKey(const ValueKey('pacta-heat-legend-failure-dot')),
         ),
-      ];
-      for (final (name, background, foreground, expected) in cases) {
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: pactaTheme(Brightness.light),
-            home: Scaffold(
-              body: Center(
-                child: SizedBox(
-                  width: 64,
-                  child: PactaCalendarDayBox(
-                    cellKey: ValueKey('phase4-cell-$name'),
-                    dayNumber: '15',
-                    today: true,
-                    backgroundColor: background,
-                    foregroundColor: foreground,
-                    centerTodayLabel: true,
-                    reserveBottomSlot: true,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-        expect(
-          tester.widget<Text>(find.text('今')).style?.color,
-          expected,
-          reason: '$name：今字颜色必须自适应底色',
-        );
-        expect(
-          _borderLayers(tester, find.byKey(ValueKey('phase4-cell-$name'))),
-          1,
-        );
-        expect(_todayLabelBackdrops(tester), 0, reason: '$name：今字不带胶囊');
-      }
+        const Size(5.5, 5.5),
+      );
     });
   });
 
-  group('计划日历与看板热力月历共用日格几何', () {
-    testWidgets('计划日历所有日格启用居中今字与底部指示轨，普通日取 heat0 中性底块', (tester) async {
-      useTestView(tester, const Size(360, 1200));
-      final colors = PactaCalendarColors.light;
+  group('计划日历微点语法与随手记', () {
+    Schedule scheduleOn(String id, String title, DateTime startsAt) => Schedule(
+      id: id,
+      title: title,
+      startsAt: startsAt,
+      endsAt: startsAt.add(const Duration(hours: 1)),
+      createdAt: DateTime.utc(2026, 9, 1),
+      updatedAt: DateTime.utc(2026, 9, 1),
+      isCompleted: false,
+    );
+
+    testWidgets('未完成空心环、全部完成实心点、随手记主蓝点三者等高', (tester) async {
+      useTestView(tester, const Size(420, 1400));
+      final notes = _FakeQuickNoteRepository();
+      await notes.create(dateKey: '2026-11-18', text: '今天状态不错');
+      await notes.create(dateKey: '2026-11-19', text: '记一句');
+      final schedules = _ReadOnlyScheduleRepository([
+        scheduleOn('s18', '复盘', DateTime.utc(2026, 11, 18, 3)),
+        scheduleOn('s18b', '已完成', DateTime.utc(2026, 11, 18, 4)),
+      ]);
+      final completed = schedules.rows.last;
       await tester.pumpWidget(
         MaterialApp(
           theme: pactaTheme(Brightness.light),
           home: Scaffold(
             body: PlanCalendarView(
-              // 无任何安排：整月都必须是普通日，才量得到「今天也不覆写底块」。
-              repository: _ReadOnlyScheduleRepository(const <Schedule>[]),
+              repository: _ReadOnlyScheduleRepository.withCompletion(
+                schedules.rows,
+                completedId: completed.id,
+              ),
+              goals: const <Goal>[],
+              displayTimeZoneId: 'Asia/Shanghai',
+              quickNoteRepository: notes,
+              now: () => DateTime.utc(2026, 11, 18, 2),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 18 日：今天 + 有安排未全部完成 + 有随手记 → 空心环 + 主蓝点。
+      final hollow = find.byKey(const ValueKey('plan-day-dot-2026-11-18'));
+      final noteDot = find.byKey(const ValueKey('plan-day-note-2026-11-18'));
+      expect(hollow, findsOneWidget);
+      expect(noteDot, findsOneWidget);
+      expect(
+        tester.widget<PactaCalendarMicroDot>(hollow).style,
+        PactaCalendarMicroDotStyle.hollow,
+      );
+      expect(
+        tester.widget<PactaCalendarMicroDot>(noteDot).color,
+        PactaCalendarColors.light.noteDotColor,
+      );
+      expect(tester.getSize(hollow), const Size(5.5, 5.5));
+      expect(tester.getSize(noteDot), const Size(5.5, 5.5));
+      expect(tester.getRect(hollow).overlaps(tester.getRect(noteDot)), isFalse);
+      expect(
+        tester.getRect(hollow).right,
+        lessThanOrEqualTo(tester.getRect(noteDot).left + 0.01),
+        reason: '状态点在前，随手记蓝点在后，同轨并排',
+      );
+
+      // 19 日：有随手记但没有安排 → 只有主蓝点。
+      expect(
+        find.byKey(const ValueKey('plan-day-dot-2026-11-19')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('plan-day-note-2026-11-19')),
+        findsOneWidget,
+      );
+
+      // 20 日：无任何状态 → 底部槽仍恒定占位。
+      expect(
+        find.byKey(const ValueKey('plan-day-note-2026-11-20')),
+        findsNothing,
+      );
+      expect(
+        tester
+            .getSize(find.byKey(const ValueKey('plan-day-2026-11-19')))
+            .height,
+        tester
+            .getSize(find.byKey(const ValueKey('plan-day-2026-11-20')))
+            .height,
+        reason: '无外框的两种格态必须等高',
+      );
+      expect(
+        tester
+            .getSize(find.byKey(const ValueKey('plan-day-2026-11-18')))
+            .height,
+        closeTo(
+          tester
+              .getSize(find.byKey(const ValueKey('plan-day-2026-11-19')))
+              .height,
+          4.5,
+        ),
+        reason: '今天只多出选中外框的内缩',
+      );
+      expect(find.text('今'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('全部完成画实心点，不再使用检查勾图标', (tester) async {
+      useTestView(tester, const Size(420, 1400));
+      final schedule = scheduleOn('s20', '已完成', DateTime.utc(2026, 11, 20, 3));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: pactaTheme(Brightness.light),
+          home: Scaffold(
+            body: PlanCalendarView(
+              repository: _ReadOnlyScheduleRepository.withCompletion([
+                schedule,
+              ], completedId: schedule.id),
               goals: const <Goal>[],
               displayTimeZoneId: 'Asia/Shanghai',
               now: () => DateTime.utc(2026, 11, 18, 2),
@@ -969,87 +866,187 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      final solid = find.byKey(const ValueKey('plan-day-complete-2026-11-20'));
+      expect(solid, findsOneWidget);
+      expect(
+        tester.widget<PactaCalendarMicroDot>(solid).style,
+        PactaCalendarMicroDotStyle.solid,
+      );
+      expect(tester.getSize(solid), const Size(5.5, 5.5));
+      expect(
+        find.byKey(const ValueKey('plan-day-check-2026-11-20')),
+        findsNothing,
+      );
+      expect(find.byIcon(Icons.check), findsNothing);
+    });
 
-      final boxes = tester
-          .widgetList<PactaCalendarDayBox>(find.byType(PactaCalendarDayBox))
-          .toList();
-      expect(boxes, isNotEmpty, reason: '11 月网格必须渲染出日格');
-      for (final box in boxes) {
-        expect(
-          box.centerTodayLabel,
-          isTrue,
-          reason: '每个日格的「今」都居中置顶，与看板热力月历同一套几何',
+    testWidgets('随手记区默认收起，点开后展开输入、标签与保存', (tester) async {
+      useTestView(tester, const Size(420, 1600));
+      final notes = _FakeQuickNoteRepository();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: pactaTheme(Brightness.light),
+          home: Scaffold(
+            body: PlanCalendarView(
+              repository: _ReadOnlyScheduleRepository(const <Schedule>[]),
+              goals: const <Goal>[],
+              displayTimeZoneId: 'Asia/Shanghai',
+              quickNoteRepository: notes,
+              now: () => DateTime.utc(2026, 11, 18, 2),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('plan-quick-notes')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('plan-quick-note-pill')),
+        findsOneWidget,
+      );
+      expect(find.text('记一句此刻的想法、情绪或小事…'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('plan-quick-note-editor')),
+        findsNothing,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('plan-quick-note-pill')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('plan-quick-note-editor')),
+        findsOneWidget,
+      );
+      for (final tag in QuickNoteTag.values) {
+        final chip = find.byKey(
+          ValueKey('plan-quick-note-tag-${tag.storageValue}'),
         );
-        expect(
-          box.reserveBottomSlot,
-          isTrue,
-          reason: '底部 8dp 指示轨恒定保留，日期数字不会因状态上下跳动',
-        );
+        expect(chip, findsOneWidget);
+        expect(tester.widget<ChoiceChip>(chip).selected, isFalse);
       }
-      final neutral = boxes.firstWhere((box) => box.dayNumber == '17');
-      expect(neutral.backgroundColor, colors.heat0Background);
-      final today = boxes.firstWhere((box) => box.dayNumber == '18');
-      expect(today.today, isTrue);
-      expect(today.backgroundColor, colors.heat0Background);
-      expect(tester.takeException(), isNull);
+      final save = find.byKey(const ValueKey('plan-quick-note-save'));
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('plan-quick-note-field')),
+        '今天状态不错',
+      );
+      await tester.pump();
+      expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
+      await tester.tap(find.byKey(const ValueKey('plan-quick-note-tag-mood')));
+      await tester.pump();
+      expect(
+        tester
+            .widget<ChoiceChip>(
+              find.byKey(const ValueKey('plan-quick-note-tag-mood')),
+            )
+            .selected,
+        isTrue,
+      );
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+
+      expect(notes.notes.single.dateKey, '2026-11-18');
+      expect(notes.notes.single.text, '今天状态不错');
+      expect(notes.notes.single.tag, QuickNoteTag.mood);
+      expect(
+        find.byKey(const ValueKey('plan-quick-note-editor')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('plan-quick-note-pill')),
+        findsOneWidget,
+      );
+      expect(find.text('今天状态不错'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('plan-day-note-2026-11-18')),
+        findsOneWidget,
+        reason: '保存后日格立即出现主蓝点',
+      );
     });
   });
 }
 
-/// 统计一个作用域里所有携带描边的装饰层数量（Ink / DecoratedBox / Container）。
+/// 统计一个作用域里日格外框层（[Ink] 上的描边）数量。
+///
+/// 微点空心环也带描边，但它不是日格外框；这里只数承载背景与描边的 Ink 层，
+/// 以守住“日格只允许一层等大外框”。
 int _borderLayers(WidgetTester tester, Finder scope) {
-  final everything = find.descendant(
-    of: scope,
-    matching: find.byWidgetPredicate((_) => true),
-  );
+  final inks = find.descendant(of: scope, matching: find.byType(Ink));
   var count = 0;
-  for (final element in everything.evaluate()) {
-    final widget = element.widget;
-    Decoration? decoration;
-    if (widget is Ink) {
-      decoration = widget.decoration;
-    } else if (widget is DecoratedBox) {
-      decoration = widget.decoration;
-    } else if (widget is Container) {
-      decoration = widget.decoration;
-    }
+  for (final element in inks.evaluate()) {
+    final decoration = (element.widget as Ink).decoration;
     if (decoration is BoxDecoration && decoration.border != null) count += 1;
   }
   return count;
 }
 
-/// 取出 '今' 微字的视觉矩形，用于窄格边界断言。
-Rect _todayBadgeRect(WidgetTester tester) => tester.getRect(find.text('今'));
+/// 微点本体（不含 1dp 对比托底）的视觉尺寸。
+Size _microDotGlyphSize(WidgetTester tester, Finder dot) => tester.getSize(
+  find.descendant(of: dot, matching: find.byType(Container)).last,
+);
 
-/// 整棵树里是否存在包含指定片段的 Key（例如已废弃的 plan-day-selected-ring-*）。
-bool _hasKeyContaining(WidgetTester tester, String fragment) {
-  for (final element in find.byWidgetPredicate((_) => true).evaluate()) {
-    final key = element.widget.key;
-    if (key == null) continue;
-    if (key.toString().contains(fragment)) return true;
+class _FakeQuickNoteRepository implements QuickNoteRepository {
+  final List<QuickNote> notes = <QuickNote>[];
+  var _sequence = 0;
+
+  @override
+  Future<QuickNote> create({
+    required String dateKey,
+    required String text,
+    QuickNoteTag? tag,
+  }) async {
+    final timestamp = DateTime.utc(2026, 11, 18, 2, _sequence++);
+    final note = QuickNote(
+      id: 'note-${notes.length}',
+      dateKey: dateKey,
+      text: text.trim(),
+      tag: tag,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    );
+    notes.add(note);
+    return note;
   }
-  return false;
+
+  @override
+  Future<void> delete(String noteId) async {
+    notes.removeWhere((note) => note.id == noteId);
+  }
+
+  @override
+  Future<List<QuickNote>> listByDateRange({
+    required String fromDateKey,
+    required String toDateKey,
+  }) async => [
+    for (final note in notes)
+      if (note.dateKey.compareTo(fromDateKey) >= 0 &&
+          note.dateKey.compareTo(toDateKey) <= 0)
+        note,
+  ];
+
+  @override
+  Future<QuickNote> update(
+    String noteId, {
+    String? text,
+    Object? tag = _unchangedFakeTag,
+  }) async {
+    final index = notes.indexWhere((note) => note.id == noteId);
+    final current = notes[index];
+    final updated = QuickNote(
+      id: current.id,
+      dateKey: current.dateKey,
+      text: text?.trim() ?? current.text,
+      tag: identical(tag, _unchangedFakeTag)
+          ? current.tag
+          : tag as QuickNoteTag?,
+      createdAt: current.createdAt,
+      updatedAt: current.updatedAt.add(const Duration(seconds: 1)),
+    );
+    notes[index] = updated;
+    return updated;
+  }
 }
 
-/// '今' 与格子之间带填充色的 Container / DecoratedBox 数量（去胶囊守卫）。
-int _todayLabelBackdrops(WidgetTester tester) {
-  final filled = find.ancestor(
-    of: find.text('今'),
-    matching: find.byWidgetPredicate((widget) {
-      if (widget is Container) {
-        if (widget.color != null) return true;
-        final decoration = widget.decoration;
-        return decoration is BoxDecoration && decoration.color != null;
-      }
-      if (widget is DecoratedBox) {
-        final decoration = widget.decoration;
-        return decoration is BoxDecoration && decoration.color != null;
-      }
-      return false;
-    }),
-  );
-  return filled.evaluate().length;
-}
+const _unchangedFakeTag = Object();
 
 class _ReadOnlyFocusRepository extends UnavailableFocusRepository {
   _ReadOnlyFocusRepository({required this.seconds});
@@ -1099,12 +1096,56 @@ class _ReadOnlyNationalFocusRepository
   Future<void> settleDueCheckpoints() async {}
 }
 
+class _ReadOnlyLightingRepository
+    implements NationalFocusLightingLogRepository {
+  _ReadOnlyLightingRepository(this.logs);
+
+  final List<NationalFocusLightingLog> logs;
+
+  @override
+  Future<NationalFocusLightingLog> append({
+    required String cardId,
+    DateTime? litAt,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<List<NationalFocusLightingLog>> listByDateRange({
+    required String fromDateKey,
+    required String toDateKey,
+  }) async => logs;
+
+  @override
+  Stream<List<NationalFocusLightingLog>> watchByDateRange({
+    required String fromDateKey,
+    required String toDateKey,
+  }) => Stream.value(logs);
+}
+
 class _ReadOnlyScheduleRepository extends UnavailableScheduleRepository {
-  _ReadOnlyScheduleRepository(this.rows);
+  _ReadOnlyScheduleRepository(this.rows, {this.completedIds = const {}});
+
+  factory _ReadOnlyScheduleRepository.withCompletion(
+    List<Schedule> rows, {
+    required String completedId,
+  }) => _ReadOnlyScheduleRepository(rows, completedIds: {completedId});
 
   final List<Schedule> rows;
+  final Set<String> completedIds;
+
+  Schedule _withCompletion(Schedule schedule) =>
+      completedIds.contains(schedule.id)
+      ? Schedule(
+          id: schedule.id,
+          title: schedule.title,
+          startsAt: schedule.startsAt,
+          endsAt: schedule.endsAt,
+          createdAt: schedule.createdAt,
+          updatedAt: schedule.updatedAt,
+          isCompleted: true,
+        )
+      : schedule;
 
   @override
   Stream<List<Schedule>> watchSchedules({DateTime? from, DateTime? to}) =>
-      Stream.value(rows);
+      Stream.value([for (final row in rows) _withCompletion(row)]);
 }

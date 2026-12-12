@@ -1,0 +1,217 @@
+import 'package:drift/drift.dart' show Value;
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pacta/main.dart';
+import 'package:pacta/src/focus/focus_models.dart';
+import 'package:pacta/src/focus/focus_repository.dart';
+import 'package:pacta/src/national_focus/national_focus_lighting_log_repository.dart';
+import 'package:pacta/src/national_focus/national_focus_models.dart';
+import 'package:pacta/src/national_focus/national_focus_repository.dart';
+import 'package:pacta/src/profile/profile_models.dart';
+import 'package:pacta/src/profile/profile_repository.dart';
+import 'package:pacta/src/quick_notes/quick_note_repository.dart';
+import 'package:pacta/src/tasks/task_database.dart' hide FocusSession;
+import 'package:pacta/src/tasks/task_models.dart';
+import 'package:pacta/src/tasks/task_repository.dart';
+
+import '../support/fake_auth_repository.dart';
+import '../support/focus_session_seed.dart';
+import '../support/plan_navigation.dart';
+import '../support/test_database.dart';
+
+/// 数据页（ADR 0015）：KPI、纯专注热力、点亮回溯与 7/30 天趋势。
+const _user = 'data-page-user';
+
+class _FixedProfileRepository extends UnavailableProfileRepository {
+  _FixedProfileRepository(this.timeZoneId);
+
+  final String? timeZoneId;
+
+  @override
+  Stream<ProfileAccount> watchProfile() => Stream.value(
+    ProfileAccount(userId: _user, displayTimeZoneId: timeZoneId),
+  );
+
+  @override
+  Future<ProfileAccount> getProfile() async =>
+      ProfileAccount(userId: _user, displayTimeZoneId: timeZoneId);
+}
+
+void main() {
+  testWidgets('数据页展示 KPI、点亮回溯与 7/30 天趋势，热力不画安排点', (tester) async {
+    final database = openTestDatabase();
+    // 02:00Z = 上海 10:00；今天与 9 天前各有一条已结算专注。
+    final now = DateTime.utc(2026, 11, 12, 2);
+    final tasks = LocalTaskRepository(
+      database: database,
+      userId: _user,
+      now: () => now,
+    );
+    final focus = LocalFocusRepository(
+      database: database,
+      userId: _user,
+      now: () => now,
+    );
+    final tree = LocalNationalFocusRepository(
+      database: database,
+      userId: _user,
+      now: () => now,
+    );
+    final lighting = LocalNationalFocusLightingLogRepository(
+      database: database,
+      userId: _user,
+      now: () => now,
+    );
+    try {
+      await database
+          .into(database.localProfileAccounts)
+          .insert(
+            LocalProfileAccountsCompanion.insert(
+              userId: _user,
+              timeZoneId: const Value('Asia/Shanghai'),
+              updatedAt: now,
+            ),
+          );
+      final goal = await tasks.createGoal(
+        const GoalDraft(
+          title: '发布',
+          classification: TaskClassification.regular,
+        ),
+      );
+      final task = await tasks.createTask(
+        goal.id,
+        const TaskDraft(
+          title: '整理素材',
+          classification: TaskClassification.regular,
+        ),
+      );
+      for (final (index, day, minutes) in [(0, 0, 13), (1, 9, 30)]) {
+        final start = DateTime.utc(2026, 11, 12 - day, 2);
+        final end = start.add(Duration(minutes: minutes));
+        await seedFocusSessions(
+          database,
+          userId: _user,
+          sessions: [
+            FocusSession(
+              id: 'data-session-$index',
+              taskId: task.id,
+              mode: FocusChainMode.regular,
+              durationSeconds: minutes * 60,
+              startedAt: start,
+              endsAt: end,
+              completedAt: end,
+              status: FocusSessionStatus.completed,
+              effectiveSeconds: minutes * 60,
+              effectiveIntervals: [
+                FocusTimeInterval(startedAt: start, endedAt: end),
+              ],
+              reviewDisposition: FocusRecordDisposition.accepted,
+            ),
+          ],
+        );
+      }
+      await focus.settleDueSessions();
+
+      final card = await tree.createCard(
+        const NationalFocusCardDraft(name: '早睡', action: '十一点关灯'),
+      );
+      await tree.placeCard(cardId: card.id, parentId: null);
+      await tree.lightCard(card.id);
+      await lighting.append(cardId: card.id, litAt: now);
+
+      tester.view.physicalSize = const Size(1000, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        PactaApp(
+          authRepository: FakeAuthRepository()..signedInUser = _user,
+          taskRepositoryFactory: (_) => tasks,
+          focusRepositoryFactory: (_) => focus,
+          nationalFocusRepositoryFactory: (_) => tree,
+          quickNoteRepositoryFactory: (_) => LocalQuickNoteRepository(
+            database: database,
+            userId: _user,
+            now: () => now,
+          ),
+          lightingLogRepositoryFactory: (_) => lighting,
+          profileRepositoryFactory: (_) =>
+              _FixedProfileRepository('Asia/Shanghai'),
+          displayClock: () => now,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await openData(tester);
+
+      expect(find.byKey(const ValueKey('data-page')), findsOneWidget);
+      expect(find.text('本月有效专注'), findsOneWidget);
+      expect(find.text('当前点亮国策'), findsOneWidget);
+      expect(find.text('1 张'), findsOneWidget);
+      expect(find.text('链连击'), findsOneWidget);
+      expect(find.byKey(const ValueKey('data-heatmap-card')), findsOneWidget);
+
+      // 热力只画专注与国策：今天有新点亮金点，没有安排点或格内“今”。
+      expect(
+        find.byKey(const ValueKey('board-focus-lighting-dot-12')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('data-heatmap-card')),
+          matching: find.text('今'),
+        ),
+        findsNothing,
+        reason: '热力日格不画格内今日字形',
+      );
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget.key is ValueKey<String> &&
+              (widget.key! as ValueKey<String>).value.startsWith(
+                'board-focus-schedule-dot-',
+              ),
+        ),
+        findsNothing,
+        reason: '数据热力不画安排点',
+      );
+
+      // 单日回溯：有效专注、当日新点亮国策与（无失败时的）无失败块。
+      expect(
+        find.byKey(const ValueKey('data-day-retrospective')),
+        findsOneWidget,
+      );
+      expect(find.text('单日回溯'), findsOneWidget);
+      expect(find.text('11月12日（今日）'), findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('data-day-duration')))
+            .data,
+        '13 分钟',
+      );
+      expect(find.text('当日新点亮国策'), findsOneWidget);
+      expect(find.text('10:00 早睡'), findsOneWidget);
+      expect(find.byKey(const ValueKey('data-day-failure')), findsNothing);
+
+      // 趋势默认 7 天，切到 30 天后重排 30 根柱。
+      expect(find.text('专注时长趋势'), findsOneWidget);
+      expect(find.byKey(const ValueKey('data-trend-bar-6')), findsOneWidget);
+      expect(find.byKey(const ValueKey('data-trend-bar-7')), findsNothing);
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('data-trend-range-30')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('data-trend-range-30')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('data-trend-bar-29')), findsOneWidget);
+      expect(find.byKey(const ValueKey('data-trend-bar-30')), findsNothing);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await tree.dispose();
+      await focus.dispose();
+      await tasks.dispose();
+      await database.close();
+    }
+  });
+}

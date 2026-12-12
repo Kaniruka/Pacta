@@ -26,11 +26,26 @@ extension _NationalFocusTreeCardActions on _NationalFocusTreePageState {
   }) async {
     if (!_busyCardIds.add(card.id)) return;
     updateState(() => _error = null);
+    // R7：只有从熄灭到点亮（新点亮或复亮）才记一条手动点亮日志；待今日
+    // 确认的卡走同一条 _lightCard，但它是日常确认，不写日志。
+    final logLighting =
+        card.state == NationalFocusCardState.extinguished &&
+        widget.lightingLogRepository != null;
     try {
       await widget.repository.lightCard(
         card.id,
         expectedConfirmationCheckpoint: expectedCheckpoint,
       );
+      if (logLighting) {
+        try {
+          await widget.lightingLogRepository!.append(
+            cardId: card.id,
+            litAt: (widget.now?.call() ?? DateTime.now()).toUtc(),
+          );
+        } catch (_) {
+          // 日志是辅助历史：追加失败不回滚已经成功的点亮。
+        }
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(

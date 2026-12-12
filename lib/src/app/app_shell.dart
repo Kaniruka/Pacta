@@ -371,10 +371,6 @@ class _AppShellState extends ConsumerState<AppShell>
     });
   }
 
-  void _openPlanDay(DateTime day) {
-    _openPlanTarget(PlanTarget(day: DateTime(day.year, day.month, day.day)));
-  }
-
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);

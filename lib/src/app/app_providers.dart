@@ -6,6 +6,7 @@ import '../auth/supabase_auth_repository.dart';
 import '../auth/user_lifecycle.dart';
 import '../focus/chain_signals_repository.dart';
 import '../focus/focus_repository.dart';
+import '../national_focus/national_focus_lighting_log_repository.dart';
 import '../national_focus/national_focus_repository.dart';
 import '../notifications/focus_notification_service.dart';
 import '../notifications/notification_delivery.dart';
@@ -15,6 +16,7 @@ import '../personal_memory/personal_memory_repository.dart';
 import '../profile/avatar_picker.dart';
 import '../profile/profile_overview.dart';
 import '../profile/profile_repository.dart';
+import '../quick_notes/quick_note_repository.dart';
 import '../schedules/schedule_repository.dart';
 import '../schedules/system_calendar/system_calendar_repository.dart';
 import '../sync/cloud_auto_upload.dart';
@@ -290,6 +292,33 @@ final nationalFocusRepositoryProvider =
       );
       ref.onDispose(repository.dispose);
       return repository;
+    });
+
+/// 随手记仓储（R2）；没有登录账号或未装配本机数据库时为空。
+///
+/// 计划日历据此决定是否显示随手记区与蓝色微点，以及是否发起任何读取。
+final quickNoteRepositoryFactoryProvider =
+    Provider<QuickNoteRepository Function(String userId)?>((ref) => null);
+
+final quickNoteRepositoryProvider = Provider.autoDispose<QuickNoteRepository?>((
+  ref,
+) {
+  final userId = ref.watch(authUserIdProvider);
+  final factory = ref.watch(quickNoteRepositoryFactoryProvider);
+  return userId == null || factory == null ? null : factory(userId);
+});
+
+/// 国策手动点亮日志仓储（R7）；数据页据此画金点，树页据此追加事件。
+final lightingLogRepositoryFactoryProvider =
+    Provider<NationalFocusLightingLogRepository Function(String userId)?>(
+      (ref) => null,
+    );
+
+final lightingLogRepositoryProvider =
+    Provider.autoDispose<NationalFocusLightingLogRepository?>((ref) {
+      final userId = ref.watch(authUserIdProvider);
+      final factory = ref.watch(lightingLogRepositoryFactoryProvider);
+      return userId == null || factory == null ? null : factory(userId);
     });
 
 final calendarRepositoryFactoryProvider =

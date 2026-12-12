@@ -128,10 +128,9 @@ void main() {
         size: const Size(360, 800),
       );
       await openData(tester);
-      // 融合卡片把 11月12日的 13 分钟落在日期详情里；完整月历页
-      // 已删除，同一条事实直接在看板卡内可见。
+      // 数据页把同一条已结算事实同时放在月 KPI 与单日回溯里。
       expect(find.text('11月12日（今日）'), findsOneWidget);
-      expect(find.text('13 分钟'), findsOneWidget);
+      expect(find.text('13 分钟'), findsNWidgets(2));
       expect(find.text('2026年11月'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('board-focus-open-month')),
@@ -149,7 +148,7 @@ void main() {
     }
   });
 
-  testWidgets('看板“今天”与计划日历共用注入时钟', (tester) async {
+  testWidgets('数据“今天”与计划日历共用注入时钟', (tester) async {
     final database = openTestDatabase();
     final tasks = LocalTaskRepository(
       database: database,
@@ -190,11 +189,25 @@ void main() {
       );
 
       await openData(tester);
-      // 安排已融合进融合卡的日期详情：项数标题在卡内，不再是独立卡片。
-      expect(find.text('今日安排（1 项）'), findsOneWidget);
-      expect(find.text('今天的取快递'), findsOneWidget);
+      // 数据页默认选中账号时区的今天；安排不再进入纯专注热力月历。
+      expect(find.text('11月12日（今日）'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('board-focus-schedule-dot-12')),
+        findsNothing,
+      );
+
+      tester.view.physicalSize = const Size(1200, 900);
+      await tester.pumpAndSettle();
+      await openPlan(tester);
+      await tester.tap(find.text('日历'));
+      await tester.pumpAndSettle();
+      expect(find.text('11月12日（1 项安排）'), findsOneWidget);
+      expect(find.text('今天的取快递'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('plan-day-2026-11-12')),
+          matching: find.text('今天'),
+        ),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);
@@ -208,7 +221,7 @@ void main() {
     }
   });
 
-  testWidgets('计划日历完成独立事项不写入看板热力月历', (tester) async {
+  testWidgets('计划日历完成独立事项不写入数据热力月历', (tester) async {
     final database = openTestDatabase();
     final tasks = LocalTaskRepository(
       database: database,
@@ -261,12 +274,23 @@ void main() {
       expect(await focus.getSessions(), isEmpty);
 
       await openData(tester);
-      // 完成计划页的独立安排不会写入专注：当天详情仍是 0 分钟，也没有
+      // 完成计划页的独立安排不会写入专注：单日回溯仍是 0 分钟，也没有
       // 任何失败状态或失败记录语言（热力图例的静态说明除外）。
       expect(find.text('2026年11月'), findsOneWidget);
-      expect(find.text('0 分钟'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('data-day-duration-panel')),
+          matching: find.text('0 分钟'),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('有失败记录'), findsNothing);
       expect(find.textContaining('条国策失败记录'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('board-focus-lighting-dot-12')),
+        findsNothing,
+        reason: '完成安排不是手动点亮国策，不能写入点亮记录',
+      );
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
@@ -397,7 +421,7 @@ void main() {
         size: const Size(360, 800),
       );
       await openData(tester);
-      expect(find.text('13 分钟'), findsOneWidget);
+      expect(find.text('13 分钟'), findsNWidgets(2));
 
       await tester.pumpWidget(
         appHost(
@@ -441,7 +465,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       profile.emit('Asia/Shanghai');
       await tester.pumpAndSettle();
-      expect(find.text('13 分钟'), findsOneWidget);
+      expect(find.text('13 分钟'), findsNWidgets(2));
 
       profile.emit('America/New_York');
       for (var frame = 0; frame < 10; frame++) {

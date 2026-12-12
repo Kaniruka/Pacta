@@ -14,6 +14,7 @@ import 'src/auth/supabase_auth_repository.dart';
 import 'src/auth/user_lifecycle.dart';
 import 'src/focus/chain_signals_repository.dart';
 import 'src/focus/focus_repository.dart';
+import 'src/national_focus/national_focus_lighting_log_repository.dart';
 import 'src/national_focus/national_focus_repository.dart';
 import 'src/notifications/focus_notification_service.dart';
 import 'src/notifications/notification_delivery.dart';
@@ -23,6 +24,7 @@ import 'src/personal_memory/personal_memory_repository.dart';
 import 'src/profile/about_pacta_page.dart' show pactaAppVersion;
 import 'src/profile/profile_remote.dart';
 import 'src/profile/profile_repository.dart';
+import 'src/quick_notes/quick_note_repository.dart';
 import 'src/schedules/schedule_repository.dart';
 import 'src/schedules/system_calendar/system_calendar_provider.dart';
 import 'src/schedules/system_calendar/system_calendar_repository.dart';
@@ -47,6 +49,7 @@ export 'src/app/app_shell.dart';
 export 'src/app/pacta_splash_gate.dart';
 export 'src/auth/auth_screen.dart';
 export 'src/board/board_page.dart';
+export 'src/data/data_page.dart';
 export 'src/focus/focus_chain_page.dart';
 export 'src/focus/focus_flow_helpers.dart';
 export 'src/focus/focus_session_pages.dart';
@@ -197,6 +200,23 @@ Future<void> main() async {
         ),
         autoUploadSignal: autoUploadSignal.notify,
       ),
+      quickNoteRepositoryFactory: (userId) => LocalQuickNoteRepository(
+        database: database,
+        userId: userId,
+        lifecycleAccess: LocalUserLifecycleAccess(
+          database: database,
+          userId: userId,
+        ),
+      ),
+      lightingLogRepositoryFactory: (userId) =>
+          LocalNationalFocusLightingLogRepository(
+            database: database,
+            userId: userId,
+            lifecycleAccess: LocalUserLifecycleAccess(
+              database: database,
+              userId: userId,
+            ),
+          ),
       chainSignalsRepositoryFactory: (userId) => ChainSignalsRepository(
         database: database,
         userId: userId,
@@ -252,6 +272,8 @@ class PactaApp extends StatelessWidget {
     this.nationalFocusRepositoryFactory,
     this.calendarRepositoryFactory,
     this.scheduleRepositoryFactory,
+    this.quickNoteRepositoryFactory,
+    this.lightingLogRepositoryFactory,
     this.scheduleReminderOpenHandler,
     this.userLifecycleRepositoryFactory,
     this.cloudSnapshotRepositoryFactory,
@@ -311,6 +333,9 @@ class PactaApp extends StatelessWidget {
   final SystemCalendarImportRepository Function(String userId)?
   calendarRepositoryFactory;
   final ScheduleRepository Function(String userId)? scheduleRepositoryFactory;
+  final QuickNoteRepository Function(String userId)? quickNoteRepositoryFactory;
+  final NationalFocusLightingLogRepository Function(String userId)?
+  lightingLogRepositoryFactory;
 
   /// Opens an ordinary schedule reminder once the Plan destination is wired.
   final Future<void> Function(ScheduleReminderRequest)?
@@ -378,6 +403,12 @@ class PactaApp extends StatelessWidget {
         scheduleRepositoryFactoryProvider.overrideWithValue(
           scheduleRepositoryFactory ??
               (_) => const UnavailableScheduleRepository(),
+        ),
+        quickNoteRepositoryFactoryProvider.overrideWithValue(
+          quickNoteRepositoryFactory,
+        ),
+        lightingLogRepositoryFactoryProvider.overrideWithValue(
+          lightingLogRepositoryFactory,
         ),
         scheduleReminderOpenHandlerProvider.overrideWithValue(
           scheduleReminderOpenHandler,

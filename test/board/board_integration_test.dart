@@ -9,7 +9,7 @@ import 'package:pacta/src/focus/focus_models.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
-import 'package:pacta/src/national_focus/national_focus_tree_page.dart';
+import 'package:pacta/src/profile/profile_statistics_pages.dart';
 import 'package:pacta/src/tasks/task_database.dart' hide FocusSession;
 import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
@@ -22,7 +22,7 @@ import '../support/plan_navigation.dart';
 
 void main() {
   for (final activeDays in [0, 1, 7]) {
-    testWidgets('融合卡片 $activeDays 日活动在实际宽度切换后保留事实和顺序', (tester) async {
+    testWidgets('数据页 $activeDays 日活动在实际宽度切换后保留事实和顺序', (tester) async {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -129,50 +129,46 @@ void main() {
               matching: find.text('数据'),
             ),
           );
-          final fusedCard = tester.getRect(
-            find.byKey(const ValueKey('board-focus-national-card')),
+          final kpi = tester.getRect(
+            find.byKey(const ValueKey('data-kpi-focus')),
           );
-          // 数据是只读分析面：任何宽度下都不渲染置顶目标区块、顶槽置顶
-          // 页签或「管理」入口。
+          final heatmap = tester.getRect(
+            find.byKey(const ValueKey('data-heatmap-card')),
+          );
+          expect(kpi.top, greaterThan(title.bottom));
+          expect(heatmap.top, greaterThan(kpi.bottom));
+          // 数据是只读分析面：不渲染置顶目标区块或任何管理入口。
           expect(find.text('置顶目标'), findsNothing);
           expect(find.text('管理'), findsNothing);
           expect(
             find.byKey(const ValueKey('board-top-slot-pinned')),
             findsNothing,
           );
-          expect(fusedCard.top, greaterThan(title.bottom));
-          // 卡片顶部：当前展示月份 + 今日国策实时状态。
-          expect(find.text('2026年11月'), findsOneWidget);
-          expect(
-            find.text(activeDays == 0 ? '国策树尚无节点' : '待确认 1'),
-            findsOneWidget,
-          );
-          // 中部热力月历：选中今天，按 5 档专注热力铺底色。
+          // 中部热力月历：选中今天，按 5 档专注热力铺底色；格内不再有今字，
+          // 也不画安排点。
           expect(find.text('专注热力月历'), findsOneWidget);
           final todayCell = find.byKey(const ValueKey('board-focus-day-12'));
           expect(todayCell, findsOneWidget);
           expect(
             find.descendant(of: todayCell, matching: find.text('今')),
+            findsNothing,
+          );
+          expect(
+            find.byKey(const ValueKey('board-focus-schedule-dot-12')),
+            findsNothing,
+          );
+          // 单日回溯：今天与真实专注时长。
+          expect(find.text('11月12日（今日）'), findsOneWidget);
+          final retrospective = find.byKey(
+            const ValueKey('data-day-retrospective'),
+          );
+          expect(
+            find.descendant(
+              of: retrospective,
+              matching: find.text(activeDays == 0 ? '0 分钟' : '13 分钟'),
+            ),
             findsOneWidget,
           );
-          // 底部日期详情：今天与真实专注时长。
-          expect(find.text('11月12日（今日）'), findsOneWidget);
-          // 详情按“选中的这一天”给时长，不是整月或近 7 天汇总。
-          expect(find.text(activeDays == 0 ? '0 分钟' : '13 分钟'), findsOneWidget);
-          expect(tester.takeException(), isNull, reason: 'width=$width');
-          // 今天没有安排时只保留「今日安排（0 项）」标题，空态正文已删除。
-          await tester.scrollUntilVisible(
-            find.text('今日安排（0 项）'),
-            200,
-            scrollable: find
-                .descendant(
-                  of: find.byType(BoardPage),
-                  matching: find.byType(Scrollable),
-                )
-                .first,
-          );
-          expect(find.text('今日安排（0 项）'), findsOneWidget);
-          expect(find.text('今天还没有安排。'), findsNothing);
           expect(tester.takeException(), isNull, reason: 'width=$width');
           await tester.scrollUntilVisible(
             find.descendant(
@@ -182,33 +178,24 @@ void main() {
             -300,
             scrollable: find
                 .descendant(
-                  of: find.byType(BoardPage),
+                  of: find.byKey(const ValueKey('data-page')),
                   matching: find.byType(Scrollable),
                 )
                 .first,
           );
           await tester.pumpAndSettle();
         }
-        // 今日国策状态整卡可点：直达国策树。
+        // 国策 KPI 整卡可点：直达国策统计明细；返回后数据页仍是只读分析面。
         await tester.ensureVisible(
-          find.byKey(const ValueKey('board-today-national-focus')),
+          find.byKey(const ValueKey('data-kpi-national')),
         );
         await tester.pumpAndSettle();
-        await tester.tap(
-          find.byKey(const ValueKey('board-today-national-focus')),
-        );
+        await tester.tap(find.byKey(const ValueKey('data-kpi-national')));
         await tester.pumpAndSettle();
-        expect(find.byType(NationalFocusTreePage), findsOneWidget);
-        if (activeDays > 0) {
-          expect(find.text('确认（1）'), findsOneWidget);
-        }
-        expect(find.byTooltip('更多'), findsOneWidget);
-        // 国策树现在是践行内部的视图：切回数据仍是只读分析面。
-        await openData(tester);
-        expect(
-          find.byKey(const ValueKey('board-focus-national-card')),
-          findsOneWidget,
-        );
+        expect(find.byType(NationalFocusStatisticsPage), findsOneWidget);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('data-page')), findsOneWidget);
         expect(find.text('置顶目标'), findsNothing);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
@@ -328,7 +315,7 @@ void main() {
     }
   });
 
-  testWidgets('看板保留国策与近期投入摘要，计划保留任务进度与专注入口', (tester) async {
+  testWidgets('数据页保留专注与国策摘要，计划保留任务进度与专注入口', (tester) async {
     final database = PactaDatabase(NativeDatabase.memory());
     addTearDown(database.close);
     var now = DateTime.utc(2026, 9, 22, 8);
@@ -392,19 +379,20 @@ void main() {
     await tester.pumpAndSettle();
     await openData(tester);
 
-    // 融合卡片：今日国策实时状态 + 专注热力月历 + 日期详情。
-    expect(find.text('专注与国策'), findsOneWidget);
+    // 数据页：KPI 摘要 + 专注热力月历 + 单日回溯。
+    expect(find.byKey(const ValueKey('data-page')), findsOneWidget);
     expect(find.textContaining('检查点'), findsNothing);
     expect(find.text('时区'), findsNothing);
     expect(find.text('日历来源'), findsNothing);
-    expect(find.text('待确认 1'), findsOneWidget);
     await tester.ensureVisible(find.text('专注热力月历'));
-    // 9月22日的 13 分钟专注落在日期详情里，不是“近期 7 天”汇总。
+    // 9月22日的 13 分钟专注落在单日回溯里，不是“近期 7 天”汇总。
     expect(find.text('9月22日（今日）'), findsOneWidget);
-    expect(find.text('13 分钟'), findsOneWidget);
-    // 今天选中时不在日期详情重复国策汇总，只由顶部「今日国策状态」说一次。
-    expect(find.textContaining('国策记录'), findsNothing);
-    // 完整任务列表与开始入口迁到计划：看板不再展开全部任务。
+    final retrospective = find.byKey(const ValueKey('data-day-retrospective'));
+    expect(
+      find.descendant(of: retrospective, matching: find.text('13 分钟')),
+      findsOneWidget,
+    );
+    // 完整任务列表与开始入口迁到计划：数据页不展开全部任务。
     expect(find.text('整理发布材料'), findsNothing);
 
     await openPlan(tester);
@@ -425,16 +413,7 @@ void main() {
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     await openData(tester);
-    expect(find.byType(BoardPage), findsOneWidget);
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('board-today-national-focus')),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('board-today-national-focus')));
-    await tester.pumpAndSettle();
-    expect(find.text('确认（1）'), findsOneWidget);
-    expect(find.byTooltip('更多'), findsOneWidget);
-    expect(find.text('失败记录'), findsNothing);
+    expect(find.byKey(const ValueKey('data-page')), findsOneWidget);
     expect(find.text('整理发布材料'), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -772,7 +751,7 @@ void main() {
     }
   });
 
-  testWidgets('宽屏960dp以上无置顶时融合卡单栏最多720dp并水平居中', (tester) async {
+  testWidgets('宽屏数据页热力月历与单日回溯并排且各自可读', (tester) async {
     tester.view.physicalSize = const Size(1200, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -822,33 +801,28 @@ void main() {
       await tester.pumpAndSettle();
       await openData(tester);
 
-      final boardRect = tester.getRect(find.byType(BoardPage));
-      expect(
-        boardRect.width,
-        greaterThanOrEqualTo(960),
-        reason: '前提：看板内容宽度进入 ≥960dp 的宽屏布局',
-      );
-      // 无置顶且无读取错误：宽屏不绘制左栏置顶摘要，也不再渲染顶槽胶囊。
+      final pageRect = tester.getRect(find.byKey(const ValueKey('data-page')));
+      expect(pageRect.width, greaterThanOrEqualTo(960), reason: '前提：数据页进入宽屏布局');
+      expect(find.byType(DataPage), findsOneWidget);
       expect(find.text('置顶目标'), findsNothing);
       expect(find.byKey(const ValueKey('board-top-slot-pinned')), findsNothing);
 
-      final cardRect = tester.getRect(
-        find.byKey(const ValueKey('board-focus-national-card')),
+      // 宽屏两份内容并排：热力月历在左、单日回溯在右。
+      final heatmap = tester.getRect(
+        find.byKey(const ValueKey('data-heatmap-card')),
+      );
+      final retrospective = tester.getRect(
+        find.byKey(const ValueKey('data-day-retrospective')),
       );
       expect(
-        cardRect.width,
-        lessThanOrEqualTo(720),
-        reason: '无置顶时单栏内容最大 720dp',
+        retrospective.left,
+        greaterThan(heatmap.right),
+        reason: '宽屏下回溯栏位于热力月历右侧',
       );
       expect(
-        cardRect.center.dx,
-        moreOrLessEquals(boardRect.center.dx, epsilon: 0.5),
-        reason: '无置顶时单栏在看板内水平居中',
-      );
-      expect(
-        (cardRect.left - boardRect.left) - (boardRect.right - cardRect.right),
-        moreOrLessEquals(0, epsilon: 0.5),
-        reason: '720dp 上限两侧留白对称',
+        heatmap.width,
+        greaterThan(retrospective.width),
+        reason: '热力月历占更宽的一栏',
       );
       expect(tester.takeException(), isNull);
     } finally {

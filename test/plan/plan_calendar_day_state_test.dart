@@ -11,6 +11,7 @@ import 'package:pacta/src/schedules/schedule_models.dart';
 import 'package:pacta/src/schedules/schedule_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
+import 'package:pacta/src/ui/pacta_calendar_micro_dot.dart';
 
 import '../support/fake_auth_repository.dart';
 
@@ -39,8 +40,14 @@ ValueKey<String> _dotKey(DateTime day) => ValueKey(
   '${day.day.toString().padLeft(2, '0')}',
 );
 
-ValueKey<String> _checkKey(DateTime day) => ValueKey(
-  'plan-day-check-${day.year.toString().padLeft(4, '0')}-'
+ValueKey<String> _completeKey(DateTime day) => ValueKey(
+  'plan-day-complete-${day.year.toString().padLeft(4, '0')}-'
+  '${day.month.toString().padLeft(2, '0')}-'
+  '${day.day.toString().padLeft(2, '0')}',
+);
+
+ValueKey<String> _noteKey(DateTime day) => ValueKey(
+  'plan-day-note-${day.year.toString().padLeft(4, '0')}-'
   '${day.month.toString().padLeft(2, '0')}-'
   '${day.day.toString().padLeft(2, '0')}',
 );
@@ -159,23 +166,38 @@ Color? _borderColor(Border? border) => border?.top.color;
 
 double? _borderWidth(Border? border) => border?.top.width;
 
-int _borderedLayerCount(WidgetTester tester, DateTime day) => find
-    .descendant(
-      of: find.byKey(_dayKey(day)),
-      matching: find.byWidgetPredicate(
-        (widget) =>
-            widget is DecoratedBox &&
-            (widget.decoration as BoxDecoration?)?.border != null,
-      ),
-    )
-    .evaluate()
-    .length;
+/// 日格内部额外的描边层数量（不含日格自己的第一层 [Ink] 外框）。
+///
+/// 底部空心环微点自带的描边用 Container 绘制，不会被算成第二层内框。
+int _borderedLayerCount(WidgetTester tester, DateTime day) {
+  final inks = find
+      .descendant(of: find.byKey(_dayKey(day)), matching: find.byType(Ink))
+      .evaluate()
+      .toList();
+  var count = 0;
+  for (var index = 1; index < inks.length; index++) {
+    final decoration = (inks[index].widget as Ink).decoration;
+    if (decoration is BoxDecoration && decoration.border != null) count += 1;
+  }
+  return count;
+}
 
-Color? _markerColor(WidgetTester tester, DateTime day) {
-  final finder = find.byKey(_dotKey(day));
+PactaCalendarMicroDot? _microDot(WidgetTester tester, Key key) {
+  final finder = find.byKey(key);
   if (finder.evaluate().isEmpty) return null;
-  final container = tester.widget<Container>(finder);
-  return (container.decoration as BoxDecoration?)?.color;
+  return tester.widget<PactaCalendarMicroDot>(finder);
+}
+
+/// 空心环的描边颜色（Container 的 BoxDecoration.border）。
+Color? _ringColor(WidgetTester tester, Key key) {
+  final finder = find.descendant(
+    of: find.byKey(key),
+    matching: find.byType(Container),
+  );
+  if (finder.evaluate().isEmpty) return null;
+  final decoration =
+      tester.widget<Container>(finder.first).decoration as BoxDecoration?;
+  return (decoration?.border as Border?)?.top.color;
 }
 
 /// 已废弃的双层内嵌选中环：三层规范落地后必须彻底消失。
@@ -205,7 +227,7 @@ Color? _subLabelColor(WidgetTester tester, DateTime day) {
           widget is Text &&
           widget.data != null &&
           widget.data != '${day.day}' &&
-          widget.data != '今',
+          widget.data != '今天',
     ),
   );
   if (finder.evaluate().isEmpty) return null;
@@ -245,26 +267,42 @@ void main() {
       final semanticHandle = tester.ensureSemantics();
       var colors = PactaCalendarColors.light;
       // 今天且默认选中：业务底色原样保留，描边与普通选中日完全相同（2dp
-      // 主蓝单层），另有独立 '今' 角标，不再是“今天框套选中框”的双层。
+      // 主蓝单层），今天只在副标签行写“今天”，不再有格内 '今' 角标。
       expect(_cellColor(tester, today), colors.hasPlansBackground);
       expect(_borderColor(_cellBorder(tester, today)), colors.selectedBorder);
       expect(_borderWidth(_cellBorder(tester, today)), 2);
       expect(
         find.descendant(
           of: find.byKey(_dayKey(today)),
-          matching: find.text('今'),
+          matching: find.text('今天'),
         ),
         findsOneWidget,
       );
+      expect(
+        find.descendant(
+          of: find.byKey(_dayKey(today)),
+          matching: find.text('今'),
+        ),
+        findsNothing,
+      );
       expect(_borderedLayerCount(tester, today), 0, reason: '不允许第二层内嵌描边');
       expect(_selectedRingColor(tester, today), isNull);
-      expect(_markerColor(tester, today), colors.hasPlansForeground);
-      expect(find.byKey(_checkKey(today)), findsNothing);
+      expect(
+        _microDot(tester, _dotKey(today))!.style,
+        PactaCalendarMicroDotStyle.hollow,
+        reason: '有未完成安排画空心环',
+      );
+      expect(_ringColor(tester, _dotKey(today)), colors.hasPlansForeground);
+      expect(find.byKey(_completeKey(today)), findsNothing);
       // 未选中普通日：有安排黄 / 全部完成绿，均不画描边。
       expect(_cellColor(tester, hasPlans), colors.hasPlansBackground);
       expect(_cellBorder(tester, hasPlans), isNull);
       expect(_cellColor(tester, allComplete), colors.allCompleteBackground);
-      expect(find.byKey(_checkKey(allComplete)), findsOneWidget);
+      expect(
+        _microDot(tester, _completeKey(allComplete))!.style,
+        PactaCalendarMicroDotStyle.solid,
+        reason: '全部完成画实心点',
+      );
       expect(find.byKey(_dotKey(allComplete)), findsNothing);
       expect(_cellColor(tester, mixed), colors.hasPlansBackground);
       expect(find.byKey(_dotKey(mixed)), findsOneWidget);
@@ -273,6 +311,7 @@ void main() {
       expect(_dayNumberColor(tester, noPlans), colors.heat0Foreground);
       expect(_subLabelColor(tester, noPlans), colors.heat0Foreground);
       expect(find.byKey(_dotKey(noPlans)), findsNothing);
+      expect(find.byKey(_noteKey(noPlans)), findsNothing);
 
       var data = tester
           .getSemantics(find.byKey(_dayKey(today)))
@@ -306,7 +345,7 @@ void main() {
         _borderColor(_cellBorder(tester, allComplete)),
         colors.selectedBorder,
       );
-      expect(find.byKey(_checkKey(allComplete)), findsOneWidget);
+      expect(find.byKey(_completeKey(allComplete)), findsOneWidget);
 
       // 360dp 七列每列 51.43dp，统一 2dp 外间隙后日格仍有 47.43dp 宽、
       // 64dp 高；视觉间隙与看板热力月历一致，且不产生任何溢出。
@@ -327,7 +366,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(_dayKey(today)),
-          matching: find.text('今'),
+          matching: find.text('今天'),
         ),
         findsOneWidget,
       );
@@ -361,7 +400,8 @@ void main() {
       );
 
       final colors = PactaCalendarColors.light;
-      // 放假日 + 有安排 + 今天：黄底、单层中性描边、'今' 与节气短标签同时可辨。
+      // 放假日 + 有安排 + 今天：黄底、单层中性描边；今天的节气槽换成主色
+      // “今天”，不再同时显示节气与格内 '今' 角标。
       expect(_cellColor(tester, holiday), colors.hasPlansBackground);
       expect(_borderColor(_cellBorder(tester, holiday)), colors.todayBorder);
       expect(
@@ -369,15 +409,22 @@ void main() {
           of: find.byKey(_dayKey(holiday)),
           matching: find.text('雨水'),
         ),
+        findsNothing,
+        reason: '今天的节气槽让位给“今天”',
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(_dayKey(holiday)),
+          matching: find.text('今天'),
+        ),
         findsOneWidget,
-        reason: '放假日短标签与安排底色同时可辨',
       );
       expect(
         find.descendant(
           of: find.byKey(_dayKey(holiday)),
           matching: find.text('今'),
         ),
-        findsOneWidget,
+        findsNothing,
       );
       var data = tester
           .getSemantics(find.byKey(_dayKey(holiday)))
@@ -398,14 +445,11 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(_dayKey(holiday)),
-          matching: find.text('雨水'),
+          matching: find.text('今天'),
         ),
         findsOneWidget,
+        reason: '选中今天后仍保持“今天”而不是节气',
       );
-      data = tester
-          .getSemantics(find.byKey(_dayKey(holiday)))
-          .getSemanticsData();
-      expect(data.label, contains('有安排'));
 
       // 今天过去之后，选中日仍是黄底 + 蓝色单层描边。
       await host.pump(
@@ -553,45 +597,60 @@ void main() {
         reason: '相邻日格视觉间隙为 2dp + 2dp',
       );
 
-      // '今' 独占 12dp 顶栏并水平居中，位于公历数字上方。
+      // “今天”在公历数字下方的固定 20dp 副标签行里居中，顶部不再保留
+      // 12dp 的 '今' 顶栏：数字上方的净距保持紧凑。
       final todayCell = tester.getRect(find.byKey(_dayKey(today)));
       final todayLabel = tester.getRect(
         find.descendant(
           of: find.byKey(_dayKey(today)),
-          matching: find.text('今'),
+          matching: find.text('今天'),
         ),
       );
       final todayNumber = _dayNumberRect(tester, today);
       expect(todayLabel.center.dx, closeTo(todayCell.center.dx, 0.5));
-      expect(todayLabel.top, greaterThanOrEqualTo(todayCell.top));
-      expect(todayLabel.bottom, lessThanOrEqualTo(todayNumber.top));
+      expect(todayLabel.top, greaterThanOrEqualTo(todayNumber.bottom - 0.01));
+      expect(todayLabel.bottom, lessThanOrEqualTo(todayCell.bottom));
+      expect(
+        todayNumber.top - todayCell.top,
+        lessThan(12),
+        reason: '顶部不再保留 12dp 的今字槽，数字紧贴格顶内边距',
+      );
 
-      // 未完成圆点：5dp，落在底部指示槽的水平中心，且位于日期数字下方。
+      // 未完成空心环：5.5dp，落在底部指示槽的水平中心，位于日期数字下方。
       final dot = tester.getRect(find.byKey(_dotKey(mixed)));
       final mixedCell = tester.getRect(find.byKey(_dayKey(mixed)));
       final mixedNumber = _dayNumberRect(tester, mixed);
-      expect(dot.size, const Size(5, 5));
+      expect(dot.size, const Size(5.5, 5.5));
       expect(dot.center.dx, closeTo(mixedCell.center.dx, 0.5));
       expect(dot.top, greaterThanOrEqualTo(mixedNumber.bottom - 0.01));
       expect(dot.bottom, lessThanOrEqualTo(mixedCell.bottom));
-      expect(_markerColor(tester, mixed), colors.hasPlansForeground);
+      expect(
+        _microDot(tester, _dotKey(mixed))!.style,
+        PactaCalendarMicroDotStyle.hollow,
+      );
+      expect(_ringColor(tester, _dotKey(mixed)), colors.hasPlansForeground);
 
-      // 全部完成勾：8dp，完整落在 8dp 槽内（不会上下各溢出 1dp）。
-      final check = tester.getRect(find.byKey(_checkKey(allComplete)));
+      // 全部完成实心点：同为 5.5dp，等高落在同一轨道。
+      final complete = tester.getRect(find.byKey(_completeKey(allComplete)));
       final completeCell = tester.getRect(find.byKey(_dayKey(allComplete)));
       final completeNumber = _dayNumberRect(tester, allComplete);
-      expect(check.size, const Size(8, 8));
-      expect(check.center.dx, closeTo(completeCell.center.dx, 0.5));
-      expect(check.top, greaterThanOrEqualTo(completeNumber.bottom - 0.01));
-      expect(check.bottom, lessThanOrEqualTo(completeCell.bottom));
+      expect(complete.size, const Size(5.5, 5.5));
+      expect(complete.center.dx, closeTo(completeCell.center.dx, 0.5));
+      expect(complete.top, greaterThanOrEqualTo(completeNumber.bottom - 0.01));
+      expect(complete.bottom, lessThanOrEqualTo(completeCell.bottom));
       expect(
-        tester.widget<Icon>(find.byKey(_checkKey(allComplete))).color,
+        _microDot(tester, _completeKey(allComplete))!.style,
+        PactaCalendarMicroDotStyle.solid,
+      );
+      expect(
+        _microDot(tester, _completeKey(allComplete))!.color,
         colors.allCompleteForeground,
       );
 
       // 普通日没有点/勾，但仍保留同样的底部槽：格子高度与今天/完成日一致。
       expect(find.byKey(_dotKey(ordinary)), findsNothing);
-      expect(find.byKey(_checkKey(ordinary)), findsNothing);
+      expect(find.byKey(_completeKey(ordinary)), findsNothing);
+      expect(find.byKey(_noteKey(ordinary)), findsNothing);
       expect(tester.takeException(), isNull);
     } finally {
       await host.dispose(tester);
@@ -622,7 +681,7 @@ void main() {
           final label = tester.widget<Text>(
             find.descendant(
               of: find.byKey(_dayKey(today)),
-              matching: find.text('春节'),
+              matching: find.text('今天'),
             ),
           );
           expect(label.maxLines, 1);
@@ -657,10 +716,10 @@ void main() {
         (colors.hasPlansBackground, colors.holidayForeground),
         (colors.allCompleteBackground, colors.holidayForeground),
         (colors.selectedBackground, colors.holidayForeground),
-        // 普通有效日铺 heat0 中性底块：公历数字、农历副标签与 '今' 微字
-        // 都必须在这个新底块上达到 AA。
+        // 普通有效日铺 heat0 中性底块：公历数字、农历副标签与今天的
+        // 主色“今天”都必须在这个新底块上达到 AA。
         (colors.heat0Background, colors.heat0Foreground),
-        (colors.heat0Background, colors.todayLabelColor),
+        (colors.heat0Background, theme.colorScheme.primary),
       ]) {
         final ratio = _contrast(pair.$1, pair.$2);
         expect(
