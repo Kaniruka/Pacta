@@ -165,64 +165,12 @@ extension _NationalFocusAiGrants on _NationalFocusAiAnalysisPageState {
       fontFeatures: const [FontFeature.tabularFigures()],
     );
 
-    final (
-      Color memBg,
-      Color memFg,
-      String memShortLabel,
-    ) = switch (grant.memoryAccess) {
-      GrantMemoryAccess.none => (
-        colors.surfaceContainerHighest,
-        colors.onSurfaceVariant,
-        '未开记忆',
-      ),
-      GrantMemoryAccess.read => (
-        colors.primaryContainer,
-        colors.onPrimaryContainer,
-        '记忆仅读',
-      ),
-      GrantMemoryAccess.readWrite => (
-        colors.tertiaryContainer,
-        colors.onTertiaryContainer,
-        '记忆读写',
-      ),
-    };
     final brand = nationalFocusClientBrandColors(context, preset);
-    final Widget? memoryMenu = active
-        ? PactaPopupMenuButton<GrantMemoryAccess>(
-            key: ValueKey('national-focus-ai-memory-access-${grant.id}'),
-            enabled: !_working,
-            label: memShortLabel,
-            labelTrailing: const Icon(
-              Icons.expand_more,
-              size: PactaIconSizes.micro,
-            ),
-            labelBackgroundColor: memBg,
-            labelForegroundColor: memFg,
-            items: [
-              for (final access in GrantMemoryAccess.values)
-                PactaMenuItem(
-                  value: access,
-                  label: access.label,
-                  enabled: access.allowedFor(grant.scope),
-                  selected: access == grant.memoryAccess,
-                ),
-            ],
-            onSelected: (access) => _setMemoryAccess(grant, access),
-          )
-        : null;
-    final Widget trailingAction = active
-        ? IconButton(
-            key: ValueKey('national-focus-ai-revoke-${grant.id}'),
-            onPressed: _working ? null : () => _revokeGrant(grant),
-            tooltip: '撤销此连接',
-            visualDensity: VisualDensity.compact,
-            constraints: const BoxConstraints.tightFor(width: 40, height: 40),
-            padding: EdgeInsets.zero,
-            icon: Icon(
-              Icons.link_off_outlined,
-              size: PactaIconSizes.md,
-              color: colors.error,
-            ),
+    final trailingAction = active
+        ? Icon(
+            Icons.chevron_right,
+            size: PactaIconSizes.sm,
+            color: colors.onSurfaceVariant,
           )
         : IconButton(
             key: ValueKey('national-focus-ai-delete-${grant.id}'),
@@ -238,8 +186,7 @@ extension _NationalFocusAiGrants on _NationalFocusAiAnalysisPageState {
             ),
           );
 
-    return Padding(
-      key: ValueKey('national-focus-ai-grant-${grant.id}'),
+    final body = Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -329,10 +276,17 @@ extension _NationalFocusAiGrants on _NationalFocusAiAnalysisPageState {
               ],
             ),
           ),
-          ?memoryMenu,
           trailingAction,
         ],
       ),
+    );
+
+    final key = ValueKey('national-focus-ai-grant-${grant.id}');
+    if (!active) return KeyedSubtree(key: key, child: body);
+    return InkWell(
+      key: key,
+      onTap: _working ? null : () => _openGrantSettings(grant),
+      child: body,
     );
   }
 

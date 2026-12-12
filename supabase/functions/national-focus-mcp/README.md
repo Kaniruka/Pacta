@@ -1,15 +1,15 @@
-# National Focus MCP v7 (Scoped Bearer Tokens + Constrained Writes + Card Edit History + Skills-over-MCP)
+# National Focus MCP v7 (Scoped Bearer Tokens + Constrained Writes + Card Edit History + Schedule Access + Skills-over-MCP)
 
-This release exposes National Focus snapshot metadata, current tree/library/card details, read-only failure history with frozen trees, **National Focus groups (国策组)**, **hidden card edit history (`list_national_focus_card_edits`)**, **Personal Memory (个人记忆)** guarded by an orthogonal per-connection `memory_access` grant, **Skills-over-MCP** (`initialize.instructions`, `list_skills` / `get_skill`, `resources/list` + `resources/read`, `prompts/list` + `prompts/get`), and constrained National Focus card/tree/group writes (including single-batch `temp_id` creation/mounting) behind Scoped Bearer Tokens.
+This release exposes National Focus snapshot metadata, current tree/library/card details, read-only failure history with frozen trees, **National Focus groups (国策组)**, **hidden card edit history (`list_national_focus_card_edits`)**, **Personal Memory (个人记忆)** guarded by an orthogonal per-connection `memory_access` grant, **opt-in per-connection Lighting Plan schedule access (`schedule_access`)** with `get_national_focus_schedules` / `write_national_focus_lighting_schedules`, **collaborative failure-review writeback (`update_national_focus_failure_review`)**, **Skills-over-MCP** (`initialize.instructions`, `list_skills` / `get_skill`, `resources/list` + `resources/read`, `prompts/list` + `prompts/get`), and constrained National Focus card/tree/group writes (including single-batch `temp_id` creation/mounting) behind Scoped Bearer Tokens.
 
 ## Endpoints & Scopes
 
 | Endpoint | Required Token Scope | Capabilities |
 | --- | --- | --- |
-| `POST .../national-focus-mcp/mcp/readonly` (and `/mcp` alias) | `national_focus:read` or `national_focus:readwrite` | Read metadata, tree (cards + groups), library, card, failure summaries/frozen details, card edit history (`list_national_focus_card_edits`), built-in icons (`list_national_focus_icons`), built-in skills/resources/prompts, and — only with `memory_access` `read`/`readwrite` — Personal Memory read tools |
-| `POST .../national-focus-mcp/mcp/readwrite` | `national_focus:readwrite` | All read + skill tools, plus constrained card/tree/group write tools (`create`, `update`, `move`, `set_deleted`, `create_national_focus_group`, `update_national_focus_group`, `set_national_focus_group_members`, `disband_national_focus_group`, `batch_mutate_national_focus`), plus `mutate_personal_memory` when the grant's `memory_access` is `readwrite` |
+| `POST .../national-focus-mcp/mcp/readonly` (and `/mcp` alias) | `national_focus:read` or `national_focus:readwrite` | Read metadata, tree (cards + groups), library, card, failure summaries/frozen details, card edit history (`list_national_focus_card_edits`), built-in icons (`list_national_focus_icons`), built-in skills/resources/prompts, schedule reads (`get_national_focus_schedules`) when the grant has schedule access, and — only with `memory_access` `read`/`readwrite` — Personal Memory read tools |
+| `POST .../national-focus-mcp/mcp/readwrite` | `national_focus:readwrite` | All read + skill tools, plus constrained card/tree/group write tools (`create`, `update`, `move`, `set_deleted`, `create_national_focus_group`, `update_national_focus_group`, `set_national_focus_group_members`, `disband_national_focus_group`, `batch_mutate_national_focus`), lighting-plan schedule writes (`write_national_focus_lighting_schedules`) when schedule access is on, failure-review writeback (`update_national_focus_failure_review`), plus `mutate_personal_memory` when the grant's `memory_access` is `readwrite` |
 
-Personal Memory access is orthogonal to the endpoint mode and the main scope: it comes from the grant's `memory_access` and is re-read on every request.
+Personal Memory and Lighting Plan schedule access are orthogonal to the endpoint mode and the main scope: both come from the grant row and are re-read on every request.
 
 ### Personal Memory access (`memory_access`)
 
@@ -23,11 +23,27 @@ Personal Memory access is orthogonal to the endpoint mode and the main scope: it
 
 Memory content is never exposed through static MCP `resources`; `resources/list` stays limited to skills and built-in icon keys. `personal-memory` skill guidance is appended to `initialize.instructions` only for `read` / `readwrite` grants. `refine_personal_memory` stays available for every grant and, at `none`, starts by asking the user to enable memory access first.
 
+### Lighting Plan schedule access (`schedule_access`)
+
+`national_focus_mcp_grants.schedule_access` (`none` / `lighting_plans_busy` / `lighting_plans_full_read`) defaults to `none`, is **independent of `national_focus:readwrite`**, and is adjustable in place from 「开放能力 → 连接设置」 (effective on the next request, without reissuing the token).
+
+| `schedule_access` | Schedule tools in `tools/list` | Server-side behavior |
+| --- | --- | --- |
+| `none` (default) | none | schedule tool calls are rejected with HTTP `403 schedule_access_disabled` (PostgreSQL `PT432`) |
+| `lighting_plans_busy` | `get_national_focus_schedules`; `write_national_focus_lighting_schedules` on `/mcp/readwrite` | lighting-plan schedules/rules are readable and writable; other schedules expose only anonymized busy windows (start/end/all-day, no titles/notes) |
+| `lighting_plans_full_read` | same tools | additionally returns full read-only titles/notes of non-lighting schedules as scheduling reference; non-lighting schedules remain strictly read-only |
+
+Lighting Plans are passive one-way links (`national_focus_card_id != null`, mutually exclusive with `task_id`): schedule writes never light or extinguish a card. `write_national_focus_lighting_schedules` sends the complete desired set of lighting-plan instances and recurring rules; omitted rows are deleted, recurring rule instances are re-derived by the App, non-lighting rows are preserved byte-for-byte server-side, and a provided id that already exists as a non-lighting schedule is refused. Writes keep CAS `expected_revision`, automatic 15-version backups, the no-op revision guard and audit logging.
+
+### Connection management (App-side RPCs)
+
+Active (non-revoked, non-expired) connections can be renamed (`rename_national_focus_mcp_grant`, trimmed 1–80 chars) and have their lease extended in place (`extend_national_focus_mcp_grant_lease`: `+7 days`, `+30 days`, never expires) without rotating the bearer token; revoked or expired grants cannot be revived. Historical `national_focus_mcp_audit_logs.grant_label` stays immutable, and server-stamped cloud snapshot source labels use `grant_label（MCP）` (matching device labels such as `型号（Android）`) instead of the removed middle-dot form.
+
 Legacy OAuth DCR endpoints (`/register`, `/authorize`, `/token`, `/resource-metadata`, `/.well-known/openid-configuration`) are removed.
 
 ## Deploy
 
-Apply `supabase/migrations/202612120001_cloud_snapshot_schema_v7.sql`, the Personal Memory migrations (`202612060001_personal_memory.sql`, `202612060002_personal_memory_writes.sql`, `202612070001_personal_memory_audit_separator.sql`), and the per-connection URL query token migration (`202612080001_mcp_opt_in_query_token.sql`) after existing snapshot migrations, regenerate the bundled skill module when `skills/` changes, and deploy:
+Apply `supabase/migrations/202612120001_cloud_snapshot_schema_v7.sql`, `supabase/migrations/202612130002_open_capabilities_r4_r5_r6.sql` (connection rename/lease, `schedule_access`, schedule/failure-review write RPCs and the `（MCP）` source label), the Personal Memory migrations (`202612060001_personal_memory.sql`, `202612060002_personal_memory_writes.sql`, `202612070001_personal_memory_audit_separator.sql`), and the per-connection URL query token migration (`202612080001_mcp_opt_in_query_token.sql`) after existing snapshot migrations, regenerate the bundled skill module when `skills/` changes, and deploy:
 
 ```powershell
 python scripts/sync_mcp_skills.py
@@ -86,6 +102,7 @@ Write tools (`create_national_focus_card`, `update_national_focus_card`, `move_n
   - Group invariants: every group keeps at least one flat member card, `allowed_failures <= member_count - 1`, group/card parent links stay mutually exclusive and acyclic, and an extinguished group may never keep `lit`/`pending_today_confirmation` downstream cards (Q10).
   - Never alters `local_national_focus_maintenance`, `local_national_focus_failures`, or any non-National-Focus table.
 - **Sync Boundary**: Cloud writes update the cloud snapshot; users still perform an explicit manual download in Pacta App to pull changes onto a device.
+- **Collaborative failure review**: `update_national_focus_failure_review` (readwrite endpoint) updates **only** `shared_explanation`, `failure_reason` and `reviewed_at` on existing `local_national_focus_failures` rows, addressed by the ids returned from `list_national_focus_failures`, under CAS `expected_revision` and audit logging. The frozen `tree_snapshot`, the original `cause`, `batch_id`, `card_id`, `checkpoint_at`, streaks, `successful_days` and lighting state are immutable to MCP; deleting failure records remains App-only. The `review_national_focus_failures` prompt and the `better-national-focus` skill guide the collaborative review gate (discuss first, write back only after explicit user confirmation).
 
 ## Skills-over-MCP & Tool Economy
 
@@ -107,9 +124,9 @@ Allowlisted skills under [`skills/`](../../../skills/) — `better-national-focu
 
 ```sh
 python scripts/sync_mcp_skills.py --check
-node --test supabase/functions/national-focus-mcp/handler.test.ts supabase/functions/national-focus-mcp/history.test.ts supabase/functions/national-focus-mcp/card_edits.test.ts supabase/functions/national-focus-mcp/personal_memory.test.ts
+node --test supabase/functions/national-focus-mcp/handler.test.ts supabase/functions/national-focus-mcp/history.test.ts supabase/functions/national-focus-mcp/card_edits.test.ts supabase/functions/national-focus-mcp/personal_memory.test.ts supabase/functions/national-focus-mcp/open_capabilities.test.ts
 python -m unittest discover -s scripts -p "test_*.py"
 python scripts/check_repository_hygiene.py
 ```
 
-Run `supabase/tests/national_focus_mcp_access.sql`, `national_focus_mcp_content.sql`, `national_focus_mcp_history.sql`, `personal_memory.sql`, and `personal_memory_writes.sql` in an isolated test Supabase project (all are rollback-only).
+Run `supabase/tests/national_focus_mcp_access.sql`, `national_focus_mcp_content.sql`, `national_focus_mcp_history.sql`, `personal_memory.sql`, `personal_memory_writes.sql`, and the open-capabilities RPC checks (`open_capabilities_r4_r5_r6.sql`) in an isolated test Supabase project (all are rollback-only).

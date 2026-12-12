@@ -9,7 +9,7 @@ extension _NationalFocusAiAudit on _NationalFocusAiAnalysisPageState {
           Padding(
             padding: PactaSpacing.cardInsets,
             child: Text(
-              '正在读取最近调用记录…',
+              '正在读取最近记录…',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
               ),
@@ -97,7 +97,6 @@ extension _NationalFocusAiAudit on _NationalFocusAiAnalysisPageState {
             title: '写入个人记忆',
             countLabel: '${memory.group(1)} 条',
             detailItems: [paragraph],
-            numbered: false,
           );
         }
       }
@@ -123,7 +122,6 @@ extension _NationalFocusAiAudit on _NationalFocusAiAnalysisPageState {
             title: '批量修改国策',
             countLabel: '${batch.group(1)} 项',
             detailItems: [paragraph],
-            numbered: false,
           );
         }
       }
@@ -148,7 +146,6 @@ extension _NationalFocusAiAudit on _NationalFocusAiAnalysisPageState {
             title: '读取个人记忆条目',
             countLabel: '${read.group(1)} 条',
             detailItems: [paragraph],
-            numbered: false,
           );
         }
       }
@@ -168,6 +165,13 @@ extension _NationalFocusAiAudit on _NationalFocusAiAnalysisPageState {
     final hasDetails = presentation.detailItems.isNotEmpty;
     final expanded = hasDetails && _expandedAuditLogIds.contains(log.id);
     final revision = log.snapshotRevision;
+    final secondary = revision == null
+        ? log.grantLabel
+        : '${log.grantLabel}  #$revision';
+    final metaStyle = theme.textTheme.bodySmall?.copyWith(
+      color: colors.onSurfaceVariant,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
     final body = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Column(
@@ -181,7 +185,8 @@ extension _NationalFocusAiAudit on _NationalFocusAiAnalysisPageState {
               const SizedBox(width: PactaSpacing.md),
               Expanded(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
@@ -212,42 +217,16 @@ extension _NationalFocusAiAudit on _NationalFocusAiAnalysisPageState {
                             ],
                           ),
                         ),
-                        if (log.isWrite && revision != null) ...[
-                          const SizedBox(width: PactaSpacing.sm),
-                          Text(
-                            '第 $revision 版',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colors.onSurfaceVariant,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                        ],
+                        const SizedBox(width: PactaSpacing.sm),
+                        Text(timeLabel, style: metaStyle),
                       ],
                     ),
                     const SizedBox(height: PactaSpacing.xs),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            log.grantLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: PactaSpacing.sm),
-                        Text(
-                          timeLabel,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
+                    Text(
+                      secondary,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: metaStyle,
                     ),
                   ],
                 ),
@@ -262,65 +241,21 @@ extension _NationalFocusAiAudit on _NationalFocusAiAnalysisPageState {
               ),
               child: Padding(
                 padding: const EdgeInsets.only(top: PactaSpacing.sm),
-                child: presentation.numbered
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (
-                            var index = 0;
-                            index < presentation.detailItems.length;
-                            index++
-                          )
-                            Padding(
-                              padding: EdgeInsets.only(
-                                bottom:
-                                    index == presentation.detailItems.length - 1
-                                    ? 0
-                                    : PactaSpacing.xs,
-                              ),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      minWidth: 24,
-                                    ),
-                                    child: Text(
-                                      '${index + 1}.',
-                                      maxLines: 1,
-                                      softWrap: false,
-                                      textAlign: TextAlign.right,
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(
-                                            color: colors.onSurfaceVariant
-                                                .withValues(alpha: 0.65),
-                                            fontFeatures: const [
-                                              FontFeature.tabularFigures(),
-                                            ],
-                                          ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: PactaSpacing.sm),
-                                  Expanded(
-                                    child: Text(
-                                      presentation.detailItems[index],
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(
-                                            color: colors.onSurfaceVariant,
-                                          ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                        ],
-                      )
-                    : Text(
-                        presentation.detailItems.single,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final item in presentation.detailItems)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: PactaSpacing.xs),
+                        child: Text(
+                          item,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
                         ),
                       ),
+                  ],
+                ),
               ),
             ),
           ],

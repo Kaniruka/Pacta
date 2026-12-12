@@ -7,6 +7,7 @@ export const READWRITE_SCOPE = 'national_focus:readwrite';
 
 export type McpEndpointMode = 'readonly' | 'readwrite';
 export type MemoryAccess = 'none' | 'read' | 'readwrite';
+export type ScheduleAccess = 'none' | 'lighting_plans_busy' | 'lighting_plans_full_read';
 
 export interface Store {
   rpc(name: string, args: Record<string, unknown>): Promise<unknown>;
