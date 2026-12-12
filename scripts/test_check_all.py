@@ -19,6 +19,7 @@ class CheckAllDiscoveryTests(unittest.TestCase):
                 'supabase/functions/national-focus-mcp/card_edits.test.ts',
                 'supabase/functions/national-focus-mcp/handler.test.ts',
                 'supabase/functions/national-focus-mcp/history.test.ts',
+                'supabase/functions/national-focus-mcp/open_capabilities.test.ts',
                 'supabase/functions/national-focus-mcp/personal_memory.test.ts',
             ),
         )
