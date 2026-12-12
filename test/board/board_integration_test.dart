@@ -110,6 +110,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        await openData(tester);
         for (final width in [
           1200.0,
           1041.0,
@@ -124,7 +125,7 @@ void main() {
           final title = tester.getRect(
             find.descendant(
               of: find.byType(PactaPageHeader),
-              matching: find.text('看板'),
+              matching: find.text('数据'),
             ),
           );
           final fusedCard = tester.getRect(
@@ -217,7 +218,7 @@ void main() {
           await tester.scrollUntilVisible(
             find.descendant(
               of: find.byType(PactaPageHeader),
-              matching: find.text('看板'),
+              matching: find.text('数据'),
             ),
             -300,
             scrollable: find
@@ -243,13 +244,8 @@ void main() {
           expect(find.text('全部确认（1）'), findsOneWidget);
         }
         expect(find.byTooltip('更多'), findsOneWidget);
-        await tester.tap(
-          find.descendant(
-            of: find.byType(NavigationRail),
-            matching: find.text('看板'),
-          ),
-        );
-        await tester.pumpAndSettle();
+        // 国策树现在是践行内部的视图：切回数据核对置顶摘要仍在。
+        await openData(tester);
         expect(find.textContaining('下一项：准备材料'), findsOneWidget);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
@@ -431,6 +427,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await openData(tester);
 
     // 融合卡片：今日国策实时状态 + 专注热力月历 + 日期详情。
     expect(find.text('专注与国策'), findsOneWidget);
@@ -464,7 +461,7 @@ void main() {
 
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
-    await openBoard(tester);
+    await openData(tester);
     expect(find.byType(BoardPage), findsOneWidget);
     await tester.ensureVisible(
       find.byKey(const ValueKey('board-today-national-focus')),
@@ -602,7 +599,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1));
   });
 
-  testWidgets('宽屏置顶摘要与回顾提示之间保留 8dp，卡片不贴边', (tester) async {
+  testWidgets('启动目的地的回顾提示与计划正文之间保留间距，卡片不贴边', (tester) async {
     tester.view.physicalSize = const Size(1200, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -678,18 +675,19 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 宽屏双栏：左栏是置顶摘要，回顾提示紧随其后。
-      final pinnedCard = find.byKey(ValueKey('board-pinned-goal-${goal.id}'));
+      // 时钟核对提示跟随启动目的地（计划）出现在首屏顶部；正文（页头）
+      // 紧随其后，两者之间至少留 8dp，卡片不贴边。
       final promptText = find.textContaining('段专注时间待核对');
-      expect(pinnedCard, findsOneWidget);
       expect(promptText, findsOneWidget);
       final promptCard = find
           .ancestor(of: promptText, matching: find.byType(Card))
           .first;
+      final header = find.byType(PactaPageHeader);
+      expect(header, findsOneWidget);
       expect(
-        tester.getRect(promptCard).top - tester.getRect(pinnedCard).bottom,
+        tester.getRect(header).top - tester.getRect(promptCard).bottom,
         greaterThanOrEqualTo(PactaSpacing.sm),
-        reason: 'CardThemeData.margin 为零：摘要与提示之间至少留 8dp',
+        reason: '启动提示与计划正文之间至少留 8dp',
       );
       expect(tester.takeException(), isNull);
     } finally {
@@ -753,6 +751,13 @@ void main() {
           focusRepositoryFactory: (_) => focus,
           nationalFocusRepositoryFactory: (_) => tree,
           displayClock: () => now,
+        ),
+      );
+      await pumpFrames();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationRail),
+          matching: find.text('数据'),
         ),
       );
       await pumpFrames();
@@ -856,6 +861,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await openData(tester);
 
       final boardRect = tester.getRect(find.byType(BoardPage));
       expect(

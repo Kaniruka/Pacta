@@ -15,13 +15,6 @@ extension _NationalFocusAiHero on _NationalFocusAiAnalysisPageState {
         appBar: AppBar(
           title: const Text('开放能力'),
           actions: [
-            IconButton(
-              onPressed: (_loading || _working || widget.repository == null)
-                  ? null
-                  : _loadData,
-              tooltip: '刷新状态',
-              icon: const Icon(Icons.refresh, size: PactaIconSizes.md),
-            ),
             Tooltip(
               key: _infoTooltipKey,
               message:
@@ -36,56 +29,67 @@ extension _NationalFocusAiHero on _NationalFocusAiAnalysisPageState {
             ),
           ],
         ),
-        body: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 800),
-            child: ListView(
-              key: const ValueKey('national-focus-ai-analysis-page'),
-              padding: PactaSpacing.pageInsets(context),
-              children: [
-                _buildHeroCard(
-                  context,
-                  activeCount: activeGrants.length,
-                  canManage: canManage,
+        body: PactaRefreshShortcuts(
+          onRefresh: _loadData,
+          child: RefreshIndicator(
+            onRefresh: _loadData,
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 800),
+                child: ListView(
+                  key: const ValueKey('national-focus-ai-analysis-page'),
+                  // AlwaysScrollable：内容不足一屏时也能下拉刷新。
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: PactaSpacing.pageInsets(context),
+                  children: [
+                    _buildHeroCard(
+                      context,
+                      activeCount: activeGrants.length,
+                      canManage: canManage,
+                    ),
+                    if (_actionMessage != null) ...[
+                      const SizedBox(height: PactaSpacing.md),
+                      PactaInfoCallout(message: _actionMessage!),
+                    ],
+                    PactaSectionHeader(
+                      title: '已授权连接',
+                      trailing: activeGrants.length > 1
+                          ? TextButton(
+                              key: const ValueKey(
+                                'national-focus-ai-revoke-all',
+                              ),
+                              onPressed: _working ? null : _revokeAllGrants,
+                              child: const Text('全部撤销'),
+                            )
+                          : null,
+                    ),
+                    _buildGrantsSection(
+                      context,
+                      now,
+                      colors,
+                      activeGrants: activeGrants,
+                      expiredGrants: expiredGrants,
+                    ),
+                    const PactaSectionHeader(title: '记忆与上下文'),
+                    PersonalMemoryEntryCard(
+                      repository: widget.personalMemoryRepository,
+                      accountTimeZoneIdLoader: widget.accountTimeZoneIdLoader,
+                      writableMemoryGrantLabels:
+                          (!_loading && _loadError == null)
+                          ? [
+                              for (final grant in activeGrants)
+                                if (grant.memoryAccess ==
+                                    GrantMemoryAccess.readWrite)
+                                  grant.label,
+                            ]
+                          : null,
+                    ),
+                    const PactaSectionHeader(title: '最近调用与写入记录'),
+                    _buildAuditSection(context, colors),
+                  ],
                 ),
-                if (_actionMessage != null) ...[
-                  const SizedBox(height: PactaSpacing.md),
-                  PactaInfoCallout(message: _actionMessage!),
-                ],
-                PactaSectionHeader(
-                  title: '已授权连接',
-                  trailing: activeGrants.length > 1
-                      ? TextButton(
-                          key: const ValueKey('national-focus-ai-revoke-all'),
-                          onPressed: _working ? null : _revokeAllGrants,
-                          child: const Text('全部撤销'),
-                        )
-                      : null,
-                ),
-                _buildGrantsSection(
-                  context,
-                  now,
-                  colors,
-                  activeGrants: activeGrants,
-                  expiredGrants: expiredGrants,
-                ),
-                const PactaSectionHeader(title: '记忆与上下文'),
-                PersonalMemoryEntryCard(
-                  repository: widget.personalMemoryRepository,
-                  accountTimeZoneIdLoader: widget.accountTimeZoneIdLoader,
-                  writableMemoryGrantLabels: (!_loading && _loadError == null)
-                      ? [
-                          for (final grant in activeGrants)
-                            if (grant.memoryAccess ==
-                                GrantMemoryAccess.readWrite)
-                              grant.label,
-                        ]
-                      : null,
-                ),
-                const PactaSectionHeader(title: '最近调用与写入记录'),
-                _buildAuditSection(context, colors),
-              ],
+              ),
             ),
           ),
         ),
@@ -207,16 +211,16 @@ extension _NationalFocusAiHero on _NationalFocusAiAnalysisPageState {
                   icon: const Icon(Icons.add_link, size: PactaIconSizes.sm),
                   label: const Text('创建连接'),
                 );
-                final syncButton = widget.onOpenSync == null
+                final syncButton = widget.cloudSyncRepository == null
                     ? null
                     : OutlinedButton.icon(
                         key: const ValueKey('national-focus-ai-open-sync'),
-                        onPressed: widget.onOpenSync,
+                        onPressed: _openCloudSync,
                         icon: const Icon(
                           Icons.sync_outlined,
                           size: PactaIconSizes.sm,
                         ),
-                        label: const Text('前往数据同步'),
+                        label: const Text('数据同步'),
                       );
                 if (syncButton == null) return createButton;
                 if (constraints.maxWidth >= 420) {

@@ -16,6 +16,7 @@ import 'package:pacta/src/ui/pacta_check_circle.dart';
 
 import '../support/fake_auth_repository.dart';
 import '../support/focus_session_seed.dart';
+import '../support/plan_navigation.dart';
 import '../support/test_database.dart';
 
 /// Public App navigation evidence for ticket 12: the Board entry, the two
@@ -122,6 +123,7 @@ void main() {
         ),
         size: const Size(360, 800),
       );
+      await openData(tester);
       // 融合卡片把 11月12日的 13 分钟落在日期详情里；完整月历页
       // 已删除，同一条事实直接在看板卡内可见。
       expect(find.text('11月12日（今日）'), findsOneWidget);
@@ -183,6 +185,7 @@ void main() {
         size: const Size(360, 800),
       );
 
+      await openData(tester);
       // 安排已融合进融合卡的日期详情：项数标题在卡内，不再是独立卡片。
       expect(find.text('今日安排（1 项）'), findsOneWidget);
       expect(find.text('今天的取快递'), findsOneWidget);
@@ -238,8 +241,7 @@ void main() {
         ),
       );
 
-      await tester.tap(find.text('计划'));
-      await tester.pumpAndSettle();
+      await openPlan(tester);
       await tester.tap(find.text('日历'));
       await tester.pumpAndSettle();
 
@@ -254,8 +256,7 @@ void main() {
       expect(stored.single.isCompleted, isTrue);
       expect(await focus.getSessions(), isEmpty);
 
-      await tester.tap(find.text('看板'));
-      await tester.pumpAndSettle();
+      await openData(tester);
       // 完成计划页的独立安排不会写入专注：当天详情仍是 0 分钟，也没有
       // 任何失败状态或失败记录语言（热力图例的静态说明除外）。
       expect(find.text('2026年11月'), findsOneWidget);
@@ -331,6 +332,7 @@ void main() {
         size: const Size(1440, 1200),
       );
 
+      await openData(tester);
       expect(find.textContaining('下一项：写一段'), findsOneWidget);
       expect(find.textContaining('下一项：读一章'), findsOneWidget);
       expect(
@@ -386,6 +388,7 @@ void main() {
         ),
         size: const Size(360, 800),
       );
+      await openData(tester);
       expect(find.text('13 分钟'), findsOneWidget);
 
       await tester.pumpWidget(
@@ -398,6 +401,12 @@ void main() {
         ),
       );
       await tester.pump();
+      // 切号后的月投影仍在等待：加载菊花不停，只推进固定帧数，不 settle。
+      await tester.tap(
+        find.descendant(of: destinationHost(), matching: find.text('数据')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(
         find.text('13 分钟'),
         findsNothing,
@@ -417,6 +426,11 @@ void main() {
         ),
       );
       await tester.pump();
+      await tester.tap(
+        find.descendant(of: destinationHost(), matching: find.text('数据')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       profile.emit('Asia/Shanghai');
       await tester.pumpAndSettle();
       expect(find.text('13 分钟'), findsOneWidget);

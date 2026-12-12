@@ -57,8 +57,7 @@ void main() {
     useTestView(tester, const Size(360, 800));
     final fixture = await _BoardLayoutFixture.create(cards: treeCards());
     try {
-      await tester.pumpWidget(fixture.app());
-      await tester.pumpAndSettle();
+      await fixture.pump(tester);
 
       final cardFinder = find.byKey(
         const ValueKey('board-focus-national-card'),
@@ -216,8 +215,7 @@ void main() {
     useTestView(tester, const Size(360, 1200));
     final fixture = await _BoardLayoutFixture.create(cards: treeCards());
     try {
-      await tester.pumpWidget(fixture.app());
-      await tester.pumpAndSettle();
+      await fixture.pump(tester);
 
       final cardFinder = find.byKey(
         const ValueKey('board-focus-national-card'),
@@ -308,8 +306,7 @@ void main() {
       pinned: true,
     );
     try {
-      await tester.pumpWidget(fixture.app());
-      await tester.pumpAndSettle();
+      await fixture.pump(tester);
 
       expect(find.text('还没有置顶目标'), findsNothing);
       expect(find.text('置顶目标（1）'), findsOneWidget);
@@ -364,8 +361,7 @@ void main() {
       pinnedGoalCount: 2,
     );
     try {
-      await tester.pumpWidget(fixture.app());
-      await tester.pumpAndSettle();
+      await fixture.pump(tester);
       await tester.tap(find.byKey(const ValueKey('board-top-slot-pinned')));
       await tester.pumpAndSettle();
 
@@ -506,6 +502,14 @@ class _BoardLayoutFixture {
       goalId: goal.id,
       pinnedGoalIds: [for (final pinnedGoal in goals) pinnedGoal.id],
     );
+  }
+
+  /// 挂载应用并落到「数据」目的地：看板投影在 07 起只作为数据页呈现。
+  Future<void> pump(WidgetTester tester) async {
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    await openData(tester);
+    await tester.pumpAndSettle();
   }
 
   Widget app() => PactaApp(

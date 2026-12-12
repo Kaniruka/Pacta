@@ -23,6 +23,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/disabled_notifications.dart';
 import '../support/fake_auth_repository.dart';
+import '../support/plan_navigation.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -71,7 +72,7 @@ void main() {
       expect(find.text('云端与本机'), findsOneWidget);
       await tester.tap(find.text('关闭'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('我的'));
+      await openProfile(tester);
       await tester.pumpAndSettle();
       // 待处理版本不再占用常驻摘要；这里本机还没有成功同步记录。
       expect(find.text('尚未同步'), findsOneWidget);
@@ -134,9 +135,9 @@ void main() {
       await tester.pumpAndSettle();
       await open();
       expect(find.text('云端与本机'), findsNothing);
-      await tester.tap(find.text('我的'));
+      await openProfile(tester);
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('查看云同步'));
+      await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
       await tester.pumpAndSettle();
       expect(find.text('云端与本机'), findsOneWidget);
       await tester.tap(find.text('关闭'));
@@ -214,9 +215,9 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('云端与本机'), findsNothing);
         expect(find.text('云端有待处理更新，流程结束后可选择同步。'), findsOneWidget);
-        await tester.tap(find.text('我的'));
+        await openProfile(tester);
         await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip('查看云同步'));
+        await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
         await tester.pumpAndSettle();
         expect(
           tester
@@ -304,9 +305,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('云端与本机'), findsNothing);
-      await tester.tap(find.text('我的'));
+      await openProfile(tester);
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('查看云同步'));
+      await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
       await tester.pumpAndSettle();
       expect(find.text('云端来源：Other device'), findsOneWidget);
       remote.revision = 3;
@@ -376,7 +377,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('专注链'));
+      await openDestination(tester, '专注链');
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('返回准备'));
       await tester.tap(find.text('返回准备'));
@@ -465,9 +466,9 @@ void main() {
           _app(database, auth, repository, focusRepository: focus),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.text('我的'));
+        await openProfile(tester);
         await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip('查看云同步'));
+        await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
         await tester.pumpAndSettle();
         final before = await repository.captureLocalState();
         await tester.ensureVisible(find.text(action));
@@ -524,9 +525,9 @@ void main() {
       await tester.tap(find.text('忽略此版本提醒'));
       await tester.pumpAndSettle();
       remote.revision = 3;
-      await tester.tap(find.text('我的'));
+      await openProfile(tester);
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('查看云同步'));
+      await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('下载'));
       await tester.tap(find.text('下载'));
@@ -576,9 +577,9 @@ void main() {
       );
       await tester.pumpWidget(_app(database, auth, repository));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('我的'));
+      await openProfile(tester);
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('查看云同步'));
+      await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
       await tester.pumpAndSettle();
       // 基线判断只属于下载确认：不知道基线时明说，而不是假称本机没有修改。
       await tester.ensureVisible(find.text('下载'));
@@ -609,7 +610,7 @@ void main() {
       await tester.pumpWidget(_app(database, auth, repository));
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsNothing);
-      await tester.tap(find.text('我的'));
+      await openProfile(tester);
       await tester.pumpAndSettle();
       // 失败反馈不再占用常驻摘要；卡片保留重试图标与提示。
       expect(find.byIcon(Icons.refresh), findsOneWidget);
@@ -642,7 +643,7 @@ void main() {
     );
     await tester.pumpWidget(_app(database, auth, repository));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('我的'));
+    await openProfile(tester);
     await tester.pumpAndSettle();
     auth.lifecycleStatus = UserLifecycleStatus(
       isSuspended: true,
@@ -683,7 +684,7 @@ void main() {
           _app(database, auth, repository, cloudCheckClock: () => now),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.text('我的'));
+        await openProfile(tester);
         await tester.pumpAndSettle();
         expect(find.byType(AlertDialog), findsNothing);
         remote.revision = 3;
@@ -698,7 +699,7 @@ void main() {
         await tester.tap(find.text('关闭'));
         await tester.pumpAndSettle();
         // 待处理版本改为在弹层内呈现：再次打开即可看到新的云端版本。
-        await tester.tap(find.byTooltip('查看云同步'));
+        await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
         await tester.pumpAndSettle();
         expect(find.textContaining('云端来源：'), findsOneWidget);
         await tester.tap(find.text('关闭'));
@@ -735,9 +736,9 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('我的'));
+      await openProfile(tester);
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('查看云同步'));
+      await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
       await tester.pumpAndSettle();
       expect(find.text('云端与本机'), findsOneWidget);
       await tester.tap(find.text('关闭'));
@@ -768,7 +769,7 @@ void main() {
       remote.empty = true;
       auth.changes.add('same-email@example.test');
       await tester.pumpAndSettle();
-      await tester.tap(find.text('我的'));
+      await openProfile(tester);
       await tester.pumpAndSettle();
       remote.gate!.complete();
       await tester.pumpAndSettle();
@@ -799,7 +800,7 @@ void main() {
       await tester.pumpWidget(_app(database, auth, repository));
       await tester.pumpAndSettle();
       expect(remote.inspections, 0);
-      await tester.tap(find.text('我的'));
+      await openProfile(tester);
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.refresh), findsOneWidget);
       auth.lifecycleStatusError = null;
@@ -838,9 +839,9 @@ void main() {
       );
       await tester.pumpWidget(_app(database, auth, repository));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('我的'));
+      await openProfile(tester);
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('查看云同步'));
+      await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('上传'));
       await tester.tap(find.text('上传'));

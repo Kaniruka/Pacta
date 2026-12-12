@@ -5,6 +5,7 @@ import 'package:pacta/src/focus/focus_models.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
 
 import '../support/fake_auth_repository.dart';
+import '../support/plan_navigation.dart';
 
 void main() {
   testWidgets('failed record reads show retry instead of false zero streaks', (
@@ -18,13 +19,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text('专注链'),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await openDestination(tester, '专注链');
 
     expect(find.text('链记录读取失败，请重试。'), findsOneWidget);
     expect(find.text('精锐链'), findsNothing);
@@ -63,13 +58,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.descendant(
-          of: find.byType(NavigationBar),
-          matching: find.text('专注链'),
-        ),
-      );
-      await tester.pumpAndSettle();
+      await openDestination(tester, '专注链');
 
       expect(find.text('链记录读取失败，请重试。'), findsOneWidget);
       expect(

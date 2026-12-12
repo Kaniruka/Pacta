@@ -141,6 +141,8 @@ class BoardPage extends ConsumerStatefulWidget {
     required this.onOpenNationalFocus,
     required this.onOpenPlan,
     this.onOpenPlanDay,
+    this.embedded = false,
+    this.bottomPadding = 28,
   });
 
   final VoidCallback onOpenNationalFocus;
@@ -148,6 +150,15 @@ class BoardPage extends ConsumerStatefulWidget {
 
   /// 「有效专注 / 当日安排」下钻：带所选日期直达计划日历。
   final ValueChanged<DateTime>? onOpenPlanDay;
+
+  /// 嵌入 `数据` 目的地时的占位排版：标题改为「数据」，不再重复页头动作。
+  ///
+  /// T05 会用完整的只读分析页替换这层组合；在此之前整块沿用看板的投影
+  /// 与卡片，避免两套分析口径。
+  final bool embedded;
+
+  /// 可滚动正文的底部留白：移动端由外壳补上悬浮胶囊的高度。
+  final double bottomPadding;
 
   @override
   ConsumerState<BoardPage> createState() => _BoardPageState();
@@ -226,6 +237,8 @@ class _BoardPageState extends ConsumerState<BoardPage> {
       onOpenPlan: widget.onOpenPlan,
       onOpenPlanDay: widget.onOpenPlanDay,
       onRetryProjection: _retryProjection,
+      embedded: widget.embedded,
+      bottomPadding: widget.bottomPadding,
     );
   }
 }
@@ -237,6 +250,8 @@ class _BoardContent extends StatelessWidget {
     required this.onOpenPlan,
     required this.onOpenPlanDay,
     required this.onRetryProjection,
+    required this.embedded,
+    required this.bottomPadding,
   });
 
   final BoardCalendarController controller;
@@ -244,6 +259,8 @@ class _BoardContent extends StatelessWidget {
   final VoidCallback onOpenPlan;
   final ValueChanged<DateTime>? onOpenPlanDay;
   final VoidCallback onRetryProjection;
+  final bool embedded;
+  final double bottomPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -257,13 +274,20 @@ class _BoardContent extends StatelessWidget {
               AccountTimeZones.defaultNationalFocusTimeZoneId
         : AccountTimeZones.defaultNationalFocusTimeZoneId;
     final gutter = PactaSpacing.gutterFor(MediaQuery.sizeOf(context).width);
+    // 嵌入 `数据` 时沿用同一块投影，但不重复看板的行动入口与提示卡：
+    // 标题换成「数据」，尾部不再挂「打开计划」，回顾提示归启动目的地。
     final header = PactaPageHeader(
-      title: '看板',
-      trailing: TextButton.icon(
-        onPressed: onOpenPlan,
-        icon: const Icon(Icons.event_note_outlined, size: PactaIconSizes.sm),
-        label: const Text('打开计划'),
-      ),
+      title: embedded ? '数据' : '看板',
+      trailing: embedded
+          ? null
+          : TextButton.icon(
+              onPressed: onOpenPlan,
+              icon: const Icon(
+                Icons.event_note_outlined,
+                size: PactaIconSizes.sm,
+              ),
+              label: const Text('打开计划'),
+            ),
     );
     // 宽屏左栏的置顶摘要：没有置顶、也没有读取失败时，整块「置顶目标」
     // 标题、「管理」入口与空卡片都不存在，融合卡直接贴着页头。单栏不用
@@ -279,21 +303,24 @@ class _BoardContent extends StatelessWidget {
           )
         : null;
     // 两个回顾提示在有内容时自带 bottom: 8 的间距、无内容时是零高度；
-    // 外面不再套固定 SizedBox，避免顶部凭空多出 16dp 死空间。
-    final prompts = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _FocusClockReviewPrompt(
-          repository: controller.focusRepository,
-          displayTimeZoneId: displayTimeZoneId,
-        ),
-        _FailureReviewPrompt(
-          repository: controller.nationalFocusRepository,
-          displayTimeZoneId: displayTimeZoneId,
-          checkpointTimeZoneId: checkpointTimeZoneId,
-        ),
-      ],
-    );
+    // 外面不再套固定 SizedBox，避免顶部凭空多出 16dp 死空间。嵌入 `数据`
+    // 时它们由启动目的地承接，这里不再重复。
+    final prompts = embedded
+        ? const SizedBox.shrink()
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _FocusClockReviewPrompt(
+                repository: controller.focusRepository,
+                displayTimeZoneId: displayTimeZoneId,
+              ),
+              _FailureReviewPrompt(
+                repository: controller.nationalFocusRepository,
+                displayTimeZoneId: displayTimeZoneId,
+                checkpointTimeZoneId: checkpointTimeZoneId,
+              ),
+            ],
+          );
     return LayoutBuilder(
       builder: (context, constraints) {
         final twoColumn =
@@ -314,7 +341,12 @@ class _BoardContent extends StatelessWidget {
           onOpenPlanDay: onOpenPlanDay,
         );
         return ListView(
-          padding: EdgeInsets.fromLTRB(gutter, PactaSpacing.lg, gutter, 28),
+          padding: EdgeInsets.fromLTRB(
+            gutter,
+            PactaSpacing.lg,
+            gutter,
+            bottomPadding,
+          ),
           children: [
             // 页头横跨整个目的地宽度：宽屏两栏时尾部操作仍在页面右缘，
             // 与计划/专注链/国策/我的保持同一条标题行。

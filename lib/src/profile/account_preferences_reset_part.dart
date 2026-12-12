@@ -1,10 +1,10 @@
-part of 'profile_edit_page.dart';
+part of 'account_preferences_page.dart';
 
 /// 二次强确认：把“保留什么、销毁什么、影响范围”摆在同一屏。
 ///
 /// 这是不可撤销动作之前唯一一次确认，因此不能只写“确定要重置吗”：
 /// 用户必须在点下去之前就看清楚卡片会留下、进度会消失。
-Future<bool> _showResetRecordsConfirmDialog(BuildContext context) async {
+Future<bool> showResetRecordsConfirmDialog(BuildContext context) async {
   final theme = Theme.of(context);
   final confirmed = await showDialog<bool>(
     context: context,

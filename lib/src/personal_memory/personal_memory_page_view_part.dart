@@ -23,14 +23,6 @@ extension _PersonalMemoryPageView on _PersonalMemoryPageState {
               tooltip: '历史版本',
               icon: const Icon(Icons.history, size: PactaIconSizes.md),
             ),
-            IconButton(
-              key: const ValueKey('personal-memory-refresh'),
-              onPressed: (_loading || _working || widget.repository == null)
-                  ? null
-                  : _reload,
-              tooltip: '刷新个人记忆',
-              icon: const Icon(Icons.refresh, size: PactaIconSizes.md),
-            ),
             Tooltip(
               key: _infoTooltipKey,
               message:
@@ -46,29 +38,36 @@ extension _PersonalMemoryPageView on _PersonalMemoryPageState {
             ),
           ],
         ),
-        body: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 800),
-            child: ListView(
-              key: const ValueKey('personal-memory-page'),
-              padding: PactaSpacing.pageInsets(context),
-              children: [
-                if (_loading)
-                  _buildLoading(context)
-                else if (_loadError != null)
-                  _buildLoadError(context, colors)
-                else if (snapshot != null) ...[
-                  if (snapshot.memory.isEmpty)
-                    _buildEmptyState(context, colors)
-                  else
-                    _buildPopulatedState(context, colors, snapshot),
-                  if (!snapshot.memory.isEmpty) ...[
-                    const SizedBox(height: PactaSpacing.xl),
-                    _buildDangerZone(context, colors),
+        body: PactaRefreshShortcuts(
+          onRefresh: _reload,
+          child: RefreshIndicator(
+            onRefresh: _reload,
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 800),
+                child: ListView(
+                  key: const ValueKey('personal-memory-page'),
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: PactaSpacing.pageInsets(context),
+                  children: [
+                    if (_loading)
+                      _buildLoading(context)
+                    else if (_loadError != null)
+                      _buildLoadError(context, colors)
+                    else if (snapshot != null) ...[
+                      if (snapshot.memory.isEmpty)
+                        _buildEmptyState(context, colors)
+                      else
+                        _buildPopulatedState(context, colors, snapshot),
+                      if (!snapshot.memory.isEmpty) ...[
+                        const SizedBox(height: PactaSpacing.xl),
+                        _buildDangerZone(context, colors),
+                      ],
+                    ],
                   ],
-                ],
-              ],
+                ),
+              ),
             ),
           ),
         ),

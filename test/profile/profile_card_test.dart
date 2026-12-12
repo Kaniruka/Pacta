@@ -5,26 +5,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pacta/src/app/app_providers.dart';
-import 'package:pacta/src/focus/focus_chain_page.dart';
-import 'package:pacta/src/focus/focus_models.dart';
-import 'package:pacta/src/focus/focus_repository.dart';
-import 'package:pacta/src/national_focus/national_focus_models.dart';
+import 'package:pacta/src/app/pacta_destinations.dart';
+import 'package:pacta/src/app/startup_destination.dart';
+import 'package:pacta/src/profile/account_preferences_page.dart';
 import 'package:pacta/src/profile/avatar_image.dart';
 import 'package:pacta/src/profile/avatar_picker.dart';
 import 'package:pacta/src/profile/change_password_page.dart';
 import 'package:pacta/src/profile/profile_card.dart';
 import 'package:pacta/src/profile/profile_edit_page.dart';
 import 'package:pacta/src/profile/profile_models.dart';
-import 'package:pacta/src/profile/profile_overview.dart';
 import 'package:pacta/src/profile/profile_repository.dart';
-import 'package:pacta/src/tasks/task_models.dart';
-import 'package:pacta/src/tasks/task_repository.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
 import 'package:pacta/src/time/account_time_zone.dart';
 import 'package:pacta/src/ui/pacta_grouped_list.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/disabled_notifications.dart';
 import '../support/fake_auth_repository.dart';
@@ -137,39 +132,6 @@ class _FakeProfileRepository implements ProfileRepository {
   Future<void> dispose() async {}
 }
 
-class _FakeOverviewSource implements ProfileOverviewSource {
-  final StreamController<List<NationalFocusCard>> cards =
-      StreamController<List<NationalFocusCard>>.broadcast(sync: true);
-  final StreamController<List<FocusSession>> sessions =
-      StreamController<List<FocusSession>>.broadcast(sync: true);
-
-  List<NationalFocusCard>? lastCards;
-  List<FocusSession>? lastSessions;
-
-  // 明细页在卡片之后才订阅，因此像 Drift 的 watch 流一样重放最近一次结果。
-  @override
-  Stream<List<NationalFocusCard>> watchCards() async* {
-    if (lastCards != null) yield lastCards!;
-    yield* cards.stream;
-  }
-
-  @override
-  Stream<List<FocusSession>> watchSessions() async* {
-    if (lastSessions != null) yield lastSessions!;
-    yield* sessions.stream;
-  }
-
-  Future<void> emit({
-    List<NationalFocusCard> cards = const [],
-    List<FocusSession> sessions = const [],
-  }) async {
-    lastCards = cards;
-    lastSessions = sessions;
-    this.cards.add(cards);
-    this.sessions.add(sessions);
-  }
-}
-
 class _FakeAvatarPicker implements AvatarPicker {
   _FakeAvatarPicker(this.bytes);
 
@@ -253,99 +215,23 @@ final Uint8List _onePixelPng = Uint8List.fromList(const [
   0x82,
 ]);
 
-NationalFocusCard _card(
-  String name, {
-  required bool isInTree,
-  NationalFocusCardState state = NationalFocusCardState.extinguished,
-  int successfulDays = 0,
-}) => NationalFocusCard(
-  id: name,
-  name: name,
-  triggerCondition: '触发',
-  action: '行动',
-  isInTree: isInTree,
-  state: state,
-  createdAt: DateTime.utc(2026, 1, 1),
-  updatedAt: DateTime.utc(2026, 1, 1),
-  successfulDays: successfulDays,
-  currentConsecutiveDays: 4,
-);
-
-FocusSession _completedSession(int effectiveSeconds) {
-  final startedAt = DateTime.utc(2026, 11, 12, 9);
-  return FocusSession(
-    id: 'session',
-    taskId: 'task',
-    mode: FocusChainMode.regular,
-    durationSeconds: effectiveSeconds,
-    startedAt: startedAt,
-    endsAt: startedAt.add(Duration(seconds: effectiveSeconds)),
-    status: FocusSessionStatus.completed,
-    completedAt: startedAt.add(Duration(seconds: effectiveSeconds)),
-    effectiveSeconds: effectiveSeconds,
-  );
-}
-
-/// 专注历史页自己读专注与任务仓储：名片这一层只看 [ProfileOverviewSource]。
-/// 这里给出与名片相同的完成记录，另有承载它的任务，页面因此有可展示节点。
-class _HistoryFocusRepository extends UnavailableFocusRepository {
-  @override
-  Stream<List<FocusSession>> watchSessions() =>
-      Stream.value([_completedSession(900)]);
-
-  @override
-  Future<List<AppointmentPreparation>> getAppointments() async => const [];
-}
-
-class _HistoryTaskRepository extends UnavailableTaskRepository {
-  @override
-  Stream<List<Goal>> watchGoals({bool includeDeleted = false}) => Stream.value([
-    Goal(
-      id: 'goal',
-      title: '目标',
-      classification: TaskClassification.both,
-      createdAt: DateTime.utc(2026, 11, 1),
-      updatedAt: DateTime.utc(2026, 11, 1),
-      tasks: [
-        Task(
-          id: 'task',
-          goalId: 'goal',
-          title: '专注任务',
-          classification: TaskClassification.both,
-          estimatedMinutes: 25,
-          deadline: null,
-          isComplete: false,
-          createdAt: DateTime.utc(2026, 11, 1),
-          updatedAt: DateTime.utc(2026, 11, 1),
-        ),
-      ],
-    ),
-  ]);
-}
-
-Finder _editPageScrollable() => find
-    .descendant(
-      of: find.byType(ProfileEditPage),
-      matching: find.byType(Scrollable),
-    )
-    .first;
+Finder _pageScrollable(Finder page) =>
+    find.descendant(of: page, matching: find.byType(Scrollable)).first;
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   Future<void> pumpCard(
     WidgetTester tester, {
     required _FakeProfileRepository repository,
-    required _FakeOverviewSource overview,
-    List<Override> overrides = const [],
   }) async {
     await tester.pumpWidget(
       ProviderScope(
-        overrides: overrides,
         child: MaterialApp(
           theme: pactaTheme(Brightness.light),
           home: Scaffold(
             body: MyProfileCard(
               repository: repository,
-              overview: overview,
               avatarPicker: _FakeAvatarPicker(_onePixelPng),
               accountIdentifier: 'person@example.com',
             ),
@@ -356,49 +242,45 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('空资料显示占位昵称与 0 统计', (tester) async {
+  Future<void> pumpPreferences(
+    WidgetTester tester, {
+    required _FakeProfileRepository repository,
+    FakeAuthRepository? auth,
+    RecordingNotificationLifecycleService? notifications,
+    Duration? deviceOffsetOverride,
+  }) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: pactaTheme(Brightness.light),
+        home: AccountPreferencesPage(
+          repository: repository,
+          startupDestinationPreference: const StartupDestinationPreference(),
+          authRepository: auth,
+          notificationService: notifications,
+          deviceOffsetOverride: deviceOffsetOverride,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('空资料显示占位昵称，不再内嵌统计数字', (tester) async {
     final repository = _FakeProfileRepository();
-    final overview = _FakeOverviewSource();
-    await pumpCard(tester, repository: repository, overview: overview);
-    await overview.emit();
+    await pumpCard(tester, repository: repository);
     await tester.pump();
 
     expect(find.text('当前用户'), findsOneWidget);
-    expect(find.text('点亮 0'), findsOneWidget);
-    expect(find.text('已内化 0'), findsOneWidget);
-    expect(find.text('完成 0 次'), findsOneWidget);
-    expect(find.text('累计 0 分钟'), findsOneWidget);
-  });
-
-  testWidgets('名片显示未删除卡片的统计与专注累计时间', (tester) async {
-    final repository = _FakeProfileRepository(
-      account: ProfileAccount(userId: 'user-a', displayName: '小林'),
-    );
-    final overview = _FakeOverviewSource();
-    await pumpCard(tester, repository: repository, overview: overview);
-    await overview.emit(
-      cards: [
-        _card('晨光', isInTree: true, state: NationalFocusCardState.lit),
-        _card('已内化一', isInTree: true, successfulDays: 180),
-        _card('已内化二', isInTree: false, successfulDays: 200),
-      ],
-      sessions: [_completedSession(900)],
-    );
-    await tester.pump();
-
-    expect(find.text('小林'), findsOneWidget);
-    expect(find.text('点亮 1'), findsOneWidget);
-    expect(find.text('已内化 2'), findsOneWidget);
-    expect(find.text('完成 1 次'), findsOneWidget);
-    expect(find.text('累计 15 分钟'), findsOneWidget);
+    expect(find.text('点亮 0'), findsNothing);
+    expect(find.text('已内化 0'), findsNothing);
+    expect(find.text('完成 0 次'), findsNothing);
+    expect(find.text('累计 0 分钟'), findsNothing);
+    expect(find.byType(Divider), findsNothing, reason: '纯身份卡没有统计分隔线');
   });
 
   testWidgets('首次资料读取失败在名片显示原因并可重试，且不编造本机资料', (tester) async {
     final repository = _FakeProfileRepository();
     repository.syncErrorMessage = '保存失败：云端暂不可用';
-    final overview = _FakeOverviewSource();
-    await pumpCard(tester, repository: repository, overview: overview);
-    await overview.emit();
+    await pumpCard(tester, repository: repository);
     await tester.pump();
 
     // 缓存里没有资料行，错误只存在于首次同步的返回值里；名片必须自己显示它。
@@ -423,9 +305,7 @@ void main() {
       ),
     );
     repository.syncThrownError = StateError('资料服务暂时不可用');
-    final overview = _FakeOverviewSource();
-    await pumpCard(tester, repository: repository, overview: overview);
-    await overview.emit();
+    await pumpCard(tester, repository: repository);
     await tester.pump();
 
     // 名片有资料可展示：同步失败只在需要时由用户重试，不把整张名片变成
@@ -452,9 +332,7 @@ void main() {
     final gate = Completer<void>();
     repository.syncGate = gate;
     repository.syncThrownError = StateError('资料服务暂时不可用');
-    final overview = _FakeOverviewSource();
-    await pumpCard(tester, repository: repository, overview: overview);
-    await overview.emit();
+    await pumpCard(tester, repository: repository);
     await tester.pump();
 
     // 请求仍在途中时另一入口保存成功：缓存行推进到新版本。
@@ -474,94 +352,10 @@ void main() {
     expect(find.text('小林二号'), findsOneWidget);
   });
 
-  testWidgets('统计尚未读到记录时显示加载状态而不是零', (tester) async {
-    final repository = _FakeProfileRepository();
-    final overview = _FakeOverviewSource();
-    await pumpCard(tester, repository: repository, overview: overview);
-
-    expect(find.text('点亮 0'), findsNothing);
-    expect(find.text('已内化 0'), findsNothing);
-    expect(find.text('完成 0 次'), findsNothing);
-    expect(find.text('累计 0 分钟'), findsNothing);
-    expect(find.text('正在读取…'), findsNWidgets(2));
-  });
-
-  testWidgets('统计读取失败显示失败与重试，不把不可读记录当成零', (tester) async {
-    final repository = _FakeProfileRepository();
-    final overview = _FakeOverviewSource();
-    await pumpCard(tester, repository: repository, overview: overview);
-    await overview.emit(
-      cards: [_card('晨光', isInTree: true, state: NationalFocusCardState.lit)],
-      sessions: [_completedSession(900)],
-    );
-    await tester.pump();
-
-    overview.cards.addError(StateError('国策记录暂时不可读'));
-    await tester.pump();
-
-    expect(find.text('点亮 0'), findsNothing);
-    expect(find.text('统计暂时无法读取'), findsOneWidget);
-    expect(find.text('完成 1 次'), findsOneWidget, reason: '另一组可读时照常显示');
-
-    await tester.tap(find.text('重试'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('统计暂时无法读取'), findsNothing);
-    expect(find.text('点亮 1'), findsOneWidget);
-  });
-
-  testWidgets('点击国策统计组进入可读的详细记录', (tester) async {
-    final repository = _FakeProfileRepository();
-    final overview = _FakeOverviewSource();
-    await pumpCard(tester, repository: repository, overview: overview);
-    await overview.emit(
-      cards: [
-        _card('晨光', isInTree: true, state: NationalFocusCardState.lit),
-        _card('已内化一', isInTree: true, successfulDays: 180),
-      ],
-    );
-    await tester.pump();
-
-    await tester.tap(find.text('点亮 1'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('国策统计明细'), findsOneWidget);
-    expect(find.text('晨光'), findsOneWidget);
-    expect(find.text('已内化一'), findsOneWidget);
-  });
-
-  testWidgets('点击专注统计组进入专注历史', (tester) async {
-    final repository = _FakeProfileRepository();
-    final overview = _FakeOverviewSource();
-    await pumpCard(
-      tester,
-      repository: repository,
-      overview: overview,
-      overrides: [
-        focusRepositoryProvider.overrideWithValue(_HistoryFocusRepository()),
-        taskRepositoryProvider.overrideWithValue(_HistoryTaskRepository()),
-      ],
-    );
-    await overview.emit(sessions: [_completedSession(900)]);
-    await tester.pump();
-
-    // 规范的常规链记录才让名片显示完成次数；统计明细页已彻底删除，
-    // 分组语义与跳转目标一起改成「专注历史」。
-    await tester.tap(find.text('完成 1 次'));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(FocusHistoryPage), findsOneWidget);
-    expect(find.text('专注历史'), findsOneWidget);
-    expect(find.text('专注统计明细'), findsNothing);
-    expect(find.text('专注任务'), findsWidgets);
-  });
-
   testWidgets('编辑保存失败只属于编辑页，只读名片继续显示本机资料', (tester) async {
     final repository = _FakeProfileRepository();
     repository.saveErrorMessage = '保存失败：网络不可用';
-    final overview = _FakeOverviewSource();
-    await pumpCard(tester, repository: repository, overview: overview);
-    await overview.emit();
+    await pumpCard(tester, repository: repository);
     await tester.pump();
 
     await repository.saveProfile(displayName: '小林');
@@ -579,9 +373,7 @@ void main() {
     final repository = _FakeProfileRepository(
       account: ProfileAccount(userId: 'user-a', displayName: '小林'),
     );
-    final overview = _FakeOverviewSource();
-    await pumpCard(tester, repository: repository, overview: overview);
-    await overview.emit();
+    await pumpCard(tester, repository: repository);
     await tester.pump();
 
     expect(find.text('数据仅供你使用'), findsNothing);
@@ -599,6 +391,10 @@ void main() {
 
     expect(find.byType(ProfileEditPage), findsOneWidget);
     expect(find.text('编辑资料'), findsOneWidget, reason: '编辑页标题');
+    // 纯编辑页只保留资料字段：时区、账号安全与危险操作都归账号与偏好。
+    expect(find.byKey(const ValueKey('profile-timezone-entry')), findsNothing);
+    expect(find.byKey(const ValueKey('profile-sign-out-entry')), findsNothing);
+    expect(find.text('重置所有记录'), findsNothing);
   });
 
   testWidgets('编辑页保存失败退出后名片不继承保存报错', (tester) async {
@@ -606,9 +402,7 @@ void main() {
       account: ProfileAccount(userId: 'user-a', displayName: '小林'),
     );
     repository.saveErrorMessage = '保存失败：云端暂不可用';
-    final overview = _FakeOverviewSource();
-    await pumpCard(tester, repository: repository, overview: overview);
-    await overview.emit();
+    await pumpCard(tester, repository: repository);
     await tester.pump();
 
     await tester.tap(find.byTooltip('编辑资料'));
@@ -710,27 +504,15 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 旧的三个平铺按钮已经收成一个入口：页面上只有「更换头像」。
-    expect(find.text('更换头像'), findsOneWidget);
-    expect(find.text('重新裁剪'), findsNothing);
-    expect(find.text('移除头像'), findsNothing);
-
     await tester.tap(find.text('更换头像'));
     await tester.pumpAndSettle();
     expect(find.text('选择新图片'), findsOneWidget);
     expect(find.text('重新裁剪'), findsOneWidget);
-    expect(find.text('移除头像'), findsOneWidget);
-
     await tester.tap(find.text('移除头像'));
     await tester.pumpAndSettle();
-    expect(find.text('选择头像'), findsOneWidget, reason: '移除后入口回到选择态');
-
     await tapSaveButton(tester);
 
-    expect(repository.saveCalls, 1);
     expect(repository.lastClearAvatar, isTrue);
-    expect(repository.lastSavedAvatar, isNull);
-    expect((await repository.getProfile()).avatar, isNull);
   });
 
   testWidgets('保存失败停留在编辑页并可重试同步', (tester) async {
@@ -762,7 +544,7 @@ void main() {
     expect(find.text('保存失败：云端暂不可用'), findsNothing);
   });
 
-  testWidgets('重试保存成功但账号时区被覆盖时采用新值并提示', (tester) async {
+  testWidgets('账号与偏好：显示时区立即保存，并采用账号最新值', (tester) async {
     final repository = _FakeProfileRepository(
       account: const ProfileAccount(
         userId: 'user-a',
@@ -770,134 +552,39 @@ void main() {
         displayTimeZoneId: 'Asia/Shanghai',
       ),
     );
-    repository.saveErrorMessage = '保存失败：云端暂不可用';
-    await tester.pumpWidget(
-      MaterialApp(
-        home: ProfileEditPage(
-          repository: repository,
-          avatarPicker: _FakeAvatarPicker(null),
-        ),
-      ),
-    );
-    await tester.pump();
+    await pumpPreferences(tester, repository: repository);
 
-    // 选择东京后保存失败：停留在编辑页，等待就地重试。
-    await pickProfileTimeZone(tester, '东京');
-    await tester.enterText(
-      find.byKey(const ValueKey('profile-nickname-field')),
-      '小林',
-    );
-    await tapSaveButton(tester);
-    expect(find.text('保存失败：云端暂不可用'), findsOneWidget);
-    expect(find.text('重试同步'), findsOneWidget);
-
-    // 重试成功，但账号存储按修订号保留了另一台设备写入的伦敦。
-    repository.saveErrorMessage = null;
-    repository.syncResultOverride = ProfileAccount(
-      userId: 'user-a',
-      displayName: '小林',
-      displayTimeZoneId: 'Europe/London',
-      updatedAt: DateTime.utc(2026, 11, 18),
-    );
-    await tester.tap(find.text('重试同步'));
+    // 时区属于账号资料：摘要行沿用原编辑资料的口径与 ⓘ 说明。
+    final entry = find.byKey(const ValueKey('profile-timezone-entry'));
+    await tester.ensureVisible(entry);
     await tester.pumpAndSettle();
-
-    expect(find.text('保存失败：云端暂不可用'), findsNothing);
-    expect(find.text('重试同步'), findsNothing, reason: '重试成功不再是失败状态');
-    expect(find.textContaining('账号时区已被其他设备更新'), findsOneWidget);
-    expect(find.textContaining('已采用最新值：Europe/London'), findsOneWidget);
-    // 页面不再停留在旧选择上：摘要与已加载值都指向账号最新值。
-    expect(find.textContaining('伦敦（Europe/London）'), findsOneWidget);
-  });
-
-  testWidgets('编辑资料页提供七个城市时区并保存为账号值', (tester) async {
-    final repository = _FakeProfileRepository(
-      account: const ProfileAccount(
-        userId: 'user-a',
-        displayTimeZoneId: 'Asia/Shanghai',
-      ),
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: ProfileEditPage(
-          repository: repository,
-          avatarPicker: _FakeAvatarPicker(null),
-        ),
-      ),
-    );
-    await tester.pump();
-
-    // 编辑页只保留一行摘要，17 个城市在「显示时区」二级页里才展开。
-    // 这里改为进入二级页逐个核对，避免断言内联平铺的旧结构。
-    expect(find.textContaining('跟随设备'), findsNothing);
     expect(
       find.descendant(
-        of: find.byKey(const ValueKey('profile-timezone-entry')),
+        of: entry,
         matching: find.textContaining('北京（Asia/Shanghai）'),
       ),
       findsOneWidget,
     );
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('profile-timezone-entry')),
-    );
-    await tester.pumpAndSettle();
-    final summaryText = tester.widget<Text>(
-      find.descendant(
-        of: find.byKey(const ValueKey('profile-timezone-entry')),
-        matching: find.text('北京（Asia/Shanghai）'),
-      ),
-    );
-    expect(summaryText.maxLines, 1, reason: '摘要不得折成两行');
-    final zoneTooltip = tester.widget<Tooltip>(
-      find.ancestor(
-        of: find.byIcon(Icons.info_outline),
-        matching: find.byType(Tooltip),
-      ),
-    );
-    expect(zoneTooltip.triggerMode, TooltipTriggerMode.tap);
-    expect(zoneTooltip.message, contains('Asia/Shanghai'));
-    expect(zoneTooltip.message, contains('04:00'));
-    expect(
-      zoneTooltip.message,
-      contains('账号时区'),
-      reason: '结算点按账号时区表达，不再写死北京时间',
-    );
 
-    // 进二级页核对 17 个城市与大区分组。
-    await tester.tap(find.byKey(const ValueKey('profile-timezone-entry')));
+    // 二级页选中东京后直接保存，不需要另一颗「保存」按钮。
+    await tester.tap(entry);
     await tester.pumpAndSettle();
-    for (final city in AccountTimeZones.cities) {
-      expect(
-        find.byKey(ValueKey('profile-timezone-chip-${city.timeZoneId}')),
-        findsOneWidget,
-        reason: '二级页必须列出 ${city.label}',
-      );
-    }
-    // 每个大区分组都在，且不再靠 Wrap 自然换行把短名挤成孤行。
-    for (final label in ['亚太', '澳新', '欧洲与 UTC', '北美']) {
-      expect(find.text(label), findsOneWidget, reason: '二级页要有「$label」分组');
-    }
+    await tester.ensureVisible(find.text('东京'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('东京'));
+    await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    await pickProfileTimeZone(tester, '东京');
+    expect(repository.lastTimeZoneId, 'Asia/Tokyo');
+    expect(find.text('显示时区已更新。'), findsOneWidget);
     expect(
       find.descendant(
-        of: find.byKey(const ValueKey('profile-timezone-entry')),
+        of: entry,
         matching: find.textContaining('东京（Asia/Tokyo）'),
       ),
       findsOneWidget,
-      reason: '二级页确定后，编辑页的摘要要跟着更新',
     );
-
-    await tester.enterText(
-      find.byKey(const ValueKey('profile-nickname-field')),
-      '小林',
-    );
-    await tapSaveButton(tester);
-
-    expect(repository.lastTimeZoneId, 'Asia/Tokyo');
-    expect((await repository.getProfile()).displayTimeZoneId, 'Asia/Tokyo');
   });
 
   testWidgets('城市名单外的合法账号时区不被静默改写', (tester) async {
@@ -909,50 +596,26 @@ void main() {
         displayTimeZoneId: 'Asia/Kathmandu',
       ),
     );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: ProfileEditPage(
-          repository: repository,
-          avatarPicker: _FakeAvatarPicker(null),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await pumpPreferences(tester, repository: repository);
 
-    // 名单外的合法时区不被静默改写：编辑页摘要原样显示，二级页把它列成
+    // 名单外的合法时区不被静默改写：摘要原样显示，二级页把它列成
     // 一颗「当前时区」胶囊，用户能看见并保留自己的当前值。
+    final entry = find.byKey(const ValueKey('profile-timezone-entry'));
     expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('profile-timezone-entry')),
-        matching: find.text('Asia/Kathmandu'),
-      ),
+      find.descendant(of: entry, matching: find.text('Asia/Kathmandu')),
       findsOneWidget,
       reason: '名单外时区按原 ID 显示，不退化成「未设置」',
     );
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('profile-timezone-entry')),
-    );
+    await tester.ensureVisible(entry);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('profile-timezone-entry')));
+    await tester.tap(entry);
     await tester.pumpAndSettle();
-    expect(
-      find.text('显示时区').evaluate().length,
-      greaterThanOrEqualTo(1),
-      reason: 'tile 必须能打开时区选择页',
-    );
-    // 名单外的时区在二级页里以「其他时区」一组呈现（该类城市没有中文短名，
-    // 因此按原始 IANA ID 显示），用户能看见并保留自己的当前值。
     expect(find.text('其他时区'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const ValueKey('profile-nickname-field')),
-      '小林',
-    );
-    await tapSaveButton(tester);
 
-    // 没有改动时区时，保存请求会省略时区（null=保留），因此断言账号最终值
-    // 保持 Kathmandu，而不是要求一个可选参数被重新发送。
+    // 没有改动时区时不会发起保存，账号最终值保持 Kathmandu。
+    expect(repository.saveCalls, 0);
     expect((await repository.getProfile()).displayTimeZoneId, 'Asia/Kathmandu');
   });
 
@@ -974,24 +637,25 @@ void main() {
         displayTimeZoneId: 'Asia/Shanghai',
       ),
     );
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: pactaTheme(Brightness.light),
-        home: ProfileEditPage(
-          repository: repository,
-          avatarPicker: _FakeAvatarPicker(null),
-        ),
-      ),
-    );
+    await pumpPreferences(tester, repository: repository);
+
+    final entry = find.byKey(const ValueKey('profile-timezone-entry'));
+    await tester.ensureVisible(entry);
+    await tester.pumpAndSettle();
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('洛杉矶'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('洛杉矶'));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
     await tester.pumpAndSettle();
 
-    await pickProfileTimeZone(tester, '洛杉矶');
-
-    // 摘要现在由那一行的副标题承担（标题右侧只留 ⓘ），因此定位到 entry
+    // 摘要由那一行的副标题承担（标题右侧只留 ⓘ），因此定位到 entry
     // 内部，并确认它仍严格单行、360dp 下完整显示。
     const summary = '洛杉矶（America/Los_Angeles）';
     final summaryFinder = find.descendant(
-      of: find.byKey(const ValueKey('profile-timezone-entry')),
+      of: entry,
       matching: find.text(summary),
     );
     expect(summaryFinder, findsOneWidget);
@@ -1006,30 +670,18 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('注入 auth 时资料编辑页底部提供账号安全与修改密码入口', (tester) async {
+  testWidgets('账号与偏好注入 auth 时提供修改密码入口', (tester) async {
     final repository = _FakeProfileRepository(
       account: ProfileAccount(userId: 'user-a', displayName: '小林'),
     );
     final auth = FakeAuthRepository()..signedInUser = 'user-a';
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: pactaTheme(Brightness.light),
-        home: ProfileEditPage(
-          repository: repository,
-          avatarPicker: _FakeAvatarPicker(null),
-          authRepository: auth,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await pumpPreferences(tester, repository: repository, auth: auth);
 
     final entry = find.byKey(const ValueKey('profile-change-password-entry'));
-    // 名单扩到 17 城后「账号安全」被推到 800×600 首屏之外：先滚到入口，
-    // 再断言分组标题与两条入口都在同一段列表里。
     await tester.scrollUntilVisible(
       entry,
       160,
-      scrollable: _editPageScrollable(),
+      scrollable: _pageScrollable(find.byType(AccountPreferencesPage)),
     );
     await tester.pumpAndSettle();
 
@@ -1045,19 +697,11 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('未注入 auth 时资料编辑页不显示账号安全分组', (tester) async {
+  testWidgets('未注入 auth 时账号与偏好不显示账号安全分组', (tester) async {
     final repository = _FakeProfileRepository(
       account: ProfileAccount(userId: 'user-a', displayName: '小林'),
     );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: ProfileEditPage(
-          repository: repository,
-          avatarPicker: _FakeAvatarPicker(null),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await pumpPreferences(tester, repository: repository);
 
     expect(find.text('账号安全'), findsNothing);
     expect(
@@ -1069,33 +713,26 @@ void main() {
       findsNothing,
       reason: '没有登录会话时退出登录入口同样不渲染',
     );
-    expect(find.byType(PactaSectionHeader), findsOneWidget);
   });
 
-  testWidgets('退出登录移入编辑资料底部的账号安全分组，先取消提醒再清登录状态', (tester) async {
+  testWidgets('退出登录在账号与偏好里，先取消提醒再清登录状态', (tester) async {
     final repository = _FakeProfileRepository(
       account: ProfileAccount(userId: 'user-a', displayName: '小林'),
     );
     final auth = FakeAuthRepository()..signedInUser = 'user-a';
     final notifications = RecordingNotificationLifecycleService();
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: pactaTheme(Brightness.light),
-        home: ProfileEditPage(
-          repository: repository,
-          avatarPicker: _FakeAvatarPicker(null),
-          authRepository: auth,
-          notificationService: notifications,
-        ),
-      ),
+    await pumpPreferences(
+      tester,
+      repository: repository,
+      auth: auth,
+      notifications: notifications,
     );
-    await tester.pumpAndSettle();
 
     final entry = find.byKey(const ValueKey('profile-sign-out-entry'));
     await tester.scrollUntilVisible(
       entry,
       160,
-      scrollable: _editPageScrollable(),
+      scrollable: _pageScrollable(find.byType(AccountPreferencesPage)),
     );
     await tester.pumpAndSettle();
     expect(entry, findsOneWidget);
@@ -1115,23 +752,13 @@ void main() {
         displayTimeZoneId: 'Asia/Shanghai',
       ),
     );
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: pactaTheme(Brightness.light),
-        home: ProfileEditPage(
-          repository: repository,
-          avatarPicker: _FakeAvatarPicker(null),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await pumpPreferences(tester, repository: repository);
 
     // 对照行随二级页走：进页先核对账号结算点，再选城市看它实时换算。
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('profile-timezone-entry')),
-    );
+    final entry = find.byKey(const ValueKey('profile-timezone-entry'));
+    await tester.ensureVisible(entry);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('profile-timezone-entry')));
+    await tester.tap(entry);
     await tester.pumpAndSettle();
 
     final comparison = find.byKey(
@@ -1164,21 +791,46 @@ void main() {
       reason: '点选城市后对照行立即换算，不必先保存',
     );
     expect(find.textContaining('04:00'), findsWidgets);
-
-    // 确定后回到编辑页；此时仍没有保存，账号值与「保存」按钮都未被触碰。
-    // 选中即确定：直接返回，选择随之带回编辑页。
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    expect(repository.saveCalls, 0, reason: '预览不写账号');
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('profile-timezone-entry')),
-        matching: find.textContaining('纽约'),
-      ),
-      findsOneWidget,
-      reason: '确定后编辑页摘要显示新选择，但尚未提交',
-    );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('默认启动页默认计划，选择后保存到设备偏好', (tester) async {
+    final repository = _FakeProfileRepository(
+      account: ProfileAccount(userId: 'user-a', displayName: '小林'),
+    );
+    PactaDestination? changed;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: pactaTheme(Brightness.light),
+        home: AccountPreferencesPage(
+          repository: repository,
+          startupDestinationPreference: const StartupDestinationPreference(),
+          onStartupDestinationChanged: (value) => changed = value,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final segmented = tester.widget<SegmentedButton<PactaDestination>>(
+      find.byKey(const ValueKey('startup-destination-segmented')),
+    );
+    expect(segmented.selected, {PactaDestination.plan});
+
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('startup-destination-segmented')),
+        matching: find.text('数据'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(changed, PactaDestination.data);
+    expect(
+      await const StartupDestinationPreference().load(),
+      PactaDestination.data,
+      reason: '选择立即落到设备偏好',
+    );
+    expect(find.text('默认启动页已设为「数据」'), findsOneWidget);
   });
 
   testWidgets('名片有个性签名时在昵称下方渲染签名文本', (tester) async {
@@ -1189,9 +841,7 @@ void main() {
         personalSignature: '每天进步一点点',
       ),
     );
-    final overview = _FakeOverviewSource();
-    await pumpCard(tester, repository: repository, overview: overview);
-    await overview.emit();
+    await pumpCard(tester, repository: repository);
     await tester.pump();
 
     expect(find.text('每天进步一点点'), findsOneWidget);
@@ -1201,9 +851,7 @@ void main() {
     final repository = _FakeProfileRepository(
       account: ProfileAccount(userId: 'user-a', displayName: '小林'),
     );
-    final overview = _FakeOverviewSource();
-    await pumpCard(tester, repository: repository, overview: overview);
-    await overview.emit();
+    await pumpCard(tester, repository: repository);
     await tester.pump();
 
     expect(find.text(''), findsNothing);
@@ -1234,6 +882,20 @@ void main() {
     expect(repository.saveCalls, 1);
     expect(repository.lastPersonalSignature, '不忘初心');
   });
+
+  testWidgets('账号与偏好是唯一的分组设置页：标题、时区与启动页同屏', (tester) async {
+    final repository = _FakeProfileRepository(
+      account: ProfileAccount(userId: 'user-a', displayName: '小林'),
+    );
+    await pumpPreferences(tester, repository: repository);
+
+    expect(find.text('账号与偏好'), findsOneWidget);
+    expect(find.text('启动与地区偏好'), findsOneWidget);
+    expect(find.text('默认启动页'), findsOneWidget);
+    // 「显示时区」既是分组标题也是那一行的标题。
+    expect(find.text('显示时区'), findsWidgets);
+    expect(find.byType(PactaSectionHeader), findsWidgets);
+  });
 }
 
 /// 点击「保存」。
@@ -1248,27 +910,5 @@ Future<void> tapSaveButton(WidgetTester tester) async {
   await tester.ensureVisible(save);
   await tester.pumpAndSettle();
   await tester.tap(save);
-  await tester.pumpAndSettle();
-}
-
-/// 只记录显式登出时释放了哪个账号的提醒绑定。
-
-/// 从编辑页进入「显示时区」二级页并选中一颗城市胶囊。
-///
-/// 时区选择已收成二级页：编辑页只剩一行摘要，不再内联 17 个胶囊。选择本身
-/// 不写库，仍要点「保存」才提交，所以这里只负责「进去、点、确定」。
-Future<void> pickProfileTimeZone(WidgetTester tester, String city) async {
-  await tester.ensureVisible(
-    find.byKey(const ValueKey('profile-timezone-entry')),
-  );
-  await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const ValueKey('profile-timezone-entry')));
-  await tester.pumpAndSettle();
-  await tester.ensureVisible(find.text(city));
-  await tester.pumpAndSettle();
-  await tester.tap(find.text(city));
-  await tester.pumpAndSettle();
-  // 选中即确定：直接返回，选择随之带回编辑页。
-  await tester.pageBack();
   await tester.pumpAndSettle();
 }

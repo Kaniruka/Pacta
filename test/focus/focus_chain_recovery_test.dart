@@ -9,6 +9,7 @@ import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
 
 import '../support/fake_auth_repository.dart';
+import '../support/plan_navigation.dart';
 
 const _rule = '允许短暂起身接水';
 const _historyEntry = ValueKey('focus-history-entry');
@@ -352,8 +353,18 @@ void main() {
 }
 
 Future<void> _openDestination(WidgetTester tester, String label) async {
+  // 专注链是践行内部的视图：先落到践行，再点内部切换器，不依赖底栏布局。
+  if (label == '专注链') {
+    await tester.tap(
+      find.descendant(of: destinationHost(), matching: find.text('践行')),
+    );
+    await _boundedSettle(tester);
+    await tester.tap(find.byKey(const ValueKey('practice-switcher-focus')));
+    await _boundedSettle(tester);
+    return;
+  }
   await tester.tap(
-    find.descendant(of: find.byType(NavigationBar), matching: find.text(label)),
+    find.descendant(of: destinationHost(), matching: find.text(label)),
   );
   await _boundedSettle(tester);
 }

@@ -10,6 +10,7 @@ import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
 
 import '../support/fake_auth_repository.dart';
+import '../support/plan_navigation.dart';
 
 void main() {
   testWidgets('专注主页不预览任务，二级页筛选并保留取消设置后的筛选', (tester) async {
@@ -60,13 +61,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text('专注链'),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await openDestination(tester, '专注链');
     expect(find.text('普通任务'), findsNothing);
     expect(find.text('精锐任务'), findsNothing);
     expect(find.text('可选任务 3 个'), findsOneWidget);
@@ -264,13 +259,7 @@ void main() {
       const TaskDraft(title: '入口任务', classification: TaskClassification.both),
     );
     await h.show(tester);
-    await tester.tap(
-      find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text('计划'),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await openDestination(tester, '计划');
     await tester.tap(find.byTooltip('开始专注'));
     await tester.pumpAndSettle();
     expect(find.text('普通链'), findsOneWidget);
@@ -282,13 +271,7 @@ void main() {
     await tester.pumpAndSettle();
     await h.focus.abandonSession(sessionId: session.id, failureReason: '测试结束');
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text('专注链'),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await openDestination(tester, '专注链');
     await tester.tap(find.text('选择任务'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('入口任务'));
@@ -445,12 +428,6 @@ class _Harness {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text('专注链'),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await openDestination(tester, '专注链');
   }
 }

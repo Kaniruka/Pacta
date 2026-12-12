@@ -12,6 +12,7 @@ import 'package:pacta/src/ui/pacta_check_circle.dart';
 import 'package:pacta/src/ui/pacta_page_header.dart';
 
 import 'support/fake_auth_repository.dart';
+import 'support/plan_navigation.dart';
 
 void main() {
   testWidgets('未登录用户看到登录入口而不是伪造业务数据', (tester) async {
@@ -23,20 +24,24 @@ void main() {
     expect(find.text('示例任务'), findsNothing);
   });
 
-  testWidgets('登录后默认进入看板并可访问五个目的地', (tester) async {
+  testWidgets('登录后默认进入计划并可访问四个目的地', (tester) async {
     final repository = FakeAuthRepository()..signedInUser = 'user@example.com';
     await tester.pumpWidget(PactaApp(authRepository: repository));
     await tester.pumpAndSettle();
 
-    expect(find.text('看板'), findsWidgets);
-    // 页头标题与底部导航同名：只认页头里的那一处。
+    // 默认启动页是计划：页头标题与底栏同名，只认页头里的那一处。
     expect(
       find.descendant(
         of: find.byType(PactaPageHeader),
-        matching: find.text('看板'),
+        matching: find.text('计划'),
       ),
       findsOneWidget,
     );
+    expect(find.text('目标与任务'), findsOneWidget);
+
+    // 数据承接原看板的只读分析面。
+    await tester.tap(find.text('数据'));
+    await tester.pumpAndSettle();
     expect(find.text('专注与国策'), findsOneWidget);
     // 没有置顶目标时整套「置顶目标」区块与空卡片都不渲染；
     // 零安排的日期详情只保留计数标题，不再渲染旧的空态句。
@@ -56,16 +61,11 @@ void main() {
       reason: '无置顶目标时融合卡直接位于页头下方',
     );
 
-    await tester.tap(find.text('计划'));
-    await tester.pumpAndSettle();
-    expect(find.text('目标与任务'), findsOneWidget);
-    expect(find.text('新建目标'), findsOneWidget);
-
-    await tester.tap(find.text('国策树'));
+    await tester.tap(find.text('践行'));
     await tester.pumpAndSettle();
     expect(find.text('先在卡片库创建国策卡，再回到这里选择顶层或父节点。'), findsOneWidget);
 
-    await tester.tap(find.text('专注链'));
+    await tester.tap(find.byKey(const ValueKey('practice-switcher-focus')));
     await tester.pumpAndSettle();
     expect(find.text('可选任务 0 个'), findsOneWidget);
 
@@ -87,7 +87,7 @@ void main() {
       PactaApp(authRepository: auth, taskRepositoryFactory: (_) => repository),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('计划'));
+    await openPlan(tester);
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('新建目标'));
@@ -147,7 +147,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('计划'));
+    await openPlan(tester);
     await tester.pumpAndSettle();
     // 删除目标移入长按操作面板；点按标题仍只负责展开/折叠。
     await tester.longPress(find.text('可删除目标'));
@@ -169,7 +169,7 @@ void main() {
       isTrue,
     );
 
-    await tester.tap(find.text('专注链').last);
+    await openDestination(tester, '专注链');
     await tester.pumpAndSettle();
     expect(find.text('可选任务 0 个'), findsOneWidget);
     expect(find.text('保留名称的专注（已删除）'), findsOneWidget);
@@ -206,7 +206,7 @@ void main() {
       PactaApp(authRepository: auth, taskRepositoryFactory: (_) => repository),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('计划'));
+    await openPlan(tester);
     await tester.pumpAndSettle();
 
     String twoDigits(int number) => number.toString().padLeft(2, '0');

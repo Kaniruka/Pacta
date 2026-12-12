@@ -8,6 +8,7 @@ import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
 
 import '../support/fake_auth_repository.dart';
+import '../support/plan_navigation.dart';
 import '../support/test_database.dart';
 
 /// 专注默认模式、预约交接与到期/后台/提前完成结算回归。
@@ -451,11 +452,17 @@ class _Harness {
   }
 
   Future<void> openTab(WidgetTester tester, String label) async {
+    if (label == '专注链') {
+      await tester.tap(
+        find.descendant(of: destinationHost(), matching: find.text('践行')),
+      );
+      await _boundedSettle(tester);
+      await tester.tap(find.byKey(const ValueKey('practice-switcher-focus')));
+      await _boundedSettle(tester);
+      return;
+    }
     await tester.tap(
-      find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text(label),
-      ),
+      find.descendant(of: destinationHost(), matching: find.text(label)),
     );
     await _boundedSettle(tester);
   }

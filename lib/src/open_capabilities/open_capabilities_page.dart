@@ -2,8 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../focus/focus_repository.dart';
 import '../personal_memory/personal_memory_page.dart';
 import '../personal_memory/personal_memory_repository.dart';
+import '../sync/cloud_auto_upload.dart';
+import '../sync/cloud_snapshot_repository.dart';
+import '../sync/cloud_sync_flow.dart';
+import '../sync/cloud_version_check.dart';
 import '../theme/pacta_fonts.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
@@ -15,6 +20,7 @@ import '../ui/pacta_disclosure_section.dart';
 import '../ui/pacta_error_text.dart';
 import '../ui/pacta_grouped_list.dart';
 import '../ui/pacta_popup_menu_button.dart';
+import '../ui/pacta_refresh_shortcuts.dart';
 import 'open_capabilities_access.dart';
 import 'open_capabilities_client_icons.dart';
 import 'open_capabilities_connection_sheet.dart';
@@ -34,14 +40,22 @@ class NationalFocusAiAnalysisEntry extends StatelessWidget {
     super.key,
     required this.mcpUrl,
     required this.repository,
-    this.onOpenSync,
+    this.cloudSyncRepository,
+    this.cloudSyncVersionCheck,
+    this.cloudSyncAutoUpload,
+    this.cloudSyncFocusRepository,
+    this.cloudSyncOnDownloaded,
     this.accountTimeZoneIdLoader,
     this.personalMemoryRepository,
   });
 
   final String? mcpUrl;
   final NationalFocusAiGrantRepository? repository;
-  final VoidCallback? onOpenSync;
+  final CloudSnapshotRepository? cloudSyncRepository;
+  final CloudVersionCheck? cloudSyncVersionCheck;
+  final CloudAutoUploadCoordinator? cloudSyncAutoUpload;
+  final FocusRepository? cloudSyncFocusRepository;
+  final Future<void> Function()? cloudSyncOnDownloaded;
   final Future<String?> Function()? accountTimeZoneIdLoader;
   final PersonalMemoryRepository? personalMemoryRepository;
 
@@ -58,7 +72,11 @@ class NationalFocusAiAnalysisEntry extends StatelessWidget {
             builder: (_) => NationalFocusAiAnalysisPage(
               mcpUrl: mcpUrl,
               repository: repository,
-              onOpenSync: onOpenSync,
+              cloudSyncRepository: cloudSyncRepository,
+              cloudSyncVersionCheck: cloudSyncVersionCheck,
+              cloudSyncAutoUpload: cloudSyncAutoUpload,
+              cloudSyncFocusRepository: cloudSyncFocusRepository,
+              cloudSyncOnDownloaded: cloudSyncOnDownloaded,
               accountTimeZoneIdLoader: accountTimeZoneIdLoader,
               personalMemoryRepository: personalMemoryRepository,
             ),
@@ -74,14 +92,25 @@ class NationalFocusAiAnalysisPage extends StatefulWidget {
     super.key,
     required this.mcpUrl,
     required this.repository,
-    this.onOpenSync,
+    this.cloudSyncRepository,
+    this.cloudSyncVersionCheck,
+    this.cloudSyncAutoUpload,
+    this.cloudSyncFocusRepository,
+    this.cloudSyncOnDownloaded,
     this.accountTimeZoneIdLoader,
     this.personalMemoryRepository,
   });
 
   final String? mcpUrl;
   final NationalFocusAiGrantRepository? repository;
-  final VoidCallback? onOpenSync;
+
+  /// 「数据同步」直接打开云同步操作面板所需的依赖；为空时该入口不出现。
+  final CloudSnapshotRepository? cloudSyncRepository;
+  final CloudVersionCheck? cloudSyncVersionCheck;
+  final CloudAutoUploadCoordinator? cloudSyncAutoUpload;
+  final FocusRepository? cloudSyncFocusRepository;
+  final Future<void> Function()? cloudSyncOnDownloaded;
+
   final Future<String?> Function()? accountTimeZoneIdLoader;
   final PersonalMemoryRepository? personalMemoryRepository;
 
@@ -103,6 +132,9 @@ class _NationalFocusAiAnalysisPageState
   String? _displayTimeZoneId;
   final Set<String> _expandedAuditLogIds = <String>{};
 
+  /// 页面持有的同步编排：点「数据同步」直接弹出同一个操作面板。
+  CloudSyncFlow? _syncFlow;
+
   @override
   void initState() {
     super.initState();
@@ -111,6 +143,40 @@ class _NationalFocusAiAnalysisPageState
   }
 
   void updateState(void Function() mutate) => setState(mutate);
+
+  @override
+  void dispose() {
+    _syncFlow?.dispose();
+    super.dispose();
+  }
+
+  CloudSyncFlow? _ensureSyncFlow() {
+    final repository = widget.cloudSyncRepository;
+    if (repository == null) return null;
+    final existing = _syncFlow;
+    if (existing != null) return existing;
+    final flow = CloudSyncFlow(
+      repository: repository,
+      versionCheck: widget.cloudSyncVersionCheck,
+      autoUpload: widget.cloudSyncAutoUpload,
+      focusRepository: widget.cloudSyncFocusRepository,
+      onDownloaded: widget.cloudSyncOnDownloaded ?? () async {},
+      accountTimeZoneIdLoader: widget.accountTimeZoneIdLoader,
+    );
+    flow.addListener(_syncFlowChanged);
+    _syncFlow = flow;
+    return flow;
+  }
+
+  void _syncFlowChanged() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _openCloudSync() async {
+    final flow = _ensureSyncFlow();
+    if (flow == null) return;
+    await flow.open(context);
+  }
 
   @override
   Widget build(BuildContext context) => buildAnalysis(context);

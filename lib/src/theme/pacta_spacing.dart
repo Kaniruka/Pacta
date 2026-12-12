@@ -30,6 +30,12 @@ abstract final class PactaSpacing {
   /// 卡片圆角：页面级卡片统一用一个值，避免每处各写一遍。
   static const double cardRadius = 20;
 
+  /// 移动端悬浮胶囊底栏占用的底部留白（胶囊 62 + 距底 14 + 安全区）。
+  ///
+  /// 可滚动页面用它给列表补 `padding.bottom`，让最后一行能滚到胶囊上方；
+  /// 全幅画布（国策树）铺到胶囊下面，不补这一档。
+  static const double floatingNavInset = 88;
+
   /// 弹出菜单项圆角：外层容器保持 20dp，菜单项在内缘留 4dp 后取 12dp。
   static const double menuItemRadius = 12;
 

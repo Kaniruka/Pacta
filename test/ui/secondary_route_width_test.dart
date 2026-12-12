@@ -8,11 +8,14 @@ import 'package:pacta/src/focus/focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_library_page.dart';
 import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
+import 'package:pacta/src/sync/cloud_snapshot_repository.dart';
+import 'package:pacta/src/sync/cloud_sync_operations_modal.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
 
 import '../support/fake_auth_repository.dart';
+import '../support/plan_navigation.dart';
 
 /// Phase 5 Wave 4b：最后四个推入式二级页在 1280x800 桌面上必须居中且正文
 /// 不超过 800dp。此前《专注历史》横向撑满 1248dp（桌面基线截图实证）。
@@ -108,7 +111,8 @@ void main() {
       ),
     );
     await settle(tester);
-    await tester.tap(find.text('专注链'));
+    // 专注链现在是践行目的地里的二级视图：先落践行，再点内部分段。
+    await openDestination(tester, '专注链');
     await settle(tester);
     await tester.tap(find.byKey(const ValueKey('focus-history-entry')));
     await settle(tester);
@@ -239,21 +243,35 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('手动同步 1280x800：正文居中且不超过 800dp', (tester) async {
+  testWidgets('云端同步弹层 1280x800：正文居中且不超过 800dp', (tester) async {
     useDesktopView(tester);
+    final database = PactaDatabase(NativeDatabase.memory());
+    addTearDown(database.close);
+    final repository = CloudSnapshotRepository(
+      database: database,
+      remote: InMemoryCloudSnapshotRemote(),
+      userId: _user,
+      deviceName: 'test',
+    );
     await tester.pumpWidget(
-      ProviderScope(
-        child: MaterialApp(
-          theme: pactaTheme(Brightness.light),
-          home: Consumer(
-            builder: (context, ref, _) => Scaffold(
-              body: Center(
-                child: Builder(
-                  builder: (innerContext) => FilledButton(
-                    onPressed: () => openAiManualSync(innerContext, ref),
-                    child: const Text('打开手动同步'),
+      MaterialApp(
+        theme: pactaTheme(Brightness.light),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: FilledButton(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => CloudSyncOperationsModal(
+                    sheet: false,
+                    repository: repository,
+                    versionCheck: null,
+                    autoUpload: null,
+                    resultError: null,
+                    onOpenHistory: () async {},
                   ),
                 ),
+                child: const Text('打开云端同步'),
               ),
             ),
           ),
@@ -261,15 +279,25 @@ void main() {
       ),
     );
     await settle(tester);
-    await tester.tap(find.text('打开手动同步'));
+    await tester.tap(find.text('打开云端同步'));
     await settle(tester);
 
-    expect(find.text('手动同步'), findsOneWidget);
-    expectCenteredBody(tester, find.byType(ListView), '手动同步正文按 800dp 居中');
+    expect(find.text('云端与本机'), findsOneWidget);
+    // AlertDialog 自身铺满全屏，可见面板是内部第一层 Material。
+    expectCenteredBody(
+      tester,
+      find
+          .descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(Material),
+          )
+          .first,
+      '云端同步弹层按 800dp 居中',
+    );
     expect(tester.takeException(), isNull);
-    await tester.pageBack();
+    await tester.tap(find.text('关闭'));
     await settle(tester);
-    expect(find.text('打开手动同步'), findsOneWidget);
+    expect(find.text('打开云端同步'), findsOneWidget);
     await unmount(tester);
   });
 }
