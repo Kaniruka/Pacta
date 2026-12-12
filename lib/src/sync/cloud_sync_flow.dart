@@ -13,6 +13,9 @@ import 'cloud_sync_transfer.dart';
 import 'cloud_sync_transfer_modal.dart';
 import 'cloud_version_check.dart';
 
+/// 未接入自更新门禁的宿主默认永远允许同步。
+bool _alwaysCanSync() => true;
+
 /// 一次云同步交互的编排：状态摘要、操作面板、覆盖确认与传输弹层。
 ///
 /// 表面组件（我的页设置行、常驻同步卡片）只负责画外观；「点开之后发生
@@ -27,6 +30,7 @@ class CloudSyncFlow extends ChangeNotifier {
     this.accountTimeZoneIdLoader,
     DateTime Function()? now,
     this.automaticPrompts = false,
+    this.canSync = _alwaysCanSync,
   }) : _now = now ?? DateTime.now,
        _onDownloaded = onDownloaded,
        controller = CloudSyncController(
@@ -47,6 +51,9 @@ class CloudSyncFlow extends ChangeNotifier {
 
   /// 发现云端新版本时是否自动弹出覆盖确认（常驻入口启用）。
   final bool automaticPrompts;
+
+  /// 同步前检查：强制更新锁定期返回 false，云端上传与下载一并冻结。
+  final bool Function() canSync;
 
   bool _busy = false;
   bool _disposed = false;
@@ -140,6 +147,10 @@ class CloudSyncFlow extends ChangeNotifier {
   Future<void> open(BuildContext context) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger != null) attachMessenger(messenger);
+    if (!canSync()) {
+      _announce('需要更新 Pacta 后才能继续同步。');
+      return;
+    }
     final transfer = controller.activeTransfer;
     if (transfer != null && transfer.running && !transfer.foregrounded) {
       await _presentTransferModal(context, transfer);
@@ -199,7 +210,7 @@ class CloudSyncFlow extends ChangeNotifier {
   }
 
   Future<void> _maybeAutomatic() async {
-    if (_busy || backgroundRunning) return;
+    if (_busy || backgroundRunning || !canSync()) return;
     final offer = await controller.evaluateAutomatic();
     if (_disposed || offer == null) return;
     if (offer.deferred) {

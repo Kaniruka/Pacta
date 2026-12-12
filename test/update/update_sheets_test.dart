@@ -1,0 +1,261 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pacta/main.dart';
+import 'package:pacta/src/profile/about_pacta_page.dart';
+import 'package:pacta/src/update/app_version.dart';
+import 'package:pacta/src/update/compatibility_policy.dart';
+import 'package:pacta/src/update/update_controller.dart';
+import 'package:pacta/src/update/update_download_service.dart';
+import 'package:pacta/src/update/update_forced_overlay.dart';
+import 'package:pacta/src/update/update_http_client.dart';
+import 'package:pacta/src/update/update_installer.dart';
+import 'package:pacta/src/update/update_mirror.dart';
+import 'package:pacta/src/update/update_sheets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _StaticHttp implements UpdateHttpClient {
+  _StaticHttp(this.body);
+
+  final String body;
+
+  @override
+  Future<UpdateHttpResponse> get(
+    Uri url, {
+    Map<String, String>? headers,
+  }) async => UpdateHttpResponse(statusCode: 200, body: body);
+}
+
+class _NoopFetcher implements IUpdateAssetFetcher {
+  @override
+  Future<ActiveDownload?> open(Uri url, {Map<String, String>? headers}) async =>
+      null;
+}
+
+Map<String, Object?> _release({
+  String tag = 'v0.7.0',
+  bool withManifest = true,
+}) => <String, Object?>{
+  'tag_name': tag,
+  'name': 'Pacta $tag',
+  'body': '真·更新说明：新增随手记与数据页。',
+  'draft': false,
+  'prerelease': true,
+  'html_url': 'https://github.com/Kaniruka/Pacta/releases/tag/$tag',
+  'assets': withManifest
+      ? <Object?>[
+          <String, Object?>{
+            'name': 'manifest.json',
+            'browser_download_url':
+                'https://github.com/Kaniruka/Pacta/releases/download/$tag/manifest.json',
+          },
+        ]
+      : const <Object?>[],
+};
+
+UpdateController _controller({
+  String version = '0.6.1+8',
+  bool withManifest = true,
+  UpdateHttpClient? http,
+}) => UpdateController(
+  currentVersion: version,
+  platformKey: 'android-arm64',
+  localSnapshotSchemaVersion: 7,
+  client: GitHubReleaseClient(
+    http:
+        http ??
+        _StaticHttp(
+          jsonEncode(<Object?>[_release(withManifest: withManifest)]),
+        ),
+  ),
+  installer: const UnsupportedUpdateInstaller(),
+  downloader: UpdateDownloadService(
+    fetcher: _NoopFetcher(),
+    installer: const UnsupportedUpdateInstaller(),
+  ),
+);
+
+Future<void> _pumpHost(
+  WidgetTester tester,
+  Widget child, {
+  Size size = const Size(420, 900),
+}) async {
+  await tester.binding.setSurfaceSize(size);
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  await tester.pumpWidget(
+    MaterialApp(theme: pactaTheme(Brightness.light), home: child),
+  );
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+
+  testWidgets('升级前弹层展示更新说明，稍后关闭后同进程不再提示', (tester) async {
+    final controller = _controller();
+    await tester.runAsync(() => controller.check());
+    await _pumpHost(
+      tester,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () => showUpdatePromptSheet(context, controller),
+          child: const Text('打开'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('发现新版本 0.7.0'), findsOneWidget);
+    expect(find.textContaining('真·更新说明'), findsOneWidget);
+    expect(find.byKey(const ValueKey('update-later')), findsOneWidget);
+    expect(find.byKey(const ValueKey('update-ignore-version')), findsOneWidget);
+    expect(find.byKey(const ValueKey('update-download')), findsOneWidget);
+    // 面向用户文案不出现技术机制。
+    expect(find.textContaining('SHA-256'), findsNothing);
+    expect(find.textContaining('Changelog'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('update-later')));
+    await tester.pumpAndSettle();
+    expect(find.text('发现新版本 0.7.0'), findsNothing);
+    await tester.runAsync(() async {
+      expect(await controller.shouldPromptPreUpdate(), isFalse);
+    });
+  });
+
+  testWidgets('忽略此版本后重启同版本不再提示', (tester) async {
+    final first = _controller();
+    await tester.runAsync(() => first.check());
+    await tester.runAsync(() => first.ignorePreUpdate());
+
+    final restarted = _controller();
+    await tester.runAsync(() => restarted.check(manual: true));
+    await tester.runAsync(() async {
+      expect(await restarted.shouldPromptPreUpdate(), isFalse);
+    });
+  });
+
+  testWidgets('本次更新内容只在升级后首启显示一次', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'pacta.update.last_seen_version': '0.6.1+8',
+    });
+    final controller = _controller(version: '0.7.0+9');
+    await tester.runAsync(() => controller.evaluateWhatsNew());
+    expect(controller.whatsNewVisible, isTrue);
+
+    await _pumpHost(
+      tester,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () => showWhatsNewSheet(context, controller),
+          child: const Text('打开'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开'));
+    await tester.pumpAndSettle();
+    expect(find.text('本次更新内容'), findsOneWidget);
+    expect(find.text('Pacta 0.7.0'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('whats-new-dismiss')));
+    await tester.pumpAndSettle();
+    expect(find.text('本次更新内容'), findsNothing);
+    expect(controller.whatsNewVisible, isFalse);
+
+    final relaunch = _controller(version: '0.7.0+9');
+    await tester.runAsync(() => relaunch.evaluateWhatsNew());
+    expect(relaunch.whatsNewVisible, isFalse);
+  });
+
+  testWidgets('强制更新锁屏没有稍后/忽略，只保留升级动作', (tester) async {
+    final controller = _controller();
+    await tester.runAsync(() => controller.check());
+    controller.applyCloudPolicy(
+      const CompatibilityPolicy(
+        source: CompatibilitySource.cloud,
+        minAppVersion: AppVersion(0, 7, 0),
+        updateReason: '云端数据格式已升级，请更新后继续同步。',
+      ),
+    );
+    await _pumpHost(
+      tester,
+      ForcedUpdateOverlay(
+        controller: controller,
+        onOpenReleasePage: () async {},
+      ),
+    );
+
+    expect(find.text('需要更新后继续使用'), findsOneWidget);
+    expect(find.text('云端数据格式已升级，请更新后继续同步。'), findsOneWidget);
+    expect(find.textContaining('云端同步与新的记录已暂停'), findsOneWidget);
+    expect(find.byKey(const ValueKey('forced-download')), findsOneWidget);
+    expect(find.text('稍后'), findsNothing);
+    expect(find.text('忽略此版本'), findsNothing);
+  });
+
+  testWidgets('等待专注结束的提示是非打断横幅', (tester) async {
+    final controller = _controller();
+    controller.setFocusActive(true);
+    controller.applyCloudPolicy(
+      const CompatibilityPolicy(
+        source: CompatibilitySource.cloud,
+        minSnapshotSchemaVersion: 8,
+      ),
+    );
+    expect(controller.isForcedDeferred, isTrue);
+    await _pumpHost(tester, DeferredUpdateBanner(controller: controller));
+    expect(
+      find.byKey(const ValueKey('deferred-update-banner')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('当前专注或预约结束后'), findsOneWidget);
+  });
+
+  testWidgets('下载源弹层保存加速镜像', (tester) async {
+    final controller = _controller();
+    await _pumpHost(
+      tester,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () => showUpdateMirrorSheet(context, controller),
+          child: const Text('打开'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text(UpdateMirror.builtin.first.label));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+
+    await tester.runAsync(() async {
+      expect(await controller.readMirror(), UpdateMirror.builtin.first);
+    });
+  });
+
+  testWidgets('关于页常驻检查更新与更新日志，有新版时展示摘要', (tester) async {
+    final controller = _controller();
+    await tester.runAsync(() => controller.check());
+    await _pumpHost(
+      tester,
+      AboutPactaPage(updateController: controller),
+      size: const Size(420, 1600),
+    );
+
+    expect(find.text('检查更新'), findsOneWidget);
+    expect(find.text('更新日志'), findsOneWidget);
+    expect(find.text('下载源'), findsOneWidget);
+    expect(find.text('有新版本 0.7.0'), findsOneWidget);
+    expect(find.textContaining('SHA-256'), findsNothing);
+    expect(find.textContaining('Changelog'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('about-check-update-entry')));
+    await tester.pumpAndSettle();
+    expect(find.text('发现新版本 0.7.0'), findsOneWidget);
+  });
+}

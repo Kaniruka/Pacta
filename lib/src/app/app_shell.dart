@@ -28,6 +28,9 @@ import '../schedules/schedule_models.dart';
 import '../sync/cloud_auto_upload.dart';
 import '../theme/pacta_spacing.dart';
 import '../time/account_time_zone.dart';
+import '../update/update_controller.dart';
+import '../update/update_forced_overlay.dart';
+import '../update/update_sheets.dart';
 import 'app_providers.dart';
 import 'pacta_destinations.dart';
 import 'pacta_floating_nav_bar.dart';
@@ -35,6 +38,7 @@ import 'pacta_startup_alerts.dart';
 
 part 'app_shell_destinations_part.dart';
 part 'app_shell_notifications_part.dart';
+part 'app_shell_update_part.dart';
 
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key});
@@ -68,6 +72,7 @@ class _AppShellState extends ConsumerState<AppShell>
   late final StreamSubscription<List<ConnectivityResult>>
   _connectivitySubscription;
   late final StreamSubscription<String> _notificationOpenSubscription;
+  StreamSubscription<void>? _updateReadySubscription;
   late final StreamSubscription<ScheduleReminderRequest>
   _scheduleOpenSubscription;
   late final ScheduleReminderSync _scheduleReminderSync;
@@ -76,6 +81,14 @@ class _AppShellState extends ConsumerState<AppShell>
   late StreamSubscription<List<NationalFocusCard>>
   _nationalFocusReminderSubscription;
   late final NationalFocusCheckpointScheduler _nationalFocusCheckpointScheduler;
+
+  /// 自更新编排器；未注入时整条更新流程静默跳过。
+  UpdateController? _updateController;
+  bool _updatePromptShown = false;
+  bool _whatsNewShown = false;
+  bool _forcedDialogOpen = false;
+  bool _updateUiScheduled = false;
+  String _lastUpdateSignature = '';
 
   @override
   void initState() {
@@ -105,6 +118,9 @@ class _AppShellState extends ConsumerState<AppShell>
           _focusNotificationService.takePendingOpenRequest();
           unawaited(_openFocusFlow(payload));
         });
+    // 点击「下载完成」通知：Windows 走系统通知激活，直接安装已校验的更新。
+    _updateReadySubscription = _focusNotificationService.updateReadyRequests
+        .listen((_) => unawaited(_installReadyUpdate()));
     _scheduleReminderSync = ScheduleReminderSync(
       notificationService: _focusNotificationService,
       accountTimeZoneId: () =>
@@ -126,6 +142,9 @@ class _AppShellState extends ConsumerState<AppShell>
           },
         );
     unawaited(_resolveStartupDestination());
+    _updateController = ref.read(updateControllerProvider)
+      ?..addListener(_onUpdateChanged);
+    unawaited(_startUpdateFlow());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_refreshLocalState(checkCloud: true));
       // The daily reminder belongs to this device, so it is reconciled on
@@ -157,6 +176,11 @@ class _AppShellState extends ConsumerState<AppShell>
       _startupDestination = destination;
       _startupResolved = true;
     });
+  }
+
+  /// 更新器可见状态变化时的外壳重建入口（extension 不能直接调用 setState）。
+  void _onUpdateVisibilityChanged() {
+    if (mounted) setState(() {});
   }
 
   /// 账号与偏好里改过默认启动页后，本进程下一次进入外壳时立即生效。
@@ -194,6 +218,12 @@ class _AppShellState extends ConsumerState<AppShell>
       unawaited(_refreshLocalState(checkCloud: true));
       // A resume can cross the bounded window; reconcile without replaying.
       unawaited(_scheduleReminderSync.reconcileOnce());
+      final controller = _updateController;
+      if (controller != null) {
+        unawaited(controller.refreshCloudPolicy());
+        unawaited(controller.check());
+        unawaited(_consumePendingInstall());
+      }
     }
   }
 
@@ -257,6 +287,10 @@ class _AppShellState extends ConsumerState<AppShell>
           ? await focusRepository.getActiveAppointment()
           : null;
       final taskId = activeSession?.taskId ?? activeAppointment?.taskId;
+      // 有未完成的专注或预约倒计时时，强制更新先只冻结同步，不打断会话。
+      _updateController?.setFocusActive(
+        activeSession != null || activeAppointment != null,
+      );
       final goals = await ref.read(taskRepositoryProvider).getGoals();
       await _focusNotificationService.sync(
         appointment: activeAppointment,
@@ -334,8 +368,10 @@ class _AppShellState extends ConsumerState<AppShell>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _updateController?.removeListener(_onUpdateChanged);
     _connectivitySubscription.cancel();
     _notificationOpenSubscription.cancel();
+    _updateReadySubscription?.cancel();
     _scheduleOpenSubscription.cancel();
     unawaited(_profileReminderSubscription?.cancel());
     _nationalFocusReminderSubscription.cancel();
@@ -373,6 +409,10 @@ class _AppShellState extends ConsumerState<AppShell>
         // 登出/切号时取消旧账号已登记的提醒；正常退出不会走到这里。
         unawaited(_focusNotificationService.releaseUser(previous));
       }
+      if (next != null) {
+        // 登录后立即评估一次云端兼容性策略。
+        unawaited(_updateController?.refreshCloudPolicy() ?? Future.value());
+      }
     });
     ref.watch(cloudVersionCheckProvider);
     final autoUpload = ref.watch(cloudAutoUploadCoordinatorProvider);
@@ -396,6 +436,9 @@ class _AppShellState extends ConsumerState<AppShell>
         stream: lifecycleStatusRepository.watchStatus(),
         builder: (context, snapshot) => Column(
           children: [
+            // 强制更新已到但专注/预约仍在进行：只冻结同步，顶部给一句提示。
+            if (_updateController?.isForcedDeferred == true)
+              DeferredUpdateBanner(controller: _updateController!),
             if (snapshot.data?.isSuspended == true)
               Material(
                 color: Theme.of(context).colorScheme.errorContainer,
