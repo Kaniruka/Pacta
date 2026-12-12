@@ -333,7 +333,7 @@ void main() {
     }
   });
 
-  testWidgets('对照组 普通任务固定预选普通链，不再沿用上次成功模式', (tester) async {
+  testWidgets('对照组 普通任务固定普通链，弹窗不允许切到精锐链', (tester) async {
     try {
       await h.seedTask('普通任务', TaskClassification.regular);
       await h.show(tester);
@@ -342,11 +342,13 @@ void main() {
       await tester.tap(find.byTooltip('开始专注'));
       await _boundedSettle(tester);
       expect(_selectedChainMode(tester), FocusChainMode.regular);
+      // 分类锁定后分段只读：点精锐链不改变选择。
       await _selectMode(tester, '精锐链');
+      expect(_selectedChainMode(tester), FocusChainMode.regular);
       await tester.tap(find.text('开始倒计时'));
       await _boundedSettle(tester);
       final session = (await h.focus.getActiveSession())!;
-      expect(session.mode, FocusChainMode.elite);
+      expect(session.mode, FocusChainMode.regular);
       await h.focus.abandonSession(
         sessionId: session.id,
         failureReason: '对照组清理',
@@ -359,7 +361,7 @@ void main() {
       expect(
         _selectedChainMode(tester),
         FocusChainMode.regular,
-        reason: 'both 已移除，普通任务 1:1 预选普通链，不沿用上次精锐',
+        reason: '普通任务始终 1:1 锁定普通链',
       );
     } finally {
       await h.teardown(tester);

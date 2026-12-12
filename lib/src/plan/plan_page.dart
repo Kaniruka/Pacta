@@ -27,6 +27,7 @@ import 'goal_task_cards.dart';
 import 'plan_calendar_view.dart';
 import 'plan_target.dart';
 import 'start_task_focus.dart';
+import 'task_dialogs.dart';
 
 part 'plan_page_gestures_part.dart';
 part 'plan_page_build_part.dart';

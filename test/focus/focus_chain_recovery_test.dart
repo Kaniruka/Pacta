@@ -91,7 +91,7 @@ void main() {
     addTearDown(fixture.dispose);
     final session = await fixture.focus.startSession(
       taskId: fixture.taskId,
-      mode: FocusChainMode.elite,
+      mode: FocusChainMode.regular,
       duration: const Duration(minutes: 25),
     );
     await _openFocusChain(tester, fixture);

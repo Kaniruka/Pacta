@@ -25,6 +25,7 @@ import '../sync/cloud_version_check.dart';
 import '../tasks/task_repository.dart';
 import '../time/account_time_zone.dart';
 import '../time/pacta_time_zones.dart';
+import '../update/update_controller.dart';
 import 'startup_destination.dart';
 
 final _authUserIdChangesProvider = StreamProvider<String?>((ref) {
@@ -44,6 +45,9 @@ final authUserIdProvider = Provider<String?>((ref) {
 
 final cloudSnapshotRepositoryFactoryProvider =
     Provider<CloudSnapshotRepository Function(String userId)?>((ref) => null);
+
+/// 自更新编排器；宿主未注入时为 null，界面入口仍在但只能提示稍后再试。
+final updateControllerProvider = Provider<UpdateController?>((ref) => null);
 
 final cloudSnapshotRepositoryProvider =
     Provider.autoDispose<CloudSnapshotRepository?>((ref) {
@@ -118,7 +122,11 @@ final cloudAutoUploadCoordinatorProvider =
         queueStore: ref.watch(cloudAutoUploadQueueStoreProvider),
         versionCheck: ref.watch(cloudVersionCheckProvider),
         now: ref.watch(cloudCheckClockProvider),
-        canAccess: gate.canAccess,
+        // 强制更新期间冻结自动上传：与访问判定同一条路径，后台去抖重试也
+        // 不会在锁定期偷偷把数据传上云端。
+        canAccess: () async =>
+            await gate.canAccess() &&
+            (ref.read(updateControllerProvider)?.allowsCloudSync ?? true),
         isAccessible: gate.isAccessible,
       );
       ref.onDispose(coordinator.dispose);

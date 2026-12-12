@@ -108,7 +108,7 @@ void main() {
     now = DateTime.utc(2026, 9, 22, 15, 50);
     final session = await focusRepository.startSession(
       taskId: task.id,
-      mode: FocusChainMode.elite,
+      mode: FocusChainMode.regular,
       duration: const Duration(hours: 1),
     );
     now = now.add(const Duration(minutes: 30));
