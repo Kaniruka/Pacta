@@ -328,14 +328,14 @@ void main() {
       final pinnedGoal = await tasks.createGoal(
         const GoalDraft(
           title: '把重要的事情向前推进',
-          classification: TaskClassification.both,
+          classification: TaskClassification.regular,
         ),
       );
       await tasks.setGoalPinned(pinnedGoal.id, isPinned: true);
       await tasks.createGoal(
         const GoalDraft(
           title: '未置顶目标',
-          classification: TaskClassification.both,
+          classification: TaskClassification.regular,
         ),
       );
       try {

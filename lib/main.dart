@@ -30,6 +30,7 @@ import 'src/sync/source_device_info.dart';
 import 'src/tasks/task_database.dart';
 import 'src/tasks/task_repository.dart';
 import 'src/theme/pacta_theme.dart';
+import 'src/ui/pacta_keyboard_dismissal.dart';
 
 export 'src/app/app_providers.dart';
 export 'src/app/app_shell.dart';
@@ -331,9 +332,13 @@ class PactaApp extends StatelessWidget {
         theme: pactaTheme(Brightness.light),
         darkTheme: pactaTheme(Brightness.dark),
         // 本地化会重写 textTheme，AppBar 主题必须在这里用本地化后的字阶补齐。
-        builder: (context, child) => Theme(
-          data: applyPactaPageTitle(Theme.of(context)),
-          child: child ?? const SizedBox.shrink(),
+        // 键盘守卫同时挂在这里：软键盘被用户收起后清掉残留焦点，覆盖全部
+        // 路由与弹层，且不触碰任何页面布局。
+        builder: (context, child) => PactaKeyboardDismissal(
+          child: Theme(
+            data: applyPactaPageTitle(Theme.of(context)),
+            child: child ?? const SizedBox.shrink(),
+          ),
         ),
         // 开屏层在最外层：冷启动后先看品牌动画，再露出清理观察器与首屏，
         // 动画结束即整块卸载，不会给首屏留一层透明拦截。

@@ -34,6 +34,16 @@ void main() {
     // 版本胶囊与 pubspec 同源：单一常量同时喂给版本胶囊与许可页。
     expect(find.text('v0.6.1+8'), findsOneWidget);
     expect(find.byKey(const ValueKey('about-version-pill')), findsOneWidget);
+    // 品牌卡渲染正式应用图标，不再使用旧的锚点图标。
+    final brandMark = tester.widget<Image>(
+      find.byKey(const ValueKey('about-brand-mark')),
+    );
+    expect(brandMark.image, isA<AssetImage>());
+    expect(
+      (brandMark.image as AssetImage).assetName,
+      'assets/branding/pacta-icon.png',
+    );
+    expect(find.byIcon(Icons.anchor_rounded), findsNothing);
     expect(find.text('Pacta'), findsOneWidget);
     // v0.7 在关于页预留法务入口：条款与许可分组内先放占位入口。
     expect(find.text('条款与许可'), findsOneWidget);

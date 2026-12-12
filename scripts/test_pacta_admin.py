@@ -2117,7 +2117,7 @@ class InspectSnapshotTest(Harness):
     def console(self):
         return MODULE.ConsoleIO(self.out, self.err)
 
-    def install_inspect_row(self, tables, *, revision=12, schema_version='v6'):
+    def install_inspect_row(self, tables, *, revision=12, schema_version='v7'):
         # Register the specific inspect route before the aggregate snapshot
         # route below; RouteTransport matches in insertion order.
         self.transport.add(
@@ -2145,7 +2145,7 @@ class InspectSnapshotTest(Harness):
         )
 
     def test_inspect_snapshot_reports_table_drift_without_user_text(self):
-        tables = {key: [] for key in MODULE.EXPECTED_V6_TABLE_KEYS}
+        tables = {key: [] for key in MODULE.EXPECTED_V7_TABLE_KEYS}
         tables.pop('local_calendar_blocks')
         tables['legacy_table'] = [{'text': 'SENSITIVE-USER-TEXT'}]
         self.install_inspect_row(tables)
@@ -2155,7 +2155,7 @@ class InspectSnapshotTest(Harness):
         )
         text = '\n'.join(outcome.lines)
 
-        self.assertIn('Schema v6', text)
+        self.assertIn('Schema v7', text)
         self.assertIn('r12', text)
         self.assertIn('321', text)
         self.assertIn('local_calendar_blocks', text)
@@ -2165,7 +2165,7 @@ class InspectSnapshotTest(Harness):
             outcome.data['missing_table_keys'], ['local_calendar_blocks']
         )
         self.assertEqual(outcome.data['extra_table_keys'], ['legacy_table'])
-        self.assertEqual(outcome.data['expected_table_count'], 20)
+        self.assertEqual(outcome.data['expected_table_count'], 22)
 
     def test_inspect_snapshot_without_a_snapshot(self):
         self.transport.add(
@@ -2182,11 +2182,11 @@ class InspectSnapshotTest(Harness):
         self.assertIn('当前云快照：无', text)
         self.assertEqual(
             outcome.data['missing_table_keys'],
-            sorted(MODULE.EXPECTED_V6_TABLE_KEYS),
+            sorted(MODULE.EXPECTED_V7_TABLE_KEYS),
         )
 
     def test_inspect_snapshot_json_mode(self):
-        tables = {key: [] for key in MODULE.EXPECTED_V6_TABLE_KEYS}
+        tables = {key: [] for key in MODULE.EXPECTED_V7_TABLE_KEYS}
         self.install_inspect_row(tables)
 
         code, _ = self.run_main(
@@ -2214,9 +2214,9 @@ class InspectSnapshotTest(Harness):
         )
         self.assertIsNotNone(block, 'client business table list not found')
         keys = re.findall(r"'([^']+)'", block.group(1))
-        self.assertEqual(len(keys), 20)
-        self.assertEqual(len(set(keys)), 20, 'duplicate table keys in client list')
-        self.assertEqual(set(keys), set(MODULE.EXPECTED_V6_TABLE_KEYS))
+        self.assertEqual(len(keys), 22)
+        self.assertEqual(len(set(keys)), 22, 'duplicate table keys in client list')
+        self.assertEqual(set(keys), set(MODULE.EXPECTED_V7_TABLE_KEYS))
 
 
 # --------------------------------------------------------------------------

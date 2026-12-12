@@ -58,7 +58,7 @@ identity verification.
 
 `public.save_cloud_business_snapshot` overrides the role-level
 `statement_timeout` (`authenticated` is 8s) with `set statement_timeout =
-'60s'`. A complete v6 payload for a real account is about 11 MB of jsonb, and
+'60s'`. A complete v7 payload for a real account is about 11 MB of jsonb, and
 validating it plus writing the snapshot and its retained history exceeds 8s.
 Without the override PostgREST answers HTTP 500 / SQLSTATE `57014`, which the
 client used to mask as "接口尚未就绪或网络异常". Keep the client upload timeout
@@ -472,7 +472,7 @@ snapshots like display name, avatar, and time zone):
   Omitting `p_personal_signature` leaves the stored signature untouched, and an
   account whose nickname is unset may perform a signature-only update.
 
-## Cloud snapshot schema evolution (v2–v6) & MCP migrations
+## Cloud snapshot schema evolution (v2–v7) & MCP migrations
 
 All current migrations live in `supabase/migrations/`. Beyond the initial
 snapshot and profile migrations documented above, apply them in timestamp order:
@@ -489,4 +489,5 @@ snapshot and profile migrations documented above, apply them in timestamp order:
 | `202612010001_cloud_snapshot_schema_v5_and_mcp_groups.sql` | Cloud Snapshot v5 (19 tables): adds `local_national_focus_groups`, card group links (`group_id`, `parent_group_id`, `cascade_source_group_id`), `{cards, groups}` frozen failure trees, and MCP v5 group writes. |
 | `202612040001_profile_personal_signature.sql` | Account personal signature column and 6-argument `save_profile_account` (detailed above). |
 | `202612040002_cloud_snapshot_schema_v6_and_mcp_card_edits.sql` | Cloud Snapshot v6 (20 tables): adds `local_national_focus_card_edits` (latest 50 per card) and schedule `national_focus_card_id` (mutually exclusive with `task_id`), enforces strict v6 uploads (`PT426` for v1–v5 while keeping v1–v6 readable), adds `read_national_focus_mcp_card_edits_snapshot`, upgrades `write_national_focus_mcp_snapshot` to 8 arguments (`p_card_edits`), supports single-batch `temp_id` creation/mounting, and adds the no-op revision guard. |
+| `202612120001_cloud_snapshot_schema_v7.sql` | Cloud Snapshot v7 (22 tables): adds `local_quick_notes` (account civil-day `date_key`, one short sentence, optional `mood`/`event`/`idea` tag) and `local_national_focus_lighting_logs` (`card_id`, `lit_at`, `date_key`), narrows `classification` to `elite`/`regular`, and enforces strict v7 uploads (`PT426` for v1–v6 while keeping v1–v7 readable). MCP write stays 8-argument and gates on `schemaVersion = '7'`. |
 | `202612070001_personal_memory_audit_separator.sql` | Redefines `get_personal_memory_entries` and `mutate_personal_memory` so audit titles join with the full-width semicolon instead of the Chinese enumeration comma, which titles themselves may contain. Behaviour is otherwise identical; needed because the two Personal Memory migrations were already applied before the separator fix. |

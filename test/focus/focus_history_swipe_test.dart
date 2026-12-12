@@ -432,7 +432,7 @@ Goal _goalWithTask() {
   return Goal(
     id: 'goal-1',
     title: '每日精进',
-    classification: TaskClassification.both,
+    classification: TaskClassification.regular,
     createdAt: createdAt,
     updatedAt: createdAt,
     tasks: [

@@ -184,7 +184,7 @@ function mapHttpError(error: unknown): Response {
       return reply(409, {
         error: "unsupported_snapshot",
         recovery:
-          "Update Pacta and manually upload a v5 snapshot before using MCP writes.",
+          "Update Pacta and manually upload a v7 snapshot before using MCP writes.",
       });
     }
     if (error.code === "22023") return reply(400, { error: "invalid_request" });

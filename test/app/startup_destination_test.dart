@@ -58,7 +58,7 @@ void main() {
       CloudSnapshotPayloadCodec.businessTables,
       isNot(contains('pacta.device.startup_destination.v1')),
     );
-    expect(CloudSnapshotPayloadCodec.businessTables, hasLength(20));
+    expect(CloudSnapshotPayloadCodec.businessTables, hasLength(22));
 
     await const StartupDestinationPreference().save(PactaDestination.data);
     final preferences = await SharedPreferences.getInstance();

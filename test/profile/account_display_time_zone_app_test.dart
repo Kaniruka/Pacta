@@ -468,11 +468,11 @@ Future<void> _seedSession({
   required void Function(Duration) advance,
 }) async {
   final goal = await tasks.createGoal(
-    const GoalDraft(title: '时区验收', classification: TaskClassification.both),
+    const GoalDraft(title: '时区验收', classification: TaskClassification.regular),
   );
   final task = await tasks.createTask(
     goal.id,
-    const TaskDraft(title: '跨日投入', classification: TaskClassification.both),
+    const TaskDraft(title: '跨日投入', classification: TaskClassification.regular),
   );
   final session = await focus.startSession(
     taskId: task.id,

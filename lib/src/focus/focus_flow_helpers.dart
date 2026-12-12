@@ -6,13 +6,16 @@ import '../ui/pacta_error_text.dart';
 import 'focus_models.dart';
 import 'focus_repository.dart';
 
+/// 任务分类到首次专注模式的映射。
+///
+/// `both` 已移除，两种分类各自 1:1 对应一条专注链，不再回落到上次成功模式；
+/// 保留 [fallbackMode] 参数只为不改变调用方签名。
 FocusChainMode initialFocusModeFor(
   TaskClassification classification,
   FocusChainMode fallbackMode,
 ) => switch (classification) {
   TaskClassification.elite => FocusChainMode.elite,
   TaskClassification.regular => FocusChainMode.regular,
-  TaskClassification.both => fallbackMode,
 };
 
 String? findTaskTitle(List<Goal> goals, String taskId) {

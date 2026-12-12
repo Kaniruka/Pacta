@@ -423,14 +423,14 @@ void main() {
     final goal = await tasks.createGoal(
       const GoalDraft(
         title: '把重要的事情向前推进',
-        classification: TaskClassification.both,
+        classification: TaskClassification.regular,
       ),
     );
     final task = await tasks.createTask(
       goal.id,
       const TaskDraft(
         title: _seedTaskTitle,
-        classification: TaskClassification.both,
+        classification: TaskClassification.regular,
         estimatedMinutes: 30,
       ),
     );

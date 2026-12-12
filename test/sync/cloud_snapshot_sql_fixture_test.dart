@@ -15,16 +15,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// `captureLocalState()` 再导出一次，往返结果必须与 fixture 完全一致。
 /// 客户端恢复路径本身就是最严格的形状检查——fixture 不真实就会在此失败。
 const _fixtureTag = r'$snapshot_v5_fixture$';
-const _fixturePath = 'supabase/tests/cloud_snapshot_schema_v6.sql';
+const _fixturePath = 'supabase/tests/cloud_snapshot_schema_v7.sql';
 const _ownerPlaceholder = '__OWNER_ID__';
 const _fixtureOwner = '11111111-2222-3333-4444-555555555555';
 
-/// 客户端导出的一定是这 20 张业务表，与顺序无关。
+/// 客户端导出的一定是这 22 张业务表，与顺序无关。
 const _businessTables = <String>{
   'local_goals',
   'local_tasks',
   'local_national_focus_groups',
   'local_national_focus_cards',
+  'local_national_focus_lighting_logs',
   'local_national_focus_strengthening_levels',
   'local_national_focus_card_edits',
   'local_national_focus_maintenance',
@@ -41,6 +42,7 @@ const _businessTables = <String>{
   'local_calendar_blocks',
   'local_schedules',
   'local_schedule_recurrences',
+  'local_quick_notes',
 };
 
 void main() {
@@ -63,15 +65,15 @@ void main() {
 
   tearDown(() => database.close());
 
-  test('公开 capture 导出的永远是同一组 20 张业务表', () async {
+  test('公开 capture 导出的永远是同一组 22 张业务表', () async {
     final captured = (await repository.captureLocalState()).payload;
     expect(
       (captured['tables'] as Map).keys.cast<String>().toSet(),
       _businessTables,
     );
-    expect(_businessTables, hasLength(20));
+    expect(_businessTables, hasLength(22));
     expect(captured['schemaVersion'], cloudSnapshotSchemaVersion);
-    expect(cloudSnapshotSchemaVersion, 6);
+    expect(cloudSnapshotSchemaVersion, 7);
   });
 
   test('fixture 经公共恢复路径完整往返', () async {
@@ -160,7 +162,7 @@ void main() {
     );
   });
 
-  test('v6 快照能携带有关联的点亮计划与卡片编辑历史', () async {
+  test('v7 快照能携带有关联的点亮计划与卡片编辑历史', () async {
     final fixture = _fixture();
     final tables = fixture['tables'] as Map<String, dynamic>;
 
@@ -239,7 +241,7 @@ void main() {
     );
   });
 
-  test('v6 快照的关联列拒绝同时挂任务与国策卡', () async {
+  test('v7 快照的关联列拒绝同时挂任务与国策卡', () async {
     final fixture = _fixture();
     final tables = fixture['tables'] as Map<String, dynamic>;
     final schedules = tables['local_schedules'] as List<dynamic>;
@@ -326,7 +328,7 @@ Map<String, dynamic> _fixture() {
   final start = sql.indexOf(_fixtureTag);
   final end = sql.indexOf(_fixtureTag, start + _fixtureTag.length);
   if (start < 0 || end < 0) {
-    throw StateError('SQL v6 probe is missing its json fixture block.');
+    throw StateError('SQL v7 probe is missing its json fixture block.');
   }
   final raw = sql
       .substring(start + _fixtureTag.length, end)

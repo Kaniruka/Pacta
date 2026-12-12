@@ -257,13 +257,16 @@ class _Fixture {
 
   Future<void> seed() async {
     final goal = await tasks.createGoal(
-      const GoalDraft(title: '准备时长目标', classification: TaskClassification.both),
+      const GoalDraft(
+        title: '准备时长目标',
+        classification: TaskClassification.regular,
+      ),
     );
     await tasks.createTask(
       goal.id,
       const TaskDraft(
         title: _taskTitle,
-        classification: TaskClassification.both,
+        classification: TaskClassification.regular,
       ),
     );
   }

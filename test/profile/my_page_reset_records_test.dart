@@ -40,7 +40,7 @@ void main() {
 
   tearDown(() => database.close());
 
-  testWidgets('我的 → 编辑资料 → 重置：清空记录并同时清掉待发提醒', (tester) async {
+  testWidgets('我的 → 账号与偏好 → 重置：清空记录并同时清掉待发提醒', (tester) async {
     tester.view.physicalSize = const Size(900, 2000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);

@@ -298,7 +298,10 @@ void main() {
     );
     await harness.tasks.createTask(
       goal.id,
-      const TaskDraft(title: '分类任务', classification: TaskClassification.both),
+      const TaskDraft(
+        title: '分类任务',
+        classification: TaskClassification.regular,
+      ),
     );
     await harness.showPlan(tester);
     expect(find.textContaining('精锐'), findsNothing);
@@ -317,7 +320,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       (await harness.tasks.getGoals()).single.tasks.single.classification,
-      TaskClassification.both,
+      TaskClassification.regular,
     );
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 1));

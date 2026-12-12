@@ -8,6 +8,7 @@ import '../theme/pacta_surfaces.dart';
 import '../ui/pacta_error_text.dart';
 import '../ui/pacta_form_controls.dart';
 import '../ui/pacta_hold_action_reorder.dart';
+import '../ui/pacta_keyboard_dismissal.dart';
 import 'avatar_crop_page.dart';
 import 'avatar_image.dart';
 import 'avatar_picker.dart';
@@ -288,9 +289,8 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
       // 有未保存改动时不直接退出：让用户在「放弃 / 保存 / 取消」之间显式
       // 选一次，避免辛苦填的签名被一次误触返回吃掉。
       canPop: !_hasUnsavedChanges,
-      onPopInvokedWithResult: (didPop, _) async {
-        if (didPop) return;
-        await _confirmDiscardChanges();
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmDiscardChanges();
       },
       child: PactaSurfaces.wrapIfMissing(
         context,
@@ -308,87 +308,89 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
               },
             ),
           ),
-          // 顶对齐：长屏下 `Center` 会把头像与首个输入框压到页面中部。
-          body: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 640),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _avatarSection(context),
-                    const SizedBox(height: 20),
-                    TextField(
-                      key: const ValueKey('profile-nickname-field'),
-                      controller: _nameController,
-                      onChanged: (_) => setState(() => _nameEdited = true),
-                      enabled: !_busy,
-                      maxLength: maxDisplayNameLength,
-                      decoration: pactaCardInputDecoration(
-                        context,
-                        labelText: '昵称',
-                        enabled: !_busy,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      key: const ValueKey('profile-signature-field'),
-                      controller: _signatureController,
-                      // 让未保存判定在打字时就能生效（PopScope.canPop 依赖它）。
-                      onChanged: (_) => setState(() {}),
-                      enabled: !_busy,
-                      decoration: pactaCardInputDecoration(
-                        context,
-                        labelText: '个性签名',
-                        hintText: '写一句提醒或激励自己的话（选填）',
-                        counterText: '',
-                        enabled: !_busy,
-                      ),
-                      maxLength: maxPersonalSignatureLength,
-                      maxLines: 2,
-                      textInputAction: TextInputAction.done,
-                    ),
-                    if (_error != null) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        _error!,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
-                      if (_syncFailed)
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: TextButton.icon(
-                            onPressed: _busy ? null : _retry,
-                            icon: const Icon(Icons.refresh),
-                            label: const Text('重试同步'),
-                          ),
-                        ),
-                    ],
-                    const SizedBox(height: 16),
-                    SizedBox(
-                      height: 48,
-                      child: FilledButton(
-                        onPressed: _busy || _picking ? null : _save,
-                        child: Text(_busy ? '正在保存…' : '保存'),
-                      ),
-                    ),
-                    if (_busy) ...[
-                      const SizedBox(height: 12),
-                      const LinearProgressIndicator(),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
+          body: _buildBody(context),
         ),
       ),
     );
   }
+
+  Widget _buildBody(BuildContext context) => PactaTapToDismissKeyboard(
+    child: Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _avatarSection(context),
+              const SizedBox(height: 20),
+              TextField(
+                key: const ValueKey('profile-nickname-field'),
+                controller: _nameController,
+                onChanged: (_) => setState(() => _nameEdited = true),
+                enabled: !_busy,
+                maxLength: maxDisplayNameLength,
+                decoration: pactaCardInputDecoration(
+                  context,
+                  labelText: '昵称',
+                  enabled: !_busy,
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                key: const ValueKey('profile-signature-field'),
+                controller: _signatureController,
+                // 让未保存判定在打字时就能生效（PopScope.canPop 依赖它）。
+                onChanged: (_) => setState(() {}),
+                enabled: !_busy,
+                decoration: pactaCardInputDecoration(
+                  context,
+                  labelText: '个性签名',
+                  hintText: '写一句提醒或激励自己的话（选填）',
+                  counterText: '',
+                  enabled: !_busy,
+                ),
+                maxLength: maxPersonalSignatureLength,
+                maxLines: 2,
+                textInputAction: TextInputAction.done,
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _error!,
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(color: Theme.of(context).colorScheme.error),
+                ),
+                if (_syncFailed)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: _busy ? null : _retry,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('重试同步'),
+                    ),
+                  ),
+              ],
+              const SizedBox(height: 16),
+              SizedBox(
+                height: 48,
+                child: FilledButton(
+                  onPressed: _busy || _picking ? null : _save,
+                  child: Text(_busy ? '正在保存…' : '保存'),
+                ),
+              ),
+              if (_busy) ...[
+                const SizedBox(height: 12),
+                const LinearProgressIndicator(),
+              ],
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 
   /// 「放弃 / 保存 / 取消」三选：有未保存改动时退出前的显式确认。
   ///
@@ -396,6 +398,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   /// 保存等同点「保存」按钮，取消回到编辑状态继续改。
   Future<void> _confirmDiscardChanges() async {
     if (_busy) return;
+    FocusManager.instance.primaryFocus?.unfocus();
     final action = await showDialog<_LeaveAction>(
       context: context,
       builder: (dialogContext) => AlertDialog(

@@ -77,7 +77,7 @@ void main() {
       expect(find.text('精读一章'), findsOneWidget);
       expect(find.text('整理笔记'), findsOneWidget);
 
-      // 左滑到「精锐」：只剩精锐与双模式任务。
+      // 左滑到「精锐」：只剩精锐任务；已归一的旧双分类任务不再出现。
       await tester.drag(pager, const Offset(-400, 0));
       await tester.pumpAndSettle();
       expect(_selectedFilter(tester), <TaskClassification?>{
@@ -85,11 +85,11 @@ void main() {
       });
       expect(find.text('精读一章'), findsOneWidget);
       expect(find.text('写摘要'), findsOneWidget);
-      expect(find.text('双模式任务'), findsOneWidget);
+      expect(find.text('双模式任务'), findsNothing);
       expect(find.text('整理笔记'), findsNothing);
       expect(find.text('晨间冥想'), findsNothing);
 
-      // 继续左滑到「普通」：普通与双模式任务。
+      // 继续左滑到「普通」：普通任务（含旧双分类归一后的那条）。
       await tester.drag(pager, const Offset(-400, 0));
       await tester.pumpAndSettle();
       expect(_selectedFilter(tester), <TaskClassification?>{
@@ -388,7 +388,7 @@ List<Goal> _goals() {
     Goal(
       id: 'goal-1',
       title: '每日精进',
-      classification: TaskClassification.both,
+      classification: TaskClassification.regular,
       createdAt: createdAt,
       updatedAt: createdAt,
       tasks: [
@@ -430,7 +430,7 @@ List<Goal> _goals() {
         task(
           id: 'task-both',
           title: '双模式任务',
-          classification: TaskClassification.both,
+          classification: TaskClassification.regular,
           estimatedMinutes: 60,
           focusProgressSeconds: 3600,
         ),

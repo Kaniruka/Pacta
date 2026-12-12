@@ -37,11 +37,14 @@ void main() {
 
   Future<Task> createTask({String title = '整理发布材料'}) async {
     final goal = await taskRepository.createGoal(
-      const GoalDraft(title: '本周工作', classification: TaskClassification.both),
+      const GoalDraft(
+        title: '本周工作',
+        classification: TaskClassification.regular,
+      ),
     );
     return taskRepository.createTask(
       goal.id,
-      TaskDraft(title: title, classification: TaskClassification.both),
+      TaskDraft(title: title, classification: TaskClassification.regular),
     );
   }
 

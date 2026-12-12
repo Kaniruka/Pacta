@@ -500,11 +500,17 @@ void main() {
     );
     addTearDown(tasks.dispose);
     final goal = await tasks.createGoal(
-      const GoalDraft(title: '采样目标', classification: TaskClassification.both),
+      const GoalDraft(
+        title: '采样目标',
+        classification: TaskClassification.regular,
+      ),
     );
     final task = await tasks.createTask(
       goal.id,
-      const TaskDraft(title: '采样任务', classification: TaskClassification.both),
+      const TaskDraft(
+        title: '采样任务',
+        classification: TaskClassification.regular,
+      ),
     );
     // 前置查询（结算、冲突检查）在这套夹具里耗时 3 秒：采样必须发生在它们
     // 之后，否则 startedAt 会倒退 3 秒，页面一进来就少 3 秒。
@@ -611,13 +617,16 @@ class _Fixture {
 
   Future<Task> seed() async {
     final goal = await tasks.createGoal(
-      const GoalDraft(title: '倒计时目标', classification: TaskClassification.both),
+      const GoalDraft(
+        title: '倒计时目标',
+        classification: TaskClassification.regular,
+      ),
     );
     return tasks.createTask(
       goal.id,
       const TaskDraft(
         title: _taskTitle,
-        classification: TaskClassification.both,
+        classification: TaskClassification.regular,
       ),
     );
   }
