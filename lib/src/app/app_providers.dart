@@ -319,6 +319,19 @@ Future<String> resolveAccountDisplayTimeZoneId(
   return AccountTimeZones.effectiveId(profile.displayTimeZoneId);
 }
 
+/// 下载覆盖本机数据后的统一失效：让受影响的仓储重新读表，并把已经不再
+/// 成立的国策检查点结算掉。
+///
+/// 我的页同步入口、开放能力内的手动同步与通知入口共用这一段，避免三处
+/// 各写一份、漏掉某张表。
+Future<void> invalidateAfterCloudDownload(WidgetRef ref) async {
+  ref.invalidate(taskRepositoryProvider);
+  ref.invalidate(focusRepositoryProvider);
+  ref.invalidate(nationalFocusRepositoryProvider);
+  ref.invalidate(calendarRepositoryProvider);
+  await ref.read(nationalFocusRepositoryProvider).settleDueCheckpoints();
+}
+
 /// 当前账号的显示时区；未设置或读不到时为 null，调用方回退设备本地时间。
 ///
 /// 纯显示层：不参与倒计时计算，也不写回任何偏好。

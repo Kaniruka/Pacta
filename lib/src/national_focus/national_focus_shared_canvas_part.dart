@@ -340,26 +340,36 @@ class NationalFocusTreeCanvasState extends State<NationalFocusTreeCanvas> {
               Positioned(
                 bottom: 8,
                 right: 8,
-                child: Material(
-                  color: Theme.of(context).colorScheme.surfaceContainerHigh,
-                  clipBehavior: Clip.antiAlias,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: BorderSide(
-                      color: Theme.of(context).colorScheme.outlineVariant,
-                    ),
+                // 全幅画布可以透到悬浮胶囊下方：右下角的「适应屏幕」与
+                // 左下角的画布操作整体抬到底栏之上，不藏在胶囊后面。
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    bottom: PactaSpacing.bottomBarInset(context),
                   ),
-                  child: IconButton(
-                    tooltip: '适应屏幕',
-                    // 收在右下角的小控件仍须保留 48×48 命中区，不能沿用
-                    // 紧凑工具栏的 40dp 默认尺寸。
-                    constraints: const BoxConstraints.tightFor(
-                      width: 48,
-                      height: 48,
+                  child: Material(
+                    color: Theme.of(context).colorScheme.surfaceContainerHigh,
+                    clipBehavior: Clip.antiAlias,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(
+                        color: Theme.of(context).colorScheme.outlineVariant,
+                      ),
                     ),
-                    padding: EdgeInsets.zero,
-                    onPressed: () => _fit(viewport, fitAll: true),
-                    icon: const Icon(Icons.fit_screen, size: PactaIconSizes.md),
+                    child: IconButton(
+                      tooltip: '适应屏幕',
+                      // 收在右下角的小控件仍须保留 48×48 命中区，不能沿用
+                      // 紧凑工具栏的 40dp 默认尺寸。
+                      constraints: const BoxConstraints.tightFor(
+                        width: 48,
+                        height: 48,
+                      ),
+                      padding: EdgeInsets.zero,
+                      onPressed: () => _fit(viewport, fitAll: true),
+                      icon: const Icon(
+                        Icons.fit_screen,
+                        size: PactaIconSizes.md,
+                      ),
+                    ),
                   ),
                 ),
               ),

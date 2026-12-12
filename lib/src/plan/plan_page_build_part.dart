@@ -120,11 +120,16 @@ extension _PlanPageBuild on _PlanPageState {
                                             displayTimeZoneId,
                                           ),
                                           builder: (context, metrics) => ListView(
+                                            // 列表可滚到悬浮胶囊上方：底部
+                                            // 留白来自外壳注入的底栏内边距。
                                             padding: EdgeInsets.fromLTRB(
                                               gutter,
                                               PactaSpacing.md,
                                               gutter,
-                                              PactaSpacing.xl,
+                                              PactaSpacing.xl +
+                                                  PactaSpacing.bottomBarInset(
+                                                    context,
+                                                  ),
                                             ),
                                             children: _buildGoals(
                                               context,
@@ -150,11 +155,16 @@ extension _PlanPageBuild on _PlanPageState {
                                           maxWidth: 720,
                                         ),
                                         child: ListView(
+                                          // 日历同样补一档底栏留白，最后一行
+                                          // 日期详情不被胶囊遮住。
                                           padding: EdgeInsets.fromLTRB(
                                             calendarGutter,
                                             PactaSpacing.md,
                                             calendarGutter,
-                                            PactaSpacing.xl,
+                                            PactaSpacing.xl +
+                                                PactaSpacing.bottomBarInset(
+                                                  context,
+                                                ),
                                           ),
                                           children: [
                                             _buildCalendar(

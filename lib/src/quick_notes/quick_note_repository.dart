@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 
 import '../auth/user_lifecycle.dart';
 import '../tasks/task_database.dart';
+import '../ui/pacta_date_key.dart';
 import 'quick_note_models.dart';
 
 export 'quick_note_models.dart';
@@ -63,8 +64,8 @@ class LocalQuickNoteRepository implements QuickNoteRepository {
     required String fromDateKey,
     required String toDateKey,
   }) async {
-    _requireDateKey(fromDateKey);
-    _requireDateKey(toDateKey);
+    requirePactaDateKey(fromDateKey);
+    requirePactaDateKey(toDateKey);
     if (toDateKey.compareTo(fromDateKey) < 0) {
       throw ArgumentError('结束日期不能早于开始日期。');
     }
@@ -89,7 +90,7 @@ class LocalQuickNoteRepository implements QuickNoteRepository {
     QuickNoteTag? tag,
   }) async {
     await lifecycleAccess.requireActive();
-    _requireDateKey(dateKey);
+    requirePactaDateKey(dateKey);
     final timestamp = _nextTimestamp();
     final note = QuickNote(
       id: _uuid.v4(),
@@ -179,22 +180,6 @@ class LocalQuickNoteRepository implements QuickNoteRepository {
       throw ArgumentError('随手记不能超过 $textMaxGraphemes 个字符。');
     }
     return normalized;
-  }
-
-  void _requireDateKey(String value) {
-    if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value)) {
-      throw ArgumentError('日期必须是 YYYY-MM-DD。');
-    }
-    // 正则只校验形状；溢出的日历日（2026-02-30）必须整体拒绝，不能被
-    // DateTime 顺移成另一天。
-    final parsed = DateTime.tryParse('${value}T00:00:00Z');
-    if (parsed == null ||
-        parsed.year != int.parse(value.substring(0, 4)) ||
-        parsed.month != int.parse(value.substring(5, 7)) ||
-        parsed.day != int.parse(value.substring(8, 10)) ||
-        parsed.year < 1) {
-      throw ArgumentError('日期必须是真实存在的日历日。');
-    }
   }
 
   DateTime _nextTimestamp([DateTime? previous]) {

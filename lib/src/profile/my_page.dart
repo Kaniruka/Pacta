@@ -48,11 +48,12 @@ class MyPage extends ConsumerWidget {
     final scheduleRepository = ref.watch(scheduleRepositoryProvider);
     return ListView(
       key: const ValueKey('my-page'),
-      // 移动端悬浮底栏叠在页面底部：列表补一档底部留白，最后一行能滚到
-      // 胶囊上方；桌面侧栏布局下这档留白不影响排版。
+      // 悬浮底栏叠在页面底部：列表补一档底部留白，最后一行能滚到胶囊上方。
+      // 这一档只来自外壳 `extendBody` 注入的底部内边距（胶囊高度加安全区），
+      // 页面不再叠加固定常量。桌面侧栏布局下它等于系统安全区。
       padding: PactaSpacing.pageInsets(
         context,
-        bottom: PactaSpacing.xl + PactaSpacing.floatingNavInset,
+        bottom: PactaSpacing.xl + PactaSpacing.bottomBarInset(context),
       ),
       children: [
         const PactaPageHeader(title: '我的'),
@@ -68,15 +69,11 @@ class MyPage extends ConsumerWidget {
           autoUpload: ref.watch(cloudAutoUploadCoordinatorProvider),
           focusRepository: ref.watch(focusRepositoryProvider),
           now: ref.watch(displayClockProvider),
-          onDownloaded: () async {
-            ref.invalidate(taskRepositoryProvider);
-            ref.invalidate(focusRepositoryProvider);
-            ref.invalidate(nationalFocusRepositoryProvider);
-            ref.invalidate(calendarRepositoryProvider);
-            await ref
-                .read(nationalFocusRepositoryProvider)
-                .settleDueCheckpoints();
-          },
+          // 摘要里的相对时间按账号显示时区呈现，与常驻同步卡片一致。
+          accountTimeZoneIdLoader: () async =>
+              (await ref.read(profileRepositoryProvider).getProfile())
+                  .displayTimeZoneId,
+          onDownloaded: () => invalidateAfterCloudDownload(ref),
         ),
         const PactaSectionHeader(title: 'AI 与扩展'),
         PactaGroupedList(
@@ -101,15 +98,8 @@ class MyPage extends ConsumerWidget {
                       cloudAutoUploadCoordinatorProvider,
                     ),
                     cloudSyncFocusRepository: ref.read(focusRepositoryProvider),
-                    cloudSyncOnDownloaded: () async {
-                      ref.invalidate(taskRepositoryProvider);
-                      ref.invalidate(focusRepositoryProvider);
-                      ref.invalidate(nationalFocusRepositoryProvider);
-                      ref.invalidate(calendarRepositoryProvider);
-                      await ref
-                          .read(nationalFocusRepositoryProvider)
-                          .settleDueCheckpoints();
-                    },
+                    cloudSyncOnDownloaded: () =>
+                        invalidateAfterCloudDownload(ref),
                     personalMemoryRepository: ref.read(
                       personalMemoryRepositoryProvider,
                     ),
@@ -250,6 +240,7 @@ class _CloudSyncTile extends StatefulWidget {
     required this.autoUpload,
     required this.focusRepository,
     required this.now,
+    required this.accountTimeZoneIdLoader,
     required this.onDownloaded,
   });
 
@@ -258,6 +249,9 @@ class _CloudSyncTile extends StatefulWidget {
   final CloudAutoUploadCoordinator? autoUpload;
   final FocusRepository? focusRepository;
   final DateTime Function() now;
+
+  /// 账号显示时区；摘要相对时间按它呈现，未配置时回落设备时区。
+  final Future<String?> Function() accountTimeZoneIdLoader;
   final Future<void> Function() onDownloaded;
 
   @override
@@ -281,7 +275,7 @@ class _CloudSyncTileState extends State<_CloudSyncTile> {
       focusRepository: widget.focusRepository,
       onDownloaded: widget.onDownloaded,
       now: widget.now,
-      accountTimeZoneIdLoader: () async => null,
+      accountTimeZoneIdLoader: widget.accountTimeZoneIdLoader,
       // 发现云端新版本时自动弹出覆盖确认：这枚入口随外壳常驻（我的页在
       // IndexedStack 里始终挂载），与原先常驻同步卡片的提示行为一致。
       automaticPrompts: true,

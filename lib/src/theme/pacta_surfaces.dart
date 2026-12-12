@@ -53,6 +53,21 @@ class PactaSurfaces extends ThemeExtension<PactaSurfaces> {
     actionBarShadow: Color(0x66000000),
   );
 
+  /// 悬浮表面的高光内缘与投影：悬浮胶囊底栏、选中胶囊与分段切换器共用。
+  ///
+  /// 深浅两套值分别对应亮/暗主题；数值与原先页内 `Colors.white/black
+  /// .withValues(alpha: …)` 逐一对应（0.85d9、0.65a6、0.14/0.12 → 24/1f、
+  /// 0.55/0.14 → 8c/24、0.10 → 1a、0.06 → 0f），视觉结果不变。
+  static const Color glassBarEdgeLight = Color(0xd9ffffff);
+  static const Color glassBarEdgeDark = Color(0x24ffffff);
+  static const Color glassCapsuleEdgeLight = Color(0xa6ffffff);
+  static const Color glassCapsuleEdgeDark = Color(0x1fffffff);
+  static const Color glassShadowFarLight = Color(0x24000000);
+  static const Color glassShadowFarDark = Color(0x8c000000);
+  static const Color glassShadowNearLight = Color(0x0fffffff);
+  static const Color glassShadowNearDark = Color(0x3d000000);
+  static const Color raisedShadowLight = Color(0x1a000000);
+
   static PactaSurfaces of(BuildContext context) {
     final surfaces = Theme.of(context).extension<PactaSurfaces>();
     assert(surfaces != null, 'PactaSurfaces is missing from ThemeData.');

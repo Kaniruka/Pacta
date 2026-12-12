@@ -112,15 +112,7 @@ extension _AppShellNotifications on _AppShellState {
           cloudSyncVersionCheck: ref.read(cloudVersionCheckProvider),
           cloudSyncAutoUpload: ref.read(cloudAutoUploadCoordinatorProvider),
           cloudSyncFocusRepository: ref.read(focusRepositoryProvider),
-          cloudSyncOnDownloaded: () async {
-            ref.invalidate(taskRepositoryProvider);
-            ref.invalidate(focusRepositoryProvider);
-            ref.invalidate(nationalFocusRepositoryProvider);
-            ref.invalidate(calendarRepositoryProvider);
-            await ref
-                .read(nationalFocusRepositoryProvider)
-                .settleDueCheckpoints();
-          },
+          cloudSyncOnDownloaded: () => invalidateAfterCloudDownload(ref),
           personalMemoryRepository: ref.read(personalMemoryRepositoryProvider),
           accountTimeZoneIdLoader: () async =>
               (await ref.read(profileRepositoryProvider).getProfile())

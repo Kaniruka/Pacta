@@ -384,8 +384,14 @@ class _AppShellState extends ConsumerState<AppShell>
       autoUpload: autoUpload,
       nationalFocusRepository: nationalFocusRepository,
     );
-    final wide = MediaQuery.sizeOf(context).width >= 840;
+    final wide =
+        MediaQuery.sizeOf(context).width >=
+        PactaSpacing.navigationRailBreakpoint;
+    // 底部安全区/悬浮胶囊的留白只由 Scaffold 的 `extendBody` 注入一次：
+    // 这里只让出顶部与左右，底部 `MediaQuery.padding` 原样留给页面，可滚动
+    // 页面按需补最后一行的滚动留白，全幅画布则直接透到胶囊下方。
     final content = SafeArea(
+      bottom: false,
       child: StreamBuilder<UserLifecycleStatus?>(
         stream: lifecycleStatusRepository.watchStatus(),
         builder: (context, snapshot) => Column(

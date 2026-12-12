@@ -455,7 +455,3 @@ Future<void> showAccountPreferencesPage(
     ),
   );
 }
-
-/// 账号资料里没有昵称时，账号与偏好页仍要能显示时区摘要。
-String accountTimeZoneSummary(ProfileAccount profile) =>
-    profileTimeZoneSummary(profile.displayTimeZoneId);

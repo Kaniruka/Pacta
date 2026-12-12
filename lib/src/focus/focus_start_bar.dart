@@ -24,7 +24,8 @@ class FocusStartBar extends StatelessWidget {
     final surfaces = PactaSurfaces.of(context);
     final gutter = PactaSpacing.gutterFor(MediaQuery.sizeOf(context).width);
     // 悬浮卡片：左右留 gutter、底部留一档边距，四周统一 20dp 圆角 + 投影，
-    // 与页面卡片同一半径，不再贴边成一条通栏操作区。
+    // 与页面卡片同一半径，不再贴边成一条通栏操作区。底部另加外壳注入的
+    // 底栏内边距：正文铺到悬浮胶囊下方后，固定操作条仍停在胶囊上方。
     return SizedBox(
       width: double.infinity,
       child: Padding(
@@ -32,7 +33,7 @@ class FocusStartBar extends StatelessWidget {
           gutter,
           PactaSpacing.xs,
           gutter,
-          PactaSpacing.md,
+          PactaSpacing.md + PactaSpacing.bottomBarInset(context),
         ),
         child: Material(
           key: const ValueKey('focus-start-bar'),

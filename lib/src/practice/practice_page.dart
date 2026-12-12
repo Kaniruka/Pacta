@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
+import '../theme/pacta_surfaces.dart';
 
 /// 践行目的地：在 `国策树 ⇄ 专注链` 两个视图之间就地切换。
 ///
@@ -15,7 +16,6 @@ class PracticePage extends StatelessWidget {
     required this.onSelected,
     required this.nationalFocus,
     required this.focusChain,
-    this.showSwitcher = true,
   });
 
   final PracticeView selected;
@@ -23,38 +23,34 @@ class PracticePage extends StatelessWidget {
   final Widget nationalFocus;
   final Widget focusChain;
 
-  /// 全幅画布（沉浸态、二级冻结树）会自己隐藏切换器；默认显示。
-  final bool showSwitcher;
-
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (showSwitcher)
-          Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: PactaSpacing.maxContentWidth,
+        Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: PactaSpacing.maxContentWidth,
+            ),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                PactaSpacing.gutterFor(MediaQuery.sizeOf(context).width),
+                0,
+                PactaSpacing.gutterFor(MediaQuery.sizeOf(context).width),
+                0,
               ),
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  PactaSpacing.gutterFor(MediaQuery.sizeOf(context).width),
-                  0,
-                  PactaSpacing.gutterFor(MediaQuery.sizeOf(context).width),
-                  0,
-                ),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: PracticeSwitcher(
-                    selected: selected,
-                    onSelected: onSelected,
-                  ),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: PracticeSwitcher(
+                  selected: selected,
+                  onSelected: onSelected,
                 ),
               ),
             ),
           ),
+        ),
         Expanded(
           child: IndexedStack(
             key: const ValueKey('practice-views'),
@@ -104,7 +100,7 @@ class PracticeSwitcher extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return Material(
       color: colors.surfaceContainerHighest,
-      borderRadius: BorderRadius.circular(999),
+      borderRadius: BorderRadius.circular(PactaSpacing.pillRadius),
       clipBehavior: Clip.antiAlias,
       child: Padding(
         padding: const EdgeInsets.all(2),
@@ -147,7 +143,7 @@ class _SwitcherSegment extends StatelessWidget {
       child: InkWell(
         key: ValueKey('practice-switcher-${view.name}'),
         onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(PactaSpacing.pillRadius),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 140),
           curve: Curves.easeOutCubic,
@@ -157,13 +153,13 @@ class _SwitcherSegment extends StatelessWidget {
           ),
           decoration: BoxDecoration(
             color: selected ? colors.surface : Colors.transparent,
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: BorderRadius.circular(PactaSpacing.pillRadius),
             boxShadow: selected
-                ? [
+                ? const [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.10),
+                      color: PactaSurfaces.raisedShadowLight,
                       blurRadius: 3,
-                      offset: const Offset(0, 1),
+                      offset: Offset(0, 1),
                     ),
                   ]
                 : null,

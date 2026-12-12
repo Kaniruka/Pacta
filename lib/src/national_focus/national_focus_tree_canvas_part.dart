@@ -1,7 +1,10 @@
 part of 'national_focus_tree_page.dart';
 
 extension _NationalFocusTreeCanvasSection on _NationalFocusTreePageState {
+  /// 全幅画布铺到悬浮胶囊下方：底部安全区由外壳 `extendBody` 注入，这里不再
+  /// 让出，只有左右与顶部安全区保留。
   Widget buildCanvas(BuildContext context) => SafeArea(
+    bottom: false,
     child: StreamBuilder<_NationalFocusTreeSnapshot>(
       stream: _treeSnapshotStream,
       builder: (context, snapshot) {

@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../auth/user_lifecycle.dart';
 import '../tasks/task_database.dart';
 import '../time/account_time_zone.dart';
+import '../ui/pacta_date_key.dart';
 import 'national_focus_models.dart';
 
 export 'national_focus_models.dart' show NationalFocusLightingLog;
@@ -94,8 +95,8 @@ class LocalNationalFocusLightingLogRepository
     required String fromDateKey,
     required String toDateKey,
   }) async {
-    _requireDateKey(fromDateKey);
-    _requireDateKey(toDateKey);
+    requirePactaDateKey(fromDateKey);
+    requirePactaDateKey(toDateKey);
     if (toDateKey.compareTo(fromDateKey) < 0) {
       throw ArgumentError('结束日期不能早于开始日期。');
     }
@@ -119,19 +120,5 @@ class LocalNationalFocusLightingLogRepository
           dateKey: row.dateKey,
         ),
     ];
-  }
-
-  void _requireDateKey(String value) {
-    if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value)) {
-      throw ArgumentError('日期必须是 YYYY-MM-DD。');
-    }
-    final parsed = DateTime.tryParse('${value}T00:00:00Z');
-    if (parsed == null ||
-        parsed.year != int.parse(value.substring(0, 4)) ||
-        parsed.month != int.parse(value.substring(5, 7)) ||
-        parsed.day != int.parse(value.substring(8, 10)) ||
-        parsed.year < 1) {
-      throw ArgumentError('日期必须是真实存在的日历日。');
-    }
   }
 }

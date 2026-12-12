@@ -5,7 +5,7 @@ import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
 import 'pacta_destinations.dart';
 
-/// 移动端（< 840dp）悬浮胶囊底栏。
+/// 移动端（窄于 [PactaSpacing.navigationRailBreakpoint]）悬浮胶囊底栏。
 ///
 /// Apple Liquid Glass 风格的本地化实现：外层是一枚半透明、带发丝描边与
 /// 柔和投影的胶囊；选中项是一整枚**图文同包**的内层胶囊，图标与标题一起
@@ -21,7 +21,7 @@ class PactaFloatingNavBar extends StatelessWidget {
   final PactaDestination selected;
   final ValueChanged<PactaDestination> onSelected;
 
-  /// 胶囊高度：与 [PactaSpacing.floatingNavInset] 的留白预算一致。
+  /// 胶囊高度：`Scaffold.extendBody` 按它加安全区注入底部内边距。
   static const double height = 62;
 
   /// 胶囊左右边距。
@@ -54,20 +54,24 @@ class PactaFloatingNavBar extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: fill,
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: BorderRadius.circular(PactaSpacing.pillRadius),
           border: Border.all(
             color: dark
-                ? Colors.white.withValues(alpha: 0.14)
-                : Colors.white.withValues(alpha: 0.85),
+                ? PactaSurfaces.glassBarEdgeDark
+                : PactaSurfaces.glassBarEdgeLight,
           ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: dark ? 0.55 : 0.14),
+              color: dark
+                  ? PactaSurfaces.glassShadowFarDark
+                  : PactaSurfaces.glassShadowFarLight,
               blurRadius: dark ? 34 : 30,
               offset: const Offset(0, 10),
             ),
             BoxShadow(
-              color: Colors.black.withValues(alpha: dark ? 0.24 : 0.06),
+              color: dark
+                  ? PactaSurfaces.glassShadowNearDark
+                  : PactaSurfaces.glassShadowNearLight,
               blurRadius: 6,
               offset: const Offset(0, 2),
             ),
@@ -154,7 +158,7 @@ class _FloatingNavItem extends StatelessWidget {
           child: InkWell(
             key: ValueKey('floating-nav-${destination.name}'),
             onTap: onTap,
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: BorderRadius.circular(PactaSpacing.pillRadius),
             child: AnimatedContainer(
               key: selected
                   ? const ValueKey('floating-nav-active-capsule')
@@ -165,12 +169,12 @@ class _FloatingNavItem extends StatelessWidget {
                 color: selected
                     ? colors.primary.withValues(alpha: dark ? 0.20 : 0.12)
                     : Colors.transparent,
-                borderRadius: BorderRadius.circular(999),
+                borderRadius: BorderRadius.circular(PactaSpacing.pillRadius),
                 border: selected
                     ? Border.all(
-                        color: Colors.white.withValues(
-                          alpha: dark ? 0.12 : 0.65,
-                        ),
+                        color: dark
+                            ? PactaSurfaces.glassCapsuleEdgeDark
+                            : PactaSurfaces.glassCapsuleEdgeLight,
                       )
                     : null,
               ),
