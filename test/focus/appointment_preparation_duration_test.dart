@@ -12,6 +12,7 @@ import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
 
 import '../support/fake_auth_repository.dart';
+import '../support/plan_navigation.dart';
 
 const _taskTitle = '整理今天需要完成的长中文任务并记录思路';
 
@@ -283,12 +284,7 @@ class _Fixture {
     );
     await tester.pumpAndSettle();
     // 任务入口在计划页；看板只保留摘要。
-    final navigation = find.byType(NavigationBar).evaluate().isNotEmpty
-        ? find.byType(NavigationBar)
-        : find.byType(NavigationRail);
-    await tester.tap(
-      find.descendant(of: navigation, matching: find.text('计划')),
-    );
+    await openPlan(tester);
     await tester.pumpAndSettle();
   }
 

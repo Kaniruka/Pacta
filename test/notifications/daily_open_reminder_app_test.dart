@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/main.dart';
+import 'package:pacta/src/app/pacta_destinations.dart';
+import 'package:pacta/src/app/pacta_floating_nav_bar.dart';
 import 'package:pacta/src/notifications/focus_device_preferences.dart';
 import 'package:pacta/src/notifications/focus_notification_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -56,14 +58,17 @@ void main() {
     expect(find.byType(AppShell), findsOneWidget);
     expect(_selectedDestination(tester), 0);
 
+    // 国策树现在是践行内部的视图：先落到践行，再点内部切换器。
     await tester.tap(
       find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text('国策树'),
+        of: find.byType(PactaFloatingNavBar),
+        matching: find.text('践行'),
       ),
     );
     await _pumpFrames(tester);
-    expect(_selectedDestination(tester), 2);
+    await tester.tap(find.byKey(const ValueKey('practice-switcher-tree')));
+    await _pumpFrames(tester);
+    expect(_selectedDestination(tester), PactaDestination.practice.index);
 
     service.handleNotificationResponse(
       const NotificationResponse(
@@ -86,5 +91,6 @@ Future<void> _pumpFrames(WidgetTester tester, {int frames = 24}) async {
   }
 }
 
-int _selectedDestination(WidgetTester tester) =>
-    tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex;
+int _selectedDestination(WidgetTester tester) => tester
+    .widget<IndexedStack>(find.byKey(const ValueKey('app-shell-destinations')))
+    .index!;

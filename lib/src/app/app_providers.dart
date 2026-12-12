@@ -25,6 +25,7 @@ import '../sync/cloud_version_check.dart';
 import '../tasks/task_repository.dart';
 import '../time/account_time_zone.dart';
 import '../time/pacta_time_zones.dart';
+import 'startup_destination.dart';
 
 final _authUserIdChangesProvider = StreamProvider<String?>((ref) {
   final auth = ref.watch(authRepositoryProvider);
@@ -89,6 +90,12 @@ final cloudAutoUploadPreferenceProvider = Provider<CloudAutoUploadPreference>(
 final cloudAutoUploadQueueStoreProvider = Provider<CloudAutoUploadQueueStore>(
   (ref) => const SharedPreferencesCloudAutoUploadQueueStore(),
 );
+
+/// 设备级默认启动页偏好；不随账号或云端快照迁移。
+final startupDestinationPreferenceProvider =
+    Provider<StartupDestinationPreference>(
+      (ref) => const StartupDestinationPreference(),
+    );
 
 /// 今日确认后的自动上传协调器。它与版本检查共用同一仓储、访问判定与时钟，
 /// 因此自动上传和手动同步看到的是同一份云端状态。

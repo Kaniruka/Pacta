@@ -1,0 +1,384 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../focus/focus_repository.dart';
+import '../ui/pacta_date_format.dart';
+import 'cloud_auto_upload.dart';
+import 'cloud_snapshot_history_page.dart';
+import 'cloud_snapshot_repository.dart';
+import 'cloud_sync_controller.dart';
+import 'cloud_sync_operations_modal.dart';
+import 'cloud_sync_transfer.dart';
+import 'cloud_sync_transfer_modal.dart';
+import 'cloud_version_check.dart';
+
+/// 一次云同步交互的编排：状态摘要、操作面板、覆盖确认与传输弹层。
+///
+/// 表面组件（我的页设置行、常驻同步卡片）只负责画外观；「点开之后发生
+/// 什么」全部在这里，两处入口因此共享同一条弹层与传输链路。
+class CloudSyncFlow extends ChangeNotifier {
+  CloudSyncFlow({
+    required CloudSnapshotRepository? repository,
+    CloudVersionCheck? versionCheck,
+    CloudAutoUploadCoordinator? autoUpload,
+    FocusRepository? focusRepository,
+    required Future<void> Function() onDownloaded,
+    this.accountTimeZoneIdLoader,
+    DateTime Function()? now,
+    this.automaticPrompts = false,
+  }) : _now = now ?? DateTime.now,
+       _onDownloaded = onDownloaded,
+       controller = CloudSyncController(
+         repository: repository,
+         versionCheck: versionCheck,
+         autoUpload: autoUpload,
+         focusRepository: focusRepository,
+         onDownloaded: onDownloaded,
+       ) {
+    controller.addListener(_controllerChanged);
+    unawaited(_loadTimeZone());
+  }
+
+  final CloudSyncController controller;
+  final Future<String?> Function()? accountTimeZoneIdLoader;
+  final DateTime Function() _now;
+  Future<void> Function() _onDownloaded;
+
+  /// 发现云端新版本时是否自动弹出覆盖确认（常驻入口启用）。
+  final bool automaticPrompts;
+
+  bool _busy = false;
+  bool _disposed = false;
+  ModalRoute<dynamic>? _modalRoute;
+  BuildContext? _hostContext;
+  ScaffoldMessengerState? _messenger;
+  String? _displayTimeZoneId;
+
+  CloudSnapshotRepository? get repository => controller.repository;
+  bool get busy => _busy;
+
+  bool get backgroundRunning {
+    final transfer = controller.activeTransfer;
+    return transfer != null && transfer.running && !transfer.foregrounded;
+  }
+
+  bool get failed => controller.checkFailed;
+  bool get hasPendingVersion => controller.hasPendingVersion;
+  CloudSyncTransfer? get activeTransfer => controller.activeTransfer;
+
+  /// 常驻摘要：后台传输时给真实阶段名，否则给最近一次成功同步的相对时间。
+  String get summary {
+    final transfer = controller.activeTransfer;
+    if (transfer != null && transfer.running && !transfer.foregrounded) {
+      final stageLabel = transfer.progress.stageLabel.trim();
+      if (stageLabel.isNotEmpty) return stageLabel;
+      return transfer.upload ? '正在上传…' : '正在下载…';
+    }
+    if (controller.repository == null) return '当前未配置云端连接。';
+    final result = controller.result;
+    if (result == null) return '尚未同步';
+    return formatPactaRelativePast(
+      result.succeededAt,
+      now: _now(),
+      timeZoneId: _displayTimeZoneId,
+    );
+  }
+
+  /// 记录宿主入口的 context：自动版本提示在用户尚未打开过任何弹层时也要
+  /// 能弹出，不能只依赖 [_modalRoute]。
+  void attachContext(BuildContext context) {
+    _hostContext = context;
+  }
+
+  /// 记录当前页面的 messenger：后台完成提示可能在弹层关闭后到达。
+  void attachMessenger(ScaffoldMessengerState? messenger) {
+    _messenger = messenger;
+  }
+
+  /// 依赖变化时就地更新，不打断仍在进行的后台传输。
+  void updateDependencies({
+    required Future<void> Function() onDownloaded,
+    Future<String?> Function()? accountTimeZoneIdLoader,
+  }) {
+    _onDownloaded = onDownloaded;
+    controller.updateDependencies(
+      versionCheck: controller.versionCheck,
+      autoUpload: controller.autoUpload,
+      focusRepository: controller.focusRepository,
+      onDownloaded: onDownloaded,
+    );
+  }
+
+  Future<void> _loadTimeZone() async {
+    final loader = accountTimeZoneIdLoader;
+    if (loader == null) return;
+    try {
+      final zone = await loader();
+      if (_disposed) return;
+      _displayTimeZoneId = zone;
+      notifyListeners();
+    } catch (_) {
+      // 时区读取失败时保持当前值或回落本机时区。
+    }
+  }
+
+  void _controllerChanged() {
+    if (_disposed) return;
+    notifyListeners();
+    for (final message in controller.takeMessages()) {
+      _announce(message);
+    }
+    if (automaticPrompts) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_disposed) unawaited(_maybeAutomatic());
+      });
+    }
+  }
+
+  /// 用户点击同步入口：后台传输 → 打开进度；检查失败 → 重试；否则开面板。
+  Future<void> open(BuildContext context) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger != null) attachMessenger(messenger);
+    final transfer = controller.activeTransfer;
+    if (transfer != null && transfer.running && !transfer.foregrounded) {
+      await _presentTransferModal(context, transfer);
+      return;
+    }
+    if (controller.repository == null) return;
+    if (failed) {
+      await controller.versionCheck?.check(force: true);
+      return;
+    }
+    await _inspect(context);
+  }
+
+  /// 弹层统一入口：Android 用底部弹层，桌面用对话框。
+  Future<T?> _showModal<T>(
+    BuildContext context,
+    Widget Function(BuildContext context, bool sheet) builder,
+  ) {
+    if (Theme.of(context).platform == TargetPlatform.android) {
+      return showModalBottomSheet<T>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        showDragHandle: true,
+        builder: (context) {
+          _modalRoute = ModalRoute.of(context);
+          return builder(context, true);
+        },
+      );
+    }
+    return showDialog<T>(
+      context: context,
+      builder: (context) {
+        _modalRoute = ModalRoute.of(context);
+        return builder(context, false);
+      },
+    );
+  }
+
+  /// 历史备份入口：列表、指定版本恢复与本机恢复点都在这里。
+  Future<void> _openHistory(BuildContext context) async {
+    final repository = controller.repository;
+    if (repository == null) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => CloudSnapshotHistoryPage(
+          repository: repository,
+          onRestored: _onDownloaded,
+          onCancelPendingUpload: controller.autoUpload?.cancelPending,
+          accountTimeZoneIdLoader: accountTimeZoneIdLoader,
+          displayTimeZoneId: _displayTimeZoneId,
+        ),
+      ),
+    );
+    if (_disposed) return;
+    await controller.refreshResult();
+  }
+
+  Future<void> _maybeAutomatic() async {
+    if (_busy || backgroundRunning) return;
+    final offer = await controller.evaluateAutomatic();
+    if (_disposed || offer == null) return;
+    if (offer.deferred) {
+      _announce('云端有待处理更新，流程结束后可选择同步。');
+      return;
+    }
+    final context = _hostContext;
+    if (context == null || !context.mounted) return;
+    await _inspect(
+      context,
+      automatic: true,
+      initialLocal: offer.local,
+      initialCloud: offer.cloud,
+    );
+  }
+
+  /// 打开操作面板；自动提示路径直接使用已经读好的两端状态。
+  Future<void> _inspect(
+    BuildContext context, {
+    bool automatic = false,
+    CloudSnapshotLocalState? initialLocal,
+    CloudSnapshotMetadata? initialCloud,
+  }) async {
+    final repository = controller.repository;
+    if (repository == null || _busy || backgroundRunning) return;
+    _busy = true;
+    notifyListeners();
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger != null) attachMessenger(messenger);
+    messenger?.hideCurrentSnackBar();
+    var handedOffToTransfer = false;
+    try {
+      var readyLocal = initialLocal;
+      final readyCloud = automatic
+          ? (initialCloud ?? controller.versionCheck?.metadata)
+          : null;
+      if (automatic) {
+        readyLocal ??= await repository.captureLocalState();
+        if (_disposed ||
+            controller.repository != repository ||
+            readyLocal.hasUnfinishedFlow ||
+            controller.versionCheck?.hasPendingVersion != true ||
+            controller.versionCheck?.metadata != readyCloud) {
+          return;
+        }
+      }
+      if (!context.mounted) return;
+      final selection = await _showModal<CloudSyncSelection>(
+        context,
+        (modalContext, sheet) => CloudSyncOperationsModal(
+          sheet: sheet,
+          repository: repository,
+          versionCheck: controller.versionCheck,
+          autoUpload: controller.autoUpload,
+          resultError: controller.resultError,
+          onOpenHistory: () => _openHistory(modalContext),
+          initialLocal: readyLocal,
+          initialCloud: readyCloud,
+          initialReady: automatic,
+        ),
+      );
+      if (selection == null ||
+          _disposed ||
+          controller.repository != repository ||
+          !context.mounted) {
+        return;
+      }
+      final direction = selection.upload;
+      final local = selection.local;
+      final cloud = selection.cloud;
+
+      if (direction &&
+          await repository.isSyncedWithCloud(local: local, cloud: cloud)) {
+        if (_disposed) return;
+        _announce('本机与云端数据一致，无需重复上传');
+        return;
+      }
+      if (_disposed) return;
+
+      final transfer = controller.beginTransfer(
+        upload: direction,
+        local: local,
+        cloud: cloud,
+      );
+      if (transfer == null) return;
+      handedOffToTransfer = true;
+      if (!context.mounted) return;
+      await _presentTransferModal(context, transfer);
+    } finally {
+      if (!handedOffToTransfer && !_disposed) {
+        _busy = false;
+        notifyListeners();
+        if (automaticPrompts) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!_disposed) unawaited(_maybeAutomatic());
+          });
+        }
+      }
+    }
+  }
+
+  Future<void> _presentTransferModal(
+    BuildContext context,
+    CloudSyncTransfer transfer,
+  ) async {
+    if (!context.mounted) return;
+    _busy = true;
+    notifyListeners();
+    try {
+      final outcome = await _showModal<CloudSyncTransferOutcome>(
+        context,
+        (context, sheet) => CloudSyncTransferModal(
+          sheet: sheet,
+          session: transfer,
+          displayTimeZoneId: _displayTimeZoneId,
+          baseline: _baselineState(transfer.local),
+        ),
+      );
+      if (_disposed) return;
+      if (outcome == CloudSyncTransferOutcome.backgrounded ||
+          transfer.running) {
+        _busy = false;
+        notifyListeners();
+        return;
+      }
+      controller.clearTransfer();
+      if (outcome == CloudSyncTransferOutcome.succeeded || transfer.succeeded) {
+        _announce(transfer.successMessage);
+      } else if (outcome == CloudSyncTransferOutcome.cancelled ||
+          transfer.cancelled) {
+        _announce(transfer.cancelMessage);
+      }
+    } finally {
+      if (!_disposed) {
+        _busy = false;
+        notifyListeners();
+        if (!transfer.running && automaticPrompts) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!_disposed) unawaited(_maybeAutomatic());
+          });
+        }
+      }
+    }
+  }
+
+  /// 本机相对上次成功同步的基线状态：决定下载覆盖的安全结论与风险配色。
+  CloudSyncBaselineState _baselineState(CloudSnapshotLocalState local) {
+    final fingerprint = controller.result?.localFingerprint;
+    if (fingerprint == null || !fingerprint.startsWith('v2:')) {
+      return CloudSyncBaselineState.unknown;
+    }
+    return fingerprint == local.fingerprint
+        ? CloudSyncBaselineState.clean
+        : CloudSyncBaselineState.dirty;
+  }
+
+  void _announce(String message) {
+    final host = _hostContext;
+    final messenger =
+        _messenger ??
+        (host != null && host.mounted ? ScaffoldMessenger.maybeOf(host) : null);
+    if (messenger == null) return;
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _hostContext = null;
+    final obsoleteRoute = _modalRoute;
+    _modalRoute = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (obsoleteRoute?.isActive == true) {
+        obsoleteRoute!.navigator?.removeRoute(obsoleteRoute);
+      }
+    });
+    controller.removeListener(_controllerChanged);
+    controller.dispose();
+    super.dispose();
+  }
+}

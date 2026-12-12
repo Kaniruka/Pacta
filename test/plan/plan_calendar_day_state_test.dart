@@ -461,13 +461,7 @@ void main() {
       }
 
       // 计划日历加载态有持续动画，不能用 pumpAndSettle 等无限帧。
-      await settle();
-      await tester.tap(
-        find.descendant(
-          of: find.byType(NavigationBar),
-          matching: find.text('计划'),
-        ),
-      );
+      // 计划就是默认启动页，无需再切目的地。
       await settle();
       await tester.tap(find.text('日历'));
       await settle();

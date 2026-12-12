@@ -479,7 +479,8 @@ void main() {
     service.tap(PlanTarget.encodeItem(DateTime(2026, 11, 16), schedule.id));
     await _pumpFrames(tester);
 
-    expect(_selectedDestination(tester), 1, reason: '安排提醒只切到计划目的地');
+    // 计划是第 0 个目的地：提醒只切到计划，不进入专注流程。
+    expect(_selectedDestination(tester), 0, reason: '安排提醒只切到计划目的地');
     expect(find.text('新建安排'), findsOneWidget);
     expect(
       find.byKey(ValueKey('schedule-highlight-${schedule.id}')),

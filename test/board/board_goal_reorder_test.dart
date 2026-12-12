@@ -11,6 +11,7 @@ import 'package:pacta/src/tasks/task_repository.dart';
 import 'package:pacta/src/ui/pacta_page_header.dart';
 
 import '../support/fake_auth_repository.dart';
+import '../support/plan_navigation.dart';
 
 /// 工单 04：看板置顶目标"按住拖动排序 / 按住不动开面板"，触屏与鼠标一致。
 const _user = 'board-goal-reorder-user';
@@ -53,6 +54,8 @@ class _Harness {
       ),
     );
     await tester.pumpAndSettle();
+    // 置顶目标与拖动排序只属于看板投影；07 起看板并入「数据」目的地。
+    await openData(tester);
     // 单栏顶槽默认页签由国策状态决定（这里没有国策节点，默认国策状态）：
     // 置顶目标在胶囊后面，先切过去再测拖动与长按。
     final pinnedTab = find.byKey(const ValueKey('board-top-slot-pinned'));

@@ -8,8 +8,8 @@ import 'profile_time_zone_page.dart';
 /// 账号级时区：一行可编辑摘要 + 行内 ⓘ 说明。
 ///
 /// 各设备共享同一值；这里只放可编辑的常见城市，完整的 IANA 校验仍由
-/// [PactaTimeZones] 承担（导入事件的原始时区不因此收窄）。选择本身不写库，
-/// 选完仍要点「保存」——与其它字段同一套语义。
+/// [PactaTimeZones] 承担（导入事件的原始时区不因此收窄）。选完即保存：
+/// 时区决定统计与结算的时区边界，`账号与偏好` 页不再另设「保存」按钮。
 class ProfileTimeZoneSection extends StatelessWidget {
   const ProfileTimeZoneSection({
     super.key,
@@ -17,6 +17,7 @@ class ProfileTimeZoneSection extends StatelessWidget {
     required this.enabled,
     required this.onPick,
     this.deviceOffsetOverride,
+    this.saving = false,
   });
 
   final String? selectedTimeZoneId;
@@ -25,6 +26,9 @@ class ProfileTimeZoneSection extends StatelessWidget {
 
   /// 测试用设备时区偏移覆盖；生产环境为 null，沿用本机时区偏移。
   final Duration? deviceOffsetOverride;
+
+  /// 保存中的行尾进度环；为空时不占位。
+  final bool saving;
 
   @override
   Widget build(BuildContext context) {
@@ -74,6 +78,14 @@ class ProfileTimeZoneSection extends StatelessWidget {
               title: '显示时区',
               subtitle: summary,
               subtitleMaxLines: 1,
+              enabled: enabled,
+              trailing: saving
+                  ? const SizedBox(
+                      width: PactaIconSizes.compact,
+                      height: PactaIconSizes.compact,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : null,
               onTap: enabled ? onPick : null,
             ),
           ],

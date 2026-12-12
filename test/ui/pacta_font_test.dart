@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/main.dart';
 
 import '../support/fake_auth_repository.dart';
+import '../support/plan_navigation.dart';
 
 const _styleNames = <String>[
   'displayLarge',
@@ -87,7 +88,7 @@ void main() {
     await tester.pumpWidget(PactaApp(authRepository: auth));
     await tester.pumpAndSettle();
 
-    for (final label in ['看板', '计划', '国策树', '专注链', '我的']) {
+    for (final label in ['计划', '践行', '数据', '我的', '国策树', '专注链']) {
       await _openDestination(tester, label);
       _expectMiSans(tester, label);
     }
@@ -212,13 +213,8 @@ TextStyle? _styleOf(TextTheme theme, String name) => switch (name) {
   _ => null,
 };
 
-Future<void> _openDestination(WidgetTester tester, String label) async {
-  final host = find.byType(NavigationBar).evaluate().isNotEmpty
-      ? find.byType(NavigationBar)
-      : find.byType(NavigationRail);
-  await tester.tap(find.descendant(of: host, matching: find.text(label)));
-  await tester.pumpAndSettle();
-}
+Future<void> _openDestination(WidgetTester tester, String label) =>
+    openDestination(tester, label);
 
 void _expectMiSans(WidgetTester tester, String where) {
   var checked = 0;

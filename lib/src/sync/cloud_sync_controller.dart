@@ -75,6 +75,8 @@ class CloudSyncController extends ChangeNotifier {
   CloudSnapshotRepository? get repository => _repository;
   CloudVersionCheck? get versionCheck => _versionCheck;
   CloudAutoUploadCoordinator? get autoUpload => _autoUpload;
+  FocusRepository? get focusRepository => _focusRepository;
+  Future<void> Function() get onDownloaded => _onDownloaded;
   CloudSyncResult? get result => _result;
   String? get resultError => _resultError;
   CloudSyncTransfer? get activeTransfer => _activeTransfer;

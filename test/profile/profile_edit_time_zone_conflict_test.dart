@@ -1,11 +1,9 @@
-import 'dart:typed_data';
-
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pacta/src/app/startup_destination.dart';
+import 'package:pacta/src/profile/account_preferences_page.dart';
 import 'package:pacta/src/profile/avatar_image.dart';
-import 'package:pacta/src/profile/avatar_picker.dart';
-import 'package:pacta/src/profile/profile_edit_page.dart';
 import 'package:pacta/src/profile/profile_remote.dart';
 import 'package:pacta/src/profile/profile_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart';
@@ -66,13 +64,6 @@ class _ConflictRemote implements ProfileRemote {
   }
 }
 
-class _NoPicker implements AvatarPicker {
-  const _NoPicker();
-
-  @override
-  Future<Uint8List?> pickSingleImage() async => null;
-}
-
 void main() {
   testWidgets('时区被其他设备更新时如实说明采用最新值，而不是保存成功', (tester) async {
     final database = PactaDatabase(NativeDatabase.memory());
@@ -86,11 +77,12 @@ void main() {
     );
     await repository.syncProfile();
 
+    // 显示时区在 07 收进《账号与偏好》；冲突说明改由轻量提示给出。
     await tester.pumpWidget(
       MaterialApp(
-        home: ProfileEditPage(
+        home: AccountPreferencesPage(
           repository: repository,
-          avatarPicker: const _NoPicker(),
+          startupDestinationPreference: const StartupDestinationPreference(),
         ),
       ),
     );
@@ -107,18 +99,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ChoiceChip, '伦敦'));
     await tester.pumpAndSettle();
-    // 选中即确定：直接返回，选择随之带回编辑页。
+    // 选中只是本页选择；返回时带回，账号与偏好页随即保存。
     await tester.pageBack();
-    await tester.pumpAndSettle();
-    final save = find.widgetWithText(FilledButton, '保存');
-    await tester.ensureVisible(save);
-    await tester.pumpAndSettle();
-    await tester.tap(save);
     await tester.pumpAndSettle();
 
     expect(remote.lastRequestedZone, 'Europe/London');
     expect(remote.lastRequestedRevision, 1, reason: '请求基于本机已知修订号');
-    expect(find.text('编辑资料'), findsOneWidget, reason: '时区未被采用时不得关闭页面假装成功');
+    expect(find.text('账号与偏好'), findsOneWidget, reason: '冲突采用最新值后仍留在本页');
     expect(find.textContaining('已被其他设备更新'), findsOneWidget);
     expect(find.textContaining('America/New_York'), findsWidgets);
 

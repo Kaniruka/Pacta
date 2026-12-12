@@ -176,7 +176,7 @@ void main() {
       expect(find.text('编辑目标'), findsNothing, reason: '拖动不应弹目标菜单');
 
       // 看板读同一份仓储：置顶摘要的"下一项"必须跟着手动顺序走。
-      await openBoard(tester);
+      await openData(tester);
       // 1000 宽减去 AppShell 80dp 侧边栏后 BoardPage 只有 920 < 960（单栏），
       // 且这里没有国策节点：顶槽默认停在「国策状态」，置顶摘要在胶囊后面。
       // 先切到置顶目标页签再断言；宽屏双栏没有胶囊，摘要本来就在左栏。

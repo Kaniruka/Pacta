@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/src/app/app_providers.dart';
 import 'package:pacta/src/profile/my_page.dart';
-import 'package:pacta/src/profile/profile_edit_page.dart';
 import 'package:pacta/src/profile/profile_repository.dart';
 import 'package:pacta/src/sync/cloud_snapshot_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart';
@@ -41,7 +40,7 @@ void main() {
 
   tearDown(() => database.close());
 
-  testWidgets('我的 → 编辑资料 → 重置：清空记录并同时清掉待发提醒', (tester) async {
+  testWidgets('我的 → 账号与偏好 → 重置：清空记录并同时清掉待发提醒', (tester) async {
     tester.view.physicalSize = const Size(900, 2000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -69,10 +68,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 个人名片整行即《编辑资料》入口。
-    await tester.tap(find.byTooltip('编辑资料'));
+    // 重置收在《账号与偏好》里；个人名片只负责编辑身份资料。
+    final preferencesEntry = find.byKey(
+      const ValueKey('my-account-preferences-entry'),
+    );
+    await tester.ensureVisible(preferencesEntry);
     await tester.pumpAndSettle();
-    expect(find.byType(ProfileEditPage), findsOneWidget);
+    await tester.tap(preferencesEntry);
+    await tester.pumpAndSettle();
 
     final entry = find.text('重置所有记录');
     await tester.ensureVisible(entry);

@@ -21,6 +21,7 @@ import 'package:pacta/src/time/national_focus_checkpoints.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fake_auth_repository.dart';
+import '../support/plan_navigation.dart';
 
 const _userId = 'auto-upload-app-user';
 
@@ -161,7 +162,7 @@ void main() {
       await tester.pumpWidget(appFor(database, auth, repository));
       await settleUi(tester);
 
-      await tester.tap(find.text('国策树'));
+      await openNationalFocus(tester);
       await settleUi(tester);
       expect(find.text('全部确认（1）'), findsOneWidget);
       await tester.tap(find.text('全部确认（1）'));
@@ -173,9 +174,9 @@ void main() {
       await advanceToNextCheckpoint(database);
       await settleUi(tester);
       expect(find.text('全部确认（2）'), findsOneWidget);
-      await tester.tap(find.text('我的'));
+      await openProfile(tester);
       await settleUi(tester);
-      await tester.tap(find.byTooltip('查看云同步'));
+      await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
       await settleUi(tester);
       expect(
         tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
@@ -187,7 +188,7 @@ void main() {
       await tester.tap(find.text('关闭'));
       await settleUi(tester);
 
-      await tester.tap(find.text('国策树'));
+      await openNationalFocus(tester);
       await settleUi(tester);
       await tester.tap(find.text('全部确认（2）'));
       await tester.pump();
@@ -247,16 +248,16 @@ void main() {
         await tester.tap(find.text('关闭'));
         await settleUi(tester);
       }
-      await tester.tap(find.text('我的'));
+      await openProfile(tester);
       await settleUi(tester);
-      await tester.tap(find.byTooltip('查看云同步'));
+      await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
       await settleUi(tester);
       await tester.tap(find.byType(SwitchListTile));
       await settleUi(tester);
       await tester.tap(find.text('关闭'));
       await settleUi(tester);
 
-      await tester.tap(find.text('国策树'));
+      await openNationalFocus(tester);
       await settleUi(tester);
       await tester.tap(find.text('全部确认（1）'));
       await tester.pump();
@@ -296,16 +297,16 @@ void main() {
     try {
       await tester.pumpWidget(appFor(database, auth, repository));
       await settleUi(tester);
-      await tester.tap(find.text('我的'));
+      await openProfile(tester);
       await settleUi(tester);
-      await tester.tap(find.byTooltip('查看云同步'));
+      await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
       await settleUi(tester);
       await tester.tap(find.byType(SwitchListTile));
       await settleUi(tester);
       await tester.tap(find.text('关闭'));
       await settleUi(tester);
 
-      await tester.tap(find.text('国策树'));
+      await openNationalFocus(tester);
       await settleUi(tester);
       await tester.tap(find.text('全部确认（1）'));
       await tester.pump();
@@ -353,16 +354,16 @@ void main() {
     try {
       await tester.pumpWidget(appFor(database, auth, repository));
       await settleUi(tester);
-      await tester.tap(find.text('我的'));
+      await openProfile(tester);
       await settleUi(tester);
-      await tester.tap(find.byTooltip('查看云同步'));
+      await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
       await settleUi(tester);
       await tester.tap(find.byType(SwitchListTile));
       await settleUi(tester);
       await tester.tap(find.text('关闭'));
       await settleUi(tester);
 
-      await tester.tap(find.text('国策树'));
+      await openNationalFocus(tester);
       await settleUi(tester);
       await tester.tap(find.text('全部确认（1）'));
       await tester.pump();

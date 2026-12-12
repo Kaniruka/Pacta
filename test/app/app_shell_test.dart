@@ -5,14 +5,18 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/main.dart';
+import 'package:pacta/src/app/pacta_destinations.dart';
+import 'package:pacta/src/app/pacta_floating_nav_bar.dart';
 import 'package:pacta/src/app/pacta_locales.dart';
 import 'package:pacta/src/auth/auth_repository.dart';
 import 'package:pacta/src/auth/user_lifecycle.dart';
 import 'package:pacta/src/auth/user_lifecycle_models.dart';
+import 'package:pacta/src/data/data_page.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_tree_page.dart';
 import 'package:pacta/src/plan/plan_calendar_view.dart';
+import 'package:pacta/src/practice/practice_page.dart';
 import 'package:pacta/src/profile/profile_repository.dart';
 import 'package:pacta/src/schedules/schedule_repository.dart';
 import 'package:pacta/src/sync/cloud_auto_upload_queue.dart';
@@ -205,68 +209,148 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1));
   }
 
-  testWidgets('窄屏使用底部 NavigationBar 呈现五目的地并支持逐一路由切换', (tester) async {
-    tester.view.physicalSize = const Size(420, 840);
+  void useView(WidgetTester tester, Size size) {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+  }
+
+  Finder floatingDestination(String label) => find.descendant(
+    of: find.byType(PactaFloatingNavBar),
+    matching: find.text(label),
+  );
+
+  int shellIndex(WidgetTester tester) => tester
+      .widget<IndexedStack>(
+        find.byKey(const ValueKey('app-shell-destinations')),
+      )
+      .index!;
+
+  testWidgets('360×800 使用悬浮胶囊底栏，恰有四个目的地且选中项图文同包', (tester) async {
+    useView(tester, const Size(360, 800));
 
     await tester.pumpWidget(buildShell());
     await pumpShell(tester);
 
-    expect(find.byType(NavigationBar), findsOneWidget);
+    // 移动端不再有 Material NavigationBar，也没有侧栏。
+    expect(find.byType(PactaFloatingNavBar), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
     expect(find.byType(NavigationRail), findsNothing);
 
-    final navBar = tester.widget<NavigationBar>(find.byType(NavigationBar));
+    // 恰好四个一级目的地，按固定顺序。
+    const labels = ['计划', '践行', '数据', '我的'];
+    for (final label in labels) {
+      expect(floatingDestination(label), findsOneWidget);
+    }
     expect(
-      navBar.labelBehavior,
-      NavigationDestinationLabelBehavior.onlyShowSelected,
+      find.descendant(
+        of: find.byType(PactaFloatingNavBar),
+        matching: find.text('看板'),
+      ),
+      findsNothing,
     );
-    expect(navBar.selectedIndex, 0);
+    expect(
+      find.descendant(
+        of: find.byType(PactaFloatingNavBar),
+        matching: find.text('国策树'),
+      ),
+      findsNothing,
+      reason: '国策树只是践行内部的二级视图',
+    );
 
-    const labels = ['看板', '计划', '国策树', '专注链', '我的'];
+    // 选中项是一整枚胶囊：图标与标题都在同一枚内层胶囊里。
+    final activeCapsule = find.byKey(
+      const ValueKey('floating-nav-active-capsule'),
+    );
+    expect(activeCapsule, findsOneWidget);
+    expect(
+      find.descendant(of: activeCapsule, matching: find.text('计划')),
+      findsOneWidget,
+      reason: '选中标题必须包在胶囊内，而不是悬在胶囊外',
+    );
+    expect(
+      find.descendant(
+        of: activeCapsule,
+        matching: find.byIcon(Icons.event_note),
+      ),
+      findsOneWidget,
+      reason: '选中图标与标题同包',
+    );
+    // 胶囊高度容纳图标 + 标题两行，不再只包图标。
+    expect(
+      tester.getSize(activeCapsule).height,
+      greaterThanOrEqualTo(44),
+      reason: '内层胶囊包住整列图标与标题',
+    );
+
+    // 逐一切换目的地：外壳 IndexedStack 跟随，胶囊选中项跟随。
     for (var index = 0; index < labels.length; index++) {
-      await tester.tap(
-        find.descendant(
-          of: find.byType(NavigationBar),
-          matching: find.text(labels[index]),
-        ),
-      );
+      await tester.tap(floatingDestination(labels[index]));
       await pumpShell(tester, frames: 6);
+      expect(shellIndex(tester), index, reason: '点击「${labels[index]}」');
+      final capsule = find.byKey(const ValueKey('floating-nav-active-capsule'));
       expect(
-        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-        index,
-      );
-      expect(
-        tester.widget<IndexedStack>(find.byType(IndexedStack)).index,
-        index,
+        find.descendant(of: capsule, matching: find.text(labels[index])),
+        findsOneWidget,
       );
     }
 
     await unmountShell(tester);
   });
 
-  testWidgets('宽屏使用侧边 NavigationRail 且计划/国策树放开最大阅读线约束', (tester) async {
-    tester.view.physicalSize = const Size(1024, 800);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets('践行内部切换国策树与专注链，IndexedStack 保留两页状态', (tester) async {
+    useView(tester, const Size(360, 800));
+
+    await tester.pumpWidget(buildShell());
+    await pumpShell(tester);
+    await tester.tap(floatingDestination('践行'));
+    await pumpShell(tester, frames: 6);
+
+    expect(find.byType(PracticePage), findsOneWidget);
+    final views = find.byKey(const ValueKey('practice-views'));
+    expect(tester.widget<IndexedStack>(views).index, PracticeView.tree.index);
+    expect(find.byType(NationalFocusTreePage), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('practice-switcher-focus')));
+    await pumpShell(tester, frames: 6);
+    expect(tester.widget<IndexedStack>(views).index, PracticeView.focus.index);
+
+    await tester.tap(find.byKey(const ValueKey('practice-switcher-tree')));
+    await pumpShell(tester, frames: 6);
+    expect(tester.widget<IndexedStack>(views).index, PracticeView.tree.index);
+    expect(
+      find.byType(NationalFocusTreePage),
+      findsOneWidget,
+      reason: '两页常驻，切回不重建',
+    );
+
+    await unmountShell(tester);
+  });
+
+  testWidgets('1280×800 使用侧边 NavigationRail：四目的地垂直居中且无悬浮底栏', (tester) async {
+    useView(tester, const Size(1280, 800));
 
     await tester.pumpWidget(buildShell());
     await pumpShell(tester);
 
     expect(find.byType(NavigationRail), findsOneWidget);
-    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.byType(PactaFloatingNavBar), findsNothing);
 
     final rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
     expect(rail.labelType, NavigationRailLabelType.all);
-    expect(rail.destinations, hasLength(5));
+    expect(rail.groupAlignment, 0.0, reason: '四个目的地垂直居中');
+    expect(rail.destinations, hasLength(4));
+    expect(
+      [for (final item in pactaDestinations) item.label],
+      ['计划', '践行', '数据', '我的'],
+    );
 
     double contentMaxWidth() {
       final box = tester.widget<ConstrainedBox>(
         find
             .ancestor(
-              of: find.byType(IndexedStack),
+              of: find.byKey(const ValueKey('app-shell-destinations')),
               matching: find.byType(ConstrainedBox),
             )
             .first,
@@ -274,11 +358,8 @@ void main() {
       return box.constraints.maxWidth;
     }
 
-    // 看板（index 0）受 maxContentWidth 约束。
-    expect(contentMaxWidth(), PactaSpacing.maxContentWidth);
-
-    // 切到计划（index 1）与国策树（index 2）放开为 double.infinity。
-    for (final (index, label) in const [(1, '计划'), (2, '国策树')]) {
+    // 计划与践行自己按阅读线排版：外壳放开为全幅。
+    for (final (index, label) in const [(0, '计划'), (1, '践行')]) {
       await tester.tap(
         find.descendant(
           of: find.byType(NavigationRail),
@@ -295,8 +376,8 @@ void main() {
       expect(contentMaxWidth(), double.infinity);
     }
 
-    // 切到专注链（index 3）与我的（index 4）恢复 maxContentWidth。
-    for (final (index, label) in const [(3, '专注链'), (4, '我的')]) {
+    // 数据沿用原看板的 960dp 阅读线，我的同样收在阅读线内。
+    for (final (index, label) in const [(2, '数据'), (3, '我的')]) {
       await tester.tap(
         find.descendant(
           of: find.byType(NavigationRail),
@@ -316,59 +397,68 @@ void main() {
     await unmountShell(tester);
   });
 
-  testWidgets('跨目的地切换通过 IndexedStack 保留原目的地内部视图状态', (tester) async {
-    tester.view.physicalSize = const Size(420, 840);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets('四个目的地分别承载计划、践行、数据与我的页面', (tester) async {
+    useView(tester, const Size(360, 800));
+
+    await tester.pumpWidget(buildShell());
+    await pumpShell(tester);
+    // 计划是默认启动页。
+    expect(find.byType(PlanPage), findsOneWidget);
+    expect(shellIndex(tester), PactaDestination.plan.index);
+
+    await tester.tap(floatingDestination('数据'));
+    await pumpShell(tester, frames: 6);
+    expect(find.byType(DataPage), findsOneWidget);
+
+    await tester.tap(floatingDestination('我的'));
+    await pumpShell(tester, frames: 6);
+    expect(find.byType(MyPage), findsOneWidget);
+
+    await unmountShell(tester);
+  });
+
+  testWidgets('设备偏好里的启动页决定冷启动落点', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'pacta.device.startup_destination.v1': 'data',
+    });
+    useView(tester, const Size(360, 800));
 
     await tester.pumpWidget(buildShell());
     await pumpShell(tester);
 
-    // 进入「计划」，从默认「目标」视图切换到「日历」视图。
-    await tester.tap(
-      find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text('计划'),
-      ),
-    );
-    await pumpShell(tester, frames: 6);
-    expect(find.byType(PlanPage), findsOneWidget);
+    expect(shellIndex(tester), PactaDestination.data.index);
+    expect(find.byType(DataPage), findsOneWidget);
 
+    await unmountShell(tester);
+  });
+
+  testWidgets('跨目的地切换通过 IndexedStack 保留原目的地内部视图状态', (tester) async {
+    useView(tester, const Size(360, 800));
+
+    await tester.pumpWidget(buildShell());
+    await pumpShell(tester);
+
+    // 计划默认落在「目标」视图，切到「日历」。
+    expect(find.byType(PlanPage), findsOneWidget);
     await tester.tap(
       find.descendant(of: find.byType(PlanPage), matching: find.text('日历')),
     );
     await pumpShell(tester, frames: 10);
     expect(find.byType(PlanCalendarView), findsOneWidget);
 
-    // 切到「我的」再切到「看板」，随后回到「计划」。
-    await tester.tap(
-      find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text('我的'),
-      ),
-    );
+    // 切到「我的」再切到「数据」，随后回到「计划」。
+    await tester.tap(floatingDestination('我的'));
     await pumpShell(tester, frames: 6);
-    await tester.tap(
-      find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text('看板'),
-      ),
-    );
+    await tester.tap(floatingDestination('数据'));
     await pumpShell(tester, frames: 6);
-    await tester.tap(
-      find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text('计划'),
-      ),
-    );
+    await tester.tap(floatingDestination('计划'));
     await pumpShell(tester, frames: 6);
 
     // 计划页依然停留在刚才选中的「日历」视图而非被重置回「目标」。
     expect(find.byType(PlanCalendarView), findsOneWidget);
     final calendarRect = tester.getRect(find.byType(PlanCalendarView));
     expect(calendarRect.left, greaterThanOrEqualTo(0));
-    expect(calendarRect.left, lessThan(420));
+    expect(calendarRect.left, lessThan(360));
 
     await unmountShell(tester);
   });
@@ -388,12 +478,7 @@ void main() {
     expect(find.text(suspendedText), findsOneWidget);
 
     // 切换到「我的」后横幅依旧展示在内容区顶部。
-    await tester.tap(
-      find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text('我的'),
-      ),
-    );
+    await tester.tap(floatingDestination('我的'));
     await pumpShell(tester, frames: 6);
     expect(find.text(suspendedText), findsOneWidget);
 

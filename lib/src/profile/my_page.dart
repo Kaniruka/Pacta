@@ -3,26 +3,42 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/app_providers.dart';
+import '../app/pacta_destinations.dart';
+import '../focus/focus_repository.dart';
 import '../notifications/focus_notification_settings_page.dart';
 import '../open_capabilities/open_capabilities_access.dart';
 import '../open_capabilities/open_capabilities_page.dart';
+import '../personal_memory/personal_memory_page.dart';
 import '../schedules/schedule_models.dart';
 import '../schedules/system_calendar/system_calendar_import_page.dart';
-import '../sync/cloud_sync_card.dart';
+import '../sync/cloud_auto_upload.dart';
+import '../sync/cloud_snapshot_repository.dart';
+import '../sync/cloud_sync_flow.dart';
+import '../sync/cloud_version_check.dart';
+import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../ui/pacta_grouped_list.dart';
 import '../ui/pacta_page_header.dart';
 import 'about_pacta_page.dart';
+import 'account_preferences_page.dart';
 import 'profile_card.dart';
 
-/// 「我的」只留普通账号能做的事：名片、云同步、国策 AI、通知与设备权限、
-/// 关于 Pacta。管理入口已随管理员动作一起下线，页面因此没有异步身份判定，
-/// 也不再是 StatefulWidget。
+/// 「我的」：纯身份卡 + 三个分组（数据与同步 / AI 与扩展 / 设备与账号）。
 ///
-/// 退出登录不再占本页底部的一整行：它是账号安全动作，跟着《编辑资料》的
-/// 「账号安全」分组成对出现，避免在浏览型页面里放一颗常驻的危险按钮。
+/// 国策与专注统计已迁到 `数据`；时区、启动页、密码、登出与重置收进
+/// `账号与偏好`。本页只负责入口与同步状态摘要，不再内嵌任何统计数字。
 class MyPage extends ConsumerWidget {
-  const MyPage({super.key});
+  const MyPage({
+    super.key,
+    this.startupDestination = PactaDestination.plan,
+    this.onStartupDestinationChanged,
+  });
+
+  /// 当前设备启动页；`账号与偏好` 用它作为分段初始选中。
+  final PactaDestination startupDestination;
+
+  /// 启动页保存成功后通知外壳立即切换。
+  final ValueChanged<PactaDestination>? onStartupDestinationChanged;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -31,37 +47,27 @@ class MyPage extends ConsumerWidget {
     final calendarRepository = ref.watch(calendarRepositoryProvider);
     final scheduleRepository = ref.watch(scheduleRepositoryProvider);
     return ListView(
-      padding: PactaSpacing.pageInsets(context),
+      key: const ValueKey('my-page'),
+      // 移动端悬浮底栏叠在页面底部：列表补一档底部留白，最后一行能滚到
+      // 胶囊上方；桌面侧栏布局下这档留白不影响排版。
+      padding: PactaSpacing.pageInsets(
+        context,
+        bottom: PactaSpacing.xl + PactaSpacing.floatingNavInset,
+      ),
       children: [
         const PactaPageHeader(title: '我的'),
         MyProfileCard(
           repository: ref.watch(profileRepositoryProvider),
-          overview: ref.watch(profileOverviewSourceProvider),
           avatarPicker: ref.watch(avatarPickerProvider),
           accountIdentifier: repository.currentUserIdentifier,
-          authRepository: repository,
-          lifecycleRepository: ref.watch(userLifecycleStatusRepositoryProvider),
-          // 退出登录已移入《编辑资料》的「账号安全」分组：通知服务随依赖一起
-          // 传下去，明确登出时先取消本机的提醒绑定再清登录状态。
-          notificationService: ref.watch(focusNotificationServiceProvider),
-          // 「重置所有记录」同样住在《编辑资料》底部：仓储、待传队列的取消
-          // 入口与重置后的失效回调都从这里注入。
-          cloudSnapshotRepository: ref.watch(cloudSnapshotRepositoryProvider),
-          onCancelPendingUpload: ref
-              .watch(cloudAutoUploadCoordinatorProvider)
-              ?.cancelPending,
-          onRecordsReset: () => _afterRecordsReset(ref),
         ),
-        const SizedBox(height: PactaSpacing.md),
-        CloudSyncCard(
+        const PactaSectionHeader(title: '数据与同步'),
+        _CloudSyncTile(
           repository: ref.watch(cloudSnapshotRepositoryProvider),
           versionCheck: ref.watch(cloudVersionCheckProvider),
           autoUpload: ref.watch(cloudAutoUploadCoordinatorProvider),
           focusRepository: ref.watch(focusRepositoryProvider),
           now: ref.watch(displayClockProvider),
-          accountTimeZoneIdLoader: () async =>
-              (await ref.read(profileRepositoryProvider).getProfile())
-                  .displayTimeZoneId,
           onDownloaded: () async {
             ref.invalidate(taskRepositoryProvider);
             ref.invalidate(focusRepositoryProvider);
@@ -72,20 +78,67 @@ class MyPage extends ConsumerWidget {
                 .settleDueCheckpoints();
           },
         ),
-        const SizedBox(height: PactaSpacing.md),
-        NationalFocusAiAnalysisEntry(
-          onOpenSync: () => openAiManualSync(context, ref),
-          mcpUrl: ref.watch(nationalFocusMcpUrlProvider),
-          repository: ref.watch(nationalFocusAiGrantRepositoryProvider),
-          personalMemoryRepository: ref.watch(personalMemoryRepositoryProvider),
-          accountTimeZoneIdLoader: () async =>
-              (await ref.read(profileRepositoryProvider).getProfile())
-                  .displayTimeZoneId,
+        const PactaSectionHeader(title: 'AI 与扩展'),
+        PactaGroupedList(
+          children: [
+            PactaSettingsTile(
+              tileKey: const ValueKey('national-focus-ai-entry'),
+              leadingIcon: Icons.auto_awesome_outlined,
+              title: '开放能力',
+              subtitle: '连接外部 AI 工具与服务，管理访问权限与记录',
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(
+                  builder: (_) => NationalFocusAiAnalysisPage(
+                    mcpUrl: ref.read(nationalFocusMcpUrlProvider),
+                    repository: ref.read(
+                      nationalFocusAiGrantRepositoryProvider,
+                    ),
+                    cloudSyncRepository: ref.read(
+                      cloudSnapshotRepositoryProvider,
+                    ),
+                    cloudSyncVersionCheck: ref.read(cloudVersionCheckProvider),
+                    cloudSyncAutoUpload: ref.read(
+                      cloudAutoUploadCoordinatorProvider,
+                    ),
+                    cloudSyncFocusRepository: ref.read(focusRepositoryProvider),
+                    cloudSyncOnDownloaded: () async {
+                      ref.invalidate(taskRepositoryProvider);
+                      ref.invalidate(focusRepositoryProvider);
+                      ref.invalidate(nationalFocusRepositoryProvider);
+                      ref.invalidate(calendarRepositoryProvider);
+                      await ref
+                          .read(nationalFocusRepositoryProvider)
+                          .settleDueCheckpoints();
+                    },
+                    personalMemoryRepository: ref.read(
+                      personalMemoryRepositoryProvider,
+                    ),
+                    accountTimeZoneIdLoader: () async =>
+                        (await ref.read(profileRepositoryProvider).getProfile())
+                            .displayTimeZoneId,
+                  ),
+                ),
+              ),
+            ),
+            PactaSettingsTile(
+              tileKey: const ValueKey('personal-memory-entry'),
+              leadingIcon: Icons.psychology_outlined,
+              title: '个人记忆',
+              subtitle: '核心摘要与主题记忆，按连接授权给外部 AI',
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(
+                  builder: (_) => PersonalMemoryPage(
+                    repository: ref.read(personalMemoryRepositoryProvider),
+                    accountTimeZoneIdLoader: () async =>
+                        (await ref.read(profileRepositoryProvider).getProfile())
+                            .displayTimeZoneId,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: PactaSpacing.md),
-        // 功能入口合成一块 Google 服务式分组列表：M3 Expressive 分段卡片，
-        // 段间不画分隔线、只留透明缝隙，外角与内角统一收敛到 20dp / 4dp，
-        // 每段仍是整行点击，不再各占一张独立卡片。
+        const PactaSectionHeader(title: '设备与账号'),
         PactaGroupedList(
           children: [
             PactaSettingsTile(
@@ -114,6 +167,32 @@ class MyPage extends ConsumerWidget {
                     ),
                   ),
                 ),
+              ),
+            ),
+            PactaSettingsTile(
+              tileKey: const ValueKey('my-account-preferences-entry'),
+              leadingIcon: Icons.shield_outlined,
+              title: '账号与偏好',
+              subtitle: '默认启动页、显示时区、密码、登出与重置',
+              onTap: () => showAccountPreferencesPage(
+                context,
+                repository: ref.read(profileRepositoryProvider),
+                startupDestinationPreference: ref.read(
+                  startupDestinationPreferenceProvider,
+                ),
+                authRepository: repository,
+                lifecycleRepository: ref.read(
+                  userLifecycleStatusRepositoryProvider,
+                ),
+                notificationService: ref.read(focusNotificationServiceProvider),
+                cloudSnapshotRepository: ref.read(
+                  cloudSnapshotRepositoryProvider,
+                ),
+                onCancelPendingUpload: ref
+                    .read(cloudAutoUploadCoordinatorProvider)
+                    ?.cancelPending,
+                onRecordsReset: () => _afterRecordsReset(ref),
+                onStartupDestinationChanged: onStartupDestinationChanged,
               ),
             ),
             PactaSettingsTile(
@@ -160,47 +239,142 @@ class MyPage extends ConsumerWidget {
   }
 }
 
-void openAiManualSync(BuildContext context, WidgetRef ref) {
-  Navigator.of(context).push<void>(
-    MaterialPageRoute<void>(
-      builder: (_) => Scaffold(
-        appBar: AppBar(title: const Text('手动同步')),
-        body: SafeArea(
-          // 推入式二级页统一居中并限制正文宽度：手动同步在桌面宽屏下不再
-          // 横向撑满整块画布。
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 800),
-              child: ListView(
-                padding: PactaSpacing.pageInsets(context),
-                children: [
-                  const Text('选择上传本机，并在现有预览中核对整份覆盖范围。仅进入本页不会上传或下载。'),
-                  const SizedBox(height: 12),
-                  CloudSyncCard(
-                    repository: ref.read(cloudSnapshotRepositoryProvider),
-                    versionCheck: ref.read(cloudVersionCheckProvider),
-                    autoUpload: ref.read(cloudAutoUploadCoordinatorProvider),
-                    now: ref.read(displayClockProvider),
-                    accountTimeZoneIdLoader: () async =>
-                        (await ref.read(profileRepositoryProvider).getProfile())
-                            .displayTimeZoneId,
-                    onDownloaded: () async {
-                      ref.invalidate(taskRepositoryProvider);
-                      ref.invalidate(focusRepositoryProvider);
-                      ref.invalidate(nationalFocusRepositoryProvider);
-                      ref.invalidate(calendarRepositoryProvider);
-                      await ref
-                          .read(nationalFocusRepositoryProvider)
-                          .settleDueCheckpoints();
-                    },
+/// `数据与同步` 分组里的单行：状态摘要、冲突徽标与后台进度环。
+///
+/// 整行直接打开 [CloudSyncOperationsModal]；没有二级页。状态文字与常驻
+/// 同步卡片同源（相对时间、阶段名），因此两处不会给出不同结论。
+class _CloudSyncTile extends StatefulWidget {
+  const _CloudSyncTile({
+    required this.repository,
+    required this.versionCheck,
+    required this.autoUpload,
+    required this.focusRepository,
+    required this.now,
+    required this.onDownloaded,
+  });
+
+  final CloudSnapshotRepository? repository;
+  final CloudVersionCheck? versionCheck;
+  final CloudAutoUploadCoordinator? autoUpload;
+  final FocusRepository? focusRepository;
+  final DateTime Function() now;
+  final Future<void> Function() onDownloaded;
+
+  @override
+  State<_CloudSyncTile> createState() => _CloudSyncTileState();
+}
+
+class _CloudSyncTileState extends State<_CloudSyncTile> {
+  late CloudSyncFlow _flow;
+
+  @override
+  void initState() {
+    super.initState();
+    _flow = _createFlow();
+  }
+
+  CloudSyncFlow _createFlow() {
+    final flow = CloudSyncFlow(
+      repository: widget.repository,
+      versionCheck: widget.versionCheck,
+      autoUpload: widget.autoUpload,
+      focusRepository: widget.focusRepository,
+      onDownloaded: widget.onDownloaded,
+      now: widget.now,
+      accountTimeZoneIdLoader: () async => null,
+      // 发现云端新版本时自动弹出覆盖确认：这枚入口随外壳常驻（我的页在
+      // IndexedStack 里始终挂载），与原先常驻同步卡片的提示行为一致。
+      automaticPrompts: true,
+    );
+    flow.addListener(_flowChanged);
+    return flow;
+  }
+
+  void _flowChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void didUpdateWidget(covariant _CloudSyncTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.repository != widget.repository ||
+        oldWidget.versionCheck != widget.versionCheck ||
+        oldWidget.autoUpload != widget.autoUpload ||
+        oldWidget.focusRepository != widget.focusRepository) {
+      final previous = _flow;
+      _flow = _createFlow();
+      previous.removeListener(_flowChanged);
+      previous.dispose();
+    }
+  }
+
+  @override
+  void dispose() {
+    _flow.removeListener(_flowChanged);
+    _flow.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // 自动版本提示可能在任何手动入口之前到达：每次构建都把当前 context
+    // 交给编排，提示因此能在「我的」页里直接弹出。
+    _flow.attachContext(context);
+    final transfer = _flow.activeTransfer;
+    final running = _flow.backgroundRunning && transfer != null;
+    final pending = _flow.hasPendingVersion;
+    final failed = _flow.failed;
+    final chevron = Icon(
+      Icons.chevron_right,
+      size: PactaIconSizes.compact,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
+    return PactaGroupedList(
+      children: [
+        PactaSettingsTile(
+          tileKey: const ValueKey('my-cloud-sync-entry'),
+          leadingIcon: Icons.cloud_sync_outlined,
+          title: '云端数据同步',
+          subtitle: _flow.summary,
+          subtitleMaxLines: 1,
+          statusBadge: pending
+              ? const PactaStatusBadge(
+                  label: '有更新',
+                  tone: PactaStatusBadgeTone.warning,
+                )
+              : null,
+          // 版本检查失败时行尾换成重试图标：点击走同一条「重试检查」路径
+          // （整行 onTap 在失败态就是强制重查）；后台传输时显示进度环。
+          trailing: failed
+              ? Tooltip(
+                  message: '重试云端检查',
+                  child: Icon(
+                    Icons.refresh,
+                    size: PactaIconSizes.compact,
+                    color: Theme.of(context).colorScheme.error,
                   ),
-                ],
-              ),
-            ),
-          ),
+                )
+              : running
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: PactaIconSizes.compact,
+                      height: PactaIconSizes.compact,
+                      child: CircularProgressIndicator(
+                        value: transfer.progress.fraction.clamp(0.05, 1.0),
+                        strokeWidth: 2.5,
+                      ),
+                    ),
+                    const SizedBox(width: PactaSpacing.xs),
+                    chevron,
+                  ],
+                )
+              : null,
+          enabled: _flow.repository != null && !_flow.busy,
+          onTap: () => _flow.open(context),
         ),
-      ),
-    ),
-  );
+      ],
+    );
+  }
 }

@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/main.dart';
+import 'package:pacta/src/app/pacta_floating_nav_bar.dart';
 import 'package:pacta/src/focus/focus_models.dart' as focus;
 import 'package:pacta/src/focus/focus_repository.dart';
 import 'package:pacta/src/notifications/focus_notification_settings_page.dart';
@@ -15,6 +16,7 @@ import 'package:pacta/src/profile/profile_repository.dart';
 import 'package:pacta/src/ui/pacta_page_header.dart';
 
 import 'support/fake_auth_repository.dart';
+import 'support/plan_navigation.dart';
 
 /// Android「通知与设备权限」副标题：保留「系统日历只读导入」语义，
 /// 去掉与「通知」重复的「提醒」。16 字版本在 360dp 下仍折出末字孤行，
@@ -22,6 +24,9 @@ import 'support/fake_auth_repository.dart';
 const _androidNotificationSubtitle = '后台运行、通知与日历只读导入';
 
 void main() {
+  Finder navDestination(String label) =>
+      find.descendant(of: destinationHost(), matching: find.text(label));
+
   testWidgets('亮暗主题正文与主要操作达到4.5对比度', (tester) async {
     final auth = FakeAuthRepository()..signedInUser = 'layout-user';
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
@@ -33,7 +38,7 @@ void main() {
         tester.element(
           find.descendant(
             of: find.byType(PactaPageHeader),
-            matching: find.text('看板'),
+            matching: find.text('计划'),
           ),
         ),
       ).colorScheme;
@@ -51,7 +56,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('窄屏大字可访问五个入口且页面不溢出', (tester) async {
+  testWidgets('窄屏大字可访问四个入口且页面不溢出', (tester) async {
     tester.view.physicalSize = const Size(320, 800);
     tester.view.devicePixelRatio = 1;
     tester.platformDispatcher.textScaleFactorTestValue = 2;
@@ -61,20 +66,15 @@ void main() {
     final auth = FakeAuthRepository()..signedInUser = 'layout-user';
     await tester.pumpWidget(PactaApp(authRepository: auth));
     await tester.pumpAndSettle();
-    for (final label in ['看板', '计划', '国策树', '专注链', '我的']) {
-      await tester.tap(
-        find.descendant(
-          of: find.byType(NavigationBar),
-          matching: find.text(label),
-        ),
-      );
+    for (final label in ['计划', '践行', '数据', '我的']) {
+      await tester.tap(navDestination(label));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull, reason: label);
     }
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('窄屏底栏只展开选中项标题，五个入口都可切换', (tester) async {
+  testWidgets('窄屏悬浮胶囊底栏始终展示四个入口的图标与标题，逐一切换', (tester) async {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -83,53 +83,31 @@ void main() {
     await tester.pumpWidget(PactaApp(authRepository: auth));
     await tester.pumpAndSettle();
 
-    // Material 3 原生行为：未选中的目的地只画图标，标题跟随选中动画淡入淡出。
-    final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
-    expect(
-      bar.labelBehavior,
-      NavigationDestinationLabelBehavior.onlyShowSelected,
-    );
-    expect(bar.destinations, hasLength(5));
-
-    double labelOpacity(String label) {
-      final fades = tester.widgetList<FadeTransition>(
-        find.ancestor(
-          of: find.descendant(
-            of: find.byType(NavigationBar),
-            matching: find.text(label),
-          ),
-          matching: find.byType(FadeTransition),
-        ),
-      );
-      return fades
-          .firstWhere((fade) => fade.alwaysIncludeSemantics)
-          .opacity
-          .value;
+    // 四个入口的标题始终可见：图文同包，不靠选中态才展开。
+    const labels = ['计划', '践行', '数据', '我的'];
+    expect(find.byType(PactaFloatingNavBar), findsOneWidget);
+    for (final label in labels) {
+      expect(navDestination(label), findsOneWidget, reason: label);
     }
 
-    const labels = ['看板', '计划', '国策树', '专注链', '我的'];
-    expect(labelOpacity('看板'), moreOrLessEquals(1, epsilon: 0.01));
-    for (final label in ['计划', '国策树', '专注链', '我的', '看板']) {
-      await tester.tap(
-        find.descendant(
-          of: find.byType(NavigationBar),
-          matching: find.text(label),
-        ),
-      );
+    int shellIndex() => tester
+        .widget<IndexedStack>(
+          find.byKey(const ValueKey('app-shell-destinations')),
+        )
+        .index!;
+
+    for (final label in ['践行', '数据', '我的', '计划']) {
+      await tester.tap(navDestination(label));
       await tester.pumpAndSettle();
+      expect(shellIndex(), labels.indexOf(label), reason: label);
+      // 选中项是整枚内层胶囊：图标与标题一起被包住。
+      final capsule = find.byKey(const ValueKey('floating-nav-active-capsule'));
+      expect(capsule, findsOneWidget);
       expect(
-        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-        labels.indexOf(label),
-        reason: label,
+        find.descendant(of: capsule, matching: find.text(label)),
+        findsOneWidget,
+        reason: '$label 选中时标题必须位于胶囊内部',
       );
-      expect(labelOpacity(label), moreOrLessEquals(1, epsilon: 0.01));
-      for (final other in labels.where((item) => item != label)) {
-        expect(
-          labelOpacity(other),
-          lessThan(0.05),
-          reason: '$label 选中时 $other 的标题应收起',
-        );
-      }
       expect(tester.takeException(), isNull, reason: label);
     }
     await tester.pumpWidget(const SizedBox.shrink());
@@ -198,11 +176,11 @@ void main() {
 
     await tester.pumpAndSettle();
     expect(find.byKey(PactaSplashGate.overlayKey), findsNothing);
-    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(PactaFloatingNavBar), findsOneWidget);
     expect(
       find.descendant(
         of: find.byType(PactaPageHeader),
-        matching: find.text('看板'),
+        matching: find.text('计划'),
       ),
       findsOneWidget,
     );
@@ -222,13 +200,8 @@ void main() {
     await tester.pumpWidget(PactaApp(authRepository: auth));
     await tester.pumpAndSettle();
     expect(find.byType(NavigationRail), findsOneWidget);
-    expect(find.byType(NavigationBar), findsNothing);
-    await tester.tap(
-      find.descendant(
-        of: find.byType(NavigationRail),
-        matching: find.text('我的'),
-      ),
-    );
+    expect(find.byType(PactaFloatingNavBar), findsNothing);
+    await tester.tap(navDestination('我的'));
     await tester.pumpAndSettle();
     expect(find.text('layout-user'), findsOneWidget);
     expect(
@@ -239,7 +212,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('专注历史与我的一级页面可进入可返回，管理员入口已彻底下线', (tester) async {
+  testWidgets('专注历史与我的的一级页面可进入可返回，管理员入口已彻底下线', (tester) async {
     final auth = FakeAuthRepository()..signedInUser = 'layout-user';
     await tester.pumpWidget(
       PactaApp(
@@ -250,13 +223,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(
-      find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text('专注链'),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await openDestination(tester, '专注链');
     await tester.tap(find.byKey(const ValueKey('focus-history-entry')));
     await tester.pumpAndSettle();
     expect(find.text('完成或结束专注后，记录会显示在这里。'), findsOneWidget);
@@ -265,13 +232,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('focus-history-entry')), findsOneWidget);
 
-    await tester.tap(
-      find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text('我的'),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await openProfile(tester);
     expect(find.byTooltip('编辑资料'), findsOneWidget);
     final myScrollable = find
         .descendant(of: find.byType(MyPage), matching: find.byType(Scrollable))
@@ -286,40 +247,61 @@ void main() {
     expect(find.text('用户管理'), findsNothing);
     expect(find.byKey(const ValueKey('admin-users-entry')), findsNothing);
 
-    // 名片「专注」组直达专注历史，不再是已删除的统计明细页。
+    // 我的 -> 编辑资料（纯资料页）-> 返回：全链路零异常。
     await tester.scrollUntilVisible(
       find.byTooltip('编辑资料'),
       -160,
       scrollable: myScrollable,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('专注'));
-    await tester.pumpAndSettle();
-    expect(find.byType(FocusHistoryPage), findsOneWidget);
-    expect(find.text('专注历史'), findsOneWidget);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-
-    // 我的 -> 编辑资料 -> 修改密码 -> 返回：全链路零异常。
     await tester.tap(find.byTooltip('编辑资料'));
     await tester.pumpAndSettle();
     expect(find.byType(ProfileEditPage), findsOneWidget);
-    final editScrollable = find
+    expect(find.text('编辑资料'), findsOneWidget);
+    // 修改密码、时区与重置都归「账号与偏好」，不在资料页里。
+    expect(
+      find.byKey(const ValueKey('profile-change-password-entry')),
+      findsNothing,
+    );
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(MyPage), findsOneWidget);
+
+    // 账号与偏好 -> 修改密码 -> 返回。
+    final preferencesEntry = find.byKey(
+      const ValueKey('my-account-preferences-entry'),
+    );
+    await tester.scrollUntilVisible(
+      preferencesEntry,
+      160,
+      scrollable: myScrollable,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(preferencesEntry);
+    await tester.pumpAndSettle();
+    expect(find.text('账号与偏好'), findsOneWidget);
+    final preferencesScrollable = find
         .descendant(
-          of: find.byType(ProfileEditPage),
+          of: find.byKey(const ValueKey('account-preferences-page')),
           matching: find.byType(Scrollable),
         )
         .first;
-    final entry = find.byKey(const ValueKey('profile-change-password-entry'));
-    await tester.scrollUntilVisible(entry, 160, scrollable: editScrollable);
+    final changePassword = find.byKey(
+      const ValueKey('profile-change-password-entry'),
+    );
+    await tester.scrollUntilVisible(
+      changePassword,
+      160,
+      scrollable: preferencesScrollable,
+    );
     await tester.pumpAndSettle();
-    await tester.tap(entry);
+    await tester.tap(changePassword);
     await tester.pumpAndSettle();
     expect(find.byType(ChangePasswordPage), findsOneWidget);
     expect(find.text('修改密码'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.byType(ProfileEditPage), findsOneWidget);
+    expect(find.text('账号与偏好'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.byType(MyPage), findsOneWidget);
@@ -338,13 +320,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(
-      find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text('专注链'),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await openDestination(tester, '专注链');
     await tester.tap(find.byKey(const ValueKey('focus-history-entry')));
     await tester.pumpAndSettle();
 
@@ -379,11 +355,9 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     final auth = FakeAuthRepository()..signedInUser = 'layout-user';
     const destinations = [
-      // 看板页头标题已改回「看板」，与底部导航同名：查找必须限定在页头内。
-      ('看板', '看板'),
+      // 数据页头标题是「数据」，与底栏同名：查找必须限定在页头内。
+      ('数据', '数据'),
       ('计划', '计划'),
-      ('国策树', '国策树'),
-      ('专注链', '专注链'),
       ('我的', '我的'),
     ];
     for (final size in [const Size(360, 800), const Size(1280, 800)]) {
@@ -394,11 +368,7 @@ void main() {
       final measured =
           <String, ({double height, double titleY, double titleX})>{};
       for (final (label, title) in destinations) {
-        final host = find.byType(NavigationBar).evaluate().isNotEmpty
-            ? find.byType(NavigationBar)
-            : find.byType(NavigationRail);
-        await tester.tap(find.descendant(of: host, matching: find.text(label)));
-        await tester.pumpAndSettle();
+        await openDestination(tester, label);
         final header = find.byType(PactaPageHeader);
         expect(header, findsOneWidget, reason: '$label 应只有一个页头');
         final headerRect = tester.getRect(header);
@@ -451,13 +421,7 @@ void main() {
       final auth = FakeAuthRepository()..signedInUser = 'layout-user';
       await tester.pumpWidget(PactaApp(authRepository: auth));
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.descendant(
-          of: find.byType(NavigationBar),
-          matching: find.text('我的'),
-        ),
-      );
-      await tester.pumpAndSettle();
+      await openProfile(tester);
 
       final scrollable = find
           .descendant(
@@ -609,7 +573,7 @@ Future<void> _pumpMyPage(
 }
 
 /// 已就绪的账号资料仓库：让「我的」名片的编辑入口可用，从而走通
-/// 编辑资料 -> 修改密码 -> 返回的完整链路。
+/// 编辑资料 / 账号与偏好 -> 修改密码 -> 返回的完整链路。
 class _LayoutProfileRepository implements ProfileRepository {
   _LayoutProfileRepository(this._userId);
 

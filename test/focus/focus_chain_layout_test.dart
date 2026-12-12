@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/main.dart';
+import 'package:pacta/src/app/pacta_floating_nav_bar.dart';
 import 'package:pacta/src/auth/user_lifecycle.dart';
 import 'package:pacta/src/focus/focus_chain_history.dart';
 import 'package:pacta/src/focus/focus_models.dart';
@@ -13,6 +14,7 @@ import 'package:pacta/src/tasks/task_repository.dart';
 import 'package:pacta/src/ui/pacta_popup_menu_button.dart';
 
 import '../support/fake_auth_repository.dart';
+import '../support/plan_navigation.dart';
 
 const _sessionStrip = ValueKey('focus-recovery-session');
 const _chainTable = ValueKey('focus-chain-table');
@@ -75,11 +77,11 @@ void main() {
       );
     }
 
-    // 悬浮几何：左右各留一档 gutter，底部再留 12dp，与导航栏不贴边。
+    // 悬浮几何：左右各留一档 gutter，底部再留 12dp，与悬浮胶囊不贴边。
     final bar = tester.getRect(barFinder);
     expect(bar.left, PactaSpacing.lg);
     expect(bar.right, 420 - PactaSpacing.lg);
-    final navigation = tester.getRect(find.byType(NavigationBar));
+    final navigation = tester.getRect(find.byType(PactaFloatingNavBar));
     expect(
       navigation.top - bar.bottom,
       PactaSpacing.md,
@@ -884,13 +886,8 @@ Future<void> _mount(
   await tester.pumpAndSettle();
 }
 
-Future<void> _openDestination(WidgetTester tester, String label) async {
-  final bar = find.byType(NavigationBar).evaluate().isNotEmpty
-      ? find.byType(NavigationBar)
-      : find.byType(NavigationRail);
-  await tester.tap(find.descendant(of: bar, matching: find.text(label)));
-  await tester.pumpAndSettle();
-}
+Future<void> _openDestination(WidgetTester tester, String label) =>
+    openDestination(tester, label);
 
 Future<void> _disposeWidget(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox.shrink());
