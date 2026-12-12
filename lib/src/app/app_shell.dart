@@ -404,6 +404,10 @@ class _AppShellState extends ConsumerState<AppShell>
         // 登出/切号时取消旧账号已登记的提醒；正常退出不会走到这里。
         unawaited(_focusNotificationService.releaseUser(previous));
       }
+      if (next != null) {
+        // 登录后立即评估一次云端兼容性策略。
+        unawaited(_updateController?.refreshCloudPolicy() ?? Future.value());
+      }
     });
     ref.watch(cloudVersionCheckProvider);
     final autoUpload = ref.watch(cloudAutoUploadCoordinatorProvider);

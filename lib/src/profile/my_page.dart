@@ -69,6 +69,9 @@ class MyPage extends ConsumerWidget {
           autoUpload: ref.watch(cloudAutoUploadCoordinatorProvider),
           focusRepository: ref.watch(focusRepositoryProvider),
           now: ref.watch(displayClockProvider),
+          // 强制更新锁定期冻结手动云端上传与下载。
+          canSync: () =>
+              ref.read(updateControllerProvider)?.allowsCloudSync ?? true,
           // 摘要里的相对时间按账号显示时区呈现，与常驻同步卡片一致。
           accountTimeZoneIdLoader: () async =>
               (await ref.read(profileRepositoryProvider).getProfile())
@@ -260,6 +263,7 @@ class _CloudSyncTile extends StatefulWidget {
     required this.autoUpload,
     required this.focusRepository,
     required this.now,
+    required this.canSync,
     required this.accountTimeZoneIdLoader,
     required this.onDownloaded,
   });
@@ -269,6 +273,9 @@ class _CloudSyncTile extends StatefulWidget {
   final CloudAutoUploadCoordinator? autoUpload;
   final FocusRepository? focusRepository;
   final DateTime Function() now;
+
+  /// 强制更新锁定期返回 false，同步入口直接给出一句提示。
+  final bool Function() canSync;
 
   /// 账号显示时区；摘要相对时间按它呈现，未配置时回落设备时区。
   final Future<String?> Function() accountTimeZoneIdLoader;
@@ -295,6 +302,7 @@ class _CloudSyncTileState extends State<_CloudSyncTile> {
       focusRepository: widget.focusRepository,
       onDownloaded: widget.onDownloaded,
       now: widget.now,
+      canSync: widget.canSync,
       accountTimeZoneIdLoader: widget.accountTimeZoneIdLoader,
       // 发现云端新版本时自动弹出覆盖确认：这枚入口随外壳常驻（我的页在
       // IndexedStack 里始终挂载），与原先常驻同步卡片的提示行为一致。
