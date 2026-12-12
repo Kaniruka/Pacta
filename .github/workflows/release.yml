@@ -31,6 +31,13 @@ concurrency:
 
 env:
   FLUTTER_VERSION: '3.47.2'
+  # 自更新清单里的最低应用版本：破坏性发版（如 v0.7 快照 v7）保持与本版号
+  # 相同；兼容的小修发版可把它调低，而不必改客户端。客户端还会以 Supabase
+  # 兼容性策略为主源，本值只作未登录/云端不可达时的兜底。
+  RELEASE_MIN_REQUIRED_VERSION: '0.7.0'
+  # 本版客户端写入的云快照协议版本；与 lib/src/sync 的
+  # cloudSnapshotSchemaVersion 保持一致。
+  RELEASE_SNAPSHOT_SCHEMA_VERSION: '7'
 
 jobs:
   version:
@@ -247,10 +254,89 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, Node 24
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: artifacts
           merge-multiple: true
+      # 自更新清单：版本、最低要求版本、快照协议与各平台产物的 SHA-256。
+      # 客户端只信这里给出的摘要：直连与镜像下载的字节都必须与它一致才允许
+      # 安装。清单与 SHA256SUMS.txt 一起发布，方便手工核对。
+      - name: Write update manifest and checksums
+        env:
+          TAG: ${{ github.ref_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          declared_line = next(
+              line for line in Path('pubspec.yaml').read_text(encoding='utf-8').splitlines()
+              if line.startswith('version:')
+          )
+          declared = re.fullmatch(
+              r'version:\s*(\d+\.\d+\.\d+)(?:\+\d+)?\s*', declared_line
+          )
+          if declared is None:
+              raise SystemExit(f'cannot parse pubspec version: {declared_line!r}')
+          version = declared.group(1)
+          tag = os.environ['TAG']
+          repository = os.environ['REPOSITORY']
+          base = f'https://github.com/{repository}/releases/download/{tag}'
+
+          def digest(path):
+              hasher = hashlib.sha256()
+              with path.open('rb') as stream:
+                  for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+                      hasher.update(chunk)
+              return hasher.hexdigest()
+
+          artifacts = list(Path('artifacts').rglob('*'))
+          apk = next((p for p in artifacts if p.suffix == '.apk'), None)
+          setup = next((p for p in artifacts if p.name.endswith('-setup.exe')), None)
+          portable = next((p for p in artifacts if p.name.endswith('-release.zip')), None)
+          if apk is None or setup is None:
+              raise SystemExit('release artifacts are missing: need an APK and setup.exe')
+
+          assets = []
+          checksum_lines = []
+          for platform, path in (
+              ('android-arm64', apk),
+              ('windows-x64-setup', setup),
+              ('windows-x64-portable', portable),
+          ):
+              if path is None:
+                  continue
+              sha = digest(path)
+              checksum_lines.append(f'{sha}  {path.name}')
+              assets.append({
+                  'platform': platform,
+                  'name': path.name,
+                  'url': f'{base}/{path.name}',
+                  'size': path.stat().st_size,
+                  'sha256': sha,
+              })
+
+          manifest = {
+              'version': version,
+              'min_required_version': os.environ['RELEASE_MIN_REQUIRED_VERSION'],
+              'snapshot_schema_version': int(os.environ['RELEASE_SNAPSHOT_SCHEMA_VERSION']),
+              'update_reason': '云端数据格式已升级，请更新 Pacta 后继续同步。',
+              'assets': assets,
+          }
+          Path('artifacts/manifest.json').write_text(
+              json.dumps(manifest, ensure_ascii=False, indent=2) + '\n',
+              encoding='utf-8',
+          )
+          Path('artifacts/SHA256SUMS.txt').write_text(
+              '\n'.join(checksum_lines) + '\n', encoding='utf-8'
+          )
+          print(json.dumps(manifest, ensure_ascii=False, indent=2))
+          PY
       - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           files: artifacts/**

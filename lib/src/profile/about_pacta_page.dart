@@ -6,6 +6,8 @@ import '../theme/pacta_fonts.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../ui/pacta_grouped_list.dart';
+import '../update/update_controller.dart';
+import '../update/update_sheets.dart';
 
 /// 应用版本号：与 `pubspec.yaml` 的 `version:` 保持同一个值。
 ///
@@ -44,9 +46,13 @@ class AboutPactaPage extends StatelessWidget {
   const AboutPactaPage({
     super.key,
     this.launchExternalUrl = _defaultLaunchExternalUrl,
+    this.updateController,
   });
 
   final PactaExternalUrlLauncher launchExternalUrl;
+
+  /// 自更新入口；宿主未注入时页面仍展示入口，只是无法联网检查。
+  final UpdateController? updateController;
 
   Future<void> _openLink(BuildContext context, String url) async {
     var launched = false;
@@ -114,6 +120,33 @@ class AboutPactaPage extends StatelessWidget {
     }
   }
 
+  /// 手动检查更新：界面立刻反馈检查结果，发现新版直接展开更新说明。
+  Future<void> _checkForUpdates(
+    BuildContext context,
+    UpdateController controller,
+  ) async {
+    await controller.check(manual: true);
+    if (!context.mounted) return;
+    switch (controller.checkPhase) {
+      case UpdateCheckPhase.updateAvailable:
+        await showUpdatePromptSheet(context, controller);
+      case UpdateCheckPhase.upToDate:
+        _showMessage(context, '已经是最新版本');
+      case UpdateCheckPhase.failed:
+        _showMessage(context, controller.checkError ?? '暂时无法检查更新，请稍后再试。');
+      case UpdateCheckPhase.checking:
+      case UpdateCheckPhase.idle:
+        break;
+    }
+  }
+
+  void _showMessage(BuildContext context, String message) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(content: Text(message)));
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -126,6 +159,7 @@ class AboutPactaPage extends StatelessWidget {
             padding: PactaSpacing.pageInsets(context, top: PactaSpacing.sm),
             children: [
               _brandCard(context),
+              ..._updateSection(context),
               PactaSectionHeader(title: '条款与许可'),
               PactaGroupedList(
                 children: [
@@ -218,6 +252,89 @@ class AboutPactaPage extends StatelessWidget {
     );
   }
 
+  /// 更新分组：检查更新、更新日志与下载源常驻在这里。
+  List<Widget> _updateSection(BuildContext context) {
+    final controller = updateController;
+    if (controller == null) {
+      return [
+        PactaSectionHeader(title: '更新'),
+        PactaGroupedList(
+          children: [
+            PactaSettingsTile(
+              tileKey: const ValueKey('about-check-update-entry'),
+              leadingIcon: Icons.system_update_outlined,
+              title: '检查更新',
+              subtitle: '当前版本 v$pactaAppVersion',
+              onTap: () => _showMessage(context, '暂时无法检查更新，请稍后再试。'),
+            ),
+            PactaSettingsTile(
+              tileKey: const ValueKey('about-changelog-entry'),
+              leadingIcon: Icons.newspaper_outlined,
+              title: '更新日志',
+              subtitle: '最近一版的更新内容',
+              onTap: () => _showMessage(context, '暂时无法查看更新日志。'),
+            ),
+          ],
+        ),
+      ];
+    }
+    return [
+      ListenableBuilder(
+        listenable: controller,
+        builder: (context, _) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            PactaSectionHeader(title: '更新'),
+            PactaGroupedList(
+              children: [
+                PactaSettingsTile(
+                  tileKey: const ValueKey('about-check-update-entry'),
+                  leadingIcon: Icons.system_update_outlined,
+                  title: '检查更新',
+                  subtitle: _checkSubtitle(controller),
+                  onTap: controller.checkPhase == UpdateCheckPhase.checking
+                      ? null
+                      : () => _checkForUpdates(context, controller),
+                ),
+                PactaSettingsTile(
+                  tileKey: const ValueKey('about-changelog-entry'),
+                  leadingIcon: Icons.newspaper_outlined,
+                  title: '更新日志',
+                  subtitle: controller.updateAvailable
+                      ? '看看 ${controller.candidate!.versionLabel} 有哪些变化'
+                      : '最近一版的更新内容',
+                  onTap: () => showChangelogSheet(context, controller),
+                ),
+                PactaSettingsTile(
+                  tileKey: const ValueKey('about-mirror-entry'),
+                  leadingIcon: Icons.cloud_queue_outlined,
+                  title: '下载源',
+                  subtitle: 'GitHub 直连或加速镜像，网络不畅时可切换',
+                  onTap: () => showUpdateMirrorSheet(context, controller),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ];
+  }
+
+  String _checkSubtitle(UpdateController controller) {
+    switch (controller.checkPhase) {
+      case UpdateCheckPhase.checking:
+        return '正在检查…';
+      case UpdateCheckPhase.updateAvailable:
+        return '有新版本 ${controller.candidate!.versionLabel}';
+      case UpdateCheckPhase.upToDate:
+        return '已经是最新版本';
+      case UpdateCheckPhase.failed:
+        return '暂时无法检查，点击重试';
+      case UpdateCheckPhase.idle:
+        return '当前版本 v$pactaAppVersion';
+    }
+  }
+
   /// 品牌卡：应用图标 + 应用名 + 版本胶囊，三者一条阅读线。
   Widget _brandCard(BuildContext context) {
     final theme = Theme.of(context);
@@ -257,7 +374,25 @@ class AboutPactaPage extends StatelessWidget {
               ),
             ),
             const SizedBox(width: PactaSpacing.md),
-            _versionPill(context),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                _versionPill(context),
+                if (updateController?.updateAvailable == true)
+                  Padding(
+                    padding: const EdgeInsets.only(top: PactaSpacing.xxs),
+                    child: Text(
+                      '有新版',
+                      key: const ValueKey('about-new-version-badge'),
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colors.primary,
+                        fontWeight: PactaFonts.medium,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ],
         ),
       ),

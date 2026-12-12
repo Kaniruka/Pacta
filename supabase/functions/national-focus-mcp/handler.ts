@@ -23,6 +23,20 @@ import {
 } from "./mcp_types.ts";
 import { dispatchNationalFocusTool } from "./national_focus_tools.ts";
 import {
+  FAILURE_REVIEW_TOOL,
+  handleFailureReviewToolCall,
+  isFailureReviewTool,
+} from "./failure_review.ts";
+import {
+  handleScheduleToolCall,
+  hasScheduleAccess,
+  isScheduleTool,
+  parseScheduleAccess,
+  SCHEDULE_READ_TOOL,
+  SCHEDULE_WRITE_TOOL,
+  scheduleToolsForAccess,
+} from "./schedule_access.ts";
+import {
   handlePersonalMemoryToolCall,
   hasPersonalMemoryAccess,
   isPersonalMemoryTool,
@@ -88,6 +102,13 @@ const forbiddenMemoryScope = () =>
     error: "insufficient_scope",
     recovery:
       "This connection has no Personal Memory access. Enable memory access (read or readwrite) for it in Pacta App: Open Capabilities.",
+  });
+
+const forbiddenScheduleScope = () =>
+  reply(403, {
+    error: "schedule_access_disabled",
+    recovery:
+      "This connection has no Lighting Plan schedule access. Enable schedule access (busy or full read) for it in Pacta App: Open Capabilities, then reconnect or refresh the tool list.",
   });
 
 const forbiddenQueryToken = () =>
@@ -170,6 +191,29 @@ function toJsonRpcToolResponse(
   });
 }
 
+async function guardSnapshotChanged(
+  dispatch: Promise<ToolDispatchResult>,
+): Promise<ToolDispatchResult> {
+  try {
+    return await dispatch;
+  } catch (error) {
+    if (error instanceof StoreError && error.code === "PT409") {
+      return {
+        kind: "tool_result",
+        isError: true,
+        value: {
+          error: {
+            code: "snapshot_changed",
+            recovery:
+              "Read metadata again and retry against the new revision.",
+          },
+        },
+      };
+    }
+    throw error;
+  }
+}
+
 function mapHttpError(error: unknown): Response {
   if (error instanceof SyntaxError)
     return reply(400, { error: "invalid_request" });
@@ -178,6 +222,7 @@ function mapHttpError(error: unknown): Response {
       return reply(429, { error: "temporarily_unavailable" });
     if (error.code === "28000") return unauthorized();
     if (error.code === "PT431") return forbiddenQueryToken();
+    if (error.code === "PT432") return forbiddenScheduleScope();
     if (error.code === "PT403") return forbiddenMemoryScope();
     if (error.code === "42501") return forbiddenScope();
     if (error.code === "PT426") {
@@ -243,6 +288,7 @@ export function createHandler(
         p_via_query: credential.viaQuery,
       });
       const memoryAccess = parseMemoryAccess(metadata);
+      const scheduleAccess = parseScheduleAccess(metadata);
 
       if (request.method === "GET" || request.method === "DELETE") {
         return reply(405, { error: "method_not_allowed" }, { Allow: "POST" });
@@ -279,7 +325,7 @@ export function createHandler(
             websiteUrl: "https://github.com/Kaniruka/Pacta",
           },
           capabilities: { tools: {}, resources: {}, prompts: {} },
-          instructions: buildInstructions(mode, memoryAccess),
+          instructions: buildInstructions(mode, memoryAccess, scheduleAccess),
         });
       }
 
@@ -288,9 +334,18 @@ export function createHandler(
       const endpointTools =
         mode === "readwrite" ? READWRITE_TOOLS : READONLY_TOOLS;
       // Memory visibility follows the grant's memory_access only, orthogonal to endpoint mode.
+      // Schedule visibility follows the grant's schedule_access only; the write
+      // tool additionally requires the readwrite endpoint.
+      const scheduleTools = [
+        ...scheduleToolsForAccess(scheduleAccess),
+        ...(mode === "readwrite" && scheduleAccess !== "none"
+          ? [SCHEDULE_WRITE_TOOL]
+          : []),
+      ];
       const activeTools = [
         ...endpointTools,
         ...memoryToolsForAccess(memoryAccess),
+        ...scheduleTools,
       ];
       const activeToolNames = new Set(activeTools.map((item) => item.name));
 
@@ -339,6 +394,16 @@ export function createHandler(
         return forbiddenMemoryScope();
       }
       if (
+        isObject(params) &&
+        typeof params.name === "string" &&
+        isScheduleTool(params.name) &&
+        !hasScheduleAccess(params.name, scheduleAccess)
+      ) {
+        // Hidden from tools/list, and rejected server-side even when a client
+        // remembers the name from an earlier grant.
+        return forbiddenScheduleScope();
+      }
+      if (
         !isObject(params) ||
         typeof params.name !== "string" ||
         !activeToolNames.has(params.name)
@@ -358,6 +423,30 @@ export function createHandler(
           store,
         });
         return toJsonRpcToolResponse(id, memoryResult);
+      }
+
+      if (isScheduleTool(params.name)) {
+        const scheduleResult = await guardSnapshotChanged(
+          handleScheduleToolCall({
+            name: params.name,
+            args,
+            tokenHash,
+            store,
+            now,
+          }),
+        );
+        return toJsonRpcToolResponse(id, scheduleResult);
+      }
+
+      if (isFailureReviewTool(params.name)) {
+        const reviewResult = await guardSnapshotChanged(
+          handleFailureReviewToolCall({
+            args,
+            tokenHash,
+            store,
+          }),
+        );
+        return toJsonRpcToolResponse(id, reviewResult);
       }
 
       const staticResult = handleStaticCatalogTool(params.name, args);

@@ -86,10 +86,26 @@ class _AppointmentPreparationPageState
             if ((!task.isComplete && !task.isDeleted) || task.id == _taskId)
               task,
       ];
-      if (mounted) setState(() => _tasks = tasks);
+      if (mounted) {
+        setState(() {
+          _tasks = tasks;
+          // 任务分类 1:1 锁定唯一链：载入后按任务的分类校正当前模式。
+          _mode = _lockedModeFor(_taskId) ?? _mode;
+        });
+      }
     } catch (error) {
       if (mounted) setState(() => _error = _friendlyFocusError(error));
     }
+  }
+
+  /// 任务对应的唯一合法链；任务列表尚未载入时返回 null。
+  FocusChainMode? _lockedModeFor(String taskId) {
+    for (final task in _tasks ?? const <Task>[]) {
+      if (task.id == taskId) {
+        return FocusChainMode.forTask(task.classification);
+      }
+    }
+    return null;
   }
 
   /// 读取两条链的当前连续：状态胶囊行与模式切换共用同一份数字。
@@ -442,12 +458,16 @@ class _AppointmentPreparationPageState
                                 ? null
                                 : (value) {
                                     if (value != null) {
-                                      setState(() => _taskId = value);
+                                      setState(() {
+                                        _taskId = value;
+                                        // 换任务即换链：预约与任务分类保持 1:1。
+                                        _mode = _lockedModeFor(value) ?? _mode;
+                                      });
                                     }
                                   },
                           ),
                         const SizedBox(height: 12),
-                        // 模式切换：分段态 + `#N`，与专注设置弹窗同一套语法。
+                        // 模式只读：任务分类锁定唯一链，分段只展示两条链的当前连续。
                         Semantics(
                           label: '专注模式',
                           child: FittedBox(
@@ -473,14 +493,10 @@ class _AppointmentPreparationPageState
                                       current: _streaks[mode] ?? 0,
                                       emphasized: _mode == mode,
                                     ),
-                                    enabled: canEdit,
                                   ),
                               ],
                               selected: {_mode},
-                              onSelectionChanged: !canEdit
-                                  ? null
-                                  : (values) =>
-                                        setState(() => _mode = values.single),
+                              onSelectionChanged: null,
                             ),
                           ),
                         ),

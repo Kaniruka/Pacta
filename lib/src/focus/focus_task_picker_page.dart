@@ -515,7 +515,6 @@ class _FocusTaskPickerPageState extends ConsumerState<FocusTaskPickerPage> {
             context: context,
             builder: (_) => FocusSetupDialog(
               task: task,
-              initialMode: initialFocusModeFor(task.classification),
               // 本页已读到的当前连续直接交给弹窗：选择器首帧就是真数字，
               // 不必等弹窗自己再查一次。
               streaks: _streaks,

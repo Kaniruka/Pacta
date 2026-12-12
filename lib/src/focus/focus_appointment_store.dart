@@ -91,6 +91,7 @@ class FocusAppointmentStore {
       preparation,
     );
     final task = await store.taskForStart(taskId);
+    requireLockedChainMode(task.classification, mode);
     if (task.isComplete) throw StateError('已完成任务不能开始新的预约。');
 
     await settleDueAppointments();
@@ -144,6 +145,7 @@ class FocusAppointmentStore {
       taskId,
       allowDeleted: taskId == row.taskId,
     );
+    requireLockedChainMode(task.classification, mode);
     if (task.isComplete) throw StateError('已完成任务不能用于预约。');
     final updatedAt = now().toUtc();
     await _database.transaction(() async {

@@ -2,8 +2,7 @@ part of 'open_capabilities_page.dart';
 
 extension _NationalFocusAiHero on _NationalFocusAiAnalysisPageState {
   Widget buildAnalysis(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final colors = Theme.of(context).colorScheme;
     final now = DateTime.now().toUtc();
     final activeGrants = _grants.where((g) => g.isActiveAt(now)).toList();
     final expiredGrants = _grants.where((g) => !g.isActiveAt(now)).toList();
@@ -71,21 +70,7 @@ extension _NationalFocusAiHero on _NationalFocusAiAnalysisPageState {
                       activeGrants: activeGrants,
                       expiredGrants: expiredGrants,
                     ),
-                    const PactaSectionHeader(title: '记忆与上下文'),
-                    PersonalMemoryEntryCard(
-                      repository: widget.personalMemoryRepository,
-                      accountTimeZoneIdLoader: widget.accountTimeZoneIdLoader,
-                      writableMemoryGrantLabels:
-                          (!_loading && _loadError == null)
-                          ? [
-                              for (final grant in activeGrants)
-                                if (grant.memoryAccess ==
-                                    GrantMemoryAccess.readWrite)
-                                  grant.label,
-                            ]
-                          : null,
-                    ),
-                    const PactaSectionHeader(title: '最近调用与写入记录'),
+                    const PactaSectionHeader(title: '最近记录'),
                     _buildAuditSection(context, colors),
                   ],
                 ),

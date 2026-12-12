@@ -336,10 +336,15 @@ class LocalTaskRepository implements TaskRepository {
   Future<Task> updateTask(String taskId, TaskDraft draft) async {
     await lifecycleAccess.requireActive();
     final existing = await _findTask(taskId);
+    final requested = draft.classification;
+    // 创建后分类双向锁定：精锐不能变普通，普通也不能变精锐。
+    if (requested != null && requested != existing.classification) {
+      throw StateError('任务创建后不能再更改分类。');
+    }
     final updated = existing.copyWith(
       title: _requiredTitle(draft.title, '任务'),
       description: normalizeDescription(draft.description),
-      classification: draft.classification ?? existing.classification,
+      classification: existing.classification,
       estimatedMinutes: _validEstimatedMinutes(draft.estimatedMinutes),
       deadline: draft.deadline,
       updatedAt: _nextTimestamp(existing.updatedAt),

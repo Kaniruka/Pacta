@@ -81,43 +81,12 @@ extension _NationalFocusAiActions on _NationalFocusAiAnalysisPageState {
     await _loadData();
   }
 
-  Future<void> _setMemoryAccess(
-    NationalFocusAiGrant grant,
-    GrantMemoryAccess access,
-  ) async {
-    final repository = widget.repository;
-    if (repository == null || _working) return;
-    if (!access.allowedFor(grant.scope)) return;
-    updateState(() {
-      _working = true;
-      _actionMessage = null;
-    });
-    try {
-      await repository.setMemoryAccess(grant.id, access);
-      if (!mounted) return;
-      updateState(() {
-        _actionMessage =
-            grant.memoryAccess == GrantMemoryAccess.none &&
-                access != GrantMemoryAccess.none
-            ? grantMemoryAccessEnabledHint
-            : '已更新「${grant.label}」的记忆权限。';
-      });
-      await _loadData();
-    } catch (error) {
-      if (mounted) updateState(() => _actionMessage = _friendlyError(error));
-    } finally {
-      if (mounted) updateState(() => _working = false);
-    }
-  }
-
-  Future<void> _revokeGrant(NationalFocusAiGrant grant) async {
-    final repository = widget.repository;
-    if (repository == null || _working) return;
+  Future<bool> _confirmRevoke(NationalFocusAiGrant grant) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text('撤销「${grant.label}」？'),
-        content: const Text('撤销后，该连接令牌会立即失效并从列表移除，历史调用日志仍会保留。'),
+        content: const Text('撤销后，该连接令牌会立即失效并从列表移除，历史调用记录仍会保留。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -130,21 +99,39 @@ extension _NationalFocusAiActions on _NationalFocusAiAnalysisPageState {
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
-    updateState(() {
-      _working = true;
-      _actionMessage = null;
-    });
-    try {
-      await repository.revokeGrant(grant.id);
-      if (!mounted) return;
+    return confirmed == true;
+  }
+
+  Future<void> _openGrantSettings(NationalFocusAiGrant grant) async {
+    final repository = widget.repository;
+    if (repository == null || _working) return;
+    updateState(() => _actionMessage = null);
+    final revoked = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => NationalFocusAiConnectionSettingsSheet(
+        grant: grant,
+        timeZoneId: _displayTimeZoneId,
+        onRename: (label) => repository.renameGrant(grant.id, label),
+        onExtendLease: (extension) =>
+            repository.extendLease(grant.id, extension),
+        onSetMemoryAccess: (access) =>
+            repository.setMemoryAccess(grant.id, access),
+        onSetScheduleAccess: (access) =>
+            repository.setScheduleAccess(grant.id, access),
+        onRevoke: () async {
+          if (!await _confirmRevoke(grant)) return false;
+          await repository.revokeGrant(grant.id);
+          return true;
+        },
+      ),
+    );
+    if (!mounted) return;
+    if (revoked == true) {
       updateState(() => _actionMessage = '已撤销连接「${grant.label}」。');
-      await _loadData();
-    } catch (error) {
-      if (mounted) updateState(() => _actionMessage = _friendlyError(error));
-    } finally {
-      if (mounted) updateState(() => _working = false);
     }
+    await _loadData();
   }
 
   Future<void> _deleteGrant(NationalFocusAiGrant grant) async {

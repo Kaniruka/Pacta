@@ -750,7 +750,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('「开放能力」入口卡显示摘要状态与条目数并打开个人记忆页', (tester) async {
+  testWidgets('「我的」个人记忆入口打开个人记忆页', (tester) async {
     final repository = _FakePersonalMemoryRepository(initial: _populated());
 
     await tester.pumpWidget(
@@ -764,89 +764,16 @@ void main() {
     await openProfile(tester);
     await tester.pumpAndSettle();
 
-    final openCapabilities = find.byKey(
-      const ValueKey('national-focus-ai-entry'),
-    );
-    await tester.ensureVisible(openCapabilities);
-    await tester.pumpAndSettle();
-    await tester.tap(openCapabilities);
-    await tester.pumpAndSettle();
-
     final entry = find.byKey(const ValueKey('personal-memory-entry'));
     await tester.ensureVisible(entry);
     await tester.pumpAndSettle();
-    expect(find.text('记忆与上下文'), findsOneWidget);
-    expect(
-      find.descendant(of: entry, matching: find.textContaining('2 条主题')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: entry, matching: find.text('2 条')),
-      findsNothing,
-    );
-    expect(
-      find.descendant(
-        of: entry,
-        matching: find.byIcon(Icons.psychology_outlined),
-      ),
-      findsOneWidget,
-    );
-
     await tester.tap(entry);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('personal-memory-page')), findsOneWidget);
+    expect(find.text('核心摘要'), findsOneWidget);
   });
 
-  testWidgets('入口卡读取失败时显示摘要暂不可用而不是中性默认文案', (tester) async {
-    final repository = _FakePersonalMemoryRepository()
-      ..loadError = const PersonalMemoryServerError();
-
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: pactaTheme(Brightness.light),
-        home: Scaffold(body: PersonalMemoryEntryCard(repository: repository)),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    final entry = find.byKey(const ValueKey('personal-memory-entry'));
-    expect(
-      find.descendant(of: entry, matching: find.text('摘要暂不可用，进入后可重试')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: entry, matching: find.text('核心摘要与主题记忆，按连接授权给外部 AI')),
-      findsNothing,
-    );
-  });
-
-  testWidgets('入口卡空态只保留中性未建立微标与箭头', (tester) async {
-    final repository = _FakePersonalMemoryRepository();
-
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: pactaTheme(Brightness.light),
-        home: Scaffold(body: PersonalMemoryEntryCard(repository: repository)),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    final entry = find.byKey(const ValueKey('personal-memory-entry'));
-    expect(
-      find.descendant(of: entry, matching: find.text('未建立')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: entry, matching: find.text('尚无内容，可从 AI 对话梳理或手动新建')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: entry, matching: find.text('0 条')),
-      findsNothing,
-    );
-  });
-
-  testWidgets('入口卡在未配置服务时打开页面并提示需要联网', (tester) async {
+  testWidgets('「我的」个人记忆入口在未配置服务时打开页面并提示需要联网', (tester) async {
     await tester.pumpWidget(
       PactaApp(
         authRepository: FakeAuthRepository()..signedInUser = 'user@example.com',
@@ -855,14 +782,6 @@ void main() {
     await tester.pumpAndSettle();
 
     await openProfile(tester);
-    await tester.pumpAndSettle();
-
-    final openCapabilities = find.byKey(
-      const ValueKey('national-focus-ai-entry'),
-    );
-    await tester.ensureVisible(openCapabilities);
-    await tester.pumpAndSettle();
-    await tester.tap(openCapabilities);
     await tester.pumpAndSettle();
 
     final entry = find.byKey(const ValueKey('personal-memory-entry'));

@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../focus/focus_repository.dart';
-import '../personal_memory/personal_memory_page.dart';
 import '../personal_memory/personal_memory_repository.dart';
 import '../sync/cloud_auto_upload.dart';
 import '../sync/cloud_snapshot_repository.dart';
@@ -19,10 +18,10 @@ import '../ui/pacta_date_format.dart';
 import '../ui/pacta_disclosure_section.dart';
 import '../ui/pacta_error_text.dart';
 import '../ui/pacta_grouped_list.dart';
-import '../ui/pacta_popup_menu_button.dart';
 import '../ui/pacta_refresh_shortcuts.dart';
 import 'open_capabilities_access.dart';
 import 'open_capabilities_client_icons.dart';
+import 'open_capabilities_connection_settings_sheet.dart';
 import 'open_capabilities_connection_sheet.dart';
 
 part 'open_capabilities_actions_part.dart';
