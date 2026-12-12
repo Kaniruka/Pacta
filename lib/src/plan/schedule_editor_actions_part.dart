@@ -224,6 +224,8 @@ extension _ScheduleEditorActions on _ScheduleEditorSheetState {
             initialValue: _taskId,
             isExpanded: true,
             decoration: const InputDecoration(labelText: '任务'),
+            // 下拉层是模态的：先清掉输入框焦点，菜单收起后键盘不会弹回。
+            onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
             items: [
               const DropdownMenuItem<String?>(
                 value: null,
@@ -254,6 +256,8 @@ extension _ScheduleEditorActions on _ScheduleEditorSheetState {
             initialValue: linkedCard?.id,
             isExpanded: true,
             decoration: const InputDecoration(labelText: '国策卡'),
+            // 下拉层是模态的：先清掉输入框焦点，菜单收起后键盘不会弹回。
+            onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
             items: [
               for (final card in cards)
                 DropdownMenuItem<String?>(

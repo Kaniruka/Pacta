@@ -160,6 +160,8 @@ extension _ScheduleEditorBuild on _ScheduleEditorSheetState {
             initialValue: _reminderMinutesBefore,
             isExpanded: true,
             decoration: const InputDecoration(labelText: '提醒（可选）'),
+            // 下拉层是模态的：先清掉输入框焦点，菜单收起后键盘不会弹回。
+            onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
             items: const [
               DropdownMenuItem<int?>(value: null, child: Text('不提醒')),
               // C2：0 分钟是「准时」，与「不提醒」是两件事。

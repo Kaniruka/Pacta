@@ -17,13 +17,7 @@ import 'focus_setup_dialog.dart';
 import 'focus_start_selection.dart';
 
 class FocusTaskPickerPage extends ConsumerStatefulWidget {
-  const FocusTaskPickerPage({
-    super.key,
-    this.initialMode = FocusChainMode.regular,
-    this.streaks,
-  });
-
-  final FocusChainMode initialMode;
+  const FocusTaskPickerPage({super.key, this.streaks});
 
   /// 父级已读到的当前连续；为空时本页自行读取，读不到按 0 显示。
   final Map<FocusChainMode, int>? streaks;
@@ -521,10 +515,7 @@ class _FocusTaskPickerPageState extends ConsumerState<FocusTaskPickerPage> {
             context: context,
             builder: (_) => FocusSetupDialog(
               task: task,
-              initialMode: initialFocusModeFor(
-                task.classification,
-                widget.initialMode,
-              ),
+              initialMode: initialFocusModeFor(task.classification),
               // 本页已读到的当前连续直接交给弹窗：选择器首帧就是真数字，
               // 不必等弹窗自己再查一次。
               streaks: _streaks,

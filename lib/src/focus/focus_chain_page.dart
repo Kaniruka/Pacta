@@ -130,6 +130,8 @@ class _FocusChainPageState extends ConsumerState<FocusChainPage> {
                     Expanded(
                       child: ListView(
                         key: const ValueKey('focus-chain-list'),
+                        // 列表下缘是固定在胶囊上方的开始栏，本身不与胶囊
+                        // 重叠；底栏内边距由开始栏统一让出，列表不再重复补。
                         padding: PactaSpacing.pageInsets(
                           context,
                           top: PactaSpacing.lg,
@@ -395,9 +397,6 @@ class _FocusChainPageState extends ConsumerState<FocusChainPage> {
           ? await repository.getActiveAppointment()
           : null;
       final recovered = activeSession != null || activeAppointment != null;
-      final mode = recovered
-          ? FocusChainMode.regular
-          : await repository.getLastMode();
       // 首屏已经读过链记录：选择任务页与设置弹窗直接拿到当前连续，
       // 两页都不必再各查一次；读失败只退回 0，不阻塞开始流程。
       final streaks = recovered ? null : await _readStreaks(repository);
@@ -408,8 +407,7 @@ class _FocusChainPageState extends ConsumerState<FocusChainPage> {
           ? FocusStartSelection.fromObject(activeSession ?? activeAppointment!)
           : await Navigator.of(context).push<FocusStartSelection>(
               MaterialPageRoute<FocusStartSelection>(
-                builder: (_) =>
-                    FocusTaskPickerPage(initialMode: mode, streaks: streaks),
+                builder: (_) => FocusTaskPickerPage(streaks: streaks),
               ),
             );
       if (!mounted || selection == null) return;

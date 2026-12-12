@@ -248,6 +248,8 @@ class ScheduleRepeatEditor extends StatelessWidget {
   }
 
   Future<void> _pickEndDate(BuildContext context) async {
+    // 选择器是模态的：先清掉外层表单的焦点，返回后键盘不会自动弹回。
+    FocusManager.instance.primaryFocus?.unfocus();
     final anchor = firstDate ?? DateTime.now();
     final first = DateUtils.dateOnly(anchor);
     final parsed = value.endDate == null

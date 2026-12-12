@@ -297,6 +297,8 @@ class _NationalFocusGroupFormDialogState
                   borderRadius: BorderRadius.circular(12),
                   alignment: AlignmentDirectional.centerStart,
                   style: theme.textTheme.bodyLarge,
+                  // 下拉层是模态的：先清掉名称输入框焦点，菜单收起后键盘不会弹回。
+                  onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
                   items: [
                     for (var value = 0; value <= maxAllowedFailures; value++)
                       DropdownMenuItem<int>(

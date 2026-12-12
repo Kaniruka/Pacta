@@ -12,8 +12,8 @@ const Map<String, int> productionFileLengthBaseline = <String, int>{
   'lib/src/national_focus/national_focus_repository.dart': 733,
   'lib/src/notifications/focus_notification_service.dart': 876,
   'lib/src/notifications/focus_notification_settings_page.dart': 872,
+  'lib/src/plan/goal_task_cards.dart': 900,
   'lib/src/personal_memory/personal_memory_repository.dart': 750,
-  'lib/src/plan/goal_task_cards.dart': 977,
   'lib/src/profile/profile_repository.dart': 631,
   'lib/src/tasks/task_database.dart': 853,
 };
