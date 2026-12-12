@@ -8,7 +8,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/main.dart';
-import 'package:pacta/src/app/pacta_floating_nav_bar.dart';
 import 'package:pacta/src/app/pacta_locales.dart';
 import 'package:pacta/src/auth/auth_repository.dart';
 import 'package:pacta/src/auth/user_lifecycle.dart';
