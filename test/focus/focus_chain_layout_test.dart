@@ -20,6 +20,7 @@ const _sessionStrip = ValueKey('focus-recovery-session');
 const _chainTable = ValueKey('focus-chain-table');
 const _historyEntry = ValueKey('focus-history-entry');
 const _startBar = ValueKey('focus-start-bar');
+const _startCard = ValueKey('focus-start-card');
 const _startBarCard = ValueKey('focus-task-picker-entry');
 
 void main() {
@@ -52,45 +53,45 @@ void main() {
     await _disposeWidget(tester);
   });
 
-  testWidgets('底部选择任务栏是四周 20dp 圆角、带左右 gutter 与底部边距的悬浮卡片', (tester) async {
+  testWidgets('开始专注是页首浅主色行动卡，列表滚动且不叠在悬浮底栏上方', (tester) async {
     final fixture = await _Fixture.create();
     addTearDown(fixture.dispose);
-    await _mount(tester, fixture);
+    // 680dp 高视口让首屏内容超过一屏，才能验证行动卡随列表滚动。
+    await _mount(tester, fixture, size: const Size(420, 680));
     await _openDestination(tester, '专注链');
 
-    final barFinder = find.byKey(_startBar);
-    expect(barFinder, findsOneWidget);
-    final card = tester.widget<Material>(barFinder);
-    expect(card.elevation, 3);
-    expect(card.clipBehavior, Clip.antiAlias);
-    final radius = card.borderRadius!.resolve(TextDirection.ltr);
-    for (final corner in [
-      radius.topLeft,
-      radius.topRight,
-      radius.bottomLeft,
-      radius.bottomRight,
-    ]) {
-      expect(
-        corner,
-        const Radius.circular(PactaSpacing.cardRadius),
-        reason: '四周统一 20dp 圆角，不再是只抬顶部的通栏',
-      );
-    }
+    final cardFinder = find.byKey(_startCard);
+    expect(cardFinder, findsOneWidget);
+    expect(find.byKey(_startBar), findsNothing, reason: '旧的底部停靠开始栏已移除');
+    expect(find.byType(FloatingActionButton), findsNothing);
+    final card = tester.widget<Material>(cardFinder);
+    final scheme = Theme.of(tester.element(cardFinder)).colorScheme;
+    expect(card.color, scheme.primaryContainer, reason: '行动卡使用浅主色容器');
+    expect(card.borderRadius, BorderRadius.circular(PactaSpacing.cardRadius));
+    expect(find.text('开始一次专注'), findsOneWidget);
+    expect(find.byKey(_startBarCard), findsOneWidget, reason: '选择任务按钮');
 
-    // 悬浮几何：左右各留一档 gutter，底部再留 12dp，与悬浮胶囊不贴边。
-    final bar = tester.getRect(barFinder);
-    expect(bar.left, PactaSpacing.lg);
-    expect(bar.right, 420 - PactaSpacing.lg);
-    final navigation = tester.getRect(find.byType(PactaFloatingNavBar));
+    final cardRect = tester.getRect(cardFinder);
+    expect(cardRect.left, PactaSpacing.lg);
+    expect(cardRect.right, 420 - PactaSpacing.lg);
+
+    // 行动卡在链记录表上方随列表滚动，而不是固定停靠。
+    final tableTop = tester.getRect(find.byKey(_chainTable)).top;
+    expect(cardRect.bottom, lessThan(tableTop));
+    await tester.drag(
+      find.byKey(const ValueKey('focus-chain-list')),
+      const Offset(0, -120),
+    );
+    await tester.pumpAndSettle();
     expect(
-      navigation.top - bar.bottom,
-      PactaSpacing.md,
-      reason: '悬浮卡片与底部导航之间保留 12dp',
+      tester.getRect(cardFinder).top,
+      lessThan(cardRect.top),
+      reason: '行动卡属于滚动内容，不再固定压住列表底部',
     );
     expect(
-      tester.getRect(find.byKey(_startBarCard)).width,
-      lessThan(bar.width),
-      reason: '按钮不再通栏贴边',
+      tester.getRect(find.byType(PactaFloatingNavBar)).top,
+      greaterThan(0),
+      reason: '悬浮底栏仍独立浮在页面底部',
     );
     expect(tester.takeException(), isNull);
     await _disposeWidget(tester);

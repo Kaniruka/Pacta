@@ -8,7 +8,7 @@ import '../tasks/task_models.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../ui/pacta_grouped_list.dart';
-import '../ui/pacta_page_header.dart';
+import '../ui/practice_canvas_chrome.dart';
 import 'chain_signals_card.dart';
 import 'focus_flow_helpers.dart';
 import 'focus_history_page.dart';
@@ -17,7 +17,7 @@ import 'focus_precedent_rules.dart';
 import 'focus_recovery_strip.dart';
 import 'focus_repository.dart';
 import 'focus_session_pages.dart';
-import 'focus_start_bar.dart';
+import 'focus_start_card.dart';
 import 'focus_start_selection.dart';
 import 'focus_statistics.dart';
 import 'focus_task_picker_page.dart';
@@ -88,6 +88,12 @@ class _FocusChainPageState extends ConsumerState<FocusChainPage> {
     final taskRepository = ref.watch(taskRepositoryProvider);
     final focusRepository = ref.watch(focusRepositoryProvider);
     final signalsRepository = ref.watch(chainSignalsRepositoryProvider);
+    // 践行外壳在顶部浮层绘制国策树/专注链切换器；首屏内容整体下移，
+    // 让行动卡从切换器下方开始，而不是被浮层盖住。
+    final switcherOverlay =
+        PracticeCanvasChrome.maybeImmersiveOf(context) != null;
+    final topPadding =
+        PactaSpacing.lg + (switcherOverlay ? practiceSwitcherOverlayHeight : 0);
     return StreamBuilder<List<Goal>>(
       stream: taskRepository.watchGoals(includeDeleted: true),
       initialData: const [],
@@ -125,180 +131,169 @@ class _FocusChainPageState extends ConsumerState<FocusChainPage> {
                 constraints: const BoxConstraints(
                   maxWidth: PactaSpacing.maxContentWidth,
                 ),
-                child: Column(
+                child: ListView(
+                  key: const ValueKey('focus-chain-list'),
+                  // 列表下缘铺到悬浮胶囊下方：底栏内边距统一由
+                  // bottomBarInset 让出，页面不再停靠固定操作条。
+                  padding: PactaSpacing.pageInsets(
+                    context,
+                    top: topPadding,
+                    bottom:
+                        PactaSpacing.bottomBarInset(context) + PactaSpacing.xl,
+                  ),
                   children: [
-                    Expanded(
-                      child: ListView(
-                        key: const ValueKey('focus-chain-list'),
-                        // 列表下缘是固定在胶囊上方的开始栏，本身不与胶囊
-                        // 重叠；底栏内边距由开始栏统一让出，列表不再重复补。
-                        padding: PactaSpacing.pageInsets(
-                          context,
-                          top: PactaSpacing.lg,
-                          bottom: PactaSpacing.xs,
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: TextButton.icon(
+                        key: const ValueKey('focus-history-entry'),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(64, 48),
                         ),
-                        children: [
-                          PactaPageHeader(
-                            title: '专注链',
-                            trailing: TextButton.icon(
-                              key: const ValueKey('focus-history-entry'),
-                              style: TextButton.styleFrom(
-                                minimumSize: const Size(64, 48),
-                              ),
-                              icon: const Icon(
-                                Icons.history,
-                                size: PactaIconSizes.sm,
-                              ),
-                              label: const Text('历史'),
-                              onPressed: () => Navigator.of(context).push<void>(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => const FocusHistoryPage(),
-                                ),
-                              ),
-                            ),
+                        icon: const Icon(
+                          Icons.history,
+                          size: PactaIconSizes.sm,
+                        ),
+                        label: const Text('历史'),
+                        onPressed: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const FocusHistoryPage(),
                           ),
-                          if (active != null)
-                            FocusRecoveryStrip(
-                              key: const ValueKey('focus-recovery-session'),
-                              icon: active.isPaused
-                                  ? Icons.pause_circle_outline
-                                  : Icons.timer_outlined,
-                              title: active.isPaused ? '已暂停的专注' : '已有进行中的专注',
-                              subtitle: activeTask == null
-                                  ? '原任务'
-                                  : taskDisplayTitle(activeTask),
-                              trailing: FilledButton(
-                                style: FilledButton.styleFrom(
-                                  minimumSize: const Size(96, 48),
-                                ),
-                                onPressed: () => _openSession(
-                                  active,
-                                  taskTitles[active.taskId] ?? '原任务',
-                                ),
-                                child: const Text('返回专注'),
-                              ),
-                            ),
-                          StreamBuilder<AppointmentPreparation?>(
-                            key: const ValueKey('focus-active-appointment'),
-                            stream: _activeAppointmentStream,
-                            builder: (context, appointmentSnapshot) {
-                              final appointment = appointmentSnapshot.data;
-                              if (appointment == null) {
-                                return const SizedBox.shrink();
-                              }
-                              final title =
-                                  taskTitles[appointment.taskId] ?? '原预约任务';
-                              return FocusRecoveryStrip(
-                                key: const ValueKey(
-                                  'focus-recovery-appointment',
-                                ),
-                                icon: Icons.event_available,
-                                title: '已有预约准备',
-                                subtitle: title,
-                                tone: FocusRecoveryStripTone.secondary,
-                                actions: [
-                                  OutlinedButton(
-                                    style: OutlinedButton.styleFrom(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                      ),
-                                      minimumSize: const Size(0, 48),
-                                    ),
-                                    onPressed: () =>
-                                        _openAppointment(appointment, title),
-                                    child: const Text('返回准备'),
-                                  ),
-                                  FilledButton.tonal(
-                                    style: FilledButton.styleFrom(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                      ),
-                                      minimumSize: const Size(0, 48),
-                                    ),
-                                    onPressed: () =>
-                                        _enterAppointment(appointment, title),
-                                    child: const Text('提前进入专注'),
-                                  ),
-                                  TextButton(
-                                    style: TextButton.styleFrom(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                      ),
-                                      minimumSize: const Size(0, 48),
-                                    ),
-                                    onPressed: () =>
-                                        _cancelAppointment(appointment),
-                                    child: const Text('取消预约'),
-                                  ),
-                                ],
-                              );
-                            },
-                          ),
-                          // 恢复条与下方统计表之间留出一档标准间距，
-                          // 让恢复提示与数据卡各自成块，不再贴在一起。
-                          const SizedBox(height: PactaSpacing.md),
-                          FutureBuilder<List<FocusChainRecord>>(
-                            future: _chainRecordsFuture,
-                            builder: (context, recordSnapshot) {
-                              if (recordSnapshot.hasError) {
-                                return _recordReadError();
-                              }
-                              if (!recordSnapshot.hasData) {
-                                return const LinearProgressIndicator();
-                              }
-                              return FutureBuilder<AppointmentChainRecord>(
-                                future: _appointmentChainRecordFuture,
-                                builder: (context, appointmentSnapshot) {
-                                  if (appointmentSnapshot.hasError) {
-                                    return _recordReadError();
-                                  }
-                                  if (!appointmentSnapshot.hasData) {
-                                    return const LinearProgressIndicator();
-                                  }
-                                  return FutureBuilder<
-                                    List<AppointmentPreparation>
-                                  >(
-                                    future: _appointmentsFuture,
-                                    builder: (context, appointmentsSnapshot) {
-                                      // 预约链的「累计/平均」与专注链同一统计
-                                      // 类型，读取口径也完全一致：失败就交给
-                                      // 重试卡，不能把未知的准备时长回落成
-                                      // 0分00秒，让用户以为预约从未发生。
-                                      if (appointmentsSnapshot.hasError) {
-                                        return _recordReadError();
-                                      }
-                                      if (!appointmentsSnapshot.hasData) {
-                                        return const LinearProgressIndicator();
-                                      }
-                                      final appointmentStatistics =
-                                          appointmentPreparationStatistics(
-                                            appointmentsSnapshot.data!,
-                                          );
-                                      return FocusChainOverview(
-                                        repository: signalsRepository,
-                                        records: recordSnapshot.data!,
-                                        appointmentRecord:
-                                            appointmentSnapshot.data,
-                                        statistics: statistics,
-                                        appointmentStatistics:
-                                            appointmentStatistics,
-                                      );
-                                    },
-                                  );
-                                },
-                              );
-                            },
-                          ),
-                          const SizedBox(height: PactaSpacing.sm),
-                          _allowanceEntry(context),
-                        ],
+                        ),
                       ),
                     ),
-                    FocusStartBar(
+                    const SizedBox(height: PactaSpacing.xs),
+                    FocusStartCard(
                       taskCount: tasks.length,
                       busy: _openingTaskPicker,
                       onPressed: _openTaskPicker,
                     ),
+                    const SizedBox(height: PactaSpacing.sm),
+                    if (active != null)
+                      FocusRecoveryStrip(
+                        key: const ValueKey('focus-recovery-session'),
+                        icon: active.isPaused
+                            ? Icons.pause_circle_outline
+                            : Icons.timer_outlined,
+                        title: active.isPaused ? '已暂停的专注' : '已有进行中的专注',
+                        subtitle: activeTask == null
+                            ? '原任务'
+                            : taskDisplayTitle(activeTask),
+                        trailing: FilledButton(
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(96, 48),
+                          ),
+                          onPressed: () => _openSession(
+                            active,
+                            taskTitles[active.taskId] ?? '原任务',
+                          ),
+                          child: const Text('返回专注'),
+                        ),
+                      ),
+                    StreamBuilder<AppointmentPreparation?>(
+                      key: const ValueKey('focus-active-appointment'),
+                      stream: _activeAppointmentStream,
+                      builder: (context, appointmentSnapshot) {
+                        final appointment = appointmentSnapshot.data;
+                        if (appointment == null) {
+                          return const SizedBox.shrink();
+                        }
+                        final title = taskTitles[appointment.taskId] ?? '原预约任务';
+                        return FocusRecoveryStrip(
+                          key: const ValueKey('focus-recovery-appointment'),
+                          icon: Icons.event_available,
+                          title: '已有预约准备',
+                          subtitle: title,
+                          tone: FocusRecoveryStripTone.secondary,
+                          actions: [
+                            OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                                minimumSize: const Size(0, 48),
+                              ),
+                              onPressed: () =>
+                                  _openAppointment(appointment, title),
+                              child: const Text('返回准备'),
+                            ),
+                            FilledButton.tonal(
+                              style: FilledButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                                minimumSize: const Size(0, 48),
+                              ),
+                              onPressed: () =>
+                                  _enterAppointment(appointment, title),
+                              child: const Text('提前进入专注'),
+                            ),
+                            TextButton(
+                              style: TextButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                                minimumSize: const Size(0, 48),
+                              ),
+                              onPressed: () => _cancelAppointment(appointment),
+                              child: const Text('取消预约'),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                    // 恢复条与下方统计表之间留出一档标准间距，
+                    // 让恢复提示与数据卡各自成块，不再贴在一起。
+                    const SizedBox(height: PactaSpacing.md),
+                    FutureBuilder<List<FocusChainRecord>>(
+                      future: _chainRecordsFuture,
+                      builder: (context, recordSnapshot) {
+                        if (recordSnapshot.hasError) {
+                          return _recordReadError();
+                        }
+                        if (!recordSnapshot.hasData) {
+                          return const LinearProgressIndicator();
+                        }
+                        return FutureBuilder<AppointmentChainRecord>(
+                          future: _appointmentChainRecordFuture,
+                          builder: (context, appointmentSnapshot) {
+                            if (appointmentSnapshot.hasError) {
+                              return _recordReadError();
+                            }
+                            if (!appointmentSnapshot.hasData) {
+                              return const LinearProgressIndicator();
+                            }
+                            return FutureBuilder<List<AppointmentPreparation>>(
+                              future: _appointmentsFuture,
+                              builder: (context, appointmentsSnapshot) {
+                                // 预约链的「累计/平均」与专注链同一统计
+                                // 类型，读取口径也完全一致：失败就交给
+                                // 重试卡，不能把未知的准备时长回落成
+                                // 0分00秒，让用户以为预约从未发生。
+                                if (appointmentsSnapshot.hasError) {
+                                  return _recordReadError();
+                                }
+                                if (!appointmentsSnapshot.hasData) {
+                                  return const LinearProgressIndicator();
+                                }
+                                final appointmentStatistics =
+                                    appointmentPreparationStatistics(
+                                      appointmentsSnapshot.data!,
+                                    );
+                                return FocusChainOverview(
+                                  repository: signalsRepository,
+                                  records: recordSnapshot.data!,
+                                  appointmentRecord: appointmentSnapshot.data,
+                                  statistics: statistics,
+                                  appointmentStatistics: appointmentStatistics,
+                                );
+                              },
+                            );
+                          },
+                        );
+                      },
+                    ),
+                    const SizedBox(height: PactaSpacing.sm),
+                    _allowanceEntry(context),
                   ],
                 ),
               ),
