@@ -26,6 +26,7 @@ import 'national_focus_group_members_page.dart';
 import 'national_focus_group_widgets.dart';
 import 'national_focus_icons.dart';
 import 'national_focus_library_page.dart';
+import 'national_focus_lighting_log_repository.dart';
 import 'national_focus_models.dart';
 import 'national_focus_repository.dart';
 import 'national_focus_shared_widgets.dart';
@@ -61,6 +62,7 @@ class NationalFocusTreePage extends StatefulWidget {
     this.deviceOffsetOverride,
     this.scheduleRepository,
     this.scheduleGoalsLoader,
+    this.lightingLogRepository,
   });
 
   final NationalFocusRepository repository;
@@ -85,6 +87,9 @@ class NationalFocusTreePage extends StatefulWidget {
 
   /// 新建点亮计划时的任务来源；为空时编辑器只提供独立事项与国策卡两档。
   final Future<List<Goal>> Function()? scheduleGoalsLoader;
+
+  /// 手动点亮/复亮的日志仓储（R7）；为空时只改卡片状态、不附加日志。
+  final NationalFocusLightingLogRepository? lightingLogRepository;
 
   @override
   State<NationalFocusTreePage> createState() => _NationalFocusTreePageState();
