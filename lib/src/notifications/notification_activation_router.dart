@@ -12,9 +12,13 @@ import 'schedule_reminder_plan.dart';
 class NotificationActivationRouter {
   NotificationActivationRouter();
 
+  /// 下载完成通知的负载：点击表示「安装已校验的更新」。
+  static const String updateReadyPayload = 'update-ready';
+
   final _openFlowRequests = StreamController<String>.broadcast();
   final _openScheduleRequests =
       StreamController<ScheduleReminderRequest>.broadcast();
+  final _updateReadyRequests = StreamController<void>.broadcast();
 
   final Set<String> _notifiedAppointmentTransitions = {};
   final Set<String> _notifiedSessionEnds = {};
@@ -31,6 +35,9 @@ class NotificationActivationRouter {
   /// commitment, so the Plan destination owns the follow-up navigation.
   Stream<ScheduleReminderRequest> get openScheduleRequests =>
       _openScheduleRequests.stream;
+
+  /// 点击「下载完成」通知：请求安装已校验的更新包。
+  Stream<void> get updateReadyRequests => _updateReadyRequests.stream;
 
   String? takePendingOpenRequest() {
     final request = _pendingOpenRequest;
@@ -90,6 +97,12 @@ class NotificationActivationRouter {
     }
     final payload = activation.payload;
     if (payload == null || payload.isEmpty) return;
+    // 只响应点击：划掉/关闭通知不触发安装。
+    if (!activation.dismissed &&
+        payload == NotificationActivationRouter.updateReadyPayload) {
+      _updateReadyRequests.add(null);
+      return;
+    }
     final scheduleRequest = ScheduleReminderRequest.tryParse(payload);
     if (scheduleRequest != null) {
       _pendingScheduleRequest = scheduleRequest;
@@ -112,6 +125,7 @@ class NotificationActivationRouter {
   Future<void> dispose() async {
     await _openFlowRequests.close();
     await _openScheduleRequests.close();
+    await _updateReadyRequests.close();
   }
 
   static String? _eventKeyFromPayload(String payload) {

@@ -35,6 +35,7 @@ class MainActivity : FlutterActivity() {
     private var permissionResult: MethodChannel.Result? = null
     private var avatarPickResult: MethodChannel.Result? = null
     private var focusTimerChannel: MethodChannel? = null
+    private var updateInstallController: UpdateInstallController? = null
 
     /// 冷启动时 Dart 侧还没建立 channel，点击负载先留在这里等
     /// `takePendingLaunchPayload` 取走，避免首次点按丢失导航。
@@ -189,6 +190,12 @@ class MainActivity : FlutterActivity() {
         }
         focusTimerChannel = focusTimer
         focusTimerChannelRef = focusTimer
+        val updateController = UpdateInstallController(this)
+        updateInstallController = updateController
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            UpdateInstallController.CHANNEL_NAME,
+        ).setMethodCallHandler { call, result -> updateController.handle(call, result) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -198,11 +205,20 @@ class MainActivity : FlutterActivity() {
         if (!launchPayload.isNullOrEmpty()) {
             pendingFocusTimerPayload = launchPayload
         }
+        // 完成通知的点击：暂存待安装包，Dart 恢复时一次性取走。
+        UpdateInstallController.acceptPendingInstall(
+            intent?.getStringExtra(UpdateInstallController.EXTRA_UPDATE_PATH),
+            intent?.getStringExtra(UpdateInstallController.EXTRA_UPDATE_SHA256),
+        )
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        UpdateInstallController.acceptPendingInstall(
+            intent.getStringExtra(UpdateInstallController.EXTRA_UPDATE_PATH),
+            intent.getStringExtra(UpdateInstallController.EXTRA_UPDATE_SHA256),
+        )
         val payload = intent.getStringExtra(FocusTimerForegroundService.EXTRA_PAYLOAD)
         if (payload.isNullOrEmpty()) return
         pendingFocusTimerPayload = payload

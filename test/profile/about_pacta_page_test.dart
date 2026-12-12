@@ -23,6 +23,10 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   testWidgets('关于页展示版本、理论出处与字体／许可入口', (tester) async {
+    // 关于页现在多了更新分组：用更高的视口让整页一次性参与布局，断言
+    // 不依赖懒加载的滚动位置。
+    await tester.binding.setSurfaceSize(const Size(800, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(
         theme: pactaTheme(Brightness.light),
@@ -162,6 +166,8 @@ void main() {
   });
 
   testWidgets('GitHub 项目主页行保持完整 URL 与直接打开外部浏览器', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final launchedUris = <Uri>[];
     var shouldSucceed = true;
 
