@@ -22,15 +22,9 @@ const focusSetupInstructionsMessage =
     '准备结束自动进入专注，无需再次执行专注标志。';
 
 class FocusSetupDialog extends ConsumerStatefulWidget {
-  const FocusSetupDialog({
-    super.key,
-    required this.task,
-    required this.initialMode,
-    this.streaks,
-  });
+  const FocusSetupDialog({super.key, required this.task, this.streaks});
 
   final Task task;
-  final FocusChainMode initialMode;
 
   /// 两条链的当前连续；为空时弹窗自行读取，读不到按 0 显示。
   ///
@@ -45,7 +39,7 @@ class _FocusSetupDialogState extends ConsumerState<FocusSetupDialog> {
   final _errorKey = GlobalKey();
   final _durationKey = GlobalKey();
   final _durationFocus = flutter.FocusNode();
-  late FocusChainMode _mode;
+  late final FocusChainMode _mode;
   late final TextEditingController _duration;
 
   /// 预约准备时长只有一个来源：始终可见的数字输入框。
@@ -63,7 +57,8 @@ class _FocusSetupDialogState extends ConsumerState<FocusSetupDialog> {
   void initState() {
     super.initState();
     _durationFocus.addListener(_revealFocusedDuration);
-    _mode = widget.initialMode;
+    // 任务分类 1:1 锁定唯一链：精锐任务只能精锐链，普通任务只能普通链。
+    _mode = FocusChainMode.forTask(widget.task.classification);
     _duration = TextEditingController(text: '25');
     _preparation = TextEditingController(
       text: '${AppointmentPreparationDuration.defaultMinutes}',
@@ -274,11 +269,8 @@ class _FocusSetupDialogState extends ConsumerState<FocusSetupDialog> {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: PactaSpacing.sm),
-              // 模式选择：分段态 + `#N` 胶囊态，取代纯文本下拉框。
-              // 高度固定 48dp（较原 56dp 下拉框还省 8dp），360dp 弹窗的
-              // 「输入框在上 + 两行提示 + 三档单排」契约因此不变。
-              // 整体套 FittedBox：360dp 内容区约 232dp，两段标签带 `#N` 时
-              // 等比收缩而不是换行；与专注历史的三链切换同一套做法。
+              // 模式选择只读：任务分类锁定唯一链，分段仍展示两条链的
+              // 当前连续，但不提供切换入口。
               Semantics(
                 label: '专注模式',
                 child: FittedBox(
@@ -304,13 +296,10 @@ class _FocusSetupDialogState extends ConsumerState<FocusSetupDialog> {
                             current: _streaks[mode] ?? 0,
                             emphasized: _mode == mode,
                           ),
-                          enabled: !_busy,
                         ),
                     ],
                     selected: {_mode},
-                    onSelectionChanged: _busy
-                        ? null
-                        : (values) => setState(() => _mode = values.single),
+                    onSelectionChanged: null,
                   ),
                 ),
               ),
