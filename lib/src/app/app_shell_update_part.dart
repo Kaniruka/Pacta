@@ -90,6 +90,9 @@ extension _AppShellUpdateFlow on _AppShellState {
     final controller = _updateController;
     if (controller == null || _whatsNewShown) return;
     if (!controller.whatsNewVisible) return;
+    // 等一次在线检查落定：能拿到 Release 正文时优先展示在线内容，离线或
+    // 检查失败再由随包内容兜底。
+    if (controller.checkPhase == UpdateCheckPhase.checking) return;
     _whatsNewShown = true;
     await showWhatsNewSheet(context, controller);
   }
@@ -102,6 +105,21 @@ extension _AppShellUpdateFlow on _AppShellState {
       await controller.consumePendingInstall();
     } catch (_) {
       // 安装交接失败时保留应用内「立即安装」入口。
+    }
+  }
+
+  /// Windows 系统通知的点击路径：已完成下载就直接安装。
+  Future<void> _installReadyUpdate() async {
+    final controller = _updateController;
+    if (controller == null) return;
+    try {
+      if (controller.readyToInstall) {
+        await controller.installDownloaded();
+      } else if (controller.isForcedLocked) {
+        await controller.consumePendingInstall();
+      }
+    } catch (_) {
+      // 安装被平台拒绝时保留应用内入口与回退链接。
     }
   }
 }

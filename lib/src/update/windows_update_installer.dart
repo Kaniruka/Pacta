@@ -169,6 +169,23 @@ class WindowsUpdateNotifier implements IUpdateNotifier {
     String? sha256,
   }) async {
     _lastPercentBucket = -1;
+    // 完成提示走系统 Toast：点击由 Windows App SDK 激活回应用，外壳据此
+    // 直接安装已校验的包。进度仍走托盘气泡，避免每条通知都抢焦点。
+    try {
+      await _channel.invokeMethod<void>('schedule', <String, Object?>{
+        'id': 2301,
+        'title': title,
+        'body': body,
+        'dueUnixMs': DateTime.now()
+            .add(const Duration(seconds: 1))
+            .toUtc()
+            .millisecondsSinceEpoch,
+        'payload': payload,
+      });
+      return;
+    } catch (_) {
+      // 系统 Toast 注册不可用时退回托盘气泡：应用内「立即安装」仍可用。
+    }
     await _show(title: title, body: body, payload: payload);
   }
 

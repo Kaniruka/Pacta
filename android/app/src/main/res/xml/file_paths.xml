@@ -3,5 +3,5 @@
      安装包在此落盘、通过 SHA-256 校验后才交给 FileProvider，不会共享任何
      业务数据目录。 -->
 <paths>
-    <cache-path name="pacta_update" path="." />
+    <cache-path name="pacta_update" path="Pacta 更新/" />
 </paths>

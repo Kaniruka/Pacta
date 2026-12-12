@@ -117,6 +117,9 @@ class FocusNotificationService {
 
   Stream<String> get openFlowRequests => _activations.openFlowRequests;
 
+  /// 点击「下载完成」通知：外壳据此安装已校验的更新包。
+  Stream<void> get updateReadyRequests => _activations.updateReadyRequests;
+
   /// Clicks on ordinary schedule reminders.
   ///
   /// They stay separate from [openFlowRequests]: a reminder is not a focus

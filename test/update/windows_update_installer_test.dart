@@ -113,8 +113,9 @@ void main() {
       body: '回到 Pacta 安装',
       payload: 'update-ready',
     );
-    // 0.01/0.2 同属 0–25% 档，0.3/0.8 各跨一档，再加完成通知。
+    // 0.01/0.2 同属 0–25% 档，0.3/0.8 各跨一档；完成走系统 Toast。
     expect(calls.length, 4);
+    expect(calls.last.method, 'schedule');
     final ready = calls.last.arguments as Map<Object?, Object?>;
     expect(ready['payload'], 'update-ready');
   });

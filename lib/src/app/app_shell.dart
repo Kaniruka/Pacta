@@ -72,6 +72,7 @@ class _AppShellState extends ConsumerState<AppShell>
   late final StreamSubscription<List<ConnectivityResult>>
   _connectivitySubscription;
   late final StreamSubscription<String> _notificationOpenSubscription;
+  StreamSubscription<void>? _updateReadySubscription;
   late final StreamSubscription<ScheduleReminderRequest>
   _scheduleOpenSubscription;
   late final ScheduleReminderSync _scheduleReminderSync;
@@ -117,6 +118,9 @@ class _AppShellState extends ConsumerState<AppShell>
           _focusNotificationService.takePendingOpenRequest();
           unawaited(_openFocusFlow(payload));
         });
+    // 点击「下载完成」通知：Windows 走系统通知激活，直接安装已校验的更新。
+    _updateReadySubscription = _focusNotificationService.updateReadyRequests
+        .listen((_) => unawaited(_installReadyUpdate()));
     _scheduleReminderSync = ScheduleReminderSync(
       notificationService: _focusNotificationService,
       accountTimeZoneId: () =>
@@ -367,6 +371,7 @@ class _AppShellState extends ConsumerState<AppShell>
     _updateController?.removeListener(_onUpdateChanged);
     _connectivitySubscription.cancel();
     _notificationOpenSubscription.cancel();
+    _updateReadySubscription?.cancel();
     _scheduleOpenSubscription.cancel();
     unawaited(_profileReminderSubscription?.cancel());
     _nationalFocusReminderSubscription.cancel();
