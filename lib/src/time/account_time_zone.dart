@@ -70,6 +70,18 @@ class AccountTimeZones {
       ? accountTimeZoneId!
       : defaultNationalFocusTimeZoneId;
 
+  /// 某一时刻在账号显示时区下的公民日 `YYYY-MM-DD`。
+  ///
+  /// 账号尚无有效时区时按 [fallbackId]（固定 UTC，而不是设备时区）归日，
+  /// 保证同一账号在各设备上算出同一个日期键。
+  static String civilDateKey(DateTime instant, {String? accountTimeZoneId}) {
+    final location = PactaTimeZones.location(effectiveId(accountTimeZoneId));
+    final local = timezone.TZDateTime.from(instant.toUtc(), location);
+    return '${local.year.toString().padLeft(4, '0')}-'
+        '${local.month.toString().padLeft(2, '0')}-'
+        '${local.day.toString().padLeft(2, '0')}';
+  }
+
   /// 账号时区下、严格晚于 [referenceUtc] 的下一个 04:00 检查点（UTC 时刻）。
   static DateTime nextCheckpointUtc({
     required String? accountTimeZoneId,
