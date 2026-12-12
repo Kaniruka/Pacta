@@ -39,26 +39,24 @@ void main() {
     );
     expect(find.text('目标与任务'), findsOneWidget);
 
-    // 数据承接原看板的只读分析面。
+    // 数据是完全只读的分析面：KPI、纯专注热力与单日回溯。
     await tester.tap(find.text('数据'));
     await tester.pumpAndSettle();
-    expect(find.text('专注与国策'), findsOneWidget);
-    // 没有置顶目标时整套「置顶目标」区块与空卡片都不渲染；
-    // 零安排的日期详情只保留计数标题，不再渲染旧的空态句。
+    expect(find.text('本月有效专注'), findsOneWidget);
+    expect(find.text('当前点亮国策'), findsOneWidget);
+    expect(find.byKey(const ValueKey('data-heatmap-card')), findsOneWidget);
     expect(find.text('置顶目标'), findsNothing);
     expect(find.text('还没有置顶目标'), findsNothing);
-    expect(find.text('今日安排（0 项）'), findsOneWidget);
+    expect(find.text('今日安排（0 项）'), findsNothing);
     expect(find.text('今天还没有安排。'), findsNothing);
-    // 融合卡直接贴着页头：上方没有残留的空区块死空间。
+    // KPI 直接贴着页头：上方没有残留的空区块死空间。
     expect(
-      tester
-          .getRect(find.byKey(const ValueKey('board-focus-national-card')))
-          .top,
+      tester.getRect(find.byKey(const ValueKey('data-kpi-focus'))).top,
       moreOrLessEquals(
         tester.getRect(find.byType(PactaPageHeader)).bottom,
         epsilon: 0.5,
       ),
-      reason: '无置顶目标时融合卡直接位于页头下方',
+      reason: '无置顶目标时 KPI 直接位于页头下方',
     );
 
     await tester.tap(find.text('践行'));

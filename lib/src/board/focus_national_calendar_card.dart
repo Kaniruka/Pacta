@@ -195,7 +195,6 @@ class _FocusNationalCalendarCardState extends State<FocusNationalCalendarCard> {
           // 100% 落在卡片内，没有内部横向滚动条。
           BoardHeatCalendarView(
             calendar: calendar,
-            schedulesEnabled: widget.controller.scheduleRepository != null,
             onShowMonth: widget.controller.showMonth,
             onRetryProjection: widget.onRetryProjection,
             onSelectDay: _handleDaySelected,

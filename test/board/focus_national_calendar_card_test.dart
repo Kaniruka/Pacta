@@ -15,6 +15,7 @@ import 'package:pacta/src/schedules/schedule_models.dart';
 import 'package:pacta/src/schedules/schedule_repository.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
+import 'package:pacta/src/ui/pacta_calendar_micro_dot.dart';
 import 'package:pacta/src/ui/pacta_check_circle.dart';
 import 'package:pacta/src/ui/pacta_grouped_list.dart';
 
@@ -195,7 +196,7 @@ int _borderedLayerCount(WidgetTester tester, int day) => find
 void main() {
   final colors = PactaCalendarColors.light;
 
-  testWidgets('5 档热力按专注时长铺底色，表头、两行图例与今天角标齐全', (tester) async {
+  testWidgets('5 档热力按专注时长铺底色，表头、两行图例齐全且无格内今字', (tester) async {
     final harness = _Harness(
       seconds: {1: 0, 2: 60, 3: 1800, 4: 5400, 5: 10800, 12: 780},
     );
@@ -217,61 +218,54 @@ void main() {
     for (var level = 0; level <= 4; level++) {
       expect(find.byKey(ValueKey('pacta-heat-legend-$level')), findsOneWidget);
     }
-    // 图例第一行：专注时长 + 五档色块；第二行：安排圆点与国策失败短杠。
+    // 图例第一行：专注时长 + 五档色块；第二行：新点亮国策与国策失败微点。
     expect(find.text('专注时长'), findsOneWidget);
-    final legendDot = tester.widget<Container>(
-      find.byKey(const ValueKey('pacta-heat-legend-schedule-dot')),
+    final legendLighting = tester.widget<PactaCalendarMicroDot>(
+      find.byKey(const ValueKey('pacta-heat-legend-lighting-dot')),
     );
-    final dotDecoration = legendDot.decoration! as BoxDecoration;
-    expect(dotDecoration.shape, BoxShape.circle);
+    expect(legendLighting.style, PactaCalendarMicroDotStyle.lighting);
+    expect(legendLighting.color, colors.lightingDotColor);
+    final legendFailure = tester.widget<PactaCalendarMicroDot>(
+      find.byKey(const ValueKey('pacta-heat-legend-failure-dot')),
+    );
+    expect(legendFailure.style, PactaCalendarMicroDotStyle.failure);
+    expect(legendFailure.color, colors.failureDotColor);
     expect(
-      dotDecoration.color,
-      Theme.of(tester.element(find.text('有安排'))).colorScheme.onSurfaceVariant,
-    );
-    final legendBar = tester.widget<Container>(
-      find.byKey(const ValueKey('pacta-heat-legend-failure-bar')),
-    );
-    final barDecoration = legendBar.decoration! as BoxDecoration;
-    expect(barDecoration.color, colors.failureDotColor);
-    expect(
-      (barDecoration.borderRadius! as BorderRadius).topLeft.x,
-      greaterThan(3),
-      reason: '失败短杠两端必须是胶囊圆角',
+      tester.getSize(
+        find.byKey(const ValueKey('pacta-heat-legend-lighting-dot')),
+      ),
+      const Size(5.5, 5.5),
     );
     expect(
       tester.getSize(
-        find.byKey(const ValueKey('pacta-heat-legend-schedule-dot')),
+        find.byKey(const ValueKey('pacta-heat-legend-failure-dot')),
       ),
-      const Size(4, 4),
+      const Size(5.5, 5.5),
     );
-    expect(
-      tester.getSize(
-        find.byKey(const ValueKey('pacta-heat-legend-failure-bar')),
-      ),
-      const Size(10, 3),
-    );
-    expect(find.text('有安排'), findsOneWidget);
-    expect(find.text('有国策失败'), findsOneWidget);
+    expect(find.text('新点亮国策'), findsOneWidget);
+    expect(find.text('国策失败'), findsOneWidget);
+    expect(find.text('有安排'), findsNothing);
+    expect(find.text('有国策失败'), findsNothing);
     // 两种标记说明独占第二行，不再与专注时长挤在同一行。
     expect(
-      tester.getRect(find.text('有安排')).top,
+      tester.getRect(find.text('新点亮国策')).top,
       greaterThanOrEqualTo(tester.getRect(find.text('专注时长')).bottom),
-      reason: '图例必须两行：安排/失败说明在第二行',
+      reason: '图例必须两行：点亮/失败说明在第二行',
     );
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('board-focus-day-12')),
         matching: find.text('今'),
       ),
-      findsOneWidget,
+      findsNothing,
+      reason: '热力月历格内不再有今字',
     );
     // 默认选中本月今天，详情给出真实时长。
     expect(find.text('11月12日（今日）'), findsOneWidget);
     expect(find.text('13 分钟'), findsOneWidget);
     // 今日汇总只属于卡片顶部的「今日国策状态」，日期详情不再复述一次。
     expect(find.text('国策记录'), findsNothing);
-    // 不传安排仓储就完全不渲染安排区块：不猜“有没有安排”。图例里的
-    // 「有安排」是格底标记说明，不属于安排区块。
+    // 不传安排仓储就完全不渲染安排区块：不猜“有没有安排”。
     expect(
       find.byKey(const ValueKey('board-focus-schedule-panel')),
       findsNothing,
@@ -280,7 +274,7 @@ void main() {
     await _unmount(tester);
   });
 
-  testWidgets('今天且选中只有一层 2dp 蓝色描边与独立今角标', (tester) async {
+  testWidgets('今天且选中只有一层 2dp 蓝色描边，格内没有任何今日字形', (tester) async {
     final harness = _Harness(seconds: {12: 780});
     await tester.pumpWidget(harness.build());
     await tester.pumpAndSettle();
@@ -290,6 +284,20 @@ void main() {
     expect(border.top.color, colors.selectedBorder);
     expect(_borderedLayerCount(tester, 12), 0, reason: '不允许第二层内嵌描边');
     expect(_cellColor(tester, 12), colors.heat1Background);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('board-focus-day-12')),
+        matching: find.text('今'),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('board-focus-day-12')),
+        matching: find.text('今天'),
+      ),
+      findsNothing,
+    );
 
     // 点选历史普通日：热力底色保留，描边仍是同一层 2dp 主蓝。
     await tester.tap(find.byKey(const ValueKey('board-focus-day-10')));
@@ -387,28 +395,15 @@ void main() {
       reason: '失败标必须位于日期数字下方，而不是右上角顶栏',
     );
     expect(failureRect.top, greaterThan(cellRect.top + 12));
-    expect(
-      failureRect.width,
-      greaterThan(failureRect.height),
-      reason: '失败标是横向细短杠，不是圆形红点',
-    );
-    expect(failureRect.width, closeTo(10, 0.01));
-    expect(failureRect.height, closeTo(3, 0.01));
-    final failureBar = tester.widget<Container>(
+    expect(failureRect.width, closeTo(5.5, 0.01), reason: '失败标是 5.5dp 圆形微点');
+    expect(failureRect.height, closeTo(5.5, 0.01));
+    final failureDot = tester.widget<PactaCalendarMicroDot>(
       find.byKey(const ValueKey('board-focus-failure-dot-6')),
     );
-    final failureDecoration = failureBar.decoration! as BoxDecoration;
-    expect(failureDecoration.color, colors.failureDotColor);
-    expect(
-      (failureDecoration.borderRadius! as BorderRadius).topLeft.x,
-      greaterThan(failureRect.height),
-      reason: '细短杠两端必须是胶囊圆角，不是方角',
-    );
-    // 6 日没有专注投入（heat0），失败短杠不需要托底光晕。
-    expect(
-      find.byKey(const ValueKey('board-focus-failure-halo-6')),
-      findsNothing,
-    );
+    expect(failureDot.style, PactaCalendarMicroDotStyle.failure);
+    expect(failureDot.color, colors.failureDotColor);
+    // 6 日没有专注投入（heat0），失败微点不需要托底光晕。
+    expect(failureDot.haloColor, isNull);
     expect(_borderedLayerCount(tester, 6), 0, reason: '底部指示轨不得引入第二层描边');
 
     await tester.tap(find.byKey(const ValueKey('board-focus-day-6')));
@@ -854,19 +849,14 @@ void main() {
     expect(find.text('取快递'), findsOneWidget);
     // 04:00Z 在上海是 12:00–13:00。
     expect(find.text('12:00–13:00'), findsOneWidget);
-    // 第四层语义：有安排的日才有底点，且不挡住今角标与失败红点。
-    expect(
-      find.byKey(const ValueKey('board-focus-schedule-dot-12')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey('board-focus-schedule-dot-10')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey('board-focus-schedule-dot-11')),
-      findsNothing,
-    );
+    // 数据热力月历不再画安排点：安排只出现在日期详情与计划日历。
+    for (var day = 1; day <= 30; day++) {
+      expect(
+        find.byKey(ValueKey('board-focus-schedule-dot-$day')),
+        findsNothing,
+        reason: '热力月历不画冗余安排点（$day 日）',
+      );
+    }
     // 严格只读：勾选指示不接受 onChanged。
     final check = tester.widget<PactaCheckCircle>(
       find
@@ -1475,15 +1465,15 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('专注时长'), findsOneWidget);
-    expect(find.text('有安排'), findsOneWidget);
-    expect(find.text('有国策失败'), findsOneWidget);
+    expect(find.text('新点亮国策'), findsOneWidget);
+    expect(find.text('国策失败'), findsOneWidget);
     expect(find.text('查看国策树 →'), findsOneWidget);
     expect(find.text('今日安排（0 项）'), findsOneWidget);
     final cardRect = tester.getRect(
       find.byKey(const ValueKey('board-focus-national-card')),
     );
     for (final finder in <Finder>[
-      find.text('有国策失败'),
+      find.text('国策失败'),
       find.text('查看国策树 →'),
       find.text('今日安排（0 项）'),
     ]) {
@@ -1539,7 +1529,7 @@ void main() {
     expect(tester.takeException(), isNull);
     await _unmount(tester);
   });
-  testWidgets('深绿底上的失败细短杠带同系半透托底，且不新增描边层', (tester) async {
+  testWidgets('深绿底上的失败微点带同系半透托底，且不新增描边层', (tester) async {
     // 90 分钟专注 = heat3 深绿；同一天落一条国策失败。
     final harness = _Harness(
       seconds: {4: 5400},
@@ -1557,17 +1547,21 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(_cellColor(tester, 4), colors.heat3Background);
-    final bar = find.byKey(const ValueKey('board-focus-failure-dot-4'));
-    final halo = find.byKey(const ValueKey('board-focus-failure-halo-4'));
-    expect(bar, findsOneWidget);
-    expect(halo, findsOneWidget, reason: '深绿底必须给珊瑚红细杠留一层隔离托底');
-    final haloContainer = tester.widget<Container>(halo);
+    final dotFinder = find.byKey(const ValueKey('board-focus-failure-dot-4'));
+    expect(dotFinder, findsOneWidget);
+    final dot = tester.widget<PactaCalendarMicroDot>(dotFinder);
+    expect(dot.style, PactaCalendarMicroDotStyle.failure);
+    expect(dot.color, colors.failureDotColor);
+    expect(dot.haloColor, isNotNull, reason: '深绿底必须给珊瑚红微点留一层隔离托底');
+    final haloContainer = tester.widget<Container>(
+      find.descendant(of: dotFinder, matching: find.byType(Container)).first,
+    );
     final haloDecoration = haloContainer.decoration! as BoxDecoration;
     expect(haloDecoration.border, isNull, reason: '托底只能用填充色：加 border 会立刻变成双层框');
     expect(haloDecoration.color, isNotNull);
     expect(haloDecoration.color!.a, closeTo(0.92, 0.01), reason: '托底是半透的同系表面色');
     expect(haloContainer.padding, const EdgeInsets.all(1));
-    final haloRect = tester.getRect(halo);
+    final haloRect = tester.getRect(dotFinder);
     final numberRect = tester.getRect(
       find.descendant(
         of: find.byKey(const ValueKey('board-focus-day-4')),
@@ -1576,16 +1570,18 @@ void main() {
     );
     expect(haloRect.top, greaterThanOrEqualTo(numberRect.bottom - 0.01));
     expect(
-      haloRect.height,
-      lessThanOrEqualTo(5.01),
-      reason: '含光晕在内高 ≤ 5dp，稳定放进 8dp 指示轨',
+      tester.getSize(
+        find.descendant(of: dotFinder, matching: find.byType(Container)).last,
+      ),
+      const Size(5.5, 5.5),
+      reason: '含托底在内仍是 5.5dp 本体，稳定放进 8dp 指示轨',
     );
     expect(_borderedLayerCount(tester, 4), 0);
     expect(_cellBorder(tester, 4), isNull);
     await _unmount(tester);
   });
 
-  testWidgets('同日安排微点与国策失败细杠同轨并排，互不重叠', (tester) async {
+  testWidgets('国策失败微点单独占轨，热力月历不再出现安排点', (tester) async {
     final harness = _Harness(
       seconds: {16: 5400},
       failures: [
@@ -1611,34 +1607,31 @@ void main() {
     await tester.pumpWidget(harness.build(schedules: schedules));
     await tester.pumpAndSettle();
 
-    final dot = find.byKey(const ValueKey('board-focus-schedule-dot-16'));
-    final bar = find.byKey(const ValueKey('board-focus-failure-dot-16'));
-    expect(dot, findsOneWidget);
-    expect(bar, findsOneWidget);
-    final dotRect = tester.getRect(dot);
-    final barRect = tester.getRect(bar);
-    expect(dotRect.width, closeTo(dotRect.height, 0.01), reason: '安排点是等宽高微点');
-    expect(barRect.width, greaterThan(barRect.height), reason: '失败标是横向细杠');
-    expect(dotRect.overlaps(barRect), isFalse, reason: '微点与细杠不得重叠');
-    expect(dotRect.right, lessThanOrEqualTo(barRect.left + 0.01));
+    expect(
+      find.byKey(const ValueKey('board-focus-schedule-dot-16')),
+      findsNothing,
+      reason: '安排点已从数据热力月历移除',
+    );
+    final dotFinder = find.byKey(const ValueKey('board-focus-failure-dot-16'));
+    expect(dotFinder, findsOneWidget);
+    final dotRect = tester.getRect(dotFinder);
+    expect(dotRect.width, closeTo(dotRect.height, 0.01), reason: '失败点是等宽高微点');
     final numberRect = tester.getRect(
       find.descendant(
         of: find.byKey(const ValueKey('board-focus-day-16')),
         matching: find.text('16'),
       ),
     );
-    for (final rect in [dotRect, barRect]) {
-      expect(rect.top, greaterThanOrEqualTo(numberRect.bottom - 0.01));
-      expect(
-        rect.bottom,
-        lessThanOrEqualTo(
-          tester
-                  .getRect(find.byKey(const ValueKey('board-focus-day-16')))
-                  .bottom -
-              0.01,
-        ),
-      );
-    }
+    expect(dotRect.top, greaterThanOrEqualTo(numberRect.bottom - 0.01));
+    expect(
+      dotRect.bottom,
+      lessThanOrEqualTo(
+        tester
+                .getRect(find.byKey(const ValueKey('board-focus-day-16')))
+                .bottom -
+            0.01,
+      ),
+    );
     expect(
       _borderedLayerCount(tester, 16),
       0,

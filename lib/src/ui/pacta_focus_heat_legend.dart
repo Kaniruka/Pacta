@@ -1,18 +1,18 @@
 import 'package:flutter/material.dart';
 
 import '../theme/pacta_calendar_colors.dart';
-import 'pacta_calendar_markers.dart';
+import 'pacta_calendar_micro_dot.dart';
 
 /// 专注热力五档图例与格底标记说明。
 ///
-/// 看板「专注与国策」融合卡片内部使用这一份说明，色阶深浅与格底标记的
-/// 含义只有一处定义；色块从 [PactaCalendarColors] 取色，亮暗主题自动跟随。
+/// 看板「专注与国策」融合卡片与独立数据页共用这一份说明，色阶深浅与格底
+/// 标记的含义只有一处定义；色块从 [PactaCalendarColors] 取色，亮暗主题
+/// 自动跟随。
 ///
 /// 第一行是「专注时长」+ 五档色块，每个色块下带分钟刻度，悬停/长按还有
-/// 区间说明；第二行「日期标记」说明格底的两种标记：安排圆点与国策失败
-/// 短杠。整块仍是冗余提示，读屏不逐块朗读：整块收敛成一条包含刻度的
-/// 语义说明，真正的时长数字仍由调用方在页面上给出，颜色不承担唯一的
-/// 语义线索。
+/// 区间说明；第二行「日期标记」说明底部 5.5dp 微点轨的两种标记：金点是当天
+/// 手动新点亮/复亮国策，珊瑚红点是当天有国策失败。整块仍是冗余提示，读屏
+/// 收敛成一条语义说明，真正的时长数字仍由调用方在页面上给出。
 class PactaFocusHeatLegend extends StatelessWidget {
   const PactaFocusHeatLegend({super.key, this.label = '专注时长'});
 
@@ -53,7 +53,7 @@ class PactaFocusHeatLegend extends StatelessWidget {
       label:
           '专注热力图例：颜色越深表示当天有效专注时长越长'
           '（0 / 不足 30 分钟 / 30 到 90 分钟 / 90 分钟到 3 小时 / 3 小时以上）；'
-          '日期标记中，圆点表示有安排，短杠表示有国策失败。',
+          '日期标记中，金色圆点表示当天新点亮国策，珊瑚红圆点表示当天有国策失败。',
       excludeSemantics: true,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -127,35 +127,25 @@ class PactaFocusHeatLegend extends StatelessWidget {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Container(
-                        key: const ValueKey('pacta-heat-legend-schedule-dot'),
-                        width: PactaCalendarMarkers.scheduleDotSize,
-                        height: PactaCalendarMarkers.scheduleDotSize,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
+                      PactaCalendarMicroDot(
+                        key: const ValueKey('pacta-heat-legend-lighting-dot'),
+                        style: PactaCalendarMicroDotStyle.lighting,
+                        color: colors.lightingDotColor,
                       ),
                       const SizedBox(width: 6),
-                      Text('有安排', style: captionStyle),
+                      Text('新点亮国策', style: captionStyle),
                     ],
                   ),
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Container(
-                        key: const ValueKey('pacta-heat-legend-failure-bar'),
-                        width: PactaCalendarMarkers.failureBarWidth,
-                        height: PactaCalendarMarkers.failureBarHeight,
-                        decoration: BoxDecoration(
-                          color: colors.failureDotColor,
-                          borderRadius: BorderRadius.circular(
-                            PactaCalendarMarkers.failureBarRadius,
-                          ),
-                        ),
+                      PactaCalendarMicroDot(
+                        key: const ValueKey('pacta-heat-legend-failure-dot'),
+                        style: PactaCalendarMicroDotStyle.failure,
+                        color: colors.failureDotColor,
                       ),
                       const SizedBox(width: 6),
-                      Text('有国策失败', style: captionStyle),
+                      Text('国策失败', style: captionStyle),
                     ],
                   ),
                 ],

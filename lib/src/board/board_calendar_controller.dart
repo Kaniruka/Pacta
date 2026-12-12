@@ -5,6 +5,7 @@ import 'package:timezone/timezone.dart' as timezone;
 
 import '../focus/focus_models.dart';
 import '../focus/focus_repository.dart';
+import '../national_focus/national_focus_lighting_log_repository.dart';
 import '../national_focus/national_focus_models.dart';
 import '../national_focus/national_focus_repository.dart';
 import '../profile/profile_models.dart';
@@ -15,6 +16,12 @@ import '../tasks/task_models.dart';
 import '../tasks/task_repository.dart';
 import '../time/account_time_zone.dart';
 import '../time/pacta_time_zones.dart';
+
+/// 账号显示时区的公民日键，`YYYY-MM-DD`；随手记与点亮日志共用同一形状。
+String boardDateKey(DateTime day) =>
+    '${day.year.toString().padLeft(4, '0')}-'
+    '${day.month.toString().padLeft(2, '0')}-'
+    '${day.day.toString().padLeft(2, '0')}';
 
 /// Immutable board projection for one account and one display month.
 ///
@@ -43,6 +50,9 @@ class BoardCalendarState {
     this.schedules = const <Schedule>[],
     this.schedulesError,
     this.schedulesLoading = true,
+    this.lightingLogs = const <NationalFocusLightingLog>[],
+    this.lightingLoading = true,
+    this.lightingFailed = false,
   });
 
   final DateTime Function() now;
@@ -76,6 +86,11 @@ class BoardCalendarState {
   final List<Schedule> schedules;
   final Object? schedulesError;
   final bool schedulesLoading;
+
+  /// 当月手动点亮/复亮日志（R7）；只有真实记录，不做任何历史推断。
+  final List<NationalFocusLightingLog> lightingLogs;
+  final bool lightingLoading;
+  final bool lightingFailed;
 
   DateTime get _instant => now();
 
@@ -140,6 +155,15 @@ class BoardCalendarState {
       failuresByDay[DateTime.utc(day.year, day.month, day.day)] ??
       const <NationalFocusFailure>[];
 
+  /// 某一天的手动点亮记录；日期归属已在写入时按账号显示时区定死。
+  List<NationalFocusLightingLog> lightingsOn(DateTime day) {
+    final dateKey = boardDateKey(day);
+    return [
+      for (final log in lightingLogs)
+        if (log.dateKey == dateKey) log,
+    ];
+  }
+
   List<Goal> get pinnedGoals => [
     for (final goal in goals)
       if (goal.isPinned) goal,
@@ -158,6 +182,7 @@ class BoardCalendarController extends ChangeNotifier {
     required this.focusRepository,
     required this.nationalFocusRepository,
     this.scheduleRepository,
+    this.lightingLogRepository,
     required this.now,
     DateTime? initialMonth,
   }) : _monthOverride = initialMonth == null
@@ -180,6 +205,7 @@ class BoardCalendarController extends ChangeNotifier {
   final FocusRepository focusRepository;
   final NationalFocusRepository nationalFocusRepository;
   final ScheduleRepository? scheduleRepository;
+  final NationalFocusLightingLogRepository? lightingLogRepository;
   final DateTime Function() now;
 
   StreamSubscription<ProfileAccount>? _profileSubscription;
@@ -188,6 +214,7 @@ class BoardCalendarController extends ChangeNotifier {
   StreamSubscription<List<NationalFocusCard>>? _cardsSubscription;
   StreamSubscription<List<NationalFocusFailure>>? _failuresSubscription;
   StreamSubscription<List<Schedule>>? _scheduleSubscription;
+  StreamSubscription<List<NationalFocusLightingLog>>? _lightingSubscription;
   Timer? _checkpointTimer;
 
   DateTime? _monthOverride;
@@ -217,6 +244,12 @@ class BoardCalendarController extends ChangeNotifier {
   bool _schedulesLoading = true;
   int _scheduleGeneration = 0;
 
+  List<NationalFocusLightingLog> _lightingLogs =
+      const <NationalFocusLightingLog>[];
+  bool _lightingLoading = true;
+  bool _lightingFailed = false;
+  int _lightingGeneration = 0;
+
   bool _disposed = false;
 
   BoardCalendarState get state => BoardCalendarState(
@@ -239,6 +272,9 @@ class BoardCalendarController extends ChangeNotifier {
     schedules: _schedules,
     schedulesError: _schedulesError,
     schedulesLoading: _schedulesLoading,
+    lightingLogs: _lightingLogs,
+    lightingLoading: _lightingLoading,
+    lightingFailed: _lightingFailed,
   );
 
   String? get effectiveZoneId => _profileResolved ? _displayTimeZoneId : null;
@@ -271,6 +307,7 @@ class BoardCalendarController extends ChangeNotifier {
     _cancel(_cardsSubscription);
     _cancel(_failuresSubscription);
     _cancel(_scheduleSubscription);
+    _cancel(_lightingSubscription);
     super.dispose();
   }
 
@@ -383,6 +420,7 @@ class BoardCalendarController extends ChangeNotifier {
 
     // 安排与月投影同属“展示月份 + 账号时区”的一份订阅：这里一起换源。
     _restartSchedules();
+    _restartLightingLogs();
 
     // 账号时区未知：不查询、也不画兜底时区的数字。
     if (zoneId == null || month == null) {
@@ -474,6 +512,51 @@ class BoardCalendarController extends ChangeNotifier {
       _schedules = const <Schedule>[];
       _schedulesError = error;
       _schedulesLoading = false;
+    }
+  }
+
+  /// 订阅展示月份的手动点亮日志（R7）。
+  ///
+  /// 时区未解析或仓储缺失时不查询，也不把“没有数据”画成“没有点亮”：
+  /// 热力月历只会在拿到确定结果后画金点。
+  void _restartLightingLogs() {
+    final generation = ++_lightingGeneration;
+    _cancel(_lightingSubscription);
+    _lightingSubscription = null;
+    _lightingLogs = const <NationalFocusLightingLog>[];
+    _lightingLoading = true;
+    _lightingFailed = false;
+
+    final repository = lightingLogRepository;
+    final zoneId = effectiveZoneId;
+    final month = _month;
+    if (repository == null || zoneId == null || month == null) return;
+
+    final from = boardDateKey(DateTime(month.year, month.month, 1));
+    final to = boardDateKey(DateTime(month.year, month.month + 1, 0));
+    try {
+      _lightingSubscription = repository
+          .watchByDateRange(fromDateKey: from, toDateKey: to)
+          .listen(
+            (logs) {
+              if (_disposed || generation != _lightingGeneration) return;
+              _lightingLogs = logs;
+              _lightingFailed = false;
+              _lightingLoading = false;
+              _notify();
+            },
+            onError: (Object error, StackTrace stackTrace) {
+              if (_disposed || generation != _lightingGeneration) return;
+              _lightingLogs = const <NationalFocusLightingLog>[];
+              _lightingFailed = true;
+              _lightingLoading = false;
+              _notify();
+            },
+          );
+    } catch (error) {
+      _lightingLogs = const <NationalFocusLightingLog>[];
+      _lightingFailed = true;
+      _lightingLoading = false;
     }
   }
 }

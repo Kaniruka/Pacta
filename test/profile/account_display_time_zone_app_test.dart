@@ -417,7 +417,7 @@ void main() {
 /// 可见证据：点选热力月历中的某一天后，日期详情显示的有效专注时长。
 ///
 /// 数据页沿用看板的热力月历，日期时长不再以列表行呈现，而是落在同卡片的
-/// 「日期详情」里；这里只读页面文字，不依赖无障碍语义。
+/// 「单日回溯」里；这里只读页面文字，不依赖无障碍语义。
 Future<void> expectDayValue(
   WidgetTester tester,
   int day,
@@ -430,7 +430,7 @@ Future<void> expectDayValue(
       200,
       scrollable: find
           .descendant(
-            of: find.byType(BoardPage),
+            of: find.byKey(const ValueKey('data-page')),
             matching: find.byType(Scrollable),
           )
           .first,
@@ -445,7 +445,7 @@ Future<void> expectDayValue(
   await tester.tap(cell);
   await tester.pump();
   final detail = tester.widget<Text>(
-    find.byKey(const ValueKey('board-focus-day-duration')),
+    find.byKey(const ValueKey('data-day-duration')),
   );
   expect(detail.data, duration, reason: '9 月 $day 日的有效专注');
 }

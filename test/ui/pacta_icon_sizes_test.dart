@@ -93,32 +93,36 @@ void main() {
         expect(tester.getSize(swatch), const Size(12, 12));
       }
 
-      // 第二行以「日期标记」解释格底标记：中性圆点 = 有安排，珊瑚短杠 = 有国策失败。
+      // 第二行以「日期标记」解释底部微点：金色 = 新点亮国策，
+      // 珊瑚红 = 国策失败；两者都是 5.5dp 实心圆点。
       expect(find.text('日期标记'), findsOneWidget);
-      expect(find.text('有安排'), findsOneWidget);
-      expect(find.text('有国策失败'), findsOneWidget);
-      final legendDot = tester.widget<Container>(
-        find.byKey(const ValueKey('pacta-heat-legend-schedule-dot')),
+      expect(find.text('新点亮国策'), findsOneWidget);
+      expect(find.text('国策失败'), findsOneWidget);
+      final lightingDot = tester.widget<Container>(
+        find
+            .descendant(
+              of: find.byKey(const ValueKey('pacta-heat-legend-lighting-dot')),
+              matching: find.byType(Container),
+            )
+            .first,
       );
-      final dotDecoration = legendDot.decoration! as BoxDecoration;
-      expect(dotDecoration.shape, BoxShape.circle);
-      expect(
-        dotDecoration.color,
-        theme.colorScheme.onSurfaceVariant,
-        reason: '${brightness.name}：安排圆点用中性前景色',
+      final lightingDecoration = lightingDot.decoration! as BoxDecoration;
+      expect(lightingDecoration.shape, BoxShape.circle);
+      expect(lightingDecoration.color, colors.lightingDotColor);
+      final failureDot = tester.widget<Container>(
+        find
+            .descendant(
+              of: find.byKey(const ValueKey('pacta-heat-legend-failure-dot')),
+              matching: find.byType(Container),
+            )
+            .first,
       );
-      final legendBar = tester.widget<Container>(
-        find.byKey(const ValueKey('pacta-heat-legend-failure-bar')),
-      );
-      final barDecoration = legendBar.decoration! as BoxDecoration;
-      expect(
-        barDecoration.color,
-        colors.failureDotColor,
-        reason: '${brightness.name}：失败短杠用现有 failureDotColor',
-      );
+      final failureDecoration = failureDot.decoration! as BoxDecoration;
+      expect(failureDecoration.shape, BoxShape.circle);
+      expect(failureDecoration.color, colors.failureDotColor);
 
-      // 五档色块与第二行的两种格底标记收敛成一条语义说明：颜色深浅解释
-      // 专注时长，圆点解释有安排，短杠解释有国策失败。
+      // 五档色块与第二行的两种微点收敛成一条语义说明：颜色深浅解释
+      // 专注时长，金点解释新点亮国策，珊瑚红点解释国策失败。
       final semantics = tester.widget<Semantics>(
         find
             .descendant(
@@ -133,7 +137,7 @@ void main() {
         semantics.properties.label,
         '专注热力图例：颜色越深表示当天有效专注时长越长'
         '（0 / 不足 30 分钟 / 30 到 90 分钟 / 90 分钟到 3 小时 / 3 小时以上）；'
-        '日期标记中，圆点表示有安排，短杠表示有国策失败。',
+        '日期标记中，金色圆点表示当天新点亮国策，珊瑚红圆点表示当天有国策失败。',
       );
 
       // 色块下有一行可见分钟刻度，不再是无声的五块颜色。
@@ -207,8 +211,8 @@ void main() {
     }
     // 自定义前缀只替换第一行说明，第二行的日期标记说明保持不变。
     expect(find.text('日期标记'), findsOneWidget);
-    expect(find.text('有安排'), findsOneWidget);
-    expect(find.text('有国策失败'), findsOneWidget);
+    expect(find.text('新点亮国策'), findsOneWidget);
+    expect(find.text('国策失败'), findsOneWidget);
     final semantics = tester.widget<Semantics>(
       find
           .descendant(
@@ -221,7 +225,7 @@ void main() {
       semantics.properties.label,
       '专注热力图例：颜色越深表示当天有效专注时长越长'
       '（0 / 不足 30 分钟 / 30 到 90 分钟 / 90 分钟到 3 小时 / 3 小时以上）；'
-      '日期标记中，圆点表示有安排，短杠表示有国策失败。',
+      '日期标记中，金色圆点表示当天新点亮国策，珊瑚红圆点表示当天有国策失败。',
       reason: '自定义前缀只改可见文案；读屏仍听到完整的两行标记说明',
     );
   });
@@ -254,8 +258,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('日期标记'), findsOneWidget);
-      expect(find.text('有安排'), findsOneWidget);
-      expect(find.text('有国策失败'), findsOneWidget);
+      expect(find.text('新点亮国策'), findsOneWidget);
+      expect(find.text('国策失败'), findsOneWidget);
       expect(tester.takeException(), isNull, reason: '$width × ${scale}x 不得溢出');
 
       if (width == 360 && scale == 1) {
@@ -269,7 +273,7 @@ void main() {
         final lastTick = tester.getRect(
           find.byKey(const ValueKey('pacta-heat-legend-tick-4')),
         );
-        final failureLabel = tester.getRect(find.text('有国策失败'));
+        final failureLabel = tester.getRect(find.text('国策失败'));
         expect(
           failureLabel.right,
           closeTo(lastTick.right, 0.5),

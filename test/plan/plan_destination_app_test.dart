@@ -236,7 +236,7 @@ void main() {
       expect(find.byType(MyPage), findsOneWidget);
 
       await _switchDestination(tester, '数据');
-      expect(find.byType(BoardPage), findsOneWidget);
+      expect(find.byType(DataPage), findsOneWidget);
       // 数据页头标题是「数据」：底部导航也有同名文案，必须精确到页头。
       expect(
         find.descendant(
@@ -599,8 +599,11 @@ void main() {
       expect(find.text('整理素材'), findsNothing, reason: '数据不展开任务列表');
       expect(find.text('添加任务'), findsNothing);
       expect(find.byTooltip('开始专注'), findsNothing);
-      // 原「国策状态」与「近期专注活动」融合为一张「专注与国策」卡片。
-      expect(find.text('专注与国策'), findsOneWidget);
+      // 新数据页以 KPI 摘要与纯专注热力月历呈现只读分析。
+      expect(find.text('本月有效专注'), findsOneWidget);
+      expect(find.text('当前点亮国策'), findsOneWidget);
+      expect(find.text('链连击'), findsOneWidget);
+      expect(find.byKey(const ValueKey('data-heatmap-card')), findsOneWidget);
 
       await _openPlan(tester);
       expect(find.byType(PlanPage), findsOneWidget);
@@ -611,7 +614,7 @@ void main() {
     }
   });
 
-  testWidgets('数据「当日安排」子卡重复点按同一天仍重新定位计划日历', (tester) async {
+  testWidgets('数据页不再提供当日安排入口，计划日历自行维护所选日期', (tester) async {
     final harness = _Harness(PactaDatabase(NativeDatabase.memory()));
     try {
       await harness.pump(
@@ -619,32 +622,19 @@ void main() {
         displayClock: () => DateTime.utc(2026, 11, 15, 12),
       );
       await _openDestination(tester, '数据');
-      final schedulePanel = find.byKey(
-        const ValueKey('board-focus-schedule-panel'),
+      // 旧看板的「当日安排」子卡与下钻随数据页改版硬删除。
+      expect(
+        find.byKey(const ValueKey('board-focus-schedule-panel')),
+        findsNothing,
       );
-      await tester.ensureVisible(schedulePanel);
-      await tester.pumpAndSettle();
-      await tester.tap(schedulePanel);
-      await tester.pumpAndSettle();
 
-      expect(find.byType(PlanPage), findsOneWidget);
+      await _openCalendar(tester);
       expect(find.textContaining('11月15日（0 项安排）'), findsOneWidget);
 
-      // 用户在日历里自己换到 20 日。
+      // 计划日历的日期选择只由页面自己维护。
       await tester.tap(find.text('20'));
       await tester.pumpAndSettle();
       expect(find.textContaining('11月20日（0 项安排）'), findsOneWidget);
-
-      // 回数据再次点同一个「当日安排」：新请求序号必须把日历重置回 15 日，
-      // 不能被 PlanPage.didUpdateWidget 的相等判断吞掉。
-      await _openDestination(tester, '数据');
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(schedulePanel);
-      await tester.pumpAndSettle();
-      await tester.tap(schedulePanel);
-      await tester.pumpAndSettle();
-      expect(find.textContaining('11月15日（0 项安排）'), findsOneWidget);
-      expect(find.textContaining('11月20日（0 项安排）'), findsNothing);
     } finally {
       await harness.dispose(tester);
     }

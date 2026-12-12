@@ -76,19 +76,15 @@ extension _AppShellPages on _AppShellState {
               ref.read(profileRepositoryProvider),
             ),
             scheduleRepository: ref.watch(scheduleRepositoryProvider),
+            // R7 手动点亮日志：只在用户手动新点亮/复亮时追加，数据页据此画金点。
+            lightingLogRepository: ref.watch(lightingLogRepositoryProvider),
             scheduleGoalsLoader: () =>
                 ref.read(taskRepositoryProvider).getGoals(includeDeleted: true),
           ),
           focusChain: const FocusChainPage(),
         ),
       ),
-      withAlerts(
-        show: dataAlerts,
-        child: DataPage(
-          onOpenNationalFocus: _openNationalFocus,
-          onOpenPlanDay: _openPlanDay,
-        ),
-      ),
+      withAlerts(show: dataAlerts, child: const DataPage()),
       MyPage(
         startupDestination: _startupDestination,
         onStartupDestinationChanged: _applyStartupDestination,

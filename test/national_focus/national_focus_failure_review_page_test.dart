@@ -335,7 +335,7 @@ void main() {
     // 直达记录页，而不是只把主导航切到国策树。
     expect(find.byType(NationalFocusFailureHistoryPage), findsOneWidget);
     expect(find.text('国策失败记录'), findsOneWidget);
-    expect(find.byType(BoardPage), findsNothing);
+    expect(find.byType(DataPage), findsNothing);
 
     // 沿用 10 号的冻结树二级页。
     await tester.tap(find.textContaining('2 个节点'));

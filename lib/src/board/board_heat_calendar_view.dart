@@ -3,21 +3,18 @@ import 'package:flutter/material.dart';
 import '../focus/effective_duration_text.dart';
 import '../focus/focus_models.dart';
 import '../national_focus/national_focus_models.dart';
-import '../plan/plan_calendar_view.dart' show schedulesOnDay;
-import '../schedules/schedule_models.dart';
 import '../theme/pacta_calendar_colors.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../ui/pacta_calendar_day_cell.dart';
-import '../ui/pacta_calendar_markers.dart';
+import '../ui/pacta_calendar_micro_dot.dart';
 import '../ui/pacta_date_format.dart';
 import 'board_calendar_controller.dart';
 
-/// 专注热力月历：5 档热力、切月、日期点选与安排/失败指示轨。
+/// 专注热力月历：5 档热力、切月、日期点选与国策点亮/失败指示轨。
 class BoardHeatCalendarView extends StatelessWidget {
   const BoardHeatCalendarView({
     super.key,
     required this.calendar,
-    required this.schedulesEnabled,
     required this.onShowMonth,
     required this.onRetryProjection,
     required this.onSelectDay,
@@ -26,7 +23,6 @@ class BoardHeatCalendarView extends StatelessWidget {
   static const _weekdayLabels = ['一', '二', '三', '四', '五', '六', '日'];
 
   final BoardCalendarState calendar;
-  final bool schedulesEnabled;
   final void Function(int year, int month) onShowMonth;
   final VoidCallback onRetryProjection;
   final ValueChanged<DateTime> onSelectDay;
@@ -35,10 +31,6 @@ class BoardHeatCalendarView extends StatelessWidget {
   FocusMonthMetrics? get _metrics => calendar.metrics;
   Object? get _error => calendar.error;
   bool get _loading => calendar.loading;
-  List<Schedule> get _schedules => calendar.schedules;
-  bool get _schedulesLoading => calendar.schedulesLoading;
-  Object? get _schedulesError => calendar.schedulesError;
-  String? get _effectiveZoneId => calendar.displayTimeZoneId;
   DateTime get _todayInZone => calendar.todayInZone;
   int? get _selectedDay => calendar.selectedDay;
 
@@ -48,11 +40,8 @@ class BoardHeatCalendarView extends StatelessWidget {
   List<NationalFocusFailure> _failuresOn(DateTime day) =>
       calendar.failuresOn(day);
 
-  List<Schedule> _schedulesOn(DateTime date, String zoneId) => schedulesOnDay(
-    _schedules,
-    DateTime(date.year, date.month, date.day),
-    zoneId,
-  );
+  List<NationalFocusLightingLog> _lightingsOn(DateTime day) =>
+      calendar.lightingsOn(day);
 
   void _showMonth(int year, int month) => onShowMonth(year, month);
 
@@ -169,18 +158,6 @@ class BoardHeatCalendarView extends StatelessWidget {
     };
     final today = _todayInZone;
     final selectedDay = _selectedDay ?? _defaultDayFor(month, metrics);
-    // 安排点只在拿到确定结果时画：加载中或失败都不猜“有没有安排”。
-    final zoneId = _effectiveZoneId;
-    final scheduledDays = <int>{};
-    if (schedulesEnabled &&
-        zoneId != null &&
-        !_schedulesLoading &&
-        _schedulesError == null) {
-      for (var day = 1; day <= dayCount; day++) {
-        final date = DateTime.utc(month.year, month.month, day);
-        if (_schedulesOn(date, zoneId).isNotEmpty) scheduledDays.add(day);
-      }
-    }
     return Padding(
       // 网格左右只留 8dp：360dp 手机下卡片内宽 312dp，七列每列 44.5dp，
       // 全部落在卡片内且没有内部横向滚动条。
@@ -217,9 +194,6 @@ class BoardHeatCalendarView extends StatelessWidget {
                       secondsByDay: secondsByDay,
                       today: today,
                       selectedDay: selectedDay,
-                      hasSchedules: scheduledDays.contains(
-                        row * 7 + column - leading + 1,
-                      ),
                     ),
                   ),
               ],
@@ -237,7 +211,6 @@ class BoardHeatCalendarView extends StatelessWidget {
     required Map<int, int> secondsByDay,
     required DateTime today,
     required int selectedDay,
-    required bool hasSchedules,
   }) {
     if (day < 1 || day > dayCount) return const SizedBox(height: 48);
     final colors = PactaCalendarColors.of(context);
@@ -250,40 +223,38 @@ class BoardHeatCalendarView extends StatelessWidget {
         date.month == today.month &&
         date.day == today.day;
     final failures = _failuresOn(date);
-    // 第四层语义：统一指示轨只表示“这天有安排 / 这天有国策失败”，与热力
-    // 底色、选中/今天描边、'今' 微字互不遮挡。右上角不再放任何孤立标记，
-    // 全部收进日期数字下方的 8dp 轨道。
-    final scheduleDot = hasSchedules
-        ? ExcludeSemantics(
-            child: Container(
-              key: ValueKey('board-focus-schedule-dot-$day'),
-              width: PactaCalendarMarkers.scheduleDotSize,
-              height: PactaCalendarMarkers.scheduleDotSize,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: foreground.withValues(alpha: 0.72),
-              ),
-            ),
-          )
-        : null;
-    final failureIndicator = failures.isEmpty
+    final lightings = _lightingsOn(date);
+    // 统一 5.5dp 底部指示轨：金点=当天有手动点亮/复亮，珊瑚红点=当天有国策
+    // 失败。数据热力月历不再画安排点，也不画任何格内“今”字：今天只由中性
+    // 描边、默认选中与日期详情里的“（今日）”表达。
+    final lightingDot = lightings.isEmpty
         ? null
-        : _failureIndicator(
-            context,
-            day: day,
-            colors: colors,
-            heatLevel: heatLevel,
+        : PactaCalendarMicroDot(
+            key: ValueKey('board-focus-lighting-dot-$day'),
+            style: PactaCalendarMicroDotStyle.lighting,
+            color: colors.lightingDotForLevel(heatLevel),
+            haloColor: heatLevel >= 2 ? _haloColor(context) : null,
           );
-    final bottomDot = scheduleDot == null && failureIndicator == null
+    final failureDot = failures.isEmpty
         ? null
-        : Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ?scheduleDot,
-              if (scheduleDot != null && failureIndicator != null)
-                const SizedBox(width: 3),
-              ?failureIndicator,
-            ],
+        : PactaCalendarMicroDot(
+            key: ValueKey('board-focus-failure-dot-$day'),
+            style: PactaCalendarMicroDotStyle.failure,
+            color: colors.failureDotColor,
+            haloColor: heatLevel >= 2 ? _haloColor(context) : null,
+          );
+    final bottomDot = lightingDot == null && failureDot == null
+        ? null
+        : ExcludeSemantics(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ?lightingDot,
+                if (lightingDot != null && failureDot != null)
+                  const SizedBox(width: 3),
+                ?failureDot,
+              ],
+            ),
           );
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -307,17 +278,13 @@ class BoardHeatCalendarView extends StatelessWidget {
             // 线以下：点选后若它不在视口内，平滑滚动过去，避免「点了没反应」
             // 的错觉（只在不可见时滚，已可见时不动页面）。
             onTap: () => onSelectDay(date),
-            // 热力月历的固定形态：'今' 居中置顶、底部恒定 8dp 指示轨，
-            // 右上角不再挂任何标记。
-            centerTodayLabel: true,
             reserveBottomSlot: true,
-            topRightMarker: null,
             bottomDot: bottomDot,
             semanticLabel:
                 '${month.month}月$day日，'
                 '${seconds > 0 ? '有效专注 ${formatEffectiveDuration(seconds)}' : '无有效专注'}'
+                '${lightings.isEmpty ? '' : '，新点亮 ${lightings.length} 张国策'}'
                 '${failures.isEmpty ? '' : '，有 ${failures.length} 条国策失败记录'}'
-                '${hasSchedules ? '，有安排' : ''}'
                 '${isToday ? '，今天' : ''}',
           ),
         );
@@ -325,46 +292,13 @@ class BoardHeatCalendarView extends StatelessWidget {
     );
   }
 
-  /// 国策失败的底部细短杠：横向 10dp × 3dp 圆角，与安排微点同轨并排。
-  ///
-  /// 深绿底（heat ≥ 2）上细杠几乎与底色同亮度，因此外包一层同系半透托底
-  /// 把标记与底色隔开。托底只用填充色、**绝不设 border**：日格的
-  /// “只允许一层等大外框”守卫依赖装饰层不带描边，加边框会立刻变成双层框。
-  Widget _failureIndicator(
-    BuildContext context, {
-    required int day,
-    required PactaCalendarColors colors,
-    required int heatLevel,
-  }) {
-    final bar = ExcludeSemantics(
-      child: Container(
-        key: ValueKey('board-focus-failure-dot-$day'),
-        width: PactaCalendarMarkers.failureBarWidth,
-        height: PactaCalendarMarkers.failureBarHeight,
-        decoration: BoxDecoration(
-          color: colors.failureDotColor,
-          borderRadius: BorderRadius.circular(
-            PactaCalendarMarkers.failureBarRadius,
-          ),
-        ),
-      ),
-    );
-    if (heatLevel < 2) return bar;
+  /// 深绿底上的对比托底：只填充、绝不描边，日格仍只有一层等大外框。
+  Color _haloColor(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final haloColor =
-        (theme.brightness == Brightness.dark
-                ? scheme.surfaceContainerLow
-                : scheme.surfaceContainerLowest)
-            .withValues(alpha: 0.92);
-    return Container(
-      key: ValueKey('board-focus-failure-halo-$day'),
-      padding: const EdgeInsets.all(1),
-      decoration: BoxDecoration(
-        color: haloColor,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: bar,
-    );
+    return (theme.brightness == Brightness.dark
+            ? scheme.surfaceContainerLow
+            : scheme.surfaceContainerLowest)
+        .withValues(alpha: 0.92);
   }
 }
