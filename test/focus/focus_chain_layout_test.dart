@@ -942,7 +942,10 @@ class _Fixture {
             now: () => clock.value,
           );
     final goal = await tasks.createGoal(
-      const GoalDraft(title: '卡片间距验收', classification: TaskClassification.both),
+      const GoalDraft(
+        title: '卡片间距验收',
+        classification: TaskClassification.regular,
+      ),
     );
     final taskIds = <String>[];
     for (final title in ['阅读一章，留下三个要点', '梳理明天的计划']) {
@@ -950,7 +953,7 @@ class _Fixture {
         goal.id,
         TaskDraft(
           title: title,
-          classification: TaskClassification.both,
+          classification: TaskClassification.regular,
           estimatedMinutes: 30,
         ),
       );

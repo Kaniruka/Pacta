@@ -415,13 +415,16 @@ class _Fixture {
     );
     await focus.createPrecedentRule(text: _rule);
     final goal = await tasks.createGoal(
-      const GoalDraft(title: '恢复入口验收', classification: TaskClassification.both),
+      const GoalDraft(
+        title: '恢复入口验收',
+        classification: TaskClassification.regular,
+      ),
     );
     final task = await tasks.createTask(
       goal.id,
       const TaskDraft(
         title: '阅读一章，留下三个要点',
-        classification: TaskClassification.both,
+        classification: TaskClassification.regular,
         estimatedMinutes: 30,
       ),
     );

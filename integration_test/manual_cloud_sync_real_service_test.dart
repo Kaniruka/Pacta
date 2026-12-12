@@ -101,7 +101,7 @@ void main() {
           const GoalDraft(
             title: 'Android cloud goal',
             description: 'Android goal description survives cloud sync',
-            classification: TaskClassification.both,
+            classification: TaskClassification.regular,
           ),
         );
         final task = await seedTasks.createTask(
@@ -109,7 +109,7 @@ void main() {
           const TaskDraft(
             title: 'Android cloud task',
             description: 'Android task description survives cloud sync',
-            classification: TaskClassification.both,
+            classification: TaskClassification.regular,
           ),
         );
         final session = await seedFocus.startSession(

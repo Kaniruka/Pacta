@@ -77,13 +77,16 @@ void main() {
     );
     try {
       final goal = await tasks.createGoal(
-        const GoalDraft(title: '季度发布', classification: TaskClassification.both),
+        const GoalDraft(
+          title: '季度发布',
+          classification: TaskClassification.regular,
+        ),
       );
       final task = await tasks.createTask(
         goal.id,
         const TaskDraft(
           title: '整理发布材料',
-          classification: TaskClassification.both,
+          classification: TaskClassification.regular,
         ),
       );
       await seedFocusSessions(

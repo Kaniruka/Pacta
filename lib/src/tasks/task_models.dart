@@ -14,25 +14,23 @@ String normalizeDescription(String description) {
 
 enum TaskClassification {
   elite,
-  regular,
-  both;
+  regular;
 
   String get storageValue => switch (this) {
     TaskClassification.elite => 'elite',
     TaskClassification.regular => 'regular',
-    TaskClassification.both => 'both',
   };
 
   String get label => switch (this) {
     TaskClassification.elite => '精锐',
     TaskClassification.regular => '普通',
-    TaskClassification.both => '两者',
   };
 
+  /// 旧 `both` 按现行规则直接归一为 `regular`，不做兼容读取分支。
   static TaskClassification fromStorage(String value) => switch (value) {
     'elite' => TaskClassification.elite,
     'regular' => TaskClassification.regular,
-    'both' => TaskClassification.both,
+    'both' => TaskClassification.regular,
     _ => throw ArgumentError('Unknown task classification: $value'),
   };
 }

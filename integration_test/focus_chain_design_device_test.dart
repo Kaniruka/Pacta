@@ -151,14 +151,14 @@ void main() {
     final goal = await tasks.createGoal(
       const GoalDraft(
         title: '把重要的事情向前推进',
-        classification: TaskClassification.both,
+        classification: TaskClassification.regular,
       ),
     );
     final task = await tasks.createTask(
       goal.id,
       TaskDraft(
         title: longScenario ? '阅读一章专业书并留下三个要点，然后再复述一遍给明天的自己' : '阅读一章，留下三个要点',
-        classification: TaskClassification.both,
+        classification: TaskClassification.regular,
         estimatedMinutes: 30,
       ),
     );

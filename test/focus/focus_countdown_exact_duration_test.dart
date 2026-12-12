@@ -46,12 +46,12 @@ void main() {
     final goal = await taskRepository.createGoal(
       const GoalDraft(
         title: '倒计时精确结算',
-        classification: TaskClassification.both,
+        classification: TaskClassification.regular,
       ),
     );
     return taskRepository.createTask(
       goal.id,
-      TaskDraft(title: title, classification: TaskClassification.both),
+      TaskDraft(title: title, classification: TaskClassification.regular),
     );
   }
 
