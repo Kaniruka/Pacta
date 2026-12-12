@@ -3,23 +3,30 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'cloud_auto_upload.dart';
+import 'cloud_auto_upload_signal.dart';
 import 'cloud_snapshot_failure_text.dart';
 import 'cloud_snapshot_repository.dart';
 import 'cloud_sync_sheet_surface.dart';
 import 'cloud_version_check.dart';
 
-class _AutoUploadSwitch extends StatefulWidget {
-  const _AutoUploadSwitch({required this.coordinator});
+class _AutoUploadSwitches extends StatefulWidget {
+  const _AutoUploadSwitches({required this.coordinator});
 
   final CloudAutoUploadCoordinator coordinator;
 
   @override
-  State<_AutoUploadSwitch> createState() => _AutoUploadSwitchState();
+  State<_AutoUploadSwitches> createState() => _AutoUploadSwitchesState();
 }
 
-class _AutoUploadSwitchState extends State<_AutoUploadSwitch> {
-  bool? _enabled;
+class _AutoUploadSwitchesState extends State<_AutoUploadSwitches> {
+  bool _loaded = false;
   bool _working = false;
+
+  static const _labels = {
+    CloudAutoUploadScope.planScheduleNotes: '计划、日程与随手记变动',
+    CloudAutoUploadScope.focusAppointmentSettlement: '专注 / 预约结算完成',
+    CloudAutoUploadScope.nationalFocus: '国策变动',
+  };
 
   @override
   void initState() {
@@ -34,19 +41,16 @@ class _AutoUploadSwitchState extends State<_AutoUploadSwitch> {
       // 读取失败保持未知，交给用户重开面板。
     }
     if (!mounted) return;
-    setState(() => _enabled = widget.coordinator.enabled);
+    setState(() => _loaded = true);
   }
 
-  Future<void> _toggle(bool value) async {
+  Future<void> _toggle(CloudAutoUploadScope scope, bool value) async {
     if (_working) return;
-    setState(() {
-      _working = true;
-      _enabled = value;
-    });
+    setState(() => _working = true);
     try {
-      await widget.coordinator.setEnabled(value);
+      await widget.coordinator.setScopeEnabled(scope, value);
     } catch (_) {
-      if (mounted) setState(() => _enabled = widget.coordinator.enabled);
+      // 保存失败时协调器已回滚开关；界面随监听重建。
     } finally {
       if (mounted) setState(() => _working = false);
     }
@@ -54,12 +58,22 @@ class _AutoUploadSwitchState extends State<_AutoUploadSwitch> {
 
   @override
   Widget build(BuildContext context) {
-    return SwitchListTile(
-      contentPadding: EdgeInsets.zero,
-      title: const Text('今日确认后自动上传'),
-      subtitle: const Text('只上传一次；关闭开关会取消待上传请求。'),
-      value: _enabled ?? false,
-      onChanged: _working ? null : _toggle,
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 8),
+        Text('自动上传', style: theme.textTheme.titleSmall),
+        for (final scope in CloudAutoUploadScope.values)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(_labels[scope]!),
+            value: widget.coordinator.isEnabled(scope),
+            onChanged: _loaded && !_working
+                ? (value) => _toggle(scope, value)
+                : null,
+          ),
+      ],
     );
   }
 }
@@ -353,7 +367,7 @@ class CloudSyncOperationsModalState extends State<CloudSyncOperationsModal> {
         ],
         if (widget.autoUpload case final coordinator?) ...[
           const SizedBox(height: 4),
-          _AutoUploadSwitch(coordinator: coordinator),
+          _AutoUploadSwitches(coordinator: coordinator),
         ],
         ListTile(
           contentPadding: EdgeInsets.zero,

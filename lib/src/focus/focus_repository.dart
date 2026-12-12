@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../auth/user_lifecycle.dart';
+import '../sync/cloud_auto_upload_signal.dart';
 import '../tasks/task_database.dart' as db;
 import 'focus_appointment_store.dart';
 import 'focus_chain_engine.dart';
@@ -22,6 +23,7 @@ class LocalFocusRepository implements FocusRepository {
     UserLifecycleAccess? lifecycleAccess,
     DateTime Function()? now,
     Duration Function()? monotonicNow,
+    this.autoUploadSignal,
   }) : lifecycleAccess =
            lifecycleAccess ?? const AlwaysActiveUserLifecycleAccess(),
        _now = now ?? DateTime.now,
@@ -38,6 +40,9 @@ class LocalFocusRepository implements FocusRepository {
       lifecycleAccess: this.lifecycleAccess,
       publish: _publish,
       getSession: getSession,
+      onSettled: () => autoUploadSignal?.call(
+        CloudAutoUploadScope.focusAppointmentSettlement,
+      ),
     );
     _appointments = FocusAppointmentStore(
       store: _store,
@@ -48,12 +53,18 @@ class LocalFocusRepository implements FocusRepository {
       settleDueSessions: _settlement.settleDueSessions,
       getSession: getSession,
       publish: _publish,
+      onSettled: () => autoUploadSignal?.call(
+        CloudAutoUploadScope.focusAppointmentSettlement,
+      ),
     );
   }
 
   final db.PactaDatabase database;
   final String userId;
   final UserLifecycleAccess lifecycleAccess;
+
+  /// 专注或预约结算完成后报告自动上传意图；计时心跳与准备倒计时不报告。
+  final CloudAutoUploadSignal? autoUploadSignal;
   final DateTime Function() _now;
   final Duration Function()? _injectedMonotonicNow;
   final bool _clockJumpDetectionEnabled;

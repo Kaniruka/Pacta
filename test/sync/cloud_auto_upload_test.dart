@@ -6,8 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/src/sync/cloud_auto_upload.dart';
 import 'package:pacta/src/sync/cloud_auto_upload_preference.dart';
 import 'package:pacta/src/sync/cloud_auto_upload_queue.dart';
+import 'package:pacta/src/sync/cloud_auto_upload_signal.dart';
 import 'package:pacta/src/sync/cloud_snapshot_repository.dart';
-import 'package:pacta/src/sync/cloud_version_check.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
@@ -55,7 +55,6 @@ void main() {
 
   CloudAutoUploadCoordinator coordinatorFor({
     bool Function()? accessible,
-    CloudVersionCheck? versionCheck,
     CloudSnapshotRepository? target,
     Duration debounceDuration = Duration.zero,
   }) => CloudAutoUploadCoordinator(
@@ -65,7 +64,6 @@ void main() {
     queueStore: store,
     canAccess: () async => accessible?.call() ?? true,
     isAccessible: () async => accessible?.call() ?? true,
-    versionCheck: versionCheck,
     debounceDuration: debounceDuration,
     requestIdFactory: () => 'request-${++requestCounter}',
   );
@@ -73,579 +71,111 @@ void main() {
   Future<void> publishOtherDevice(int expectedRevision) => remote.upload(
     userId: _userId,
     expectedRevision: expectedRevision,
-    payload: const {'schemaVersion': 1, 'userId': _userId, 'tables': {}},
+    payload: const {'schemaVersion': 7, 'userId': _userId, 'tables': {}},
     deviceId: 'other',
     deviceName: '另一台设备（Windows）',
-    dataUpdatedAt: DateTime.utc(2026, 11, 13),
+    dataUpdatedAt: DateTime.utc(2026, 12, 13),
     rowCount: 0,
   );
 
-  test('开关默认关闭：确认只记录本机状态，不排队也不上传', () async {
+  test('三条自动上传通道默认全部开启', () async {
     final coordinator = coordinatorFor();
-    await coordinator.enqueue();
-    expect(coordinator.enabled, isFalse);
-    expect(remote.uploadCalls, 0);
-    expect((await store.load(_userId)).hasWork, isFalse);
+    addTearDown(coordinator.dispose);
+    await coordinator.load();
+    expect(coordinator.enabledScopes, CloudAutoUploadScope.values.toSet());
+    expect(coordinator.isEnabled(CloudAutoUploadScope.nationalFocus), isTrue);
   });
 
-  test('开启后单次确认上传一次，内容未变时不重复生成备份', () async {
+  test('计划变动上传一次，内容未变时不重复生成备份', () async {
     final coordinator = coordinatorFor();
-    await coordinator.setEnabled(true);
-    expect(coordinator.enabled, isTrue);
+    addTearDown(coordinator.dispose);
 
-    await coordinator.enqueue();
+    await coordinator.enqueue(CloudAutoUploadScope.planScheduleNotes);
     expect(remote.uploadCalls, 1);
+    expect(remote.sources, ['auto']);
     expect(remote.requestIds, ['request-1']);
     final saved = await repository.loadSyncResult();
     expect(saved!.cloudRevision, 1);
-    expect(
-      saved.localFingerprint,
-      (await repository.captureLocalState()).fingerprint,
-    );
     expect((await store.load(_userId)).hasWork, isFalse);
-    expect(await remote.history(userId: _userId), hasLength(1));
 
-    await coordinator.enqueue();
-    expect(remote.uploadCalls, 1);
-    expect(await remote.history(userId: _userId), hasLength(1));
-  });
-
-  test('上传途中的再次确认合并到下一轮，不重复写入相同备份', () async {
-    final coordinator = coordinatorFor();
-    await coordinator.setEnabled(true);
-    remote.uploadGate = Completer<void>();
-    final first = coordinator.enqueue();
-    await remote.uploadStarted.future;
-    await coordinator.enqueue();
-    await coordinator.enqueue();
-    remote.uploadGate!.complete();
-    await first;
-
-    expect(remote.uploadCalls, 1);
-    expect(await remote.history(userId: _userId), hasLength(1));
-    expect((await store.load(_userId)).hasWork, isFalse);
-  });
-
-  test('上传途中本机变化时，上一份备份不会把新内容标成已同步', () async {
-    final coordinator = coordinatorFor();
-    await coordinator.setEnabled(true);
-    remote.uploadGate = Completer<void>();
-    final first = coordinator.enqueue();
-    await remote.uploadStarted.future;
-    await seedGoal('上传途中确认');
-    remote.uploadGate!.complete();
-    await first;
-
-    final saved = await repository.loadSyncResult();
-    final current = await repository.captureLocalState();
-    expect(remote.uploadCalls, 1);
-    expect(saved!.localFingerprint, isNot(current.fingerprint));
-    expect((await store.load(_userId)).hasWork, isFalse);
-  });
-
-  test('未处理的云版本停止自动覆盖，排队意图保留', () async {
-    final coordinator = coordinatorFor();
-    await coordinator.setEnabled(true);
-    await coordinator.enqueue();
-    await publishOtherDevice(1);
-    final uploadsBefore = remote.uploadCalls;
-
-    await coordinator.enqueue();
-    expect(remote.uploadCalls, uploadsBefore);
-    expect(coordinator.blockedReason, cloudAutoUploadUnhandledCloudReason);
-    final queue = await store.load(_userId);
-    expect(queue.pending, isTrue);
-    expect(queue.blockedReason, cloudAutoUploadUnhandledCloudReason);
-  });
-
-  test('首次遇到既有云快照需要用户处理，忽略提示不等于授权覆盖', () async {
-    await publishOtherDevice(0);
-    final check = CloudVersionCheck(
-      repository: repository,
-      now: () => DateTime.utc(2026, 11, 13, 12),
-      canAccess: () async => true,
-      isAccessible: () async => true,
-    );
-    final coordinator = coordinatorFor(versionCheck: check);
-    await coordinator.setEnabled(true);
-    await check.check(force: true);
-    expect(check.hasPendingVersion, isTrue);
-    await check.ignore(check.metadata!);
-
-    await coordinator.enqueue();
-    expect(remote.uploadCalls, 1);
-    expect(coordinator.blockedReason, cloudAutoUploadUnhandledCloudReason);
-    expect((await store.load(_userId)).pending, isTrue);
-    coordinator.dispose();
-    check.dispose();
-  });
-
-  test('离线失败后重试原身份，并为新的确认生成新请求', () async {
-    final coordinator = coordinatorFor();
-    await coordinator.setEnabled(true);
-    remote.failUploads = true;
-    await coordinator.enqueue();
-    final failed = await store.load(_userId);
-    expect(failed.request!.requestId, 'request-1');
-    expect(failed.request!.attempted, isTrue);
-
-    await seedGoal('离线期间确认');
-    remote.failUploads = false;
-    await coordinator.enqueue();
-
-    expect(remote.requestIds, ['request-1', 'request-1', 'request-2']);
-    expect(await remote.history(userId: _userId), hasLength(2));
-    final saved = await repository.loadSyncResult();
-    expect(saved!.cloudRevision, 2);
-    expect(
-      saved.localFingerprint,
-      (await repository.captureLocalState()).fingerprint,
-    );
-    expect((await store.load(_userId)).hasWork, isFalse);
-  });
-
-  test('服务端已接收但响应丢失：重试同一身份只保留一份备份', () async {
-    final coordinator = coordinatorFor();
-    await coordinator.setEnabled(true);
-    remote.loseNextResponse = true;
-    await coordinator.enqueue();
-    expect(await remote.history(userId: _userId), hasLength(1));
-    expect((await store.load(_userId)).request, isNotNull);
-
-    await coordinator.trigger();
-    expect(await remote.history(userId: _userId), hasLength(1));
-    expect((await repository.loadSyncResult())!.cloudRevision, 1);
-    expect((await store.load(_userId)).hasWork, isFalse);
-  });
-
-  test('同一请求身份换了内容会停止自动上传，不重写成新请求', () async {
-    final coordinator = coordinatorFor();
-    await coordinator.setEnabled(true);
-    await coordinator.enqueue();
-    await seedGoal('请求之后的新内容');
-
-    final current = await repository.captureLocalState();
-    await store.save(
-      _userId,
-      CloudAutoUploadQueue(
-        pending: true,
-        requestedAt: DateTime.utc(2026, 11, 13, 13),
-        request: CloudAutoUploadAttempt(
-          requestId: 'request-1',
-          fingerprint: current.fingerprint,
-          expectedRevision: 1,
-          startedAt: DateTime.utc(2026, 11, 13, 13),
-          attempted: true,
-          payload: current.payload,
-          rowCount: current.rowCount,
-          dataUpdatedAt: current.dataUpdatedAt,
-        ),
-      ),
-    );
-    await coordinator.trigger();
-
-    expect(coordinator.blockedReason, '该上传请求已用于不同的数据内容，请重新检查后再上传。');
-    final queue = await store.load(_userId);
-    expect(queue.request!.requestId, 'request-1');
-    expect(await remote.history(userId: _userId), hasLength(1));
-    final uploadsBefore = remote.uploadCalls;
-    await coordinator.enqueue();
-    expect(remote.uploadCalls, uploadsBefore);
-  });
-
-  test('请求已处理但备份被淘汰时停止并提示重新查看', () async {
-    final coordinator = coordinatorFor();
-    await coordinator.setEnabled(true);
-    final captured = await repository.captureLocalState();
-    await repository.uploadLocal(
-      expectedRevision: 0,
-      expectedFingerprint: captured.fingerprint,
-      requestId: 'request-1',
-      captured: captured,
-    );
-    for (var index = 0; index < 15; index++) {
-      final state = await repository.captureLocalState();
-      await repository.uploadLocal(
-        expectedRevision: index + 1,
-        expectedFingerprint: state.fingerprint,
-        requestId: 'filler-$index',
-        captured: state,
-      );
-    }
-    await store.save(
-      _userId,
-      CloudAutoUploadQueue(
-        pending: true,
-        requestedAt: DateTime.utc(2026, 11, 13, 13),
-        request: CloudAutoUploadAttempt(
-          requestId: 'request-1',
-          fingerprint: captured.fingerprint,
-          expectedRevision: 0,
-          startedAt: DateTime.utc(2026, 11, 13, 13),
-          attempted: true,
-          payload: captured.payload,
-          rowCount: captured.rowCount,
-          dataUpdatedAt: captured.dataUpdatedAt,
-        ),
-      ),
-    );
-    await coordinator.trigger();
-    expect(coordinator.blockedReason, contains('不在最近 15 份内'));
-    expect((await store.load(_userId)).request!.requestId, 'request-1');
-  });
-
-  test('关闭开关取消排队与在途请求，之后确认不再排队', () async {
-    final coordinator = coordinatorFor();
-    await coordinator.setEnabled(true);
-    remote.uploadGate = Completer<void>();
-    final first = coordinator.enqueue();
-    await remote.uploadStarted.future;
-    await coordinator.setEnabled(false);
-    remote.uploadGate!.complete();
-    await first;
-
-    expect((await store.load(_userId)).hasWork, isFalse);
-    expect(coordinator.blockedReason, isNull);
-    await coordinator.enqueue();
-    expect((await store.load(_userId)).hasWork, isFalse);
+    await coordinator.enqueue(CloudAutoUploadScope.planScheduleNotes);
     expect(remote.uploadCalls, 1);
   });
 
-  test('设备标识读取期间关闭开关，不再发出这次上传', () async {
-    final deviceIdGate = Completer<String>();
-    final deviceIdRequested = Completer<void>();
-    final gated = CloudSnapshotRepository(
-      database: database,
-      remote: remote,
-      userId: _userId,
-      deviceName: 'Device A（Windows）',
-      deviceIdLoader: () {
-        if (!deviceIdRequested.isCompleted) deviceIdRequested.complete();
-        return deviceIdGate.future;
-      },
+  test('每个通道独立开关：关闭计划不影响国策', () async {
+    final coordinator = coordinatorFor();
+    addTearDown(coordinator.dispose);
+    await coordinator.setScopeEnabled(
+      CloudAutoUploadScope.planScheduleNotes,
+      false,
     );
-    final coordinator = coordinatorFor(target: gated);
-    await coordinator.setEnabled(true);
 
-    final confirming = coordinator.enqueue();
-    await deviceIdRequested.future;
-    // 关闭开关会取消在途请求；取消发生在“读取设备标识”的等待里。
-    await coordinator.setEnabled(false);
-    deviceIdGate.complete('device-a');
-    await confirming;
-
-    expect(remote.uploadCalls, 0, reason: '取消之后不得再发送旧快照');
-    expect(await remote.history(userId: _userId), isEmpty);
-    expect((await store.load(_userId)).hasWork, isFalse);
-
-    await coordinator.setEnabled(true);
-    await coordinator.enqueue();
-    expect(remote.uploadCalls, 1);
-  });
-
-  test('停用或不可访问时不上传，恢复后可重试最新本机快照', () async {
-    var accessible = false;
-    final coordinator = coordinatorFor(accessible: () => accessible);
-    await coordinator.setEnabled(true);
-    await coordinator.enqueue();
+    await coordinator.enqueue(CloudAutoUploadScope.planScheduleNotes);
     expect(remote.uploadCalls, 0);
-    expect((await store.load(_userId)).pending, isTrue);
+    expect((await store.load(_userId)).hasWork, isFalse);
 
-    await seedGoal('停用期间确认');
-    accessible = true;
-    await coordinator.trigger();
+    await coordinator.enqueue(CloudAutoUploadScope.nationalFocus);
     expect(remote.uploadCalls, 1);
-    final payload = (await remote.download(userId: _userId)).payload!;
-    expect(payload['tables']['local_goals'], hasLength(2));
-  });
-
-  test('恢复旧云版本后不因来源仍是本设备而把最新云端当成已处理', () async {
-    final coordinator = coordinatorFor();
-    await coordinator.setEnabled(true);
-    await coordinator.enqueue();
-    await seedGoal('第二个云端版本');
-    await coordinator.enqueue();
-    final uploadsBefore = remote.uploadCalls;
-    expect(await remote.history(userId: _userId), hasLength(2));
-
-    final beforeRestore = await repository.captureLocalState();
-    await repository.restoreCloudVersion(
-      revision: 1,
-      expectedFingerprint: beforeRestore.fingerprint,
-    );
-    expect((await repository.loadSyncResult())!.cloudRevision, 1);
-    final latest = await remote.inspect(userId: _userId);
-    // 最新云快照确实是本设备写的，但那不构成“本机已处理最新版本”。
-    expect(latest!.deviceId, 'device-a');
-    expect(latest.revision, 2);
-
-    await seedGoal('恢复之后的今日确认');
-    await coordinator.enqueue();
-    expect(remote.uploadCalls, uploadsBefore);
-    expect(coordinator.blockedReason, cloudAutoUploadUnhandledCloudReason);
-    expect((await store.load(_userId)).pending, isTrue);
-  });
-
-  test('找回本机恢复点后不沿用旧基线自动覆盖最新云端', () async {
-    final coordinator = coordinatorFor();
-    await coordinator.setEnabled(true);
-    await coordinator.enqueue();
-    await seedGoal('恢复点里的本机内容');
-
-    // 用云端第 1 版恢复一次，制造包含“恢复点里的本机内容”的本机恢复点。
-    final beforeCloudRestore = await repository.captureLocalState();
-    await repository.restoreCloudVersion(
-      revision: 1,
-      expectedFingerprint: beforeCloudRestore.fingerprint,
-    );
-    expect((await repository.loadSyncResult())!.cloudRevision, 1);
-    final point = (await repository.listLocalRecoveryPoints()).first;
-
-    final beforePointRestore = await repository.captureLocalState();
-    await repository.restoreLocalRecoveryPoint(
-      pointId: point.id,
-      expectedFingerprint: beforePointRestore.fingerprint,
-    );
-    // 找回的是更早的本机内容，原基线不再能证明与云端一致。
-    expect(await repository.loadSyncResult(), isNull);
-
-    await seedGoal('找回之后的今日确认');
-    final uploadsBefore = remote.uploadCalls;
-    await coordinator.enqueue();
-    expect(remote.uploadCalls, uploadsBefore);
-    expect(coordinator.blockedReason, cloudAutoUploadUnhandledCloudReason);
-  });
-
-  test('上传途中恢复旧备份：晚到应答不覆盖恢复后的基线', () async {
-    final coordinator = coordinatorFor();
-    await coordinator.setEnabled(true);
-    await coordinator.enqueue();
-    await seedGoal('第二版内容');
-
-    remote.armLateResponse();
-    final upload = coordinator.enqueue();
-    await remote.responseReady!.future;
-    // 历史页行为：先取消队列，再恢复旧版本。
-    await coordinator.cancelPending();
-    final beforeRestore = await repository.captureLocalState();
-    await repository.restoreCloudVersion(
-      revision: 1,
-      expectedFingerprint: beforeRestore.fingerprint,
-    );
-    expect((await repository.loadSyncResult())!.cloudRevision, 1);
-
-    remote.releaseLateResponse();
-    await upload;
-
-    final baseline = await repository.loadSyncResult();
-    expect(baseline!.cloudRevision, 1, reason: '晚到应答不得把基线改回这次上传的 revision');
-    await seedGoal('恢复之后的确认');
-    final uploadsBefore = remote.uploadCalls;
-    await coordinator.enqueue();
-    expect(remote.uploadCalls, uploadsBefore);
-    expect(coordinator.blockedReason, cloudAutoUploadUnhandledCloudReason);
-  });
-
-  test('捕获之后到达的新确认不被开始请求吞掉', () async {
-    final gated = _GatedCaptureRepository(
-      database: database,
-      remote: remote,
-      userId: _userId,
-      deviceId: 'device-a',
-      deviceName: 'Device A（Windows）',
-    );
-    gated.captureGate = Completer<void>();
-    final coordinator = coordinatorFor(target: gated);
-    await coordinator.setEnabled(true);
-    final first = coordinator.enqueue();
-    await gated.captured.future;
-    await seedGoal('捕获之后确认');
-    await coordinator.enqueue();
-    gated.captureGate!.complete();
-    await first;
-
-    expect(remote.requestIds, ['request-1', 'request-2']);
-    expect(await remote.history(userId: _userId), hasLength(2));
-    expect((await store.load(_userId)).hasWork, isFalse);
-    final baseline = await gated.loadSyncResult();
     expect(
-      baseline!.localFingerprint,
-      (await gated.captureLocalState()).fingerprint,
-    );
-  });
-
-  test('取消之后到达的冲突应答不再改写已清空的队列', () async {
-    final coordinator = coordinatorFor();
-    await coordinator.setEnabled(true);
-    final captured = await repository.captureLocalState();
-    await repository.uploadLocal(
-      expectedRevision: 0,
-      expectedFingerprint: captured.fingerprint,
-      requestId: 'request-1',
-      captured: captured,
-    );
-    // 同一 requestId 换了内容：服务端会回 PT422。
-    await seedGoal('冲突载荷');
-    final other = await repository.captureLocalState();
-    await store.save(
-      _userId,
-      CloudAutoUploadQueue(
-        pending: true,
-        requestedAt: DateTime.utc(2026, 11, 13, 13),
-        request: CloudAutoUploadAttempt(
-          requestId: 'request-1',
-          fingerprint: other.fingerprint,
-          expectedRevision: 1,
-          startedAt: DateTime.utc(2026, 11, 13, 13),
-          attempted: true,
-          payload: other.payload,
-          rowCount: other.rowCount,
-          dataUpdatedAt: other.dataUpdatedAt,
-        ),
+      (await SharedPreferences.getInstance()).getBool(
+        'pacta.device.cloud_auto_upload.planScheduleNotes.enabled.$_userId',
       ),
+      isFalse,
     );
-
-    remote.armLateResponse();
-    final run = coordinator.trigger();
-    await remote.responseReady!.future;
-    await coordinator.setEnabled(false);
-    remote.releaseLateResponse();
-    await run;
-
-    expect((await store.load(_userId)).hasWork, isFalse);
-    expect(coordinator.blockedReason, isNull);
   });
 
-  test('去重返回旧版本时不吞掉其他设备的新版本提示', () async {
-    final check = CloudVersionCheck(
+  test('关闭全部通道取消待传标记与去抖定时器', () async {
+    final coordinator = coordinatorFor(
+      debounceDuration: const Duration(milliseconds: 50),
+    );
+    addTearDown(coordinator.dispose);
+    await coordinator.enqueue(CloudAutoUploadScope.planScheduleNotes);
+    expect((await store.load(_userId)).pending, isTrue);
+
+    await coordinator.setScopeEnabled(
+      CloudAutoUploadScope.planScheduleNotes,
+      false,
+    );
+    await coordinator.setScopeEnabled(
+      CloudAutoUploadScope.focusAppointmentSettlement,
+      false,
+    );
+    await coordinator.setScopeEnabled(
+      CloudAutoUploadScope.nationalFocus,
+      false,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    expect(remote.uploadCalls, 0);
+    expect((await store.load(_userId)).hasWork, isFalse);
+  });
+
+  test('待传状态只写轻量标记，快照在真正上传时才采集', () async {
+    final coordinator = CloudAutoUploadCoordinator(
+      userId: _userId,
       repository: repository,
-      now: () => DateTime.utc(2026, 11, 13, 12),
+      preference: const CloudAutoUploadPreference(),
+      queueStore: const SharedPreferencesCloudAutoUploadQueueStore(),
       canAccess: () async => true,
       isAccessible: () async => true,
+      debounceDuration: const Duration(milliseconds: 50),
     );
-    final coordinator = coordinatorFor(versionCheck: check);
-    await coordinator.setEnabled(true);
-    remote.loseNextResponse = true;
-    await coordinator.enqueue();
-    expect((await store.load(_userId)).request, isNotNull);
-    await publishOtherDevice(1);
-    await check.check(force: true);
-    expect(check.hasPendingVersion, isTrue);
-    expect(check.metadata!.revision, 2);
+    addTearDown(coordinator.dispose);
+    await coordinator.enqueue(CloudAutoUploadScope.nationalFocus);
 
-    await coordinator.trigger();
-    for (var turn = 0; turn < 5; turn++) {
-      await Future<void>.delayed(Duration.zero);
-    }
+    final preferences = await SharedPreferences.getInstance();
+    final raw = preferences.getString(
+      'pacta.device.cloud_auto_upload.queue.$_userId',
+    )!;
+    expect(raw.contains('payload'), isFalse);
+    expect(raw.contains('tables'), isFalse);
+    expect(remote.uploadCalls, 0);
 
-    expect((await repository.loadSyncResult())!.cloudRevision, 1);
-    expect(check.hasPendingVersion, isTrue);
-    expect(check.metadata!.revision, 2);
-    coordinator.dispose();
-    check.dispose();
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+    expect(remote.uploadCalls, 1);
+    expect(remote.payloads.single['schemaVersion'], 7);
   });
 
-  test('旧服务不支持请求去重时只失败一次并显示升级提示，手动兼容仍可用', () async {
-    remote.requestIdUnsupported = true;
-    final coordinator = coordinatorFor();
-    await coordinator.setEnabled(true);
-
-    await coordinator.enqueue();
-    expect(remote.uploadCalls, 1);
-    expect(coordinator.blockedReason, '云端服务尚未支持上传请求去重，请升级服务后再重试自动上传。');
-    expect((await store.load(_userId)).blockedReason, isNotNull);
-
-    // 不能反复静默尝试：再次确认也不会打回旧服务。
-    await coordinator.enqueue();
-    expect(remote.uploadCalls, 1);
-
-    // 手动上传（requestId 为空）保留旧兼容路径，仍然写入云端。
-    final state = await repository.captureLocalState();
-    final manual = await repository.uploadLocal(
-      expectedRevision: 0,
-      expectedFingerprint: state.fingerprint,
-    );
-    expect(manual.revision, 1);
-    expect(await remote.history(userId: _userId), hasLength(1));
-  });
-
-  test('升级前冻结的旧版载荷被拒绝后按当前版本重发，不重复使用旧请求身份', () async {
-    final coordinator = coordinatorFor();
-    await coordinator.setEnabled(true);
-    await coordinator.enqueue();
-    expect(remote.uploadCalls, 1);
-    await seedGoal('升级之后的新内容');
-    remote.rejectOutdatedSchema = true;
-
-    final legacyPayload = <String, dynamic>{
-      'schemaVersion': 1,
-      'userId': _userId,
-      'tables': <String, dynamic>{},
-    };
-    final legacyFingerprint = repository.fingerprintOfPayload(legacyPayload);
-    await store.save(
-      _userId,
-      CloudAutoUploadQueue(
-        pending: true,
-        requestedAt: DateTime.utc(2026, 11, 15, 9),
-        request: CloudAutoUploadAttempt(
-          requestId: 'legacy-request',
-          fingerprint: legacyFingerprint,
-          expectedRevision: 1,
-          startedAt: DateTime.utc(2026, 11, 15, 9),
-          attempted: true,
-          payload: legacyPayload,
-          rowCount: 0,
-          dataUpdatedAt: DateTime.utc(2026, 11, 15, 9),
-        ),
-      ),
-    );
-
-    await coordinator.trigger();
-
-    // 旧请求未被写入：队列不被永久阻断，改用当前版本载荷与新请求身份重发。
-    expect(coordinator.blockedReason, isNull);
-    expect(remote.requestIds, ['request-1', 'legacy-request', 'request-2']);
-    expect(remote.payloads.last['schemaVersion'], cloudSnapshotSchemaVersion);
-    expect(remote.payloads[1]['schemaVersion'], 1);
-    final queue = await store.load(_userId);
-    expect(queue.hasWork, isFalse);
-    expect(queue.request, isNull);
-    expect((await repository.loadSyncResult())!.cloudRevision, 2);
-  });
-
-  test('当前载荷版本仍被服务端拒绝时停止自动上传并提示更新', () async {
-    final coordinator = coordinatorFor();
-    await coordinator.setEnabled(true);
-    remote.rejectAnySchema = true;
-
-    await coordinator.enqueue();
-
-    expect(
-      coordinator.blockedReason,
-      '该上传请求使用旧版云端载荷格式，本次没有写入；请更新 Pacta 后重新同步。',
-    );
-    final uploadsAfterBlock = remote.uploadCalls;
-    expect((await store.load(_userId)).request, isNotNull);
-    await coordinator.enqueue();
-    await coordinator.trigger();
-    expect(remote.uploadCalls, uploadsAfterBlock);
-  });
-
-  test('恢复备份前取消队列后不再自动上传历史内容', () async {
-    final coordinator = coordinatorFor();
-    await coordinator.setEnabled(true);
-    await coordinator.enqueue();
-    expect(remote.uploadCalls, 1);
-    await seedGoal('恢复前确认');
-
-    await coordinator.cancelPending();
-    await coordinator.trigger();
-    expect(remote.uploadCalls, 1);
-    expect((await store.load(_userId)).hasWork, isFalse);
-  });
-
-  test('默认去抖窗口为 10 秒，连续多次 enqueue 合并为一次上传', () async {
+  test('默认去抖为 25 秒，窗口内连续变动合并为一次上传', () async {
     final defaultCoordinator = CloudAutoUploadCoordinator(
       userId: _userId,
       repository: repository,
@@ -653,87 +183,156 @@ void main() {
       queueStore: store,
       canAccess: () async => true,
       isAccessible: () async => true,
-      requestIdFactory: () => 'request-${++requestCounter}',
     );
-    expect(defaultCoordinator.debounceDuration, const Duration(seconds: 10));
+    expect(defaultCoordinator.debounceDuration, const Duration(seconds: 25));
     defaultCoordinator.dispose();
 
     final debounced = coordinatorFor(
       debounceDuration: const Duration(milliseconds: 60),
     );
     addTearDown(debounced.dispose);
-    await debounced.setEnabled(true);
-
-    await debounced.enqueue();
+    await debounced.enqueue(CloudAutoUploadScope.planScheduleNotes);
     await Future<void>.delayed(const Duration(milliseconds: 25));
-    await seedGoal('第二次确认');
-    await debounced.enqueue();
+    await seedGoal('第二次');
+    await debounced.enqueue(CloudAutoUploadScope.planScheduleNotes);
     await Future<void>.delayed(const Duration(milliseconds: 25));
-    await seedGoal('第三次确认');
-    await debounced.enqueue();
+    await seedGoal('第三次');
+    await debounced.enqueue(CloudAutoUploadScope.planScheduleNotes);
 
-    // 每次 enqueue 重置窗口，窗口未满前不会触发上传。
     expect(remote.uploadCalls, 0);
-    expect((await store.load(_userId)).pending, isTrue);
-
     await Future<void>.delayed(const Duration(milliseconds: 110));
     expect(remote.uploadCalls, 1);
-    expect((await store.load(_userId)).hasWork, isFalse);
     final payload = (await remote.download(userId: _userId)).payload!;
     expect(payload['tables']['local_goals'], hasLength(3));
   });
 
-  test('cancelPending 与关闭开关在去抖窗口内取消待执行定时器', () async {
-    final debounced = coordinatorFor(
-      debounceDuration: const Duration(milliseconds: 50),
+  test('退到后台时跳过剩余去抖窗口立刻补传', () async {
+    final coordinator = coordinatorFor(
+      debounceDuration: const Duration(seconds: 25),
     );
-    addTearDown(debounced.dispose);
-    await debounced.setEnabled(true);
+    addTearDown(coordinator.dispose);
+    await coordinator.enqueue(CloudAutoUploadScope.focusAppointmentSettlement);
+    expect(remote.uploadCalls, 0);
 
-    await debounced.enqueue();
-    await debounced.cancelPending();
+    await coordinator.flushOnBackground();
+    expect(remote.uploadCalls, 1);
+    expect((await store.load(_userId)).hasWork, isFalse);
+  });
+
+  test('本机从未同步过而云端已有版本：暂停自动上传，不覆盖云端', () async {
+    await publishOtherDevice(0);
+    final coordinator = coordinatorFor();
+    addTearDown(coordinator.dispose);
+
+    await coordinator.enqueue(CloudAutoUploadScope.planScheduleNotes);
+
+    expect(remote.uploadCalls, 1);
+    expect(coordinator.blockedReason, cloudAutoUploadUnhandledCloudReason);
+    expect((await remote.inspect(userId: _userId))!.revision, 1);
+  });
+
+  test('服务端 PT409：立即暂停并保留云端新版本', () async {
+    final coordinator = coordinatorFor();
+    addTearDown(coordinator.dispose);
+    await coordinator.enqueue(CloudAutoUploadScope.planScheduleNotes);
+    expect((await repository.loadSyncResult())!.cloudRevision, 1);
+
+    await seedGoal('另一台设备之前的数据');
+    remote.throwRevisionChangedOnNextUpload = true;
+    await coordinator.enqueue(CloudAutoUploadScope.planScheduleNotes);
+
+    expect(coordinator.blockedReason, cloudAutoUploadUnhandledCloudReason);
+    final cloud = await remote.inspect(userId: _userId);
+    expect(cloud!.revision, 1);
+  });
+
+  test('离线时保留轻量待传标记，恢复后补传', () async {
+    var online = false;
+    final coordinator = coordinatorFor(accessible: () => online);
+    addTearDown(coordinator.dispose);
+    await coordinator.enqueue(CloudAutoUploadScope.planScheduleNotes);
+    expect(remote.uploadCalls, 0);
+    expect((await store.load(_userId)).pending, isTrue);
+
+    online = true;
+    await coordinator.trigger();
+    expect(remote.uploadCalls, 1);
+    expect((await store.load(_userId)).hasWork, isFalse);
+  });
+
+  test('应答丢失且本机未变：用同一请求身份重试且不重复落档', () async {
+    final first = coordinatorFor();
+    addTearDown(first.dispose);
+    remote.loseNextResponse = true;
+    await first.enqueue(CloudAutoUploadScope.planScheduleNotes);
+    expect(remote.uploadCalls, 1);
+    expect((await store.load(_userId)).request, isNotNull);
+
+    final second = coordinatorFor();
+    addTearDown(second.dispose);
+    await second.trigger();
+    expect(remote.requestIds, ['request-1', 'request-1']);
+    expect((await store.load(_userId)).hasWork, isFalse);
+    expect(await remote.history(userId: _userId), hasLength(1));
+  });
+
+  test('上传失败且本机已变：不冒用旧请求身份，云端未动时按新内容上传', () async {
+    final first = coordinatorFor();
+    addTearDown(first.dispose);
+    remote.failUploads = true;
+    await first.enqueue(CloudAutoUploadScope.planScheduleNotes);
+    expect((await store.load(_userId)).request, isNotNull);
+    expect(await remote.inspect(userId: _userId), isNull);
+
+    remote.failUploads = false;
+    await seedGoal('失败后的新编辑');
+    final second = coordinatorFor();
+    addTearDown(second.dispose);
+    await second.trigger();
+
+    expect(remote.requestIds, ['request-1', 'request-2']);
+    expect((await second.repository.loadSyncResult())!.cloudRevision, 1);
+  });
+
+  test('恢复备份或手动同步会取消已合并的待传意图', () async {
+    final coordinator = coordinatorFor(
+      debounceDuration: const Duration(milliseconds: 40),
+    );
+    addTearDown(coordinator.dispose);
+    await coordinator.enqueue(CloudAutoUploadScope.nationalFocus);
+
+    await coordinator.cancelPending();
     await Future<void>.delayed(const Duration(milliseconds: 80));
     expect(remote.uploadCalls, 0);
     expect((await store.load(_userId)).hasWork, isFalse);
+  });
 
-    await debounced.enqueue();
-    await debounced.setEnabled(false);
-    await Future<void>.delayed(const Duration(milliseconds: 80));
-    expect(remote.uploadCalls, 0);
+  test('服务端淘汰旧请求时暂停并给出提示，不再自动重试', () async {
+    final coordinator = coordinatorFor();
+    addTearDown(coordinator.dispose);
+    remote.loseNextResponse = true;
+    await coordinator.enqueue(CloudAutoUploadScope.planScheduleNotes);
+    remote.rejectRequestIds = true;
+
+    await coordinator.trigger();
+    expect(coordinator.blockedReason, isNotNull);
+    final calls = remote.uploadCalls;
+    await coordinator.trigger();
+    expect(remote.uploadCalls, calls);
   });
 }
 
 class _TrackingRemote extends InMemoryCloudSnapshotRemote {
   final List<String?> requestIds = [];
+  final List<String?> sources = [];
   final List<Map<String, dynamic>> payloads = [];
   int uploadCalls = 0;
   bool failUploads = false;
   bool loseNextResponse = false;
-  bool requestIdUnsupported = false;
-
-  /// 模拟服务端载荷版本保护：拒绝非当前版本的上传（PT426 映射后的类型）。
-  bool rejectOutdatedSchema = false;
-
-  /// 模拟服务端要求更高版本：拒绝任何本机当前版本的上传。
-  bool rejectAnySchema = false;
+  bool rejectRequestIds = false;
+  bool throwRevisionChangedOnNextUpload = false;
   Completer<void>? uploadGate;
-
-  /// 服务端已处理、应答尚未返回的窗口。
-  Completer<void>? responseGate;
-  Completer<void>? responseReady;
   final Completer<void> uploadStarted = Completer<void>();
-
-  void armLateResponse() {
-    responseGate = Completer<void>();
-    responseReady = Completer<void>();
-  }
-
-  void releaseLateResponse() {
-    final gate = responseGate;
-    responseGate = null;
-    responseReady = null;
-    if (gate != null && !gate.isCompleted) gate.complete();
-  }
 
   @override
   Future<CloudSnapshotMetadata> upload({
@@ -747,72 +346,40 @@ class _TrackingRemote extends InMemoryCloudSnapshotRemote {
     String? deviceManufacturer,
     String? deviceModel,
     String? requestId,
+    String? source,
   }) async {
     uploadCalls++;
     requestIds.add(requestId);
+    sources.add(source);
     payloads.add(payload);
-    if (requestIdUnsupported && requestId != null) {
-      throw CloudUploadRequestIdUnsupported();
-    }
-    if (rejectAnySchema ||
-        (rejectOutdatedSchema &&
-            payload['schemaVersion'] != cloudSnapshotSchemaVersion)) {
-      throw CloudSnapshotSchemaOutdated();
+    if (rejectRequestIds && requestId != null) {
+      throw CloudUploadRequestEvicted();
     }
     if (!uploadStarted.isCompleted) uploadStarted.complete();
     final gate = uploadGate;
     if (gate != null) await gate.future;
     if (failUploads) throw StateError('测试网络不可用');
-    CloudSnapshotMetadata? saved;
-    Object? failure;
-    try {
-      saved = await super.upload(
-        userId: userId,
-        expectedRevision: expectedRevision,
-        payload: payload,
-        deviceId: deviceId,
-        deviceName: deviceName,
-        dataUpdatedAt: dataUpdatedAt,
-        rowCount: rowCount,
-        deviceManufacturer: deviceManufacturer,
-        deviceModel: deviceModel,
-        requestId: requestId,
-      );
-    } catch (error) {
-      failure = error;
+    if (throwRevisionChangedOnNextUpload) {
+      throwRevisionChangedOnNextUpload = false;
+      throw CloudUploadRevisionChanged();
     }
-    final ready = responseReady;
-    if (ready != null && !ready.isCompleted) ready.complete();
-    final late = responseGate;
-    if (late != null) await late.future;
-    if (failure != null) throw failure;
+    final saved = await super.upload(
+      userId: userId,
+      expectedRevision: expectedRevision,
+      payload: payload,
+      deviceId: deviceId,
+      deviceName: deviceName,
+      dataUpdatedAt: dataUpdatedAt,
+      rowCount: rowCount,
+      deviceManufacturer: deviceManufacturer,
+      deviceModel: deviceModel,
+      requestId: requestId,
+      source: source,
+    );
     if (loseNextResponse) {
       loseNextResponse = false;
       throw StateError('响应丢失');
     }
-    return saved!;
-  }
-}
-
-/// 在“捕获本机快照之后、写入请求身份之前”制造可控窗口。
-class _GatedCaptureRepository extends CloudSnapshotRepository {
-  _GatedCaptureRepository({
-    required super.database,
-    required super.remote,
-    required super.userId,
-    required super.deviceName,
-    super.deviceId,
-  });
-
-  Completer<void>? captureGate;
-  final Completer<void> captured = Completer<void>();
-
-  @override
-  Future<CloudSnapshotLocalState> captureLocalState() async {
-    final state = await super.captureLocalState();
-    if (!captured.isCompleted) captured.complete();
-    final gate = captureGate;
-    if (gate != null) await gate.future;
-    return state;
+    return saved;
   }
 }

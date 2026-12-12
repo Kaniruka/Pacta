@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../auth/user_lifecycle.dart';
+import '../sync/cloud_auto_upload_signal.dart';
 import '../tasks/task_database.dart';
 import '../ui/pacta_date_key.dart';
 import 'quick_note_models.dart';
@@ -42,6 +43,7 @@ class LocalQuickNoteRepository implements QuickNoteRepository {
     required this.userId,
     UserLifecycleAccess? lifecycleAccess,
     DateTime Function()? now,
+    this.autoUploadSignal,
   }) : lifecycleAccess =
            lifecycleAccess ?? const AlwaysActiveUserLifecycleAccess(),
        _now = now ?? DateTime.now {
@@ -55,6 +57,12 @@ class LocalQuickNoteRepository implements QuickNoteRepository {
   final UserLifecycleAccess lifecycleAccess;
   final DateTime Function() _now;
   final _uuid = const Uuid();
+
+  /// 用户新建、编辑或删除随手记后报告自动上传意图。
+  final CloudAutoUploadSignal? autoUploadSignal;
+
+  void _markPlanChanged() =>
+      autoUploadSignal?.call(CloudAutoUploadScope.planScheduleNotes);
 
   /// 一句随手记的字符上限：保留一句短句，不把日历当日区变成第二本笔记。
   static const int textMaxGraphemes = 200;
@@ -113,6 +121,7 @@ class LocalQuickNoteRepository implements QuickNoteRepository {
             updatedAt: note.updatedAt,
           ),
         );
+    _markPlanChanged();
     return note;
   }
 
@@ -142,6 +151,7 @@ class LocalQuickNoteRepository implements QuickNoteRepository {
             updatedAt: updated.updatedAt,
           ),
         );
+    _markPlanChanged();
     return updated;
   }
 
@@ -152,6 +162,7 @@ class LocalQuickNoteRepository implements QuickNoteRepository {
           ..where((row) => row.userId.equals(userId))
           ..where((row) => row.id.equals(noteId)))
         .go();
+    _markPlanChanged();
   }
 
   Future<QuickNote> _find(String noteId) async {

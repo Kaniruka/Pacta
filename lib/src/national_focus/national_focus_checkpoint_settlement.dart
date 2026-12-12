@@ -70,7 +70,7 @@ class NationalFocusCheckpointSettlementStore {
     await settleDueCheckpoints();
     await _ctx.lifecycleAccess.requireActive();
     final zoneId = await _ctx.accountCheckpointTimeZoneId();
-    return _db.transaction(() async {
+    final count = await _db.transaction(() async {
       if (expectedConfirmationCheckpoint != null) {
         final windowEnd = nextNationalFocusCheckpoint(
           _ctx.trustedNow(),
@@ -82,7 +82,7 @@ class NationalFocusCheckpointSettlementStore {
       }
       final tree = await _ctx.loadTree();
       final index = tree.index;
-      var count = 0;
+      var confirmed = 0;
       for (final card in index.treeCardsInTopologicalOrder()) {
         if (index.stateOf(card) !=
             NationalFocusCardState.pendingTodayConfirmation) {
@@ -103,10 +103,14 @@ class NationalFocusCheckpointSettlementStore {
           ),
         );
         index.stateOverrides[card.id] = NationalFocusCardState.lit;
-        count++;
+        confirmed++;
       }
-      return count;
+      return confirmed;
     });
+    // 信号必须在事务提交后发出：协调器的访问判定会写本地生命周期状态，
+    // 在事务 Zone 内启动的异步链会拿到已关闭的事务。
+    if (count > 0) _ctx.markUserChange();
+    return count;
   }
 
   Future<void> settleDueCheckpoints() async {
@@ -324,6 +328,7 @@ class NationalFocusCheckpointSettlementStore {
     await settleDueCheckpoints();
     await _ctx.lifecycleAccess.requireActive();
     final reviewedAt = _ctx.nextTimestamp();
+    var changed = false;
     await _db.transaction(() async {
       final updated =
           await (_db.update(_db.localNationalFocusFailures)
@@ -335,6 +340,7 @@ class NationalFocusCheckpointSettlementStore {
                   reviewedAt: Value(reviewedAt),
                 ),
               );
+      changed = updated > 0;
       if (updated == 0) {
         final existing =
             await (_db.select(_db.localNationalFocusFailures)
@@ -345,6 +351,7 @@ class NationalFocusCheckpointSettlementStore {
         if (existing == null) throw StateError('找不到这组国策失败记录。');
       }
     });
+    if (changed) _ctx.markUserChange();
   }
 
   Future<void> updateFailureExplanation({
@@ -369,6 +376,7 @@ class NationalFocusCheckpointSettlementStore {
               );
       if (updated == 0) throw StateError('找不到这组国策失败记录。');
     });
+    _ctx.markUserChange();
   }
 
   Future<String> _failureSnapshotJson(

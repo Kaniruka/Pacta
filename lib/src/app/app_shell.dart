@@ -25,7 +25,6 @@ import '../practice/practice_page.dart';
 import '../profile/my_page.dart';
 import '../profile/profile_models.dart';
 import '../schedules/schedule_models.dart';
-import '../sync/cloud_auto_upload.dart';
 import '../theme/pacta_spacing.dart';
 import '../time/account_time_zone.dart';
 import '../update/update_controller.dart';
@@ -224,6 +223,17 @@ class _AppShellState extends ConsumerState<AppShell>
         unawaited(controller.check());
         unawaited(_consumePendingInstall());
       }
+      return;
+    }
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden) {
+      // 退到后台时跳过剩余去抖等待，尝试把已合并的改动补传一次；失败仍保留
+      // 轻量待传标记，回前台或联网后继续。
+      unawaited(
+        ref.read(cloudAutoUploadCoordinatorProvider)?.flushOnBackground() ??
+            Future<void>.value(),
+      );
     }
   }
 
@@ -415,13 +425,13 @@ class _AppShellState extends ConsumerState<AppShell>
       }
     });
     ref.watch(cloudVersionCheckProvider);
-    final autoUpload = ref.watch(cloudAutoUploadCoordinatorProvider);
+    // 常驻监听协调器：它在创建时把业务仓储的信号总线绑定到本账号。
+    ref.watch(cloudAutoUploadCoordinatorProvider);
     final nationalFocusRepository = ref.watch(nationalFocusRepositoryProvider);
     final lifecycleStatusRepository = ref.watch(
       userLifecycleStatusRepositoryProvider,
     );
     final pages = _buildDestinationPages(
-      autoUpload: autoUpload,
       nationalFocusRepository: nationalFocusRepository,
     );
     final wide =

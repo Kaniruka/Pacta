@@ -141,6 +141,7 @@ extension _ScheduleImport on LocalScheduleRepository {
         created.add(copy);
       }
     });
+    if (created.isNotEmpty) _markPlanChanged();
     return CalendarImportOutcome(created: created, skippedDuplicates: skipped);
   }
 

@@ -1,6 +1,10 @@
 /// 含最新份在内保留的成功云备份份数。服务端与客户端共同遵守该上限。
 const int cloudSnapshotHistoryLimit = 15;
 
+/// 服务端把窗口内的连续自动上传折叠到同一个历史槽位（ADR 0013）。
+/// 手动上传与 MCP 写入始终各占独立槽位。
+const Duration cloudSnapshotAutoUploadFoldingWindow = Duration(minutes: 30);
+
 /// 一份已成功写入的云端备份元数据；列表只读这些字段，不读取整份载荷。
 class CloudSnapshotHistoryEntry {
   const CloudSnapshotHistoryEntry({

@@ -5,6 +5,7 @@ import 'package:pacta/src/auth/user_lifecycle.dart';
 import 'package:pacta/src/auth/user_lifecycle_models.dart';
 import 'package:pacta/src/sync/cloud_auto_upload_preference.dart';
 import 'package:pacta/src/sync/cloud_auto_upload_queue.dart';
+import 'package:pacta/src/sync/cloud_auto_upload_signal.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -189,11 +190,22 @@ void main() {
       await store.save('old-user-id', _frozenQueue('old-user-id'));
       await store.save(
         'current-user-id',
-        const CloudAutoUploadQueue().recordIntent(DateTime.utc(2026, 11, 13)),
+        const CloudAutoUploadQueue().recordIntent(
+          CloudAutoUploadScope.nationalFocus,
+          DateTime.utc(2026, 11, 13),
+        ),
       );
       const preference = CloudAutoUploadPreference();
-      await preference.save('old-user-id', true);
-      await preference.save('current-user-id', true);
+      await preference.save(
+        'old-user-id',
+        CloudAutoUploadScope.planScheduleNotes,
+        false,
+      );
+      await preference.save(
+        'current-user-id',
+        CloudAutoUploadScope.planScheduleNotes,
+        true,
+      );
       auth.lookupPurgeReceipts['old-user-id'] = _receipt('old-user-id');
       final scoped = UserPurgeCleanupRepository(
         authRepository: auth,
@@ -205,10 +217,17 @@ void main() {
       expect(await scoped.purgeLocallyConfirmedUsers(), 1);
 
       expect((await store.load('old-user-id')).hasWork, isFalse);
-      expect(await preference.load('old-user-id'), isFalse);
+      final preferences = await SharedPreferences.getInstance();
+      expect(
+        preferences.getKeys().where((key) => key.endsWith('.old-user-id')),
+        isEmpty,
+      );
       expect(await _goalCount(database, 'old-user-id'), 0);
       expect((await store.load('current-user-id')).pending, isTrue);
-      expect(await preference.load('current-user-id'), isTrue);
+      expect(
+        await preference.load('current-user-id'),
+        CloudAutoUploadScope.values.toSet(),
+      );
       expect(await _goalCount(database, 'current-user-id'), 1);
     });
 
@@ -371,25 +390,14 @@ UserPurgeReceipt _receipt(String userId) => UserPurgeReceipt(
 );
 
 CloudAutoUploadQueue _frozenQueue(String userId) => CloudAutoUploadQueue(
-  pending: true,
+  dirtyScopes: const {CloudAutoUploadScope.planScheduleNotes},
   requestedAt: DateTime.utc(2026, 11, 13),
   request: CloudAutoUploadAttempt(
     requestId: 'request-$userId',
-    fingerprint: 'v2:0000000000000001',
+    fingerprint: 'v7:0000000000000001',
     expectedRevision: 3,
     startedAt: DateTime.utc(2026, 11, 13),
     attempted: true,
-    payload: {
-      'schemaVersion': 1,
-      'userId': userId,
-      'tables': {
-        'local_goals': [
-          {'id': 'goal-1', 'title': '冻结的业务副本'},
-        ],
-      },
-    },
-    rowCount: 1,
-    dataUpdatedAt: DateTime.utc(2026, 11, 13),
   ),
 );
 

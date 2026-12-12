@@ -55,7 +55,6 @@ class NationalFocusTreePage extends StatefulWidget {
     this.userId,
     this.viewPreferences = const NationalFocusViewPreferences(),
     this.onOpenAiAnalysis,
-    this.onTodayConfirmed,
     this.onNotificationCapabilityUse,
     this.displayTimeZoneLoader,
     this.now,
@@ -65,10 +64,6 @@ class NationalFocusTreePage extends StatefulWidget {
   });
 
   final NationalFocusRepository repository;
-
-  /// 今日确认成功后回调一次。批量确认在整批（含逐项例外）结束时只回调一次；
-  /// 普通编辑、点亮、熄灭不触发。
-  final Future<void> Function()? onTodayConfirmed;
   final String? userId;
   final NationalFocusViewPreferences viewPreferences;
   final VoidCallback? onOpenAiAnalysis;
@@ -132,8 +127,6 @@ class _NationalFocusTreePageState extends State<NationalFocusTreePage> {
   final Set<String> _busyCardIds = {};
   final Set<String> _busyGroupIds = {};
   bool _confirming = false;
-  bool _todayBatchOpen = false;
-  bool _todayBatchConfirmed = false;
   Timer? _settlementTimer;
 
   @override
