@@ -164,6 +164,16 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byKey(PactaSplashGate.overlayKey), findsOneWidget);
     expect(find.text('Pacta'), findsOneWidget);
+    // 开屏徽标与正式应用图标同源：渲染打包的 PNG 品牌标记，而不是旧的锚点图标。
+    final brandMark = tester.widget<Image>(
+      find.byKey(const ValueKey('pacta-splash-brand-mark')),
+    );
+    expect(brandMark.image, isA<AssetImage>());
+    expect(
+      (brandMark.image as AssetImage).assetName,
+      'assets/branding/pacta-icon.png',
+    );
+    expect(find.byIcon(Icons.anchor_rounded), findsNothing);
 
     await tester.pumpAndSettle();
     expect(find.byKey(PactaSplashGate.overlayKey), findsNothing);
