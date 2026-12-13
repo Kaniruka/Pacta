@@ -24,6 +24,27 @@ export class StoreError extends Error {
 export const isObject = (value: unknown): value is JsonObject =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
+/** 字符串长度区间校验；类型守卫只在长度与类型都成立时返回 true。 */
+export function isStringLength(
+  value: unknown,
+  minimum: number,
+  maximum: number,
+): value is string {
+  return typeof value === 'string' && value.length >= minimum && value.length <= maximum;
+}
+
+/** 稳定序列化 JSON 值：对象键排序、数组保序，用于内容比较而非传输。 */
+export function stableStringify(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;
+  if (isObject(value)) {
+    return `{${Object.keys(value)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+}
+
 export async function hash(value: string): Promise<string> {
   return Array.from(
     new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))),

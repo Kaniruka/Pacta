@@ -12,8 +12,7 @@
  *
  * 只读不写；不修改传入的镜像。
  */
-
-type JsonObject = Record<string, unknown>;
+import { isObject, stableStringify, type JsonObject } from './mcp_types.ts';
 
 const SUBSTANTIVE_FIELDS = [
   'name',
@@ -32,27 +31,6 @@ const ALL_RECORDED_FIELDS = [
   'active_strengthening_level',
   'strengthening_levels',
 ] as const;
-
-const object = (value: unknown): value is JsonObject =>
-  value !== null && typeof value === 'object' && !Array.isArray(value);
-
-/** 稳定比较两个 JSON 值：对象按键排序，数组保序。 */
-function stableStringify(value: unknown): string {
-  if (Array.isArray(value)) {
-    return '[' + value.map(stableStringify).join(',') + ']';
-  }
-  if (object(value)) {
-    const keys = Object.keys(value).sort();
-    return (
-      '{' +
-      keys
-        .map((key) => JSON.stringify(key) + ':' + stableStringify(value[key]))
-        .join(',') +
-      '}'
-    );
-  }
-  return JSON.stringify(value) ?? 'null';
-}
 
 /** 两张卡之间被改动的字段名，按固定顺序。 */
 export function changedCardFields(
@@ -124,8 +102,8 @@ export function cardEditRowsFromDiff(
   editedAt: number,
   newId: () => string = () => crypto.randomUUID(),
 ): CardEditRow[] {
-  const before = Array.isArray(beforeCards) ? beforeCards.filter(object) : [];
-  const after = Array.isArray(afterCards) ? afterCards.filter(object) : [];
+  const before = Array.isArray(beforeCards) ? beforeCards.filter(isObject) : [];
+  const after = Array.isArray(afterCards) ? afterCards.filter(isObject) : [];
   const beforeById = new Map<string, JsonObject>();
   for (const card of before) {
     const id = card.id;

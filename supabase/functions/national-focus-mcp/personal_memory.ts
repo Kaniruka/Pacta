@@ -8,6 +8,7 @@
 import { BUNDLED_SKILLS } from './skills_bundle.ts';
 import {
   isObject,
+  isStringLength,
   StoreError,
   type JsonObject,
   type MemoryAccess,
@@ -317,10 +318,6 @@ export function formatRedactedMemoryAuditSummary(
   }
   const detail = parts.length > 0 ? `：${parts.join('；')}` : '';
   return `更新个人记忆（共 ${options.entryCount} 条${detail}）`;
-}
-
-function isStringLength(value: unknown, minimum: number, maximum: number): value is string {
-  return typeof value === 'string' && value.length >= minimum && value.length <= maximum;
 }
 
 export function validateMemoryEntriesArgs(

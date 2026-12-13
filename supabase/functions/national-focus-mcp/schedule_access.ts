@@ -11,6 +11,8 @@
  */
 import {
   isObject,
+  isStringLength,
+  stableStringify,
   StoreError,
   type JsonObject,
   type ScheduleAccess,
@@ -378,10 +380,6 @@ async function handleScheduleRead(
   };
 }
 
-function isStringLength(value: unknown, minimum: number, maximum: number): value is string {
-  return typeof value === 'string' && value.length >= minimum && value.length <= maximum;
-}
-
 function validateInstanceInput(value: unknown): string | null {
   if (!isObject(value) || Object.keys(value).some((key) => !SCHEDULE_INPUT_KEYS.has(key))) {
     return 'Invalid lighting schedule arguments';
@@ -560,17 +558,6 @@ function ruleKey(row: JsonObject): string {
     task_id: row.task_id ?? null,
     reminder_minutes_before: row.reminder_minutes_before ?? null,
   });
-}
-
-function stableStringify(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;
-  if (isObject(value)) {
-    return `{${Object.keys(value)
-      .sort()
-      .map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`)
-      .join(',')}}`;
-  }
-  return JSON.stringify(value) ?? 'null';
 }
 
 async function handleScheduleWrite(

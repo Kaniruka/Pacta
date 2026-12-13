@@ -7,7 +7,7 @@
  * streaks, successful_days, lighting state and deletion stay App-only; the SQL
  * function rewrites nothing else.
  */
-import { isObject, StoreError, type JsonObject, type Store, type ToolDispatchResult } from './mcp_types.ts';
+import { isObject, isStringLength, StoreError, type JsonObject, type Store, type ToolDispatchResult } from './mcp_types.ts';
 import { projectNationalFocusHistory, projectNationalFocusMetadata } from './projection.ts';
 
 export const FAILURE_REVIEW_TOOL = {
@@ -61,10 +61,6 @@ export function buildFailureReviewInstructions(mode: string): string[] {
   return [
     'Collaborative failure review writeback is available: after discussing the records and getting an explicit user confirmation, call update_national_focus_failure_review with expected_revision, the affected failure ids, the confirmed batch shared_explanation, the per-card failure_reason where the user supplied one, and reviewed_at (epoch seconds). Never invent reasons; leave failure_reason null when the user keeps it blank, and never attempt to delete a failure record.',
   ];
-}
-
-function isStringLength(value: unknown, minimum: number, maximum: number): value is string {
-  return typeof value === 'string' && value.length >= minimum && value.length <= maximum;
 }
 
 export function validateFailureReviewArgs(
