@@ -13,7 +13,7 @@ import '../update/update_sheets.dart';
 ///
 /// 仓库没有引入 `package_info_plus`，客户端也不从平台通道读取版本；这里只有
 /// 一个常量，改版本时与 `pubspec.yaml` 一起改，界面不再各写一套。
-const String pactaAppVersion = '0.6.1+8';
+const String pactaAppVersion = '0.7.0+9';
 
 /// 方法论出处：用户提供的知乎原回答。
 const String pactaTheorySourceUrl =
@@ -399,7 +399,7 @@ class AboutPactaPage extends StatelessWidget {
     );
   }
 
-  /// 版本胶囊：一眼可读的 `v0.6.1+8`，与开源许可页显示的版本同一个常量。
+  /// 版本胶囊：一眼可读的 `v0.7.0+9`，与开源许可页显示的版本同一个常量。
   Widget _versionPill(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;

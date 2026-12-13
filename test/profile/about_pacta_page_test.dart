@@ -36,7 +36,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // 版本胶囊与 pubspec 同源：单一常量同时喂给版本胶囊与许可页。
-    expect(find.text('v0.6.1+8'), findsOneWidget);
+    expect(find.text('v0.7.0+9'), findsOneWidget);
     expect(find.byKey(const ValueKey('about-version-pill')), findsOneWidget);
     // 品牌卡渲染正式应用图标，不再使用旧的锚点图标。
     final brandMark = tester.widget<Image>(
@@ -318,7 +318,7 @@ void main() {
     expect(find.byType(LicensePage), findsOneWidget);
     final page = tester.widget<LicensePage>(find.byType(LicensePage));
     expect(page.applicationName, 'Pacta');
-    expect(page.applicationVersion, '0.6.1+8');
+    expect(page.applicationVersion, '0.7.0+9');
     expect(tester.takeException(), isNull);
   });
 
