@@ -250,13 +250,17 @@ insert into public.cloud_business_snapshot_history (
   ),
   'mcp:probe-grant', '验收设备（MCP）', now(), now(), 0
 );
-if (
-  select source from public.cloud_business_snapshot_history
-  where user_id = current_setting('folding_test.owner_id')::uuid
-    and revision = 100
-) <> 'mcp' then
-  raise exception 'mcp writes must keep a distinct mcp source slot';
-end if;
+do $mcp_slot$
+begin
+  if (
+    select source from public.cloud_business_snapshot_history
+    where user_id = current_setting('folding_test.owner_id')::uuid
+      and revision = 100
+  ) <> 'mcp' then
+    raise exception 'mcp writes must keep a distinct mcp source slot';
+  end if;
 
-raise notice 'AUTO_UPLOAD_BACKUP_FOLDING PASS';
+  raise notice 'AUTO_UPLOAD_BACKUP_FOLDING PASS';
+end
+$mcp_slot$;
 rollback;
