@@ -600,7 +600,7 @@ void main() {
       expect(upload, isNotNull);
       expect(tester.widget<ButtonStyleButton>(upload!).onPressed, isNotNull);
 
-      await tester.tap(find.text('关闭'));
+      await tester.tap(find.byTooltip('收起'));
       await tester.pumpAndSettle();
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());

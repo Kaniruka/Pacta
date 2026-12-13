@@ -1,18 +1,20 @@
 import 'package:flutter/material.dart';
 
-import '../board/board_review_prompts.dart';
+import '../focus/focus_clock_review_page.dart';
+import '../focus/focus_models.dart';
 import '../focus/focus_repository.dart';
+import '../national_focus/national_focus_failure_pages.dart';
 import '../national_focus/national_focus_models.dart';
 import '../national_focus/national_focus_repository.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
+import '../ui/pacta_grouped_list.dart';
 
-/// 启动目的地顶部的条件提醒：时钟核对、未回顾的国策失败、待今日确认。
+/// 启动目的地的条件提醒：时钟核对、未回顾的国策失败、待今日确认。
 ///
-/// 这些入口原先只挂在看板上；看板让位给数据后，它们跟随用户设置的启动
-/// 目的地出现在首屏顶部，任何操作入口都不会因此丢失。前两类复用看板的
-/// [PactaFocusClockReviewPrompt] / [PactaFailureReviewPrompt]，只在这里补
-/// 首屏的顶部间距；没有内容时整块高度为零，首屏不预留空位。
+/// 挂在目的地页头下方（而非页头之上），用中性分段白卡单行呈现：没有提醒时
+/// 高度严格为零，有提醒时与下方内容一起滚动，不压低页头基线，也不堆砌
+/// 潜规则副标题。
 class PactaStartupAlerts extends StatelessWidget {
   const PactaStartupAlerts({
     super.key,
@@ -21,6 +23,7 @@ class PactaStartupAlerts extends StatelessWidget {
     required this.displayTimeZoneId,
     required this.checkpointTimeZoneId,
     required this.onOpenNationalFocus,
+    this.bottomSpacing = PactaSpacing.md,
   });
 
   final FocusRepository focusRepository;
@@ -31,83 +34,121 @@ class PactaStartupAlerts extends StatelessWidget {
   /// 待确认提醒的去向：切到践行 → 国策树。
   final VoidCallback onOpenNationalFocus;
 
-  @override
-  Widget build(BuildContext context) {
-    // 间距挂在有内容的提醒上：没有提醒时整块高度为零，首屏不多出一档
-    // 空顶（页头与其它目的地保持同一 y 坐标）。
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // 间距挂在各自「有内容」的分支里，而不是外面套一层 Padding：没有
-        // 提醒时整块高度为零，页头与其它目的地保持同一 y 坐标。
-        PactaFocusClockReviewPrompt(
-          repository: focusRepository,
-          displayTimeZoneId: displayTimeZoneId,
-          topSpacing: PactaSpacing.md,
-        ),
-        PactaFailureReviewPrompt(
-          repository: nationalFocusRepository,
-          displayTimeZoneId: displayTimeZoneId,
-          checkpointTimeZoneId: checkpointTimeZoneId,
-          topSpacing: PactaSpacing.md,
-        ),
-        _DailyConfirmationAlert(
-          repository: nationalFocusRepository,
-          onOpen: onOpenNationalFocus,
-        ),
-      ],
-    );
-  }
-}
-
-/// 今日确认提醒：只在确实有待确认节点时出现。
-///
-/// 国策树自己顶部的「确认（N）」胶囊仍是执行入口；这里只负责把用户带到
-/// 那里，不重复确认动作，也不解释结算规则。顶部间距挂在卡片本身：没有
-/// 待确认节点时整块高度为零。
-class _DailyConfirmationAlert extends StatelessWidget {
-  const _DailyConfirmationAlert({
-    required this.repository,
-    required this.onOpen,
-  });
-
-  final NationalFocusRepository repository;
-  final VoidCallback onOpen;
+  /// 有提醒时与下方第一张卡片之间的间距；无提醒时不占任何高度。
+  final double bottomSpacing;
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<List<NationalFocusCard>>(
-      stream: repository.watchTreeCards(),
-      builder: (context, snapshot) {
-        final pending = (snapshot.data ?? const <NationalFocusCard>[])
-            .where(
-              (card) =>
-                  card.state == NationalFocusCardState.pendingTodayConfirmation,
-            )
-            .length;
-        if (pending == 0) return const SizedBox.shrink();
-        final colors = Theme.of(context).colorScheme;
-        return Padding(
-          padding: const EdgeInsets.only(top: PactaSpacing.md),
-          child: Card(
-            key: const ValueKey('pacta-startup-alert-daily-confirmation'),
-            color: colors.tertiaryContainer,
-            child: ListTile(
-              leading: Icon(
-                Icons.hourglass_empty,
-                size: PactaIconSizes.md,
-                color: colors.onTertiaryContainer,
-              ),
-              title: Text('今日有 $pending 个国策节点待确认'),
-              subtitle: const Text('前往践行 → 国策树完成今日确认'),
-              trailing: Icon(
-                Icons.chevron_right,
-                size: PactaIconSizes.compact,
-                color: colors.onTertiaryContainer,
-              ),
-              onTap: onOpen,
-            ),
-          ),
+    final colors = Theme.of(context).colorScheme;
+    return StreamBuilder<List<FocusClockReviewCase>>(
+      stream: focusRepository.watchClockReviewCases(),
+      builder: (context, clockSnapshot) {
+        final clockCases = clockSnapshot.data ?? const <FocusClockReviewCase>[];
+        return StreamBuilder<List<NationalFocusFailure>>(
+          stream: nationalFocusRepository.watchFailures(),
+          builder: (context, failureSnapshot) {
+            final pendingBatches = <String>{
+              for (final failure
+                  in failureSnapshot.data ?? const <NationalFocusFailure>[])
+                if (failure.needsReflection) failure.batchId,
+            };
+            return StreamBuilder<List<NationalFocusCard>>(
+              stream: nationalFocusRepository.watchTreeCards(),
+              builder: (context, cardsSnapshot) {
+                final pendingDaily =
+                    (cardsSnapshot.data ?? const <NationalFocusCard>[])
+                        .where(
+                          (card) =>
+                              card.state ==
+                              NationalFocusCardState.pendingTodayConfirmation,
+                        )
+                        .length;
+                final items = <Widget>[
+                  if (clockCases.isNotEmpty)
+                    ListTile(
+                      leading: Icon(
+                        Icons.schedule_outlined,
+                        size: PactaIconSizes.md,
+                        color: colors.onSurfaceVariant,
+                      ),
+                      title: Text(
+                        '${clockCases.length} 段专注时间待核对',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: Icon(
+                        Icons.chevron_right,
+                        size: PactaIconSizes.compact,
+                        color: colors.onSurfaceVariant,
+                      ),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => FocusClockReviewPage(
+                            repository: focusRepository,
+                            displayTimeZoneId: displayTimeZoneId,
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (pendingBatches.isNotEmpty)
+                    ListTile(
+                      key: const ValueKey('board-failure-review-hint'),
+                      leading: Icon(
+                        Icons.history_toggle_off,
+                        size: PactaIconSizes.md,
+                        color: colors.onSurfaceVariant,
+                      ),
+                      title: Text(
+                        '${pendingBatches.length} 组国策失败待回顾',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: Icon(
+                        Icons.chevron_right,
+                        size: PactaIconSizes.compact,
+                        color: colors.onSurfaceVariant,
+                      ),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => NationalFocusFailureHistoryPage(
+                            repository: nationalFocusRepository,
+                            displayTimeZoneId: displayTimeZoneId,
+                            accountCheckpointTimeZoneId: checkpointTimeZoneId,
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (pendingDaily > 0)
+                    ListTile(
+                      key: const ValueKey(
+                        'pacta-startup-alert-daily-confirmation',
+                      ),
+                      leading: Icon(
+                        Icons.hourglass_top,
+                        size: PactaIconSizes.md,
+                        color: colors.onSurfaceVariant,
+                      ),
+                      title: Text(
+                        '今日有 $pendingDaily 个国策节点待确认',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: Icon(
+                        Icons.chevron_right,
+                        size: PactaIconSizes.compact,
+                        color: colors.onSurfaceVariant,
+                      ),
+                      onTap: onOpenNationalFocus,
+                    ),
+                ];
+                if (items.isEmpty) return const SizedBox.shrink();
+                return Padding(
+                  padding: EdgeInsets.only(bottom: bottomSpacing),
+                  child: PactaGroupedList(children: items),
+                );
+              },
+            );
+          },
         );
       },
     );

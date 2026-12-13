@@ -35,7 +35,9 @@ Future<bool> showResetRecordsConfirmDialog(BuildContext context) async {
             const SizedBox(height: PactaSpacing.md),
             Text(
               '仅重置本机，不自动覆盖云端；重置前会自动保存本机恢复点。',
-              style: theme.textTheme.bodySmall,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
           ],
         ),
@@ -48,6 +50,7 @@ Future<bool> showResetRecordsConfirmDialog(BuildContext context) async {
         ),
         FilledButton(
           key: const ValueKey('profile-reset-records-confirm'),
+          style: pactaDestructiveFilledButtonStyle(dialogContext),
           onPressed: () => Navigator.of(dialogContext).pop(true),
           child: const Text('确认重置'),
         ),

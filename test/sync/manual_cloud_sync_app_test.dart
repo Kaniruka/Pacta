@@ -479,7 +479,11 @@ void main() {
             await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
             await tester.pumpAndSettle();
             expect(find.textContaining('设备标识'), findsNothing);
-            await tester.tap(find.text('关闭'));
+            await tester.tap(
+              platform == TargetPlatform.android
+                  ? find.byTooltip('收起')
+                  : find.text('关闭'),
+            );
             await tester.pumpAndSettle();
             // 待处理版本不再占用常驻摘要；摘要仍是上次成功同步相对时间。
             expect(find.text('2 小时前'), findsOneWidget);
@@ -526,7 +530,11 @@ void main() {
             await tester.tap(find.text('覆盖云端'));
             await tester.pumpAndSettle();
             expect(find.textContaining('请重新查看云端数据后再选择方向'), findsOneWidget);
-            await tester.tap(find.text('关闭'));
+            await tester.tap(
+              platform == TargetPlatform.android
+                  ? find.byTooltip('收起')
+                  : find.text('关闭'),
+            );
             await tester.pumpAndSettle();
             expect(cloudRemote.uploadCalls, 1);
             expect(

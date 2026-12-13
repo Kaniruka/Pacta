@@ -6,26 +6,18 @@ extension _NationalFocusTreeCanvasSection on _NationalFocusTreePageState {
   Widget buildCanvas(BuildContext context) {
     final notifier = PracticeCanvasChrome.maybeImmersiveOf(context);
     if (notifier == null) {
-      return _buildCanvasBody(
-        context,
-        immersive: _immersive,
-        switcherOverlay: false,
-      );
+      return _buildCanvasBody(context, immersive: _immersive);
     }
     return ValueListenableBuilder<bool>(
       valueListenable: notifier,
-      builder: (context, immersive, _) => _buildCanvasBody(
-        context,
-        immersive: immersive,
-        switcherOverlay: true,
-      ),
+      builder: (context, immersive, _) =>
+          _buildCanvasBody(context, immersive: immersive),
     );
   }
 
   Widget _buildCanvasBody(
     BuildContext context, {
     required bool immersive,
-    required bool switcherOverlay,
   }) => StreamBuilder<_NationalFocusTreeSnapshot>(
     stream: _treeSnapshotStream,
     builder: (context, snapshot) {
@@ -69,12 +61,8 @@ extension _NationalFocusTreeCanvasSection on _NationalFocusTreePageState {
 
       final placementCard = _placementCard;
       final media = MediaQuery.of(context);
-      final topInset =
-          media.padding.top +
-          PactaSpacing.sm +
-          (switcherOverlay && !immersive
-              ? practiceSwitcherOverlayHeight + PactaSpacing.xs
-              : 0);
+      final headerRowHeight = PactaPageHeader.resolveRowHeight(context);
+      final topInset = media.padding.top + PactaSpacing.lg;
       final notices = _buildCanvasNotices(context);
       return Stack(
         fit: StackFit.expand,
@@ -146,30 +134,21 @@ extension _NationalFocusTreeCanvasSection on _NationalFocusTreePageState {
                 ),
               ),
             ),
-          if (!immersive)
+          if (!immersive && pendingCount > 0)
             Positioned(
               top: topInset,
-              left: gutter,
               right: gutter,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: _CanvasStatusPill(
-                        key: const ValueKey('national-focus-status-pill'),
-                        summary: _checkpointSummary,
-                      ),
-                    ),
-                  ),
-                  _CanvasConfirmPill(
+              child: SizedBox(
+                height: headerRowHeight,
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: _CanvasConfirmPill(
                     pendingCount: pendingCount,
                     confirming: _confirming,
                     enabled: placementCard == null,
                     onConfirm: _confirmToday,
                   ),
-                ],
+                ),
               ),
             ),
           if (!immersive)
@@ -205,14 +184,28 @@ extension _NationalFocusTreeCanvasSection on _NationalFocusTreePageState {
                 ),
               ),
             ),
-          if (placementCard != null || notices.isNotEmpty)
+          if (placementCard != null ||
+              notices.isNotEmpty ||
+              (!immersive && widget.startupAlerts != null))
             Positioned(
-              top: topInset + _canvasControlMinSize + PactaSpacing.sm,
+              top: topInset + headerRowHeight + PactaSpacing.sm,
               left: gutter,
               right: gutter,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (!immersive && widget.startupAlerts != null)
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: math.min(
+                            560,
+                            MediaQuery.sizeOf(context).width - gutter * 2,
+                          ),
+                        ),
+                        child: widget.startupAlerts!,
+                      ),
+                    ),
                   if (placementCard != null)
                     _CanvasPlacementBanner(
                       cardName: placementCard.name,

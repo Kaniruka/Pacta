@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
+import '../ui/pacta_form_controls.dart';
 import '../ui/pacta_grouped_list.dart';
 import 'chain_signal_shared.dart';
 import 'chain_signals_repository.dart';
@@ -532,9 +533,11 @@ class _SignalEditorState extends State<_SignalEditor> {
             enabled: !_busy,
             minLines: 1,
             maxLines: 3,
-            decoration: const InputDecoration(
+            decoration: pactaCardInputDecoration(
+              context,
               labelText: '承诺动作',
               hintText: '例如：戴上指定耳机',
+              enabled: !_busy,
             ),
           ),
           // 说明不放进 InputDecoration.helperText：光标水滴会压在它上面。

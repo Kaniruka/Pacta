@@ -72,7 +72,11 @@ void main() {
     expect(find.text('确认（1）'), findsOneWidget);
     await tester.tap(find.text('确认（1）'));
     await tester.pumpAndSettle();
-    expect(find.text('今日已确认'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('national-focus-confirm-pill')),
+      findsNothing,
+    );
+    expect(find.text('今日已确认'), findsNothing);
 
     // 次级入口：卡片库入口可达，库卡可进入「选择位置」状态。
     final libraryEntry = find.byKey(

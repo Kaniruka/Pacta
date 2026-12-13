@@ -24,6 +24,7 @@ extension _PlanPageGoals on _PlanPageState {
     final showPinnedReorderHint = pinned.length > 1;
     final showOthersReorderHint = !showPinnedReorderHint && others.length > 1;
     return [
+      if (widget.startupAlerts != null) widget.startupAlerts!,
       Row(
         children: [
           Expanded(

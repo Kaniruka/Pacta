@@ -56,8 +56,8 @@ void main() {
   testWidgets('开始专注是页首浅主色行动卡，列表滚动且不叠在悬浮底栏上方', (tester) async {
     final fixture = await _Fixture.create();
     addTearDown(fixture.dispose);
-    // 680dp 高视口让首屏内容超过一屏，才能验证行动卡随列表滚动。
-    await _mount(tester, fixture, size: const Size(420, 680));
+    // 620dp 高视口让首屏内容超过一屏，才能验证行动卡随列表滚动。
+    await _mount(tester, fixture, size: const Size(420, 620));
     await _openDestination(tester, '专注链');
 
     final cardFinder = find.byKey(_startCard);

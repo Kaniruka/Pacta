@@ -576,25 +576,25 @@ void main() {
     );
     expect(canvasRect.width, closeTo(pageRect.width, 0.01));
 
-    final firstNode = tester.getRect(
-      find.byKey(ValueKey('national-focus-node-${roots.first.id}')),
-    );
     final rootRects = rootRectsFor(tester, roots);
     final leftmostRoot = leftmostRootRect(rootRects);
     final rightmostRoot = rightmostRootRect(rootRects);
-    expect(leftmostRoot.left, greaterThanOrEqualTo(canvasRect.left - 0.5));
     expect(
-      leftmostRoot.left,
-      lessThanOrEqualTo(canvasRect.left + 40),
-      reason: '内容超出视口时初始取景应从第一棵根开始，而不是落在整树几何中心',
+      (leftmostRoot.left + rightmostRoot.right) / 2,
+      closeTo(canvasRect.center.dx, 2),
+      reason: '画布默认水平居中',
     );
     expect(
-      rightmostRoot.left,
+      rightmostRoot.right,
       greaterThan(canvasRect.right),
       reason: '宽森林在可读比例下应超出视口，允许拖动查看',
     );
-    expect(firstNode.top, greaterThanOrEqualTo(canvasRect.top - 0.5));
-    expect(firstNode.bottom, lessThanOrEqualTo(canvasRect.bottom + 0.5));
+    expect(leftmostRoot.top, greaterThanOrEqualTo(canvasRect.top - 0.5));
+    expect(
+      leftmostRoot.bottom,
+      lessThanOrEqualTo(canvasRect.center.dy),
+      reason: '含子节点的森林居中后根节点位于视口上半区',
+    );
 
     expect(find.byTooltip('适应屏幕'), findsOneWidget);
     expect(find.text('适应屏幕'), findsNothing);
@@ -667,13 +667,12 @@ void main() {
           final rootRects = rootRectsFor(tester, roots);
           final leftmost = leftmostRootRect(rootRects);
           final rightmost = rightmostRootRect(rootRects);
-          expect(leftmost.left, greaterThanOrEqualTo(canvasRect.left - 0.5));
           expect(
-            leftmost.left,
-            lessThanOrEqualTo(canvasRect.left + 40),
-            reason: '初始取景应从第一棵根开始',
+            (leftmost.left + rightmost.right) / 2,
+            closeTo(canvasRect.center.dx, 2),
+            reason: '画布默认水平居中',
           );
-          expect(rightmost.left, greaterThan(canvasRect.right));
+          expect(rightmost.right, greaterThan(canvasRect.right));
           expect(tester.takeException(), isNull);
           await tester.pumpWidget(const SizedBox.shrink());
           await tester.pump(const Duration(seconds: 1));
@@ -730,9 +729,12 @@ void main() {
       final rootRects = rootRectsFor(tester, roots);
       final leftmost = leftmostRootRect(rootRects);
       final rightmost = rightmostRootRect(rootRects);
-      expect(leftmost.left, greaterThanOrEqualTo(canvasRect.left - 0.5));
-      expect(leftmost.left, lessThanOrEqualTo(canvasRect.left + 40));
-      expect(rightmost.left, greaterThan(canvasRect.right));
+      expect(
+        (leftmost.left + rightmost.right) / 2,
+        closeTo(canvasRect.center.dx, 2),
+        reason: '2.0× 字号下画布同样默认水平居中',
+      );
+      expect(rightmost.right, greaterThan(canvasRect.right));
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 1));
@@ -768,13 +770,12 @@ void main() {
     final rootRects = rootRectsFor(tester, roots);
     final leftmost = leftmostRootRect(rootRects);
     final rightmost = rightmostRootRect(rootRects);
-    expect(leftmost.left, greaterThanOrEqualTo(canvasRect.left - 0.5));
     expect(
-      leftmost.left,
-      lessThanOrEqualTo(canvasRect.left + 40),
-      reason: '内容超出视口时初始取景应从第一棵根开始',
+      (leftmost.left + rightmost.right) / 2,
+      closeTo(canvasRect.center.dx, 2),
+      reason: '画布默认水平居中',
     );
-    expect(rightmost.left, greaterThan(canvasRect.right));
+    expect(rightmost.right, greaterThan(canvasRect.right));
 
     // 「适应屏幕」仍回到全览拟合：全部根节点落在视口内。
     expect(find.byTooltip('适应屏幕'), findsOneWidget);
@@ -831,7 +832,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
-  testWidgets('详细视图树高超出视口时从顶部开始取景', (tester) async {
+  testWidgets('详细视图树高超出视口时仍默认垂直居中取景', (tester) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -881,13 +882,15 @@ void main() {
     final rootRect = tester.getRect(
       find.byKey(ValueKey('national-focus-node-${root.id}')),
     );
-    expect(
-      rootRect.top,
-      closeTo(canvasRect.top + 12, 1),
-      reason: '树高超出视口时从顶部开始取景，而不是垂直居中落在树中部',
+    final leafRect = tester.getRect(
+      find.byKey(ValueKey('national-focus-node-${parent.id}')),
     );
-    expect(rootRect.top, greaterThanOrEqualTo(canvasRect.top - 0.5));
-    expect(rootRect.bottom, lessThanOrEqualTo(canvasRect.bottom + 0.5));
+    expect(
+      (rootRect.top + leafRect.bottom) / 2,
+      closeTo(canvasRect.center.dy, 2),
+      reason: '树高超出视口时画布默认垂直居中',
+    );
+    expect(leafRect.bottom, greaterThan(canvasRect.bottom));
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
   });
@@ -1402,7 +1405,11 @@ void main() {
       ),
     );
     await pumpNationalFocusUi(tester);
-    expect(find.text('今日已确认'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('national-focus-confirm-pill')),
+      findsNothing,
+    );
+    expect(find.text('今日已确认'), findsNothing);
     await openRecords(tester);
     expect(find.text('国策失败记录'), findsOneWidget);
     expect(find.text('下次检查点：2026-09-26 05:00 · Asia/Tokyo'), findsNothing);
@@ -2178,20 +2185,19 @@ void main() {
         reason: '画布全幅铺满，不再吃 gutter',
       );
 
-      final status = tester.getRect(
+      expect(
         find.byKey(const ValueKey('national-focus-status-pill')),
+        findsNothing,
       );
-      expect(status.left, closeTo(gutter, 0.01));
-      final confirm = tester.getRect(
+      expect(
         find.byKey(const ValueKey('national-focus-confirm-pill')),
+        findsNothing,
       );
-      expect(confirm.right, closeTo(size.width - gutter, 0.01));
       final dock = tester.getRect(
         find.byKey(const ValueKey('national-focus-tool-dock')),
       );
       expect(dock.right, closeTo(size.width - gutter, 0.01));
       expect(dock.center.dy, closeTo(pageRect.center.dy, 1));
-      expect(dock.top, greaterThan(confirm.bottom), reason: '纵向居中的工具坞不与顶部胶囊相撞');
       expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(const SizedBox.shrink());

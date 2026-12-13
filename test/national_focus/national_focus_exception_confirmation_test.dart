@@ -114,7 +114,10 @@ void main() {
       (await repository.getCard(withNotes.id)).state,
       NationalFocusCardState.lit,
     );
-    expect(find.text('今日已确认'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('national-focus-confirm-pill')),
+      findsNothing,
+    );
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
   });
@@ -262,7 +265,10 @@ void main() {
       (await repository.getCard(child.id)).state,
       NationalFocusCardState.extinguished,
     );
-    expect(find.text('今日已确认'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('national-focus-confirm-pill')),
+      findsNothing,
+    );
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
   });

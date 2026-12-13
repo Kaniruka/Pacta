@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/pacta_spacing.dart';
 import '../ui/pacta_date_format.dart';
+import '../ui/pacta_form_controls.dart';
 
 String formatClock(int seconds) => formatPactaClock(seconds);
 
@@ -83,7 +84,11 @@ class _FocusFailureReasonDialogState extends State<_FocusFailureReasonDialog> {
             autofocus: true,
             maxLines: 3,
             maxLength: 200,
-            decoration: InputDecoration(labelText: '失败原因', errorText: _error),
+            decoration: pactaCardInputDecoration(
+              context,
+              labelText: '失败原因',
+              errorText: _error,
+            ),
           ),
         ],
       ),

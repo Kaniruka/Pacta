@@ -6,6 +6,7 @@ import '../theme/pacta_surfaces.dart';
 import '../ui/pacta_date_format.dart';
 import '../ui/pacta_error_text.dart';
 import '../ui/pacta_grouped_list.dart';
+import '../ui/pacta_modal_sheet.dart';
 import 'cloud_recovery_point.dart';
 import 'cloud_snapshot_history.dart';
 import 'cloud_snapshot_repository.dart';
@@ -207,28 +208,22 @@ class _CloudSnapshotHistoryPageState extends State<CloudSnapshotHistoryPage> {
   }) async {
     final result = await showDialog<bool>(
       context: context,
-      builder: (context) {
-        final colors = Theme.of(context).colorScheme;
-        return AlertDialog(
-          constraints: const BoxConstraints(maxWidth: 560),
-          title: Text(title),
-          content: SingleChildScrollView(child: Text(body)),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: colors.error,
-                foregroundColor: colors.onError,
-              ),
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(action),
-            ),
-          ],
-        );
-      },
+      builder: (context) => AlertDialog(
+        constraints: const BoxConstraints(maxWidth: 560),
+        title: Text(title),
+        content: SingleChildScrollView(child: Text(body)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            style: pactaDestructiveFilledButtonStyle(context),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(action),
+          ),
+        ],
+      ),
     );
     return result == true;
   }

@@ -3,20 +3,18 @@ import 'package:flutter/material.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
+import 'pacta_form_controls.dart';
+import 'pacta_modal_sheet.dart';
 
 /// 宽屏底部抽屉的居中限宽：时间选择器与安排编辑器共用同一档。
-const double pactaSheetMaxWidth = 480;
+const double pactaSheetMaxWidth = pactaModalSheetMaxWidth;
 
 /// 达到该逻辑宽度后，底部抽屉改为居中限宽；窄屏保持整屏宽。
-const double pactaSheetWideBreakpoint = 600;
+const double pactaSheetWideBreakpoint = pactaModalSheetWideBreakpoint;
 
 /// 宽屏居中限宽、窄屏整屏宽的抽屉约束。
-BoxConstraints? pactaSheetConstraints(BuildContext context) {
-  if (MediaQuery.sizeOf(context).width < pactaSheetWideBreakpoint) {
-    return null;
-  }
-  return const BoxConstraints(maxWidth: pactaSheetMaxWidth);
-}
+BoxConstraints? pactaSheetConstraints(BuildContext context) =>
+    pactaModalSheetConstraints(context);
 
 /// 24 小时制 HH:mm 文本。
 ///
@@ -39,12 +37,8 @@ Future<TimeOfDay?> showPactaTimePicker({
   required TimeOfDay initialTime,
   String? title,
 }) {
-  return showModalBottomSheet<TimeOfDay>(
+  return showPactaModalSheet<TimeOfDay>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    constraints: pactaSheetConstraints(context),
     builder: (_) =>
         _PactaTimePickerSheet(initialTime: initialTime, title: title ?? '选择时间'),
   );
@@ -163,144 +157,121 @@ class _PactaTimePickerSheetState extends State<_PactaTimePickerSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final surfaces = PactaSurfaces.of(context);
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    return SafeArea(
-      key: const ValueKey('pacta-time-picker-sheet'),
-      top: false,
-      child: Padding(
-        padding: EdgeInsets.only(bottom: bottomInset),
-        child: SingleChildScrollView(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              PactaSpacing.xl,
-              0,
-              PactaSpacing.xl,
-              PactaSpacing.md,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        widget.title,
-                        style: theme.textTheme.titleLarge,
-                      ),
-                    ),
-                    IconButton(
-                      key: const ValueKey('pacta-time-picker-mode-toggle'),
-                      tooltip: _keyboardMode ? '改用滚轮选择' : '改用键盘输入',
-                      onPressed: _toggleMode,
-                      icon: Icon(
-                        _keyboardMode
-                            ? Icons.schedule_outlined
-                            : Icons.keyboard_outlined,
-                        size: PactaIconSizes.compact,
-                      ),
-                    ),
-                  ],
-                ),
-                if (_keyboardMode)
-                  TextField(
-                    key: const ValueKey('pacta-time-picker-input'),
-                    controller: _keyboardController,
-                    autofocus: true,
-                    keyboardType: TextInputType.datetime,
-                    textInputAction: TextInputAction.done,
-                    onChanged: (_) {
-                      if (_keyboardError == null) return;
-                      setState(() => _keyboardError = null);
-                    },
-                    onSubmitted: (_) => _confirm(),
-                    decoration: InputDecoration(
-                      labelText: '时间（HH:mm）',
-                      hintText: '09:30',
-                      errorText: _keyboardError,
-                    ),
-                  )
-                else
-                  SizedBox(
-                    height: _wheelHeight,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        IgnorePointer(
-                          child: Center(
-                            child: Container(
-                              height: _itemExtent,
-                              decoration: BoxDecoration(
-                                color: surfaces.card,
-                                border: Border.symmetric(
-                                  horizontal: BorderSide(
-                                    color: surfaces.hairline,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            _wheel(
-                              keyPrefix: 'pacta-time-picker-hour',
-                              count: 24,
-                              controller: _hourController,
-                              value: _hour,
-                              onSelected: _selectHour,
-                              onJump: (index) =>
-                                  _jumpTo(_hourController, index),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: PactaSpacing.xxs,
-                              ),
-                              child: Text(
-                                ':',
-                                style: theme.textTheme.titleLarge,
-                              ),
-                            ),
-                            _wheel(
-                              keyPrefix: 'pacta-time-picker-minute',
-                              count: 60,
-                              controller: _minuteController,
-                              value: _minute,
-                              onSelected: _selectMinute,
-                              onJump: (index) =>
-                                  _jumpTo(_minuteController, index),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                const SizedBox(height: PactaSpacing.md),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        key: const ValueKey('pacta-time-picker-cancel'),
-                        onPressed: () => Navigator.of(context).pop(),
-                        child: const Text('取消'),
-                      ),
-                    ),
-                    const SizedBox(width: PactaSpacing.sm),
-                    Expanded(
-                      child: FilledButton(
-                        key: const ValueKey('pacta-time-picker-confirm'),
-                        onPressed: _confirm,
-                        child: const Text('确定'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+    return PactaModalSheet(
+      sheetKey: const ValueKey('pacta-time-picker-sheet'),
+      title: widget.title,
+      headerActions: [
+        IconButton(
+          key: const ValueKey('pacta-time-picker-mode-toggle'),
+          tooltip: _keyboardMode ? '改用滚轮选择' : '改用键盘输入',
+          onPressed: _toggleMode,
+          icon: Icon(
+            _keyboardMode ? Icons.schedule_outlined : Icons.keyboard_outlined,
+            size: PactaIconSizes.compact,
           ),
         ),
+      ],
+      contentPadding: const EdgeInsets.fromLTRB(
+        PactaSpacing.xl,
+        0,
+        PactaSpacing.xl,
+        PactaSpacing.md,
       ),
+      footerPadding: const EdgeInsets.fromLTRB(
+        PactaSpacing.xl,
+        PactaSpacing.xs,
+        PactaSpacing.xl,
+        PactaSpacing.md,
+      ),
+      footer: Row(
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              key: const ValueKey('pacta-time-picker-cancel'),
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('取消'),
+            ),
+          ),
+          const SizedBox(width: PactaSpacing.sm),
+          Expanded(
+            child: FilledButton(
+              key: const ValueKey('pacta-time-picker-confirm'),
+              onPressed: _confirm,
+              child: const Text('确定'),
+            ),
+          ),
+        ],
+      ),
+      child: _keyboardMode
+          ? Padding(
+              padding: const EdgeInsets.only(top: PactaSpacing.xs),
+              child: TextField(
+                key: const ValueKey('pacta-time-picker-input'),
+                controller: _keyboardController,
+                autofocus: true,
+                keyboardType: TextInputType.datetime,
+                textInputAction: TextInputAction.done,
+                onChanged: (_) {
+                  if (_keyboardError == null) return;
+                  setState(() => _keyboardError = null);
+                },
+                onSubmitted: (_) => _confirm(),
+                decoration: pactaCardInputDecoration(
+                  context,
+                  labelText: '时间（HH:mm）',
+                  hintText: '09:30',
+                  errorText: _keyboardError,
+                ),
+              ),
+            )
+          : SizedBox(
+              height: _wheelHeight,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  IgnorePointer(
+                    child: Center(
+                      child: Container(
+                        height: _itemExtent,
+                        decoration: BoxDecoration(
+                          color: surfaces.card,
+                          border: Border.symmetric(
+                            horizontal: BorderSide(color: surfaces.hairline),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      _wheel(
+                        keyPrefix: 'pacta-time-picker-hour',
+                        count: 24,
+                        controller: _hourController,
+                        value: _hour,
+                        onSelected: _selectHour,
+                        onJump: (index) => _jumpTo(_hourController, index),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: PactaSpacing.xxs,
+                        ),
+                        child: Text(':', style: theme.textTheme.titleLarge),
+                      ),
+                      _wheel(
+                        keyPrefix: 'pacta-time-picker-minute',
+                        count: 60,
+                        controller: _minuteController,
+                        value: _minute,
+                        onSelected: _selectMinute,
+                        onJump: (index) => _jumpTo(_minuteController, index),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
     );
   }
 

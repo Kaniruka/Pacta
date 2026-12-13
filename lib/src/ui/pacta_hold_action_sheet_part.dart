@@ -16,60 +16,37 @@ class _PactaActionSheetContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final media = MediaQuery.of(context);
-    final safeHeight =
-        media.size.height - media.padding.top - media.padding.bottom;
-    // 拖拽把手叠放在内容上方且恒占 kMinInteractiveDimension，预留后
-    // 「把手 + 内容」的总高不超过 [pactaActionSheetMaxHeightFactor]。
-    final maxContentHeight = math.max(
-      0.0,
-      safeHeight * pactaActionSheetMaxHeightFactor - kMinInteractiveDimension,
-    );
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: maxContentHeight),
-      child: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(title, style: theme.textTheme.titleLarge),
-              if (subtitle != null) ...[
-                const SizedBox(height: 4),
-                Text(
-                  subtitle!,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ],
-              const SizedBox(height: 12),
-              for (final action in actions)
-                ListTile(
-                  key: ValueKey('pacta-action-${action.id}'),
-                  leading: action.icon == null
-                      ? null
-                      : Icon(
-                          action.icon,
-                          color: action.destructive ? colors.error : null,
-                        ),
-                  title: Text(
-                    action.label,
-                    style: action.destructive
-                        ? TextStyle(color: colors.error)
-                        : null,
-                  ),
-                  onTap: () {
-                    Navigator.of(context).pop();
-                    action.onTap();
-                  },
-                ),
-            ],
-          ),
-        ),
+    final colors = Theme.of(context).colorScheme;
+    return PactaModalSheet(
+      title: title,
+      subtitle: subtitle,
+      maxHeightFactor: pactaActionSheetMaxHeightFactor,
+      contentPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final action in actions)
+            ListTile(
+              key: ValueKey('pacta-action-${action.id}'),
+              leading: action.icon == null
+                  ? null
+                  : Icon(
+                      action.icon,
+                      color: action.destructive ? colors.error : null,
+                    ),
+              title: Text(
+                action.label,
+                style: action.destructive
+                    ? TextStyle(color: colors.error)
+                    : null,
+              ),
+              onTap: () {
+                Navigator.of(context).pop();
+                action.onTap();
+              },
+            ),
+        ],
       ),
     );
   }

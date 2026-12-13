@@ -136,6 +136,7 @@ class _NationalFocusCardLibraryPageState
             child: const Text('取消'),
           ),
           FilledButton(
+            style: pactaDestructiveFilledButtonStyle(context),
             onPressed: () => Navigator.of(context).pop(true),
             child: const Text('删除'),
           ),

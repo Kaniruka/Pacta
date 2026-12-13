@@ -1,34 +1,40 @@
 import 'package:flutter/material.dart';
 
-Widget cloudSyncSheetSurface(BuildContext context, AlertDialog dialog) {
-  return Padding(
-    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-    child: ConstrainedBox(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * .85,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            DefaultTextStyle(
-              style: Theme.of(context).textTheme.titleLarge!,
-              child: dialog.title!,
-            ),
-            const SizedBox(height: 16),
-            Flexible(child: dialog.content ?? const SizedBox.shrink()),
-            const SizedBox(height: 16),
-            Wrap(
-              alignment: WrapAlignment.end,
-              spacing: 8,
-              runSpacing: 8,
-              children: dialog.actions ?? const <Widget>[],
-            ),
-          ],
-        ),
-      ),
+import '../theme/pacta_spacing.dart';
+import '../ui/pacta_modal_sheet.dart';
+
+Widget cloudSyncSheetSurface(
+  BuildContext context,
+  AlertDialog dialog, {
+  bool showCloseButton = true,
+  VoidCallback? onClose,
+}) {
+  final actions = dialog.actions ?? const <Widget>[];
+  return PactaModalSheet(
+    titleWidget: dialog.title,
+    showCloseButton: showCloseButton,
+    onClose: onClose,
+    scrollable: dialog.content is! ScrollView,
+    contentPadding: const EdgeInsets.fromLTRB(
+      PactaSpacing.xl,
+      0,
+      PactaSpacing.xl,
+      PactaSpacing.md,
     ),
+    footerPadding: const EdgeInsets.fromLTRB(
+      PactaSpacing.xl,
+      PactaSpacing.xs,
+      PactaSpacing.xl,
+      PactaSpacing.xl,
+    ),
+    footer: actions.isEmpty
+        ? null
+        : Wrap(
+            alignment: WrapAlignment.end,
+            spacing: PactaSpacing.sm,
+            runSpacing: PactaSpacing.sm,
+            children: actions,
+          ),
+    child: dialog.content ?? const SizedBox.shrink(),
   );
 }

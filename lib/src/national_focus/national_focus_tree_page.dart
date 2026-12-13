@@ -17,7 +17,10 @@ import '../time/national_focus_checkpoints.dart';
 import '../time/pacta_time_zones.dart';
 import '../ui/pacta_callouts.dart';
 import '../ui/pacta_error_text.dart';
+import '../ui/pacta_form_controls.dart';
 import '../ui/pacta_grouped_list.dart';
+import '../ui/pacta_modal_sheet.dart';
+import '../ui/pacta_page_header.dart';
 import '../ui/pacta_popup_menu_button.dart';
 import '../ui/practice_canvas_chrome.dart';
 import 'national_focus_failure_pages.dart';
@@ -63,6 +66,7 @@ class NationalFocusTreePage extends StatefulWidget {
     this.scheduleRepository,
     this.scheduleGoalsLoader,
     this.lightingLogRepository,
+    this.startupAlerts,
   });
 
   final NationalFocusRepository repository;
@@ -86,6 +90,9 @@ class NationalFocusTreePage extends StatefulWidget {
 
   /// 手动点亮/复亮的日志仓储（R7）；为空时只改卡片状态、不附加日志。
   final NationalFocusLightingLogRepository? lightingLogRepository;
+
+  /// 启动提示 host：由践行外壳注入，在非沉浸态下悬浮于单行顶栏下方。
+  final Widget? startupAlerts;
 
   @override
   State<NationalFocusTreePage> createState() => _NationalFocusTreePageState();

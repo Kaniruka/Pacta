@@ -207,12 +207,8 @@ Future<ScheduleEditorResult?> showScheduleEditor(
   List<NationalFocusCard> nationalFocusCards = const [],
   String? initialNationalFocusCardId,
 }) {
-  return showModalBottomSheet<ScheduleEditorResult>(
+  return showPactaModalSheet<ScheduleEditorResult>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    constraints: pactaSheetConstraints(context),
     builder: (_) => _ScheduleEditorSheet(
       goals: goals,
       displayTimeZoneId: displayTimeZoneId,

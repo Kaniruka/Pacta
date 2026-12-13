@@ -76,13 +76,6 @@ extension _NationalFocusTreeStatus on _NationalFocusTreePageState {
     }
   }
 
-  /// 结算说明：账号时区的 04:00，设备时区不同时并列显示本机时间。
-  String get _checkpointSummary => AccountTimeZones.formatCheckpointComparison(
-    accountTimeZoneId: _checkpointTimeZoneId,
-    referenceUtc: _now,
-    deviceOffsetOverride: widget.deviceOffsetOverride,
-  );
-
   Future<void> _refreshCheckpointState() async {
     _now = (widget.now?.call() ?? DateTime.now()).toUtc();
     try {

@@ -37,28 +37,26 @@ class _GroupActionsSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+    final colors = Theme.of(context).colorScheme;
+    return PactaModalSheet(
+      scrollableHeader: true,
+      titleWidget: Row(
+        children: [
+          NationalFocusGroupHeaderIcon(iconKey: group.iconKey),
+          const SizedBox(width: PactaSpacing.sm),
+          Expanded(
+            child: Text(
+              group.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+      contentPadding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              NationalFocusGroupHeaderIcon(iconKey: group.iconKey),
-              const SizedBox(width: PactaSpacing.sm),
-              Expanded(
-                child: Text(
-                  group.name,
-                  style: theme.textTheme.headlineSmall,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: PactaSpacing.md),
           NationalFocusGroupMetricPills(metrics: metrics, showPending: true),
           const SizedBox(height: PactaSpacing.md),
           _GroupSheetAction(

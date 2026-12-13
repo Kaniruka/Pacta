@@ -46,15 +46,23 @@ TextStyle? pactaPageTitleStyle(BuildContext context) =>
     Theme.of(context).textTheme.titleLarge
         ?.copyWith(fontWeight: PactaFonts.semibold);
 
-/// 用本地化后的 `textTheme` 补齐 AppBar 标题样式，其余主题字段原样保留。
-ThemeData applyPactaPageTitle(ThemeData theme) => theme.copyWith(
-  appBarTheme: theme.appBarTheme.copyWith(
-    titleTextStyle: theme.textTheme.titleLarge?.copyWith(
-      fontWeight: PactaFonts.semibold,
-      color: theme.colorScheme.onSurface,
+/// 用本地化后的 `textTheme` 补齐 AppBar 与 Dialog 标题/正文字阶，其余主题字段原样保留。
+ThemeData applyPactaPageTitle(ThemeData theme) {
+  final titleStyle = theme.textTheme.titleLarge?.copyWith(
+    fontWeight: PactaFonts.semibold,
+    color: theme.colorScheme.onSurface,
+  );
+  final bodyStyle = theme.textTheme.bodyMedium?.copyWith(
+    color: theme.colorScheme.onSurface,
+  );
+  return theme.copyWith(
+    appBarTheme: theme.appBarTheme.copyWith(titleTextStyle: titleStyle),
+    dialogTheme: theme.dialogTheme.copyWith(
+      titleTextStyle: titleStyle,
+      contentTextStyle: bodyStyle,
     ),
-  ),
-);
+  );
+}
 
 /// The app theme, shared with offline layout fixtures so evidence never
 /// invents a second visual language.
@@ -208,6 +216,8 @@ ThemeData pactaTheme(Brightness brightness) {
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: surfaces.card,
       surfaceTintColor: Colors.transparent,
+      showDragHandle: true,
+      dragHandleColor: colors.outlineVariant,
       clipBehavior: Clip.antiAlias,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),

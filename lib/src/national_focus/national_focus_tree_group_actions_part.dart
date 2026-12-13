@@ -11,36 +11,29 @@ extension _NationalFocusTreeGroupActions on _NationalFocusTreePageState {
   }) async {
     final structure = structureOverride ?? _structure();
     final members = structure.membersOf(group.id);
-    await showModalBottomSheet<void>(
+    await showPactaModalSheet<void>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      constraints: _nationalFocusSheetConstraints(context),
-      builder: (sheetContext) => SafeArea(
-        top: false,
-        child: _GroupActionsSheet(
-          group: group,
-          metrics: structure.metricsOf(group.id),
-          memberCount: members.length,
-          busy: _busyGroupIds.contains(group.id),
-          onEdit: () async {
-            Navigator.of(sheetContext).pop();
-            await _editGroup(group);
-          },
-          onManageMembers: () async {
-            Navigator.of(sheetContext).pop();
-            await _openGroupMembersPage(group);
-          },
-          onDisband: () async {
-            Navigator.of(sheetContext).pop();
-            await _disbandGroup(group);
-          },
-          onMoveBranchToLibrary: () async {
-            Navigator.of(sheetContext).pop();
-            await _moveGroupBranchToLibrary(group);
-          },
-        ),
+      builder: (sheetContext) => _GroupActionsSheet(
+        group: group,
+        metrics: structure.metricsOf(group.id),
+        memberCount: members.length,
+        busy: _busyGroupIds.contains(group.id),
+        onEdit: () async {
+          Navigator.of(sheetContext).pop();
+          await _editGroup(group);
+        },
+        onManageMembers: () async {
+          Navigator.of(sheetContext).pop();
+          await _openGroupMembersPage(group);
+        },
+        onDisband: () async {
+          Navigator.of(sheetContext).pop();
+          await _disbandGroup(group);
+        },
+        onMoveBranchToLibrary: () async {
+          Navigator.of(sheetContext).pop();
+          await _moveGroupBranchToLibrary(group);
+        },
       ),
     );
   }
@@ -364,6 +357,7 @@ extension _NationalFocusTreeGroupActions on _NationalFocusTreePageState {
             child: const Text('取消'),
           ),
           FilledButton(
+            style: pactaDestructiveFilledButtonStyle(context),
             onPressed: () => Navigator.of(context).pop(true),
             child: const Text('移入卡片库'),
           ),

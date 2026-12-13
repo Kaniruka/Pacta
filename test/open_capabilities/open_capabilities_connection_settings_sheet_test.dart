@@ -102,7 +102,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(harness.scheduleCalls, [GrantScheduleAccess.busy]);
-    expect(find.text(GrantScheduleAccess.busy.description), findsOneWidget);
+    expect(find.text(GrantScheduleAccess.busy.description), findsNothing);
     expect(find.text('已更新日程权限，外部客户端可能需要重连才能看到新工具。'), findsOneWidget);
     expect(harness.memoryCalls, isEmpty);
 

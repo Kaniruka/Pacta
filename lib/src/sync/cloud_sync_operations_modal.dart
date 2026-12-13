@@ -299,10 +299,11 @@ class CloudSyncOperationsModalState extends State<CloudSyncOperationsModal> {
         _cloud != null &&
         widget.versionCheck?.hasPendingVersion == true)
       TextButton(onPressed: _ignore, child: const Text('忽略此版本提醒')),
-    TextButton(
-      onPressed: () => Navigator.pop(context),
-      child: const Text('关闭'),
-    ),
+    if (!widget.sheet)
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('关闭'),
+      ),
   ];
 
   Widget _content(BuildContext context) {

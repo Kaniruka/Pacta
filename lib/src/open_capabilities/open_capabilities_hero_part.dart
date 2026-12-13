@@ -28,55 +28,39 @@ extension _NationalFocusAiHero on _NationalFocusAiAnalysisPageState {
             ),
           ],
         ),
-        body: PactaRefreshShortcuts(
-          onRefresh: _loadData,
-          child: RefreshIndicator(
-            onRefresh: _loadData,
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 800),
-                child: ListView(
-                  key: const ValueKey('national-focus-ai-analysis-page'),
-                  // AlwaysScrollable：内容不足一屏时也能下拉刷新。
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: PactaSpacing.pageInsets(context),
-                  children: [
-                    _buildHeroCard(
-                      context,
-                      activeCount: activeGrants.length,
-                      canManage: canManage,
-                    ),
-                    if (_actionMessage != null) ...[
-                      const SizedBox(height: PactaSpacing.md),
-                      PactaInfoCallout(message: _actionMessage!),
-                    ],
-                    PactaSectionHeader(
-                      title: '已授权连接',
-                      trailing: activeGrants.length > 1
-                          ? TextButton(
-                              key: const ValueKey(
-                                'national-focus-ai-revoke-all',
-                              ),
-                              onPressed: _working ? null : _revokeAllGrants,
-                              child: const Text('全部撤销'),
-                            )
-                          : null,
-                    ),
-                    _buildGrantsSection(
-                      context,
-                      now,
-                      colors,
-                      activeGrants: activeGrants,
-                      expiredGrants: expiredGrants,
-                    ),
-                    const PactaSectionHeader(title: '最近记录'),
-                    _buildAuditSection(context, colors),
-                  ],
-                ),
-              ),
+        body: PactaRefreshableScrollView(
+          listKey: const ValueKey('national-focus-ai-analysis-page'),
+          onRefresh: () => _loadData(silent: !_loading && _loadError == null),
+          children: [
+            _buildHeroCard(
+              context,
+              activeCount: activeGrants.length,
+              canManage: canManage,
             ),
-          ),
+            if (_actionMessage != null) ...[
+              const SizedBox(height: PactaSpacing.md),
+              PactaInfoCallout(message: _actionMessage!),
+            ],
+            PactaSectionHeader(
+              title: '已授权连接',
+              trailing: activeGrants.length > 1
+                  ? TextButton(
+                      key: const ValueKey('national-focus-ai-revoke-all'),
+                      onPressed: _working ? null : _revokeAllGrants,
+                      child: const Text('全部撤销'),
+                    )
+                  : null,
+            ),
+            _buildGrantsSection(
+              context,
+              now,
+              colors,
+              activeGrants: activeGrants,
+              expiredGrants: expiredGrants,
+            ),
+            const PactaSectionHeader(title: '最近记录'),
+            _buildAuditSection(context, colors),
+          ],
         ),
       ),
     );

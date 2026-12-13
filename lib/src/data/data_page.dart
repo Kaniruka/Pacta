@@ -49,9 +49,10 @@ class _CachedStream<T> {
 /// 右侧/下方是所选日回溯与 7/30 天专注时长趋势。页面不写任何业务数据：
 /// 月份切换、点选日期与下钻都只改变本地展示状态或打开只读页面。
 class DataPage extends ConsumerStatefulWidget {
-  const DataPage({super.key, this.isActive = true});
+  const DataPage({super.key, this.isActive = true, this.startupAlerts});
 
   final bool isActive;
+  final Widget? startupAlerts;
 
   @override
   ConsumerState<DataPage> createState() => _DataPageState();
@@ -382,6 +383,7 @@ class _DataPageState extends ConsumerState<DataPage> {
       ),
       children: [
         const PactaPageHeader(title: '数据'),
+        if (widget.startupAlerts != null) widget.startupAlerts!,
         kpiSection,
         const SizedBox(height: PactaSpacing.lg),
         content,

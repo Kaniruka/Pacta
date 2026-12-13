@@ -76,6 +76,7 @@ class _StrengtheningLevelEditorPageState
             child: const Text('继续编辑'),
           ),
           FilledButton(
+            style: pactaDestructiveFilledButtonStyle(dialogContext),
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: const Text('放弃'),
           ),

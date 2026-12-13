@@ -10,19 +10,12 @@ Future<Set<String>> showNationalFocusGroupMemberPickerSheet(
   required List<NationalFocusCard> candidates,
   required Set<String> selected,
   bool requireAtLeastOne = true,
-}) => showModalBottomSheet<Set<String>>(
+}) => showPactaModalSheet<Set<String>>(
   context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  showDragHandle: true,
-  constraints: _groupPickerSheetConstraints(context),
-  builder: (sheetContext) => SafeArea(
-    top: false,
-    child: _NationalFocusGroupMemberPicker(
-      candidates: candidates,
-      selected: selected,
-      requireAtLeastOne: requireAtLeastOne,
-    ),
+  builder: (sheetContext) => _NationalFocusGroupMemberPicker(
+    candidates: candidates,
+    selected: selected,
+    requireAtLeastOne: requireAtLeastOne,
   ),
 ).then((value) => value ?? selected);
 
@@ -31,89 +24,67 @@ Future<String?> showNationalFocusGroupParentPickerSheet(
   BuildContext context, {
   required List<NationalFocusTreeNodeRef> options,
   required String selectedKey,
-}) => showModalBottomSheet<String>(
+}) => showPactaModalSheet<String>(
   context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  showDragHandle: true,
-  constraints: _groupPickerSheetConstraints(context),
   builder: (sheetContext) {
-    final theme = Theme.of(sheetContext);
-    final colors = theme.colorScheme;
+    final colors = Theme.of(sheetContext).colorScheme;
     final itemCount = options.length + 1;
-    return SafeArea(
-      top: false,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, PactaSpacing.sm),
-            child: Text('选择父节点', style: theme.textTheme.titleLarge),
-          ),
-          Flexible(
-            child: ListView.separated(
-              shrinkWrap: true,
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 20),
-              itemCount: itemCount,
-              separatorBuilder: (_, _) =>
-                  const SizedBox(height: PactaSpacing.xxs),
-              itemBuilder: (context, index) {
-                final String optionKey;
-                final String label;
-                final IconData icon;
-                final ValueKey<String> tileKey;
-                if (index == 0) {
-                  optionKey = nationalFocusGroupRootParentKey;
-                  label = '顶层（根）';
-                  icon = Icons.account_tree_outlined;
-                  tileKey = const ValueKey(
-                    'national-focus-group-parent-option-root',
-                  );
-                } else {
-                  final ref = options[index - 1];
-                  optionKey = ref.isCard
-                      ? nationalFocusGroupCardParentKey(ref.id)
-                      : nationalFocusGroupGroupParentKey(ref.id);
-                  label = ref.isCard ? '国策卡「${ref.name}」' : '国策组「${ref.name}」';
-                  icon = ref.isCard
-                      ? nationalFocusIconData(ref.card?.iconKey)
-                      : Icons.workspaces_outline;
-                  tileKey = ValueKey(
-                    'national-focus-group-parent-option-'
-                    '${ref.isCard ? 'card' : 'group'}-${ref.id}',
-                  );
-                }
-                final isSelected = optionKey == selectedKey;
-                return ListTile(
-                  key: tileKey,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  selected: isSelected,
-                  selectedTileColor: colors.secondaryContainer.withValues(
-                    alpha: 0.65,
-                  ),
-                  selectedColor: colors.onSecondaryContainer,
-                  leading: Icon(icon, size: PactaIconSizes.md),
-                  title: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  trailing: isSelected
-                      ? Icon(
-                          Icons.check,
-                          size: PactaIconSizes.compact,
-                          color: colors.primary,
-                        )
-                      : null,
-                  onTap: () => Navigator.of(sheetContext).pop(optionKey),
-                );
-              },
+    return PactaModalSheet(
+      title: '选择父节点',
+      scrollable: false,
+      contentPadding: EdgeInsets.zero,
+      child: ListView.separated(
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 20),
+        itemCount: itemCount,
+        separatorBuilder: (_, _) => const SizedBox(height: PactaSpacing.xxs),
+        itemBuilder: (context, index) {
+          final String optionKey;
+          final String label;
+          final IconData icon;
+          final ValueKey<String> tileKey;
+          if (index == 0) {
+            optionKey = nationalFocusGroupRootParentKey;
+            label = '顶层（根）';
+            icon = Icons.account_tree_outlined;
+            tileKey = const ValueKey('national-focus-group-parent-option-root');
+          } else {
+            final ref = options[index - 1];
+            optionKey = ref.isCard
+                ? nationalFocusGroupCardParentKey(ref.id)
+                : nationalFocusGroupGroupParentKey(ref.id);
+            label = ref.isCard ? '国策卡「${ref.name}」' : '国策组「${ref.name}」';
+            icon = ref.isCard
+                ? nationalFocusIconData(ref.card?.iconKey)
+                : Icons.workspaces_outline;
+            tileKey = ValueKey(
+              'national-focus-group-parent-option-'
+              '${ref.isCard ? 'card' : 'group'}-${ref.id}',
+            );
+          }
+          final isSelected = optionKey == selectedKey;
+          return ListTile(
+            key: tileKey,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
             ),
-          ),
-        ],
+            selected: isSelected,
+            selectedTileColor: colors.secondaryContainer.withValues(
+              alpha: 0.65,
+            ),
+            selectedColor: colors.onSecondaryContainer,
+            leading: Icon(icon, size: PactaIconSizes.md),
+            title: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+            trailing: isSelected
+                ? Icon(
+                    Icons.check,
+                    size: PactaIconSizes.compact,
+                    color: colors.primary,
+                  )
+                : null,
+            onTap: () => Navigator.of(sheetContext).pop(optionKey),
+          );
+        },
       ),
     );
   },
@@ -167,107 +138,101 @@ class _NationalFocusGroupMemberPickerState
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final candidates = widget.candidates;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('选择国策组成员', style: theme.textTheme.titleLarge),
-              const SizedBox(height: PactaSpacing.sm),
-              Wrap(
-                spacing: PactaSpacing.sm,
-                runSpacing: PactaSpacing.xs,
-                children: [
-                  for (final entry in [
-                    (_MemberSourceFilter.all, '全部', candidates.length),
-                    (_MemberSourceFilter.library, '卡片库', _libraryCount),
-                    (_MemberSourceFilter.tree, '国策树', _treeCount),
-                  ])
-                    ChoiceChip(
-                      key: ValueKey(
-                        'national-focus-group-member-source-${entry.$1.name}',
-                      ),
-                      label: Text(_countLabel(entry.$2, entry.$3)),
-                      selected: _filter == entry.$1,
-                      onSelected: (_) => setState(() => _filter = entry.$1),
-                    ),
-                ],
-              ),
-            ],
+    return PactaModalSheet(
+      title: '选择国策组成员',
+      scrollable: false,
+      onClose: () => Navigator.of(context).pop(widget.selected),
+      contentPadding: EdgeInsets.zero,
+      footerPadding: const EdgeInsets.fromLTRB(20, PactaSpacing.sm, 20, 20),
+      footer: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(widget.selected),
+            child: const Text('取消'),
           ),
-        ),
-        const SizedBox(height: PactaSpacing.sm),
-        Flexible(
-          child: candidates.isEmpty
-              ? Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-                  child: Text(
-                    '暂无可加入的卡片',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: colors.onSurfaceVariant,
+          const SizedBox(width: PactaSpacing.sm),
+          FilledButton(
+            key: const ValueKey('national-focus-group-member-picker-confirm'),
+            onPressed: widget.requireAtLeastOne && _selected.isEmpty
+                ? null
+                : () => Navigator.of(context).pop(<String>{..._selected}),
+            child: Text('确认（已选 ${_selected.length} 张）'),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+            child: Wrap(
+              spacing: PactaSpacing.sm,
+              runSpacing: PactaSpacing.xs,
+              children: [
+                for (final entry in [
+                  (_MemberSourceFilter.all, '全部', candidates.length),
+                  (_MemberSourceFilter.library, '卡片库', _libraryCount),
+                  (_MemberSourceFilter.tree, '国策树', _treeCount),
+                ])
+                  ChoiceChip(
+                    key: ValueKey(
+                      'national-focus-group-member-source-${entry.$1.name}',
                     ),
+                    label: Text(_countLabel(entry.$2, entry.$3)),
+                    selected: _filter == entry.$1,
+                    onSelected: (_) => setState(() => _filter = entry.$1),
                   ),
-                )
-              : ListView.builder(
-                  shrinkWrap: true,
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  itemCount: _visible.length,
-                  itemBuilder: (context, index) {
-                    final card = _visible[index];
-                    return CheckboxListTile(
-                      key: ValueKey(
-                        'national-focus-group-member-option-${card.id}',
-                      ),
-                      value: _selected.contains(card.id),
-                      contentPadding: EdgeInsets.zero,
-                      controlAffinity: ListTileControlAffinity.leading,
-                      title: Text(
-                        card.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Text(
-                        card.isInLibrary ? '来自卡片库' : '来自国策树（无下游节点）',
-                      ),
-                      onChanged: (checked) => setState(() {
-                        if (checked ?? false) {
-                          _selected.add(card.id);
-                        } else {
-                          _selected.remove(card.id);
-                        }
-                      }),
-                    );
-                  },
-                ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, PactaSpacing.sm, 20, 20),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(widget.selected),
-                child: const Text('取消'),
-              ),
-              const SizedBox(width: PactaSpacing.sm),
-              FilledButton(
-                key: const ValueKey(
-                  'national-focus-group-member-picker-confirm',
-                ),
-                onPressed: widget.requireAtLeastOne && _selected.isEmpty
-                    ? null
-                    : () => Navigator.of(context).pop(<String>{..._selected}),
-                child: Text('确认（已选 ${_selected.length} 张）'),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-      ],
+          const SizedBox(height: PactaSpacing.sm),
+          Flexible(
+            child: candidates.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                    child: Text(
+                      '暂无可加入的卡片',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  )
+                : ListView.builder(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    itemCount: _visible.length,
+                    itemBuilder: (context, index) {
+                      final card = _visible[index];
+                      return CheckboxListTile(
+                        key: ValueKey(
+                          'national-focus-group-member-option-${card.id}',
+                        ),
+                        value: _selected.contains(card.id),
+                        contentPadding: EdgeInsets.zero,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        title: Text(
+                          card.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          card.isInLibrary ? '来自卡片库' : '来自国策树（无下游节点）',
+                        ),
+                        onChanged: (checked) => setState(() {
+                          if (checked ?? false) {
+                            _selected.add(card.id);
+                          } else {
+                            _selected.remove(card.id);
+                          }
+                        }),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
     );
   }
 }

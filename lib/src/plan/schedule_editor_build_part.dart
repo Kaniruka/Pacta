@@ -22,7 +22,8 @@ extension _ScheduleEditorBuild on _ScheduleEditorSheetState {
           TextField(
             controller: _title,
             maxLength: 60,
-            decoration: const InputDecoration(
+            decoration: pactaCardInputDecoration(
+              context,
               labelText: '名称',
               helperText: '例如：写报告 上半场，或取快递',
             ),
@@ -33,7 +34,8 @@ extension _ScheduleEditorBuild on _ScheduleEditorSheetState {
             minLines: 1,
             maxLines: 3,
             maxLength: 200,
-            decoration: const InputDecoration(
+            decoration: pactaCardInputDecoration(
+              context,
               labelText: '备注（可选）',
               alignLabelWithHint: true,
             ),
@@ -159,7 +161,7 @@ extension _ScheduleEditorBuild on _ScheduleEditorSheetState {
             key: ValueKey('schedule-reminder-${_scope.name}'),
             initialValue: _reminderMinutesBefore,
             isExpanded: true,
-            decoration: const InputDecoration(labelText: '提醒（可选）'),
+            decoration: pactaCardInputDecoration(context, labelText: '提醒（可选）'),
             // 下拉层是模态的：先清掉输入框焦点，菜单收起后键盘不会弹回。
             onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
             items: const [

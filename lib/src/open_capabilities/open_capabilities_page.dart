@@ -18,6 +18,7 @@ import '../ui/pacta_date_format.dart';
 import '../ui/pacta_disclosure_section.dart';
 import '../ui/pacta_error_text.dart';
 import '../ui/pacta_grouped_list.dart';
+import '../ui/pacta_modal_sheet.dart';
 import '../ui/pacta_refresh_shortcuts.dart';
 import 'open_capabilities_access.dart';
 import 'open_capabilities_client_icons.dart';

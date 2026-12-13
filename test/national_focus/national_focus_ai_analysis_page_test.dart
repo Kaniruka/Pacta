@@ -1182,6 +1182,45 @@ void main() {
     expect(grants.listCalls, 2);
     expect(find.text('尚未创建连接'), findsOneWidget);
   });
+
+  testWidgets('下拉刷新期间保留已渲染内容，不整页闪回加载态', (tester) async {
+    final grants = _FakeNationalFocusAiGrantRepository()
+      ..grants.add(
+        NationalFocusAiGrant(
+          id: 'g-refresh',
+          label: 'Antigravity',
+          tokenPrefix: 'pacta_mcp_ref1',
+          scope: NationalFocusAiScope.read,
+          createdAt: DateTime.utc(2026, 12, 1),
+          expiresAt: DateTime.utc(2099, 1, 1),
+          agentPreset: 'antigravity',
+        ),
+      );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: pactaTheme(Brightness.light),
+        home: NationalFocusAiAnalysisPage(mcpUrl: mcpUrl, repository: grants),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Antigravity'), findsOneWidget);
+
+    final gate = Completer<void>();
+    grants.listGate = gate;
+    await tester.fling(
+      find.byKey(const ValueKey('national-focus-ai-analysis-page')),
+      const Offset(0, 320),
+      800,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Antigravity'), findsOneWidget);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(grants.listCalls, greaterThanOrEqualTo(2));
+    expect(find.text('Antigravity'), findsOneWidget);
+  });
 }
 
 class _CreatedArgs {
@@ -1213,11 +1252,14 @@ class _FakeNationalFocusAiGrantRepository
   int clearExpiredCalls = 0;
   Object? listError;
   Object? setMemoryAccessError;
+  Completer<void>? listGate;
   int listCalls = 0;
 
   @override
   Future<List<NationalFocusAiGrant>> listMyGrants() async {
     listCalls++;
+    final gate = listGate;
+    if (gate != null && !gate.isCompleted) await gate.future;
     final error = listError;
     if (error != null) throw error;
     return List.unmodifiable(grants);

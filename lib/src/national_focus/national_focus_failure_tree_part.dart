@@ -244,81 +244,61 @@ class NationalFocusFailureTreePage extends StatelessWidget {
     BuildContext context,
     NationalFocusCardSnapshot card,
     _HistoryTreeIndex index,
-  ) => showModalBottomSheet<void>(
+  ) => showPactaModalSheet<void>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    builder: (sheetContext) => SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.85,
-        ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                card.name,
-                style: Theme.of(sheetContext).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 16),
-              NationalFocusFieldText(
-                label: '当时状态',
-                value: card.isInTree
-                    ? _historyStateLabel(card.state)
-                    : '${_historyStateLabel(card.state)}（当时在卡片库）',
-              ),
-              const SizedBox(height: 12),
-              Text('冻结要求', style: Theme.of(sheetContext).textTheme.titleSmall),
-              const SizedBox(height: 8),
-              NationalFocusFieldText(
-                label: '触发条件',
-                value: card.effectiveTriggerCondition,
-              ),
-              const SizedBox(height: 12),
-              NationalFocusFieldText(
-                label: '国策规则',
-                value: card.effectiveAction,
-              ),
-              if (card.scope != null) ...[
-                const SizedBox(height: 12),
-                NationalFocusFieldText(label: '范围', value: card.scope!),
-              ],
-              if (card.exceptionNotes != null) ...[
-                const SizedBox(height: 12),
-                NationalFocusFieldText(
-                  label: '例外与判例',
-                  value: card.exceptionNotes!,
-                ),
-              ],
-              if (card.activeStrengtheningLevel != null) ...[
-                const SizedBox(height: 12),
-                NationalFocusFieldText(
-                  label: '强化等级',
-                  value: '等级 ${card.activeStrengtheningLevel}',
-                ),
-              ],
-              const SizedBox(height: 12),
-              NationalFocusFieldText(
-                label: '记录',
-                value:
-                    '连续 ${card.currentConsecutiveDays} 天'
-                    '，最高 ${card.bestConsecutiveDays} 天'
-                    '，成功日 ${card.successfulDays} 天',
-              ),
-              for (final note in _failureNotes(card, index))
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Text(
-                    note,
-                    style: Theme.of(sheetContext).textTheme.bodyMedium,
-                  ),
-                ),
-            ],
+    builder: (sheetContext) => PactaModalSheet(
+      title: card.name,
+      contentPadding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          NationalFocusFieldText(
+            label: '当时状态',
+            value: card.isInTree
+                ? _historyStateLabel(card.state)
+                : '${_historyStateLabel(card.state)}（当时在卡片库）',
           ),
-        ),
+          const SizedBox(height: 12),
+          const PactaSheetSectionLabel('冻结要求'),
+          const SizedBox(height: 8),
+          NationalFocusFieldText(
+            label: '触发条件',
+            value: card.effectiveTriggerCondition,
+          ),
+          const SizedBox(height: 12),
+          NationalFocusFieldText(label: '国策规则', value: card.effectiveAction),
+          if (card.scope != null) ...[
+            const SizedBox(height: 12),
+            NationalFocusFieldText(label: '范围', value: card.scope!),
+          ],
+          if (card.exceptionNotes != null) ...[
+            const SizedBox(height: 12),
+            NationalFocusFieldText(label: '例外与判例', value: card.exceptionNotes!),
+          ],
+          if (card.activeStrengtheningLevel != null) ...[
+            const SizedBox(height: 12),
+            NationalFocusFieldText(
+              label: '强化等级',
+              value: '等级 ${card.activeStrengtheningLevel}',
+            ),
+          ],
+          const SizedBox(height: 12),
+          NationalFocusFieldText(
+            label: '记录',
+            value:
+                '连续 ${card.currentConsecutiveDays} 天'
+                '，最高 ${card.bestConsecutiveDays} 天'
+                '，成功日 ${card.successfulDays} 天',
+          ),
+          for (final note in _failureNotes(card, index))
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(
+                note,
+                style: Theme.of(sheetContext).textTheme.bodyMedium,
+              ),
+            ),
+        ],
       ),
     ),
   );

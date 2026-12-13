@@ -229,6 +229,7 @@ extension _PlanCalendarActions on _PlanCalendarViewState {
             child: const Text('取消'),
           ),
           FilledButton(
+            style: pactaDestructiveFilledButtonStyle(context),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('删除'),
           ),

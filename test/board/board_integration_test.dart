@@ -13,6 +13,7 @@ import 'package:pacta/src/profile/profile_statistics_pages.dart';
 import 'package:pacta/src/tasks/task_database.dart' hide FocusSession;
 import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
+import 'package:pacta/src/ui/pacta_grouped_list.dart';
 import 'package:pacta/src/ui/pacta_page_header.dart';
 
 import '../support/board_host.dart';
@@ -617,19 +618,25 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 时钟核对提示跟随启动目的地（计划）出现在首屏顶部；正文（页头）
-      // 紧随其后，两者之间至少留 8dp，卡片不贴边。
+      // 时钟核对提示挂在启动目的地（计划）页头下方，随内容滚动且以中性分组卡呈现；
+      // 页头保持顶缘基准，提示与下方正文之间至少留 8dp。
       final promptText = find.textContaining('段专注时间待核对');
       expect(promptText, findsOneWidget);
-      final promptCard = find
-          .ancestor(of: promptText, matching: find.byType(Card))
+      final promptList = find
+          .ancestor(of: promptText, matching: find.byType(PactaGroupedList))
           .first;
       final header = find.byType(PactaPageHeader);
       expect(header, findsOneWidget);
       expect(
-        tester.getRect(header).top - tester.getRect(promptCard).bottom,
+        tester.getRect(promptList).top,
+        greaterThanOrEqualTo(tester.getRect(header).bottom),
+        reason: '启动提示位于计划页头下方，不压低页头基线',
+      );
+      expect(
+        tester.getRect(find.text('目标与任务')).top -
+            tester.getRect(promptList).bottom,
         greaterThanOrEqualTo(PactaSpacing.sm),
-        reason: '启动提示与计划正文之间至少留 8dp',
+        reason: '启动提示与下方计划正文之间至少留 8dp',
       );
       expect(tester.takeException(), isNull);
     } finally {

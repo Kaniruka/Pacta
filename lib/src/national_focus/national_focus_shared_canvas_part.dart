@@ -174,26 +174,14 @@ class NationalFocusTreeCanvasState extends State<NationalFocusTreeCanvas> {
   double _minimumScale(Size viewport) =>
       math.min(0.01, _initialFitScale(viewport));
 
-  /// 可读初始取景在内容超出视口时使用的统一外缘留白，与全览拟合的
-  /// 24dp 内缩同源（左右各 12dp）。
-  static const double _readableStartInset = PactaSpacing.md;
-
   void _fit(Size viewport, {bool fitAll = false}) {
     _viewport = viewport;
     final fitAllScale = _fitAllScale(viewport);
     final scale = fitAll ? fitAllScale : _initialFitScale(viewport);
-    // 可读下限把比例抬到大于全览比例时，内容必然在至少一个方向溢出。
-    // 此时取景从第一棵根 / 左上开始，而不是落在整树几何中心；未溢出的
-    // 方向仍居中，保持小森林与全览取景的既有观感。
-    final readableStart = !fitAll && scale > fitAllScale + 0.0001;
     final scaledWidth = widget.treeWidth * scale;
     final scaledHeight = widget.treeHeight * scale;
-    final dx = readableStart && scaledWidth > viewport.width
-        ? _readableStartInset
-        : (viewport.width - scaledWidth) / 2;
-    final dy = readableStart && scaledHeight > viewport.height
-        ? _readableStartInset
-        : (viewport.height - scaledHeight) / 2;
+    final dx = (viewport.width - scaledWidth) / 2;
+    final dy = (viewport.height - scaledHeight) / 2;
     _transform.value = Matrix4.identity()
       ..translateByDouble(dx, dy, 0, 1)
       ..scaleByDouble(scale, scale, 1, 1);

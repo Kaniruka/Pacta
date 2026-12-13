@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_tabler_icons/flutter_tabler_icons.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../theme/pacta_icon_sizes.dart';
-import '../theme/pacta_spacing.dart';
+import '../theme/pacta_theme.dart';
+import '../ui/pacta_modal_sheet.dart';
 
 part 'national_focus_icons_lucide_part.dart';
 part 'national_focus_icons_tabler_part.dart';
@@ -104,17 +104,23 @@ Future<String?> showNationalFocusIconPicker(
       platform == TargetPlatform.android ||
       platform == TargetPlatform.iOS ||
       platform == TargetPlatform.fuchsia;
-  final picker = _NationalFocusIconPicker(selectedKey: selectedKey);
   if (useSheet) {
-    final height = MediaQuery.sizeOf(context).height * 0.72;
-    return showModalBottomSheet<String>(
+    return showPactaModalSheet<String>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        top: false,
-        child: SizedBox(height: height, child: picker),
+      builder: (sheetContext) => PactaModalSheet(
+        title: '选择图标',
+        fixedHeightFactor: 0.72,
+        scrollable: false,
+        contentPadding: EdgeInsets.zero,
+        headerActions: [
+          TextButton(
+            key: const ValueKey('national-focus-icon-reset'),
+            onPressed: () =>
+                Navigator.of(sheetContext).pop(nationalFocusIconResetSelection),
+            child: const Text('恢复默认'),
+          ),
+        ],
+        child: _NationalFocusIconPickerTabs(selectedKey: selectedKey),
       ),
     );
   }
@@ -124,23 +130,75 @@ Future<String?> showNationalFocusIconPicker(
       insetPadding: const EdgeInsets.all(PactaSpacing.xl),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 560, maxHeight: 560),
-        child: SizedBox(width: 520, height: 520, child: picker),
+        child: SizedBox(
+          width: 520,
+          height: 520,
+          child: _NationalFocusIconPickerDialog(selectedKey: selectedKey),
+        ),
       ),
     ),
   );
 }
 
-class _NationalFocusIconPicker extends StatefulWidget {
-  const _NationalFocusIconPicker({required this.selectedKey});
+class _NationalFocusIconPickerDialog extends StatelessWidget {
+  const _NationalFocusIconPickerDialog({required this.selectedKey});
 
   final String? selectedKey;
 
   @override
-  State<_NationalFocusIconPicker> createState() =>
-      _NationalFocusIconPickerState();
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            PactaSpacing.lg,
+            PactaSpacing.md,
+            PactaSpacing.sm,
+            PactaSpacing.xs,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text('选择图标', style: pactaPageTitleStyle(context)),
+              ),
+              TextButton(
+                key: const ValueKey('national-focus-icon-reset'),
+                onPressed: () =>
+                    Navigator.of(context).pop(nationalFocusIconResetSelection),
+                child: const Text('恢复默认'),
+              ),
+              IconButton(
+                tooltip: '关闭',
+                onPressed: () => Navigator.of(context).pop(),
+                icon: Icon(
+                  Icons.close,
+                  size: PactaIconSizes.md,
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(child: _NationalFocusIconPickerTabs(selectedKey: selectedKey)),
+      ],
+    );
+  }
 }
 
-class _NationalFocusIconPickerState extends State<_NationalFocusIconPicker> {
+class _NationalFocusIconPickerTabs extends StatefulWidget {
+  const _NationalFocusIconPickerTabs({required this.selectedKey});
+
+  final String? selectedKey;
+
+  @override
+  State<_NationalFocusIconPickerTabs> createState() =>
+      _NationalFocusIconPickerTabsState();
+}
+
+class _NationalFocusIconPickerTabsState
+    extends State<_NationalFocusIconPickerTabs> {
   late final String? _selectedKey = widget.selectedKey;
 
   void _commit(String key) => Navigator.of(context).pop(key);
@@ -154,26 +212,6 @@ class _NationalFocusIconPickerState extends State<_NationalFocusIconPicker> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              PactaSpacing.lg,
-              PactaSpacing.xs,
-              PactaSpacing.sm,
-              0,
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text('选择图标', style: theme.textTheme.titleMedium),
-                ),
-                TextButton(
-                  key: const ValueKey('national-focus-icon-reset'),
-                  onPressed: () => _commit(nationalFocusIconResetSelection),
-                  child: const Text('恢复默认'),
-                ),
-              ],
-            ),
-          ),
           TabBar(
             // 四套库的名字长短不一（默认 / Tabler / Material / Cupertino）：
             // 可滚动页签让窄屏也不把 Cupertino 截成省略号，宽屏仍能一次看全。

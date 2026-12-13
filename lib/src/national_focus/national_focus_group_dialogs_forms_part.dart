@@ -365,6 +365,7 @@ Future<bool> showNationalFocusCascadeConfirmationDialog(
         ),
         FilledButton(
           key: const ValueKey('national-focus-group-cascade-confirm'),
+          style: pactaDestructiveFilledButtonStyle(dialogContext),
           onPressed: () => Navigator.of(dialogContext).pop(true),
           child: const Text('确认并继续'),
         ),
@@ -396,6 +397,7 @@ Future<bool> showNationalFocusDisbandGroupDialog(
         ),
         FilledButton(
           key: const ValueKey('national-focus-group-disband-confirm'),
+          style: pactaDestructiveFilledButtonStyle(dialogContext),
           onPressed: () => Navigator.of(dialogContext).pop(true),
           child: const Text('解散国策组'),
         ),
@@ -427,6 +429,7 @@ Future<bool> showNationalFocusMoveGroupBranchDialog(
         ),
         FilledButton(
           key: const ValueKey('national-focus-group-move-branch-confirm'),
+          style: pactaDestructiveFilledButtonStyle(dialogContext),
           onPressed: () => Navigator.of(dialogContext).pop(true),
           child: const Text('移入卡片库'),
         ),
@@ -452,12 +455,17 @@ Future<void> showNationalFocusGroupErrorDialog(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(formatUserError(error)),
-        const SizedBox(height: PactaSpacing.md),
-        Text(hint, style: Theme.of(dialogContext).textTheme.bodySmall),
+        const SizedBox(height: PactaSpacing.sm),
+        Text(
+          hint,
+          style: Theme.of(dialogContext).textTheme.bodySmall?.copyWith(
+            color: Theme.of(dialogContext).colorScheme.onSurfaceVariant,
+          ),
+        ),
       ],
     ),
     actions: [
-      TextButton(
+      FilledButton(
         onPressed: () => Navigator.of(dialogContext).pop(),
         child: const Text('知道了'),
       ),
@@ -565,10 +573,4 @@ class NationalFocusGroupIconField extends StatelessWidget {
       ),
     );
   }
-}
-
-BoxConstraints _groupPickerSheetConstraints(BuildContext context) {
-  final media = MediaQuery.of(context);
-  final usableHeight = media.size.height - media.viewPadding.top;
-  return BoxConstraints(maxHeight: usableHeight * 0.8);
 }

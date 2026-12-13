@@ -24,9 +24,11 @@ class _FailureExplanationDialogState extends State<_FailureExplanationDialog> {
       minLines: 2,
       maxLines: 5,
       onChanged: (value) => _explanation = value,
-      decoration: const InputDecoration(
+      decoration: pactaCardInputDecoration(
+        context,
         labelText: '说明（可选）',
         hintText: '可以补充背景，也可以留空清除已有说明',
+        alignLabelWithHint: true,
       ),
     ),
     actions: [
@@ -143,10 +145,7 @@ class _NationalFocusFailureHistoryPageState
           ),
           FilledButton(
             key: const ValueKey('national-focus-failure-delete-batch-confirm'),
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Theme.of(context).colorScheme.onError,
-            ),
+            style: pactaDestructiveFilledButtonStyle(context),
             onPressed: () => Navigator.of(context).pop(true),
             child: const Text('删除整批'),
           ),

@@ -19,68 +19,26 @@ class _PactaEditorSheetFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final media = MediaQuery.of(context);
     return PactaTapToDismissKeyboard(
-      child: SafeArea(
-        key: sheetKey,
-        top: false,
-        child: Padding(
-          padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: media.size.height * 0.92),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    PactaSpacing.xl,
-                    0,
-                    PactaSpacing.md,
-                    PactaSpacing.xs,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(title, style: theme.textTheme.titleLarge),
-                      ),
-                      IconButton(
-                        tooltip: '关闭',
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: const Icon(
-                          Icons.close,
-                          size: PactaIconSizes.compact,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Flexible(
-                  child: SingleChildScrollView(
-                    controller: scrollController,
-                    padding: EdgeInsets.fromLTRB(
-                      PactaSpacing.xl,
-                      topInset,
-                      PactaSpacing.xl,
-                      PactaSpacing.sm,
-                    ),
-                    child: content,
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    PactaSpacing.xl,
-                    PactaSpacing.xs,
-                    PactaSpacing.xl,
-                    PactaSpacing.md,
-                  ),
-                  child: actions,
-                ),
-              ],
-            ),
-          ),
+      child: PactaModalSheet(
+        sheetKey: sheetKey,
+        title: title,
+        scrollController: scrollController,
+        maxHeightFactor: 0.9,
+        contentPadding: EdgeInsets.fromLTRB(
+          PactaSpacing.xl,
+          topInset,
+          PactaSpacing.xl,
+          PactaSpacing.sm,
         ),
+        footerPadding: const EdgeInsets.fromLTRB(
+          PactaSpacing.xl,
+          PactaSpacing.xs,
+          PactaSpacing.xl,
+          PactaSpacing.md,
+        ),
+        footer: actions,
+        child: content,
       ),
     );
   }
@@ -134,12 +92,8 @@ Future<ScheduleWindow?> showRescheduleDialog(
   required Schedule schedule,
   required String displayTimeZoneId,
 }) {
-  return showModalBottomSheet<ScheduleWindow>(
+  return showPactaModalSheet<ScheduleWindow>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    constraints: pactaSheetConstraints(context),
     builder: (_) => _RescheduleSheet(
       schedule: schedule,
       displayTimeZoneId: displayTimeZoneId,

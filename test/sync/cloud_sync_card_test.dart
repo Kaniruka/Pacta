@@ -190,7 +190,7 @@ void main() {
     expect(find.text('计划、日程与随手记变动'), findsOneWidget);
     expect(find.text('专注 / 预约结算完成'), findsOneWidget);
     expect(find.text('国策变动'), findsOneWidget);
-    await tester.tap(find.text('关闭'));
+    await tester.tap(find.byTooltip('收起'));
     await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox.shrink());
     await database.close();
@@ -213,7 +213,7 @@ void main() {
       expect(find.text('专注 / 预约结算完成'), findsOneWidget);
       expect(find.text('国策变动'), findsOneWidget);
       expect(find.text('历史备份'), findsOneWidget);
-      expect(find.text('关闭'), findsOneWidget);
+      expect(find.byTooltip('收起'), findsOneWidget);
 
       // 两端时间、记录数、基线判断与覆盖后果都不占用操作面板。
       for (final detail in [
@@ -374,7 +374,7 @@ void main() {
           .onPressed,
       isNotNull,
     );
-    await tester.tap(find.text('关闭'));
+    await tester.tap(find.byTooltip('收起'));
     await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox.shrink());
     await database.close();
@@ -588,7 +588,7 @@ void main() {
       // 本地项立即可用，不必等网络或查库。
       expect(find.text('自动上传'), findsOneWidget);
       expect(find.text('历史备份'), findsOneWidget);
-      expect(find.text('关闭'), findsOneWidget);
+      expect(find.byTooltip('收起'), findsOneWidget);
       // 读取完成前不给方向动作：任何旧结果都不该被当成当前状态。
       expect(find.text('上传'), findsNothing);
       expect(find.text('下载'), findsNothing);
@@ -631,7 +631,7 @@ void main() {
       // 失败不关面板，也不阻塞本地项。
       expect(find.text('自动上传'), findsOneWidget);
       expect(find.text('历史备份'), findsOneWidget);
-      expect(find.text('关闭'), findsOneWidget);
+      expect(find.byTooltip('收起'), findsOneWidget);
       expect(find.text('下载'), findsNothing);
       expect(find.text('上传'), findsNothing);
 
@@ -642,7 +642,7 @@ void main() {
       expect(find.textContaining('同步未完成'), findsNothing);
       expect(find.textContaining('家里的电脑'), findsWidgets);
       expect(find.widgetWithText(FilledButton, '下载'), findsOneWidget);
-      await tester.tap(find.text('关闭'));
+      await tester.tap(find.byTooltip('收起'));
       await tester.pumpAndSettle();
       expect(find.text('云端与本机'), findsNothing);
     } finally {
@@ -761,7 +761,7 @@ void main() {
       // 失败后弹窗保持打开，且不与后台 SnackBar 叠层竞争。
       expect(find.textContaining('同步未完成'), findsOneWidget);
       expect(find.widgetWithText(FilledButton, '重试'), findsOneWidget);
-      expect(find.widgetWithText(TextButton, '关闭'), findsOneWidget);
+      expect(find.byTooltip('收起'), findsOneWidget);
       expect(find.byType(SnackBar), findsNothing);
 
       // 重试并挂起远端上传，检验实时进度条与「转入后台」+「取消」。
@@ -1184,9 +1184,9 @@ void main() {
       await fixture.pump(tester, versionCheck: versionCheck);
       await tester.tap(find.byTooltip('查看云同步'));
       await tester.pumpAndSettle();
-      expect(find.text('关闭'), findsOneWidget);
+      expect(find.byTooltip('收起'), findsOneWidget);
       expect(find.text('忽略此版本提醒'), findsNothing);
-      await tester.tap(find.text('关闭'));
+      await tester.tap(find.byTooltip('收起'));
       await tester.pumpAndSettle();
 
       // 云端确有未处理版本：忽略动作才出现，且只抑制该版本提醒。
@@ -1204,7 +1204,7 @@ void main() {
       await tester.tap(find.byTooltip('查看云同步'));
       await tester.pumpAndSettle();
       expect(find.text('忽略此版本提醒'), findsOneWidget);
-      expect(find.text('关闭'), findsOneWidget);
+      expect(find.byTooltip('收起'), findsOneWidget);
       await tester.tap(find.text('忽略此版本提醒'));
       await tester.pumpAndSettle();
       expect(find.text('云端与本机'), findsNothing);

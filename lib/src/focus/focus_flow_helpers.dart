@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../tasks/task_models.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../ui/pacta_error_text.dart';
+import '../ui/pacta_form_controls.dart';
 import 'focus_models.dart';
 import 'focus_repository.dart';
 
@@ -95,7 +96,11 @@ class _TextEditorDialogState extends State<_TextEditorDialog> {
       autofocus: true,
       maxLines: 4,
       maxLength: 500,
-      decoration: InputDecoration(labelText: widget.label, errorText: _error),
+      decoration: pactaCardInputDecoration(
+        context,
+        labelText: widget.label,
+        errorText: _error,
+      ),
     ),
     actions: [
       TextButton(

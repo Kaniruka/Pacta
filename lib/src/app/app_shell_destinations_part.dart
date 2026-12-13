@@ -28,72 +28,53 @@ extension _AppShellPages on _AppShellState {
     final dataAlerts =
         onStartupDestination && _startupDestination == PactaDestination.data;
 
-    Widget withAlerts({required bool show, required Widget child}) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (show)
-          // 只留左右页边距：上下间距由每张有内容的提醒自己承担，没有提醒
-          // 时这一块高度为零，页头不会比其他目的地低一档。
-          Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: PactaSpacing.gutterFor(
-                MediaQuery.sizeOf(context).width,
-              ),
-            ),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: PactaSpacing.maxContentWidth,
-                ),
-                child: StartupAlertsHost(
-                  onOpenNationalFocus: _openNationalFocus,
-                ),
-              ),
-            ),
-          ),
-        Expanded(child: child),
-      ],
-    );
+    Widget startupAlerts(bool show, {double bottomSpacing = PactaSpacing.md}) =>
+        show
+        ? StartupAlertsHost(
+            onOpenNationalFocus: _openNationalFocus,
+            bottomSpacing: bottomSpacing,
+          )
+        : const SizedBox.shrink();
 
     return [
-      withAlerts(
-        show: planAlerts,
-        child: PlanPage(
+      PlanPage(
+        displayTimeZoneLoader: () => resolveAccountDisplayTimeZoneId(
+          ref.read(profileRepositoryProvider),
+        ),
+        navigationTarget: _planTarget,
+        startupAlerts: planAlerts ? startupAlerts(true) : null,
+      ),
+      PracticePage(
+        selected: _practiceView,
+        onSelected: _selectPracticeView,
+        nationalFocus: NationalFocusTreePage(
+          key: ValueKey(ref.watch(authRepositoryProvider).currentUserId),
+          userId: ref.watch(authRepositoryProvider).currentUserId,
+          repository: nationalFocusRepository,
+          onOpenAiAnalysis: _openNationalFocusAiAnalysis,
+          onNotificationCapabilityUse: () => unawaited(
+            _focusNotificationService.ensureNotificationPermissionForUse(),
+          ),
+          // 展示用账号时区；国策结算检查点按账号显示时区 04:00（未设时回落 Asia/Shanghai）。
           displayTimeZoneLoader: () => resolveAccountDisplayTimeZoneId(
             ref.read(profileRepositoryProvider),
           ),
-          navigationTarget: _planTarget,
+          scheduleRepository: ref.watch(scheduleRepositoryProvider),
+          // R7 手动点亮日志：只在用户手动新点亮/复亮时追加，数据页据此画金点。
+          lightingLogRepository: ref.watch(lightingLogRepositoryProvider),
+          scheduleGoalsLoader: () =>
+              ref.read(taskRepositoryProvider).getGoals(includeDeleted: true),
+          startupAlerts: practiceAlerts
+              ? startupAlerts(true, bottomSpacing: 0)
+              : null,
+        ),
+        focusChain: FocusChainPage(
+          startupAlerts: practiceAlerts ? startupAlerts(true) : null,
         ),
       ),
-      withAlerts(
-        show: practiceAlerts,
-        child: PracticePage(
-          selected: _practiceView,
-          onSelected: _selectPracticeView,
-          nationalFocus: NationalFocusTreePage(
-            key: ValueKey(ref.watch(authRepositoryProvider).currentUserId),
-            userId: ref.watch(authRepositoryProvider).currentUserId,
-            repository: nationalFocusRepository,
-            onOpenAiAnalysis: _openNationalFocusAiAnalysis,
-            onNotificationCapabilityUse: () => unawaited(
-              _focusNotificationService.ensureNotificationPermissionForUse(),
-            ),
-            // 展示用账号时区；国策结算检查点按账号显示时区 04:00（未设时回落 Asia/Shanghai）。
-            displayTimeZoneLoader: () => resolveAccountDisplayTimeZoneId(
-              ref.read(profileRepositoryProvider),
-            ),
-            scheduleRepository: ref.watch(scheduleRepositoryProvider),
-            // R7 手动点亮日志：只在用户手动新点亮/复亮时追加，数据页据此画金点。
-            lightingLogRepository: ref.watch(lightingLogRepositoryProvider),
-            scheduleGoalsLoader: () =>
-                ref.read(taskRepositoryProvider).getGoals(includeDeleted: true),
-          ),
-          focusChain: const FocusChainPage(),
-        ),
-      ),
-      withAlerts(
-        show: dataAlerts,
-        child: DataPage(isActive: _destination == PactaDestination.data),
+      DataPage(
+        isActive: _destination == PactaDestination.data,
+        startupAlerts: dataAlerts ? startupAlerts(true) : null,
       ),
       MyPage(
         startupDestination: _startupDestination,
@@ -108,9 +89,14 @@ extension _AppShellPages on _AppShellState {
 /// 资料流未就绪时用统一 fallback，提醒仍可读取本机记录；等账号时区到位
 /// 后自动按新时区重画。
 class StartupAlertsHost extends ConsumerWidget {
-  const StartupAlertsHost({super.key, required this.onOpenNationalFocus});
+  const StartupAlertsHost({
+    super.key,
+    required this.onOpenNationalFocus,
+    this.bottomSpacing = PactaSpacing.md,
+  });
 
   final VoidCallback onOpenNationalFocus;
+  final double bottomSpacing;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -132,6 +118,7 @@ class StartupAlertsHost extends ConsumerWidget {
           displayTimeZoneId: displayZone,
           checkpointTimeZoneId: checkpointZone,
           onOpenNationalFocus: onOpenNationalFocus,
+          bottomSpacing: bottomSpacing,
         );
       },
     );

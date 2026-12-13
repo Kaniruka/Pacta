@@ -1,11 +1,11 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/pacta_spacing.dart';
+import 'pacta_modal_sheet.dart';
 
 part 'pacta_hold_action_sheet_part.dart';
 
@@ -45,11 +45,8 @@ Future<void> showPactaActionSheet(
     for (final action in actions)
       if (action.destructive) action,
   ];
-  return showModalBottomSheet<void>(
+  return showPactaModalSheet<void>(
     context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
-    useSafeArea: true,
     builder: (_) => _PactaActionSheetContent(
       title: title,
       subtitle: subtitle,

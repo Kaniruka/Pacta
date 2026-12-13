@@ -11,6 +11,7 @@ import '../theme/pacta_surfaces.dart';
 import '../ui/pacta_check_circle.dart';
 import '../ui/pacta_date_format.dart';
 import '../ui/pacta_hold_action_reorder.dart';
+import '../ui/pacta_modal_sheet.dart';
 import 'start_task_focus.dart';
 import 'task_dialogs.dart';
 
@@ -451,6 +452,7 @@ Future<void> confirmDeleteGoal(
           child: const Text('取消'),
         ),
         FilledButton(
+          style: pactaDestructiveFilledButtonStyle(context),
           onPressed: () => Navigator.pop(context, true),
           child: const Text('删除'),
         ),
@@ -479,6 +481,7 @@ Future<void> confirmDeleteTask(
           child: const Text('取消'),
         ),
         FilledButton(
+          style: pactaDestructiveFilledButtonStyle(context),
           onPressed: () => Navigator.pop(context, true),
           child: const Text('删除'),
         ),

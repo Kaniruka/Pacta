@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../focus/focus_repository.dart';
 import '../ui/pacta_date_format.dart';
+import '../ui/pacta_modal_sheet.dart';
 import 'cloud_auto_upload.dart';
 import 'cloud_snapshot_history_page.dart';
 import 'cloud_snapshot_repository.dart';
@@ -191,11 +192,8 @@ class CloudSyncFlow extends ChangeNotifier {
     Widget Function(BuildContext context, bool sheet) builder,
   ) {
     if (Theme.of(context).platform == TargetPlatform.android) {
-      return showModalBottomSheet<T>(
+      return showPactaModalSheet<T>(
         context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        showDragHandle: true,
         builder: (context) {
           _modalRoute = ModalRoute.of(context);
           return builder(context, true);

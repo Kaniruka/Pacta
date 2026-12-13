@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,6 +24,8 @@ class _FakePersonalMemoryRepository implements PersonalMemoryRepository {
   List<PersonalMemoryHistorySummary> history = const [];
   PersonalMemoryHistoryVersion? historyVersion;
   int loadCalls = 0;
+  Completer<void>? loadGate;
+  Completer<void>? historyGate;
   final saveCalls = <_SaveArgs>[];
   final clearCalls = <int>[];
   final rollbackCalls = <(int, int)>[];
@@ -31,6 +35,8 @@ class _FakePersonalMemoryRepository implements PersonalMemoryRepository {
   @override
   Future<PersonalMemorySnapshot> load() async {
     loadCalls++;
+    final gate = loadGate;
+    if (gate != null && !gate.isCompleted) await gate.future;
     final error = loadError;
     if (error != null) throw error;
     return PersonalMemorySnapshot(memory: memory, isCached: cached);
@@ -71,6 +77,8 @@ class _FakePersonalMemoryRepository implements PersonalMemoryRepository {
     int limit = 15,
   }) async {
     historyLimits.add(limit);
+    final gate = historyGate;
+    if (gate != null && !gate.isCompleted) await gate.future;
     final error = historyError;
     if (error != null) throw error;
     return history.take(limit).toList();
@@ -791,5 +799,66 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('personal-memory-page')), findsOneWidget);
     expect(find.textContaining('服务'), findsWidgets);
+  });
+
+  testWidgets('个人记忆与历史版本下拉刷新期间保留已加载正文，不回退整屏加载态', (tester) async {
+    final initial = _populated();
+    final repository = _FakePersonalMemoryRepository(initial: initial)
+      ..history = [
+        PersonalMemoryHistorySummary(
+          revision: 3,
+          source: 'app',
+          changeSummary: 'App 端更新个人记忆',
+          entryCount: 2,
+          createdAt: DateTime.utc(2026, 12, 6, 9),
+        ),
+      ];
+    await pumpPage(tester, repository);
+    expect(find.text('低能量日'), findsOneWidget);
+
+    final refreshGate = Completer<void>();
+    repository.loadGate = refreshGate;
+    repository.memory = PersonalMemory(
+      revision: initial.revision + 1,
+      updatedAt: initial.updatedAt,
+      coreSummary: '更新后的核心摘要',
+      entries: initial.entries,
+    );
+
+    await tester.fling(
+      find.byKey(const ValueKey('personal-memory-page')),
+      const Offset(0, 320),
+      800,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('正在读取个人记忆…'), findsNothing);
+    expect(find.text('低能量日'), findsOneWidget);
+
+    refreshGate.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('更新后的核心摘要'), findsOneWidget);
+
+    // 历史版本页下拉刷新同样静默保留版本列表。
+    await tester.tap(
+      find.byKey(const ValueKey('personal-memory-history-entry')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('App 端更新个人记忆'), findsOneWidget);
+
+    final historyGate = Completer<void>();
+    repository.historyGate = historyGate;
+    await tester.fling(
+      find.byKey(const ValueKey('personal-memory-history-page')),
+      const Offset(0, 320),
+      800,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('正在读取历史版本…'), findsNothing);
+    expect(find.text('App 端更新个人记忆'), findsOneWidget);
+
+    historyGate.complete();
+    await tester.pumpAndSettle();
   });
 }

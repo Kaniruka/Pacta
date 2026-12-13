@@ -90,10 +90,10 @@ void main() {
     final status = find.byKey(const ValueKey('national-focus-status-pill'));
     final confirm = find.byKey(const ValueKey('national-focus-confirm-pill'));
     final dock = find.byKey(const ValueKey('national-focus-tool-dock'));
-    expect(status, findsOneWidget);
-    expect(confirm, findsOneWidget);
+    expect(status, findsNothing, reason: '潜规则每日结算胶囊已移除');
+    expect(confirm, findsNothing, reason: 'N == 0 时确认胶囊完全隐藏');
     expect(dock, findsOneWidget);
-    expect(find.text('今日已确认'), findsOneWidget, reason: 'N == 0 时确认胶囊保持安静');
+    expect(find.text('今日已确认'), findsNothing, reason: '不再占位展示今日已确认');
     expect(
       find.byKey(const ValueKey('national-focus-immersive-restore')),
       findsNothing,
@@ -137,7 +137,11 @@ void main() {
       () => Future<void>.delayed(const Duration(milliseconds: 20)),
     );
     await tester.pumpAndSettle();
-    expect(find.text('今日已确认'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('national-focus-confirm-pill')),
+      findsNothing,
+    );
+    expect(find.text('今日已确认'), findsNothing);
     expect(
       (await repository.getCard(card.id)).state,
       NationalFocusCardState.lit,
@@ -148,6 +152,9 @@ void main() {
 
   testWidgets('沉浸画布隐藏全部浮层，右缘只留单枚恢复钮', (tester) async {
     await placedCard('坐到书桌前');
+    await repository.lightCard((await repository.getTreeCards()).single.id);
+    now = DateTime.utc(2026, 9, 25, 20);
+    await repository.settleDueCheckpoints();
     await pumpPage(tester);
 
     await tester.tap(
@@ -156,10 +163,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('national-focus-tool-dock')),
-      findsNothing,
-    );
-    expect(
-      find.byKey(const ValueKey('national-focus-status-pill')),
       findsNothing,
     );
     expect(

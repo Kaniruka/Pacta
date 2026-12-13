@@ -7,6 +7,7 @@ import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../ui/pacta_date_format.dart';
 import '../ui/pacta_grouped_list.dart';
+import '../ui/pacta_modal_sheet.dart';
 
 import 'cloud_sync_sheet_surface.dart';
 import 'cloud_sync_transfer.dart';
@@ -86,7 +87,16 @@ class CloudSyncTransferModalState extends State<CloudSyncTransferModal> {
         : session.running
         ? _buildProgressDialog(context)
         : _buildErrorDialog(context);
-    return widget.sheet ? cloudSyncSheetSurface(context, dialog) : dialog;
+    return widget.sheet
+        ? cloudSyncSheetSurface(
+            context,
+            dialog,
+            showCloseButton: !session.running,
+            onClose: session.started && !session.running
+                ? () => _closeWith(CloudSyncTransferOutcome.dismissedError)
+                : null,
+          )
+        : dialog;
   }
 
   AlertDialog _buildConfirmDialog(BuildContext context) {
@@ -266,10 +276,7 @@ class CloudSyncTransferModalState extends State<CloudSyncTransferModal> {
         TextButton(onPressed: () => _closeWith(null), child: const Text('取消')),
         FilledButton(
           style: isDestructive
-              ? FilledButton.styleFrom(
-                  backgroundColor: colors.error,
-                  foregroundColor: colors.onError,
-                )
+              ? pactaDestructiveFilledButtonStyle(context)
               : null,
           onPressed: () => unawaited(session.start()),
           child: Text(actionLabel),
@@ -386,10 +393,12 @@ class CloudSyncTransferModalState extends State<CloudSyncTransferModal> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => _closeWith(CloudSyncTransferOutcome.dismissedError),
-          child: const Text('关闭'),
-        ),
+        if (!widget.sheet)
+          TextButton(
+            onPressed: () =>
+                _closeWith(CloudSyncTransferOutcome.dismissedError),
+            child: const Text('关闭'),
+          ),
         if (session.retryable)
           FilledButton(
             onPressed: () => unawaited(session.start()),

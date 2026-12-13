@@ -13,7 +13,7 @@ extension _NationalFocusAiActions on _NationalFocusAiAnalysisPageState {
     }
   }
 
-  Future<void> _loadData() async {
+  Future<void> _loadData({bool silent = false}) async {
     final repository = widget.repository;
     if (repository == null) {
       updateState(() {
@@ -24,10 +24,13 @@ extension _NationalFocusAiActions on _NationalFocusAiAnalysisPageState {
       });
       return;
     }
-    updateState(() {
-      _loading = true;
-      _loadError = null;
-    });
+    final keepVisible = silent && _loadError == null && !_loading;
+    if (!keepVisible) {
+      updateState(() {
+        _loading = true;
+        _loadError = null;
+      });
+    }
     try {
       final results = await Future.wait<Object>([
         repository.listMyGrants(),
@@ -38,12 +41,18 @@ extension _NationalFocusAiActions on _NationalFocusAiAnalysisPageState {
         _grants = results[0] as List<NationalFocusAiGrant>;
         _auditLogs = results[1] as List<NationalFocusAiAuditLog>;
         _loading = false;
+        _loadError = null;
       });
     } catch (error) {
       if (!mounted) return;
+      final friendly = _friendlyError(error);
       updateState(() {
         _loading = false;
-        _loadError = _friendlyError(error);
+        if (keepVisible) {
+          _actionMessage = friendly;
+        } else {
+          _loadError = friendly;
+        }
       });
     }
   }
@@ -52,10 +61,8 @@ extension _NationalFocusAiActions on _NationalFocusAiAnalysisPageState {
     final repository = widget.repository;
     final mcpUrl = widget.mcpUrl;
     if (repository == null || mcpUrl == null || _working) return;
-    final created = await showModalBottomSheet<CreatedNationalFocusAiGrant>(
+    final created = await showPactaModalSheet<CreatedNationalFocusAiGrant>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
       builder: (_) => NationalFocusAiCreateConnectionSheet(
         mcpUrl: mcpUrl,
         onCreate:
@@ -78,7 +85,7 @@ extension _NationalFocusAiActions on _NationalFocusAiAnalysisPageState {
     );
     if (!mounted || created == null) return;
     updateState(() => _actionMessage = '已创建连接「${created.grant.label}」。');
-    await _loadData();
+    await _loadData(silent: true);
   }
 
   Future<bool> _confirmRevoke(NationalFocusAiGrant grant) async {
@@ -93,6 +100,7 @@ extension _NationalFocusAiActions on _NationalFocusAiAnalysisPageState {
             child: const Text('保留连接'),
           ),
           FilledButton(
+            style: pactaDestructiveFilledButtonStyle(dialogContext),
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: const Text('确认撤销'),
           ),
@@ -106,10 +114,8 @@ extension _NationalFocusAiActions on _NationalFocusAiAnalysisPageState {
     final repository = widget.repository;
     if (repository == null || _working) return;
     updateState(() => _actionMessage = null);
-    final revoked = await showModalBottomSheet<bool>(
+    final revoked = await showPactaModalSheet<bool>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
       builder: (_) => NationalFocusAiConnectionSettingsSheet(
         grant: grant,
         timeZoneId: _displayTimeZoneId,
@@ -148,6 +154,7 @@ extension _NationalFocusAiActions on _NationalFocusAiAnalysisPageState {
             child: const Text('取消'),
           ),
           FilledButton(
+            style: pactaDestructiveFilledButtonStyle(dialogContext),
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: const Text('确认删除'),
           ),
@@ -185,6 +192,7 @@ extension _NationalFocusAiActions on _NationalFocusAiAnalysisPageState {
             child: const Text('取消'),
           ),
           FilledButton(
+            style: pactaDestructiveFilledButtonStyle(dialogContext),
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: const Text('全部撤销'),
           ),

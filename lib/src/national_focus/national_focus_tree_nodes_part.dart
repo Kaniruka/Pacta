@@ -33,26 +33,26 @@ class _NodeActionsSheet extends StatelessWidget {
       title: Text(title),
       onTap: () => onAction(kind),
     );
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+    return PactaModalSheet(
+      scrollableHeader: true,
+      // 名称与连续点亮胶囊同排：短名称时胶囊紧跟右侧，长名称自动换行。
+      titleWidget: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 6,
+        children: [
+          Text(card.name),
+          NationalFocusStreakTags(
+            currentConsecutiveDays: card.currentConsecutiveDays,
+            bestConsecutiveDays: card.bestConsecutiveDays,
+          ),
+        ],
+      ),
+      contentPadding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // 名称与连续点亮胶囊同排：短名称时胶囊紧跟右侧，长名称自动换行。
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              Text(card.name, style: theme.textTheme.headlineSmall),
-              NationalFocusStreakTags(
-                currentConsecutiveDays: card.currentConsecutiveDays,
-                bestConsecutiveDays: card.bestConsecutiveDays,
-              ),
-            ],
-          ),
           if (isMember) ...[
-            const SizedBox(height: PactaSpacing.sm),
             Wrap(
               spacing: PactaSpacing.xs,
               runSpacing: PactaSpacing.xs,
@@ -74,8 +74,8 @@ class _NodeActionsSheet extends StatelessWidget {
                 ),
               ],
             ),
+            const SizedBox(height: 12),
           ],
-          const SizedBox(height: 12),
           Text(card.effectiveAction, style: theme.textTheme.bodyLarge),
           const SizedBox(height: 16),
           Row(

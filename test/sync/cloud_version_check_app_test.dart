@@ -70,7 +70,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(remote.inspections, 1);
       expect(find.text('云端与本机'), findsOneWidget);
-      await tester.tap(find.text('关闭'));
+      await tester.tap(find.byTooltip('收起'));
       await tester.pumpAndSettle();
       await openProfile(tester);
       await tester.pumpAndSettle();
@@ -140,7 +140,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
       await tester.pumpAndSettle();
       expect(find.text('云端与本机'), findsOneWidget);
-      await tester.tap(find.text('关闭'));
+      await tester.tap(find.byTooltip('收起'));
       await tester.pumpAndSettle();
       remote.revision = 3;
       now = now.add(const Duration(minutes: 5));
@@ -148,7 +148,7 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
       expect(find.text('云端与本机'), findsOneWidget);
-      await tester.tap(find.text('关闭'));
+      await tester.tap(find.byTooltip('收起'));
       await tester.pumpAndSettle();
       now = now.add(const Duration(minutes: 5));
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
@@ -239,7 +239,7 @@ void main() {
               .onPressed,
           isNotNull,
         );
-        await tester.tap(find.text('关闭'));
+        await tester.tap(find.byTooltip('收起'));
         await tester.pumpAndSettle();
         remote.revision = 3;
         remote.deviceName = 'Latest device';
@@ -318,11 +318,11 @@ void main() {
       // The user's open preview stays stable until it is closed.
       expect(find.text('云端来源：Other device'), findsOneWidget);
       expect(find.text('云端来源：Latest device'), findsNothing);
-      await tester.tap(find.text('关闭'));
+      await tester.tap(find.byTooltip('收起'));
       await tester.pumpAndSettle();
       expect(find.text('云端与本机'), findsOneWidget);
       expect(find.text('云端来源：Latest device'), findsOneWidget);
-      await tester.tap(find.text('关闭'));
+      await tester.tap(find.byTooltip('收起'));
       await tester.pumpAndSettle();
       expect(find.text('云端与本机'), findsNothing);
       expect(remote.transfers, 0);
@@ -413,7 +413,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('云端与本机'), findsOneWidget);
       expect(find.text('云端来源：Latest device'), findsOneWidget);
-      await tester.tap(find.text('关闭'));
+      await tester.tap(find.byTooltip('收起'));
       await tester.pumpAndSettle();
       expect(find.text('预约准备'), findsNothing);
       expect(find.text('选择任务'), findsOneWidget);
@@ -619,7 +619,7 @@ void main() {
       await tester.tap(find.byIcon(Icons.refresh));
       await tester.pumpAndSettle();
       expect(find.text('云端与本机'), findsOneWidget);
-      await tester.tap(find.text('关闭'));
+      await tester.tap(find.byTooltip('收起'));
       await tester.pumpAndSettle();
       expect(find.text('尚未同步'), findsOneWidget);
       expect(remote.transfers, 0);
@@ -696,13 +696,13 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.text('云端与本机'), findsOneWidget);
-        await tester.tap(find.text('关闭'));
+        await tester.tap(find.byTooltip('收起'));
         await tester.pumpAndSettle();
         // 待处理版本改为在弹层内呈现：再次打开即可看到新的云端版本。
         await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
         await tester.pumpAndSettle();
         expect(find.textContaining('云端来源：'), findsOneWidget);
-        await tester.tap(find.text('关闭'));
+        await tester.tap(find.byTooltip('收起'));
         await tester.pumpAndSettle();
         expect(remote.transfers, 0);
         await tester.pumpWidget(const SizedBox.shrink());
@@ -741,7 +741,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
       await tester.pumpAndSettle();
       expect(find.text('云端与本机'), findsOneWidget);
-      await tester.tap(find.text('关闭'));
+      await tester.tap(find.byTooltip('收起'));
       await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();

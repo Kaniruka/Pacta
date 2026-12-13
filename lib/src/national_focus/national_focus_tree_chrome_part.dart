@@ -1,7 +1,7 @@
 part of 'national_focus_tree_page.dart';
 
-/// 全幅国策树画布的轻量浮层：顶部状态/确认胶囊、右侧垂直工具坞与沉浸恢复
-/// 按钮。画布本身不再被页头、工具栏、结算横幅或外框占用。
+/// 全幅国策树画布的轻量浮层：顶部确认胶囊（N > 0 时出现）、右侧垂直工具坞
+/// 与沉浸恢复按钮。画布本身不再被页头、工具栏、结算时间胶囊或外框占用。
 ///
 /// 所有浮层表面都是高不透明 `surfaceContainerHigh` + 发丝描边 + 轻投影，
 /// Android 单指平移画布时不叠加持续 `BackdropFilter`，避免整帧模糊拖慢平移。
@@ -31,48 +31,8 @@ class _CanvasPillSurface extends StatelessWidget {
   }
 }
 
-/// 顶部左侧的结算状态胶囊：只保留「每日结算 04:00」这类瞬时信息。
-class _CanvasStatusPill extends StatelessWidget {
-  const _CanvasStatusPill({super.key, required this.summary});
-
-  final String summary;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return _CanvasPillSurface(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: _canvasControlMinSize),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.schedule,
-              size: PactaIconSizes.sm,
-              color: colors.onSurfaceVariant,
-            ),
-            const SizedBox(width: PactaSpacing.xs),
-            Flexible(
-              child: Text(
-                summary,
-                key: const ValueKey('national-focus-checkpoint-summary'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// 顶部右侧的确认胶囊：有待确认节点时为高权重主色按钮，N == 0 时退成
-/// 安静的「今日已确认」状态胶囊，不再以禁用主按钮占位。
+/// 顶部右侧的确认胶囊：有待确认节点时展示主色确认钮；N == 0 时完全隐藏，
+/// 不再用禁用按钮或「今日已确认」占位打扰画布。
 class _CanvasConfirmPill extends StatelessWidget {
   const _CanvasConfirmPill({
     required this.pendingCount,
@@ -88,40 +48,21 @@ class _CanvasConfirmPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    if (pendingCount == 0) {
+      return const SizedBox.shrink();
+    }
     return KeyedSubtree(
       key: const ValueKey('national-focus-confirm-pill'),
-      child: pendingCount == 0
-          ? _CanvasPillSurface(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  minHeight: _canvasControlMinSize,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.check_circle_outline,
-                      size: PactaIconSizes.sm,
-                      color: colors.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: PactaSpacing.xs),
-                    Text('今日已确认', style: Theme.of(context).textTheme.bodySmall),
-                  ],
-                ),
-              ),
-            )
-          : FilledButton.icon(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(0, _canvasControlMinSize),
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                shape: const StadiumBorder(),
-              ),
-              onPressed: enabled && !confirming ? onConfirm : null,
-              icon: const Icon(Icons.done_all, size: PactaIconSizes.sm),
-              label: Text('确认（$pendingCount）'),
-            ),
+      child: FilledButton.icon(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(0, _canvasControlMinSize),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          shape: const StadiumBorder(),
+        ),
+        onPressed: enabled && !confirming ? onConfirm : null,
+        icon: const Icon(Icons.done_all, size: PactaIconSizes.sm),
+        label: Text('确认（$pendingCount）'),
+      ),
     );
   }
 }

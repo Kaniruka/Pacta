@@ -169,7 +169,7 @@ void main() {
       );
       await tester.tap(find.text('计划、日程与随手记变动'));
       await settleUi(tester);
-      await tester.tap(find.text('关闭'));
+      await tester.tap(find.byTooltip('收起'));
       await settleUi(tester);
 
       // 国策通道仍开启：批量确认后自动上传一次。
@@ -239,7 +239,7 @@ void main() {
       await settleUi(tester);
       // 冷启动的版本检查会先询问用户；忽略提示不构成覆盖授权。
       if (find.text('云端与本机').evaluate().isNotEmpty) {
-        await tester.tap(find.text('关闭'));
+        await tester.tap(find.byTooltip('收起'));
         await settleUi(tester);
       }
       await openNationalFocus(tester);

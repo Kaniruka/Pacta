@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../theme/pacta_theme.dart';
+
 /// 静默键盘刷新：`F5` 与 `Ctrl+R`（Windows/Linux）触发同一份刷新动作。
 ///
 /// 页面已提供下拉刷新；桌面键盘用户不必把鼠标拖到列表顶部，直接按键即可。
@@ -43,4 +45,71 @@ class PactaRefreshShortcuts extends StatelessWidget {
       child: Focus(autofocus: true, child: child),
     );
   }
+}
+
+/// 关闭 Android `StretchingOverscrollIndicator`，避免垂直滚动和
+/// `RefreshIndicator` 下拉手势互相抢夺或把正文内容拉变形。
+class _PactaNoStretchScrollBehavior extends PactaScrollBehavior {
+  const _PactaNoStretchScrollBehavior();
+
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) => child;
+}
+
+/// 统一的支持键盘快捷刷新 + 防拉伸冲突的整页可下拉刷新列表容器。
+///
+/// `ListView` 铺满容器宽度、`ConstrainedBox(maxWidth: maxWidth)` 收在列表项内侧，
+/// 让屏幕边缘也能稳定接住滑动与下拉刷新手势；搭配 `ClampingScrollPhysics` 与
+/// 非拉伸 `ScrollBehavior`，消除 Android 上「刚想上下滑就被拉伸指示器吸住」
+/// 的手势冲突。
+class PactaRefreshableScrollView extends StatelessWidget {
+  const PactaRefreshableScrollView({
+    super.key,
+    required this.listKey,
+    required this.onRefresh,
+    required this.children,
+    this.maxWidth = 800,
+  });
+
+  final Key listKey;
+  final Future<void> Function() onRefresh;
+  final List<Widget> children;
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context) => PactaRefreshShortcuts(
+    onRefresh: onRefresh,
+    child: RefreshIndicator(
+      onRefresh: onRefresh,
+      child: ScrollConfiguration(
+        behavior: const _PactaNoStretchScrollBehavior(),
+        child: ListView(
+          key: listKey,
+          physics: const AlwaysScrollableScrollPhysics(
+            parent: ClampingScrollPhysics(),
+          ),
+          padding: EdgeInsets.zero,
+          children: [
+            Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: maxWidth),
+                child: Padding(
+                  padding: PactaSpacing.pageInsets(context),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: children,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }

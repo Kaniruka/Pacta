@@ -25,7 +25,9 @@ class _ExceptionConfirmationDialog extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             remaining > 1 ? '还有 $remaining 个例外节点待逐项确认' : '这是最后一个例外节点',
-            style: theme.textTheme.bodySmall,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
           const SizedBox(height: 12),
           Text('国策规则', style: theme.textTheme.labelLarge),
@@ -94,8 +96,13 @@ class _ExtinguishReasonDialogState extends State<_ExtinguishReasonDialog> {
           Text(widget.card.exceptionNotes!),
         ],
         if (widget.descendantCount > 0) ...[
-          const SizedBox(height: 8),
-          Text('此操作也会熄灭 ${widget.descendantCount} 个后代。父节点恢复后，后代仍需逐个点亮。'),
+          const SizedBox(height: PactaSpacing.sm),
+          Text(
+            '此操作也会熄灭 ${widget.descendantCount} 个后代。父节点恢复后，后代仍需逐个点亮。',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
         ],
         const SizedBox(height: 16),
         TextField(
@@ -104,9 +111,11 @@ class _ExtinguishReasonDialogState extends State<_ExtinguishReasonDialog> {
           minLines: 1,
           maxLines: 3,
           onChanged: (value) => _reason = value,
-          decoration: const InputDecoration(
+          decoration: pactaCardInputDecoration(
+            context,
             labelText: '失败原因（可选）',
             hintText: '可以留空，之后再补充说明',
+            alignLabelWithHint: true,
           ),
         ),
       ],

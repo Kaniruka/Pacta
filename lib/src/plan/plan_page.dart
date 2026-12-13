@@ -47,6 +47,7 @@ class PlanPage extends ConsumerStatefulWidget {
     required this.displayTimeZoneLoader,
     this.navigationTarget,
     this.goalViewPreferences = const GoalViewPreferences(),
+    this.startupAlerts,
   });
 
   final Future<String> Function() displayTimeZoneLoader;
@@ -56,6 +57,9 @@ class PlanPage extends ConsumerStatefulWidget {
 
   /// 普通安排提醒点开的目标（06 通知）；null 表示正常进入计划页。
   final PlanTarget? navigationTarget;
+
+  /// 启动提示 host：挂在「计划」页头下方并随列表内容一起滚动。
+  final Widget? startupAlerts;
 
   @override
   ConsumerState<PlanPage> createState() => _PlanPageState();

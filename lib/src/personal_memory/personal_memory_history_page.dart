@@ -69,7 +69,8 @@ class _PersonalMemoryHistoryPageState extends State<PersonalMemoryHistoryPage> {
   }
 
   Future<void> _loadHistory({bool silent = false}) async {
-    if (!silent) {
+    final keepVisible = silent && _versions.isNotEmpty;
+    if (!keepVisible) {
       setState(() {
         _loading = true;
         _error = null;
@@ -87,9 +88,14 @@ class _PersonalMemoryHistoryPageState extends State<PersonalMemoryHistoryPage> {
       });
     } catch (error) {
       if (!mounted) return;
+      final friendly = _historyErrorText(error);
       setState(() {
         _loading = false;
-        _error = _historyErrorText(error);
+        if (keepVisible) {
+          _actionMessage = friendly;
+        } else {
+          _error = friendly;
+        }
       });
     }
   }
@@ -156,59 +162,44 @@ class _PersonalMemoryHistoryPageState extends State<PersonalMemoryHistoryPage> {
             ),
           ],
         ),
-        body: PactaRefreshShortcuts(
-          onRefresh: () => _loadHistory(),
-          child: RefreshIndicator(
-            onRefresh: () => _loadHistory(),
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 800),
-                child: ListView(
-                  key: const ValueKey('personal-memory-history-page'),
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: PactaSpacing.pageInsets(context),
-                  children: [
-                    if (_actionMessage != null) ...[
-                      PactaInfoCallout(message: _actionMessage!),
-                      const SizedBox(height: PactaSpacing.md),
-                    ],
-                    if (_loading)
-                      _buildLoading(context)
-                    else if (_error != null)
-                      _buildError(context)
-                    else if (_versions.isEmpty)
-                      _buildEmpty(context)
-                    else ...[
-                      PactaSectionHeader(
-                        title: '版本记录',
-                        trailing: Text(
-                          '${_versions.length} / $personalMemoryHistoryLimit',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ),
-                      PactaGroupedList(
-                        key: const ValueKey('personal-memory-history-list'),
-                        children: [
-                          for (final version in _versions)
-                            _HistoryVersionTile(
-                              version: version,
-                              timeZoneId: _displayTimeZoneId,
-                              onTap: _loading
-                                  ? null
-                                  : () => _openPreview(version),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ],
+        body: PactaRefreshableScrollView(
+          listKey: const ValueKey('personal-memory-history-page'),
+          onRefresh: () => _loadHistory(silent: _versions.isNotEmpty),
+          children: [
+            if (_actionMessage != null) ...[
+              PactaInfoCallout(message: _actionMessage!),
+              const SizedBox(height: PactaSpacing.md),
+            ],
+            if (_loading && _versions.isEmpty)
+              _buildLoading(context)
+            else if (_error != null && _versions.isEmpty)
+              _buildError(context)
+            else if (_versions.isEmpty)
+              _buildEmpty(context)
+            else ...[
+              PactaSectionHeader(
+                title: '版本记录',
+                trailing: Text(
+                  '${_versions.length} / $personalMemoryHistoryLimit',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
-            ),
-          ),
+              PactaGroupedList(
+                key: const ValueKey('personal-memory-history-list'),
+                children: [
+                  for (final version in _versions)
+                    _HistoryVersionTile(
+                      version: version,
+                      timeZoneId: _displayTimeZoneId,
+                      onTap: _loading ? null : () => _openPreview(version),
+                    ),
+                ],
+              ),
+            ],
+          ],
         ),
       ),
     );

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../tasks/task_models.dart';
 import '../ui/pacta_date_format.dart';
+import '../ui/pacta_form_controls.dart';
 import '../ui/pacta_keyboard_dismissal.dart';
 import '../ui/pacta_time_picker.dart';
 
@@ -46,7 +47,8 @@ class DescriptionField extends StatelessWidget {
     maxLength: taskDescriptionMaxGraphemes,
     maxLengthEnforcement: MaxLengthEnforcement.enforced,
     inputFormatters: _descriptionInputFormatters,
-    decoration: const InputDecoration(
+    decoration: pactaCardInputDecoration(
+      context,
       labelText: '描述（可选）',
       helperText: '单段，最多 200 个字符',
       helperMaxLines: 2,
@@ -73,7 +75,7 @@ class _ClassificationDropdown extends StatelessWidget {
   Widget build(BuildContext context) =>
       DropdownButtonFormField<TaskClassification>(
         initialValue: value,
-        decoration: InputDecoration(labelText: label),
+        decoration: pactaCardInputDecoration(context, labelText: label),
         // 下拉层是模态的：先清掉输入框焦点，菜单收起后键盘不会弹回。
         onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
         items: [
@@ -131,7 +133,7 @@ class _GoalDialogState extends State<_GoalDialog> {
           children: [
             TextField(
               controller: _title,
-              decoration: const InputDecoration(labelText: '目标名称'),
+              decoration: pactaCardInputDecoration(context, labelText: '目标名称'),
             ),
             const SizedBox(height: 12),
             DescriptionField(controller: _description),
@@ -320,7 +322,7 @@ class _TaskDialogState extends State<_TaskDialog> {
           children: [
             TextField(
               controller: _title,
-              decoration: const InputDecoration(labelText: '任务名称'),
+              decoration: pactaCardInputDecoration(context, labelText: '任务名称'),
             ),
             const SizedBox(height: 12),
             DescriptionField(controller: _description),
@@ -339,7 +341,8 @@ class _TaskDialogState extends State<_TaskDialog> {
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
-              decoration: InputDecoration(
+              decoration: pactaCardInputDecoration(
+                context,
                 labelText: '预计时长（可选）',
                 errorText: _estimateError,
                 errorMaxLines: 2,

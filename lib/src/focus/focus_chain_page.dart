@@ -8,7 +8,7 @@ import '../tasks/task_models.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../ui/pacta_grouped_list.dart';
-import '../ui/practice_canvas_chrome.dart';
+import '../ui/pacta_page_header.dart';
 import 'chain_signals_card.dart';
 import 'focus_flow_helpers.dart';
 import 'focus_history_page.dart';
@@ -27,7 +27,9 @@ export 'focus_precedent_rules.dart' show PrecedentRulesCard, PrecedentRulesPage;
 export 'focus_task_picker_page.dart' show FocusTaskPickerPage;
 
 class FocusChainPage extends ConsumerStatefulWidget {
-  const FocusChainPage({super.key});
+  const FocusChainPage({super.key, this.startupAlerts});
+
+  final Widget? startupAlerts;
 
   @override
   ConsumerState<FocusChainPage> createState() => _FocusChainPageState();
@@ -88,12 +90,7 @@ class _FocusChainPageState extends ConsumerState<FocusChainPage> {
     final taskRepository = ref.watch(taskRepositoryProvider);
     final focusRepository = ref.watch(focusRepositoryProvider);
     final signalsRepository = ref.watch(chainSignalsRepositoryProvider);
-    // 践行外壳在顶部浮层绘制国策树/专注链切换器；首屏内容整体下移，
-    // 让行动卡从切换器下方开始，而不是被浮层盖住。
-    final switcherOverlay =
-        PracticeCanvasChrome.maybeImmersiveOf(context) != null;
-    final topPadding =
-        PactaSpacing.lg + (switcherOverlay ? practiceSwitcherOverlayHeight : 0);
+    final headerRowHeight = PactaPageHeader.resolveRowHeight(context);
     return StreamBuilder<List<Goal>>(
       stream: taskRepository.watchGoals(includeDeleted: true),
       initialData: const [],
@@ -137,31 +134,35 @@ class _FocusChainPageState extends ConsumerState<FocusChainPage> {
                   // bottomBarInset 让出，页面不再停靠固定操作条。
                   padding: PactaSpacing.pageInsets(
                     context,
-                    top: topPadding,
+                    top: PactaSpacing.lg,
                     bottom:
                         PactaSpacing.bottomBarInset(context) + PactaSpacing.xl,
                   ),
                   children: [
-                    Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: TextButton.icon(
-                        key: const ValueKey('focus-history-entry'),
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(64, 48),
-                        ),
-                        icon: const Icon(
-                          Icons.history,
-                          size: PactaIconSizes.sm,
-                        ),
-                        label: const Text('历史'),
-                        onPressed: () => Navigator.of(context).push<void>(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const FocusHistoryPage(),
+                    SizedBox(
+                      height: headerRowHeight,
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: TextButton.icon(
+                          key: const ValueKey('focus-history-entry'),
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(64, 48),
+                          ),
+                          icon: const Icon(
+                            Icons.history,
+                            size: PactaIconSizes.sm,
+                          ),
+                          label: const Text('历史'),
+                          onPressed: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const FocusHistoryPage(),
+                            ),
                           ),
                         ),
                       ),
                     ),
-                    const SizedBox(height: PactaSpacing.xs),
+                    const SizedBox(height: PactaPageHeader.bottomGap),
+                    if (widget.startupAlerts != null) widget.startupAlerts!,
                     FocusStartCard(
                       taskCount: tasks.length,
                       busy: _openingTaskPicker,

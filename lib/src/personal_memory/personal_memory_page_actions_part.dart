@@ -13,7 +13,7 @@ extension _PersonalMemoryPageActions on _PersonalMemoryPageState {
     }
   }
 
-  Future<void> _reload() async {
+  Future<void> _reload({bool silent = false}) async {
     final repository = widget.repository;
     if (repository == null) {
       updateState(() {
@@ -22,22 +22,31 @@ extension _PersonalMemoryPageActions on _PersonalMemoryPageState {
       });
       return;
     }
-    updateState(() {
-      _loading = true;
-      _loadError = null;
-    });
+    final keepVisible = silent && _snapshot != null;
+    if (!keepVisible) {
+      updateState(() {
+        _loading = true;
+        _loadError = null;
+      });
+    }
     try {
       final snapshot = await repository.load();
       if (!mounted) return;
       updateState(() {
         _snapshot = snapshot;
         _loading = false;
+        _loadError = null;
       });
     } catch (error) {
       if (!mounted) return;
+      final friendly = _friendlyError(error);
       updateState(() {
         _loading = false;
-        _loadError = _friendlyError(error);
+        if (keepVisible) {
+          _actionMessage = friendly;
+        } else {
+          _loadError = friendly;
+        }
       });
     }
   }
@@ -57,7 +66,7 @@ extension _PersonalMemoryPageActions on _PersonalMemoryPageState {
     );
     if (!mounted) return;
     // 历史里可能发生了回退：返回后以云端最新内容刷新页面与只读缓存。
-    unawaited(_reload());
+    unawaited(_reload(silent: _snapshot != null));
   }
 
   Future<void> _save({
@@ -160,6 +169,7 @@ extension _PersonalMemoryPageActions on _PersonalMemoryPageState {
             child: const Text('取消'),
           ),
           FilledButton(
+            style: pactaDestructiveFilledButtonStyle(dialogContext),
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: const Text('确认删除'),
           ),
@@ -226,28 +236,22 @@ extension _PersonalMemoryPageActions on _PersonalMemoryPageState {
 
     final finalConfirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) {
-        final colors = Theme.of(dialogContext).colorScheme;
-        return AlertDialog(
-          title: const Text('确认清空全部个人记忆'),
-          content: const Text('这是最后一次确认。清空会生成一个新版本，内容仍可在「历史版本」中找回；离线时不会执行。'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              key: const ValueKey('personal-memory-clear-all-confirm'),
-              style: FilledButton.styleFrom(
-                backgroundColor: colors.error,
-                foregroundColor: colors.onError,
-              ),
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('确认清空'),
-            ),
-          ],
-        );
-      },
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('确认清空全部个人记忆'),
+        content: const Text('这是最后一次确认。清空会生成一个新版本，内容仍可在「历史版本」中找回；离线时不会执行。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            key: const ValueKey('personal-memory-clear-all-confirm'),
+            style: pactaDestructiveFilledButtonStyle(dialogContext),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('确认清空'),
+          ),
+        ],
+      ),
     );
     if (finalConfirmed != true || !mounted) return;
 

@@ -11,6 +11,7 @@ import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
 import '../ui/pacta_error_text.dart';
 import '../ui/pacta_grouped_list.dart';
+import '../ui/pacta_modal_sheet.dart';
 import '../ui/pacta_popup_menu_button.dart';
 import 'focus_flow_helpers.dart';
 import 'focus_models.dart';
@@ -193,6 +194,7 @@ class PrecedentRulesCardState extends ConsumerState<PrecedentRulesCard> {
             child: const Text('取消'),
           ),
           FilledButton(
+            style: pactaDestructiveFilledButtonStyle(context),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('删除'),
           ),

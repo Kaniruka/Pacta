@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
-import '../theme/pacta_fonts.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../ui/pacta_callouts.dart';
 import '../ui/pacta_date_format.dart';
 import '../ui/pacta_error_text.dart';
 import '../ui/pacta_form_controls.dart';
+import '../ui/pacta_modal_sheet.dart';
 import 'open_capabilities_access.dart';
 
 /// 开放能力「连接设置」底部抽屉。
@@ -158,177 +158,139 @@ class _NationalFocusAiConnectionSettingsSheetState
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final viewInsets = MediaQuery.of(context).viewInsets.bottom;
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.88,
+    final colors = Theme.of(context).colorScheme;
+    return PactaModalSheet(
+      sheetKey: const ValueKey('national-focus-ai-connection-settings'),
+      title: '连接设置',
+      subtitle: '${_grant.scope.label}，$_expiryText',
+      closeButtonKey: const ValueKey(
+        'national-focus-ai-connection-settings-close',
       ),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + viewInsets),
-        child: SingleChildScrollView(
-          key: const ValueKey('national-focus-ai-connection-settings'),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+      onClose: _busy ? null : () => Navigator.of(context).pop(false),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Text(
-                '连接设置',
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: PactaFonts.semibold,
-                ),
-              ),
-              const SizedBox(height: PactaSpacing.xs),
-              Text(
-                '${_grant.tokenPrefix}，${_grant.scope.label}，$_expiryText',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-              const SizedBox(height: PactaSpacing.lg),
-              Text('连接名称', style: theme.textTheme.labelLarge),
-              const SizedBox(height: PactaSpacing.xs),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: TextField(
-                      key: const ValueKey(
-                        'national-focus-ai-connection-settings-label',
-                      ),
-                      controller: _labelController,
-                      enabled: !_busy,
-                      maxLength: 80,
-                      decoration: pactaCardInputDecoration(
-                        context,
-                        hintText: '例如：MacBook Codex',
-                        enabled: !_busy,
-                      ),
-                    ),
+              Expanded(
+                child: TextField(
+                  key: const ValueKey(
+                    'national-focus-ai-connection-settings-label',
                   ),
-                  const SizedBox(width: PactaSpacing.sm),
-                  FilledButton(
-                    key: const ValueKey(
-                      'national-focus-ai-connection-settings-save-label',
-                    ),
-                    onPressed: _busy ? null : _saveLabel,
-                    child: const Text('保存'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: PactaSpacing.md),
-              Text('延长有效期', style: theme.textTheme.labelLarge),
-              const SizedBox(height: PactaSpacing.xs),
-              Wrap(
-                spacing: PactaSpacing.sm,
-                runSpacing: PactaSpacing.xs,
-                children: [
-                  for (final extension in GrantLeaseExtension.values)
-                    OutlinedButton(
-                      key: ValueKey(
-                        'national-focus-ai-connection-settings-extend-${extension.name}',
-                      ),
-                      onPressed: _busy ? null : () => _extend(extension),
-                      child: Text(extension.label),
-                    ),
-                ],
-              ),
-              const SizedBox(height: PactaSpacing.md),
-              Text('个人记忆权限', style: theme.textTheme.labelLarge),
-              const SizedBox(height: PactaSpacing.xs),
-              SegmentedButton<GrantMemoryAccess>(
-                key: const ValueKey(
-                  'national-focus-ai-connection-settings-memory',
-                ),
-                showSelectedIcon: false,
-                style: const ButtonStyle(
-                  visualDensity: VisualDensity.compact,
-                  padding: WidgetStatePropertyAll(
-                    EdgeInsets.symmetric(horizontal: 6),
+                  controller: _labelController,
+                  enabled: !_busy,
+                  maxLength: 80,
+                  decoration: pactaCardInputDecoration(
+                    context,
+                    labelText: '连接名称',
+                    hintText: '例如：MacBook Codex',
+                    counterText: '',
+                    enabled: !_busy,
                   ),
                 ),
-                segments: [
-                  for (final access in GrantMemoryAccess.values)
-                    ButtonSegment<GrantMemoryAccess>(
-                      value: access,
-                      label: Text(access.label),
-                      enabled: access.allowedFor(_grant.scope),
-                    ),
-                ],
-                selected: {_grant.memoryAccess},
-                onSelectionChanged: _busy
-                    ? null
-                    : (selection) => _setMemory(selection.first),
               ),
-              const SizedBox(height: PactaSpacing.md),
-              Text('日程权限', style: theme.textTheme.labelLarge),
-              const SizedBox(height: PactaSpacing.xs),
-              SegmentedButton<GrantScheduleAccess>(
+              const SizedBox(width: PactaSpacing.sm),
+              FilledButton(
                 key: const ValueKey(
-                  'national-focus-ai-connection-settings-schedule',
+                  'national-focus-ai-connection-settings-save-label',
                 ),
-                showSelectedIcon: false,
-                style: const ButtonStyle(
-                  visualDensity: VisualDensity.compact,
-                  padding: WidgetStatePropertyAll(
-                    EdgeInsets.symmetric(horizontal: 6),
-                  ),
-                ),
-                segments: [
-                  for (final access in GrantScheduleAccess.values)
-                    ButtonSegment<GrantScheduleAccess>(
-                      value: access,
-                      label: Text(access.label),
-                    ),
-                ],
-                selected: {_grant.scheduleAccess},
-                onSelectionChanged: _busy
-                    ? null
-                    : (selection) => _setSchedule(selection.first),
-              ),
-              const SizedBox(height: PactaSpacing.xs),
-              Text(
-                _grant.scheduleAccess.description,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-              if (_notice != null) ...[
-                const SizedBox(height: PactaSpacing.md),
-                PactaInfoCallout(message: _notice!),
-              ],
-              if (_error != null) ...[
-                const SizedBox(height: PactaSpacing.md),
-                PactaInlineError(_error!),
-              ],
-              const SizedBox(height: PactaSpacing.lg),
-              OutlinedButton.icon(
-                key: const ValueKey(
-                  'national-focus-ai-connection-settings-revoke',
-                ),
-                onPressed: _busy ? null : _revoke,
-                style: OutlinedButton.styleFrom(foregroundColor: colors.error),
-                icon: Icon(
-                  Icons.link_off_outlined,
-                  size: PactaIconSizes.sm,
-                  color: colors.error,
-                ),
-                label: const Text('撤销此连接'),
-              ),
-              TextButton(
-                key: const ValueKey(
-                  'national-focus-ai-connection-settings-close',
-                ),
-                onPressed: _busy
-                    ? null
-                    : () => Navigator.of(context).pop(false),
-                child: const Text('关闭'),
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+                onPressed: _busy ? null : _saveLabel,
+                child: const Text('保存'),
               ),
             ],
           ),
-        ),
+          const SizedBox(height: PactaSpacing.md),
+          const PactaSheetSectionLabel('延长有效期'),
+          const SizedBox(height: PactaSpacing.xs),
+          Wrap(
+            spacing: PactaSpacing.sm,
+            runSpacing: PactaSpacing.xs,
+            children: [
+              for (final extension in GrantLeaseExtension.values)
+                OutlinedButton(
+                  key: ValueKey(
+                    'national-focus-ai-connection-settings-extend-${extension.name}',
+                  ),
+                  onPressed: _busy ? null : () => _extend(extension),
+                  child: Text(extension.label),
+                ),
+            ],
+          ),
+          const SizedBox(height: PactaSpacing.md),
+          const PactaSheetSectionLabel('个人记忆权限'),
+          const SizedBox(height: PactaSpacing.xs),
+          SegmentedButton<GrantMemoryAccess>(
+            key: const ValueKey('national-focus-ai-connection-settings-memory'),
+            showSelectedIcon: false,
+            style: const ButtonStyle(
+              visualDensity: VisualDensity.compact,
+              padding: WidgetStatePropertyAll(
+                EdgeInsets.symmetric(horizontal: 6),
+              ),
+            ),
+            segments: [
+              for (final access in GrantMemoryAccess.values)
+                ButtonSegment<GrantMemoryAccess>(
+                  value: access,
+                  label: Text(access.label),
+                  enabled: access.allowedFor(_grant.scope),
+                ),
+            ],
+            selected: {_grant.memoryAccess},
+            onSelectionChanged: _busy
+                ? null
+                : (selection) => _setMemory(selection.first),
+          ),
+          const SizedBox(height: PactaSpacing.md),
+          const PactaSheetSectionLabel('日程权限'),
+          const SizedBox(height: PactaSpacing.xs),
+          SegmentedButton<GrantScheduleAccess>(
+            key: const ValueKey(
+              'national-focus-ai-connection-settings-schedule',
+            ),
+            showSelectedIcon: false,
+            style: const ButtonStyle(
+              visualDensity: VisualDensity.compact,
+              padding: WidgetStatePropertyAll(
+                EdgeInsets.symmetric(horizontal: 6),
+              ),
+            ),
+            segments: [
+              for (final access in GrantScheduleAccess.values)
+                ButtonSegment<GrantScheduleAccess>(
+                  value: access,
+                  label: Text(access.label),
+                ),
+            ],
+            selected: {_grant.scheduleAccess},
+            onSelectionChanged: _busy
+                ? null
+                : (selection) => _setSchedule(selection.first),
+          ),
+          if (_notice != null) ...[
+            const SizedBox(height: PactaSpacing.md),
+            PactaInfoCallout(message: _notice!),
+          ],
+          if (_error != null) ...[
+            const SizedBox(height: PactaSpacing.md),
+            PactaInlineError(_error!),
+          ],
+          const SizedBox(height: PactaSpacing.lg),
+          OutlinedButton.icon(
+            key: const ValueKey('national-focus-ai-connection-settings-revoke'),
+            onPressed: _busy ? null : _revoke,
+            style: OutlinedButton.styleFrom(foregroundColor: colors.error),
+            icon: Icon(
+              Icons.link_off_outlined,
+              size: PactaIconSizes.sm,
+              color: colors.error,
+            ),
+            label: const Text('撤销此连接'),
+          ),
+        ],
       ),
     );
   }

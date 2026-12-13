@@ -126,12 +126,6 @@ extension _NationalFocusTreeCardActions on _NationalFocusTreePageState {
     );
   }
 
-  BoxConstraints _nationalFocusSheetConstraints(BuildContext context) {
-    final media = MediaQuery.of(context);
-    final usableHeight = media.size.height - media.viewPadding.top;
-    return BoxConstraints(maxHeight: usableHeight * 0.8);
-  }
-
   Future<void> _openNodeActions({
     required NationalFocusCard card,
     required NationalFocusAncestorBlockReason? ancestorBlockReason,
@@ -141,72 +135,65 @@ extension _NationalFocusTreeCardActions on _NationalFocusTreePageState {
     final structure = _structure();
     final groupId = card.groupId;
     final group = groupId == null ? null : structure.groupsById[groupId];
-    await showModalBottomSheet<void>(
+    await showPactaModalSheet<void>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      constraints: _nationalFocusSheetConstraints(context),
-      builder: (sheetContext) => SafeArea(
-        top: false,
-        child: _NodeActionsSheet(
-          card: card,
-          ancestorBlockReason: ancestorBlockReason,
-          group: group,
-          onAction: (action) async {
-            Navigator.of(sheetContext).pop();
-            if (!mounted) return;
-            switch (action) {
-              case _NodeAction.light:
-                await _lightCard(
-                  card,
-                  expectedCheckpoint:
-                      card.state ==
-                          NationalFocusCardState.pendingTodayConfirmation
-                      ? windowEnd
-                      : null,
-                );
-              case _NodeAction.details:
-                // 详情页会用到任务来源（点亮计划编辑器）；第一次打开时读一次。
-                await _loadScheduleGoals();
-                if (!mounted) return;
-                await Navigator.of(context).push<void>(
-                  MaterialPageRoute<void>(
-                    builder: (_) => NationalFocusCardDetailPage(
-                      repository: widget.repository,
-                      card: card,
-                      lightBlocked: ancestorBlockReason != null,
-                      cascadeSourceLabel: cascadeSourceLabel,
-                      cascadeSourceGroupName: card.cascadeSourceGroupId == null
-                          ? null
-                          : _structure()
-                                .groupsById[card.cascadeSourceGroupId!]
-                                ?.name,
-                      displayTimeZoneId: _displayTimeZoneId,
-                      scheduleRepository: widget.scheduleRepository,
-                      scheduleGoals: _scheduleGoals,
-                    ),
+      builder: (sheetContext) => _NodeActionsSheet(
+        card: card,
+        ancestorBlockReason: ancestorBlockReason,
+        group: group,
+        onAction: (action) async {
+          Navigator.of(sheetContext).pop();
+          if (!mounted) return;
+          switch (action) {
+            case _NodeAction.light:
+              await _lightCard(
+                card,
+                expectedCheckpoint:
+                    card.state ==
+                        NationalFocusCardState.pendingTodayConfirmation
+                    ? windowEnd
+                    : null,
+              );
+            case _NodeAction.details:
+              // 详情页会用到任务来源（点亮计划编辑器）；第一次打开时读一次。
+              await _loadScheduleGoals();
+              if (!mounted) return;
+              await Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(
+                  builder: (_) => NationalFocusCardDetailPage(
+                    repository: widget.repository,
+                    card: card,
+                    lightBlocked: ancestorBlockReason != null,
+                    cascadeSourceLabel: cascadeSourceLabel,
+                    cascadeSourceGroupName: card.cascadeSourceGroupId == null
+                        ? null
+                        : _structure()
+                              .groupsById[card.cascadeSourceGroupId!]
+                              ?.name,
+                    displayTimeZoneId: _displayTimeZoneId,
+                    scheduleRepository: widget.scheduleRepository,
+                    scheduleGoals: _scheduleGoals,
                   ),
-                );
-              case _NodeAction.addChild:
-                await _openLibrary(parentId: card.id);
-              case _NodeAction.relocate:
-                _beginPlacement(card);
-              case _NodeAction.extinguish:
-                await _extinguishCard(card, expectedCheckpoint: windowEnd);
-              case _NodeAction.library:
-                await _moveBranchToLibrary(card);
-              case _NodeAction.upgradeToGroup:
-                await _upgradeCardToGroup(card);
-              case _NodeAction.leaveGroup:
-                if (group != null) {
-                  await _removeMemberFromGroup(group, card);
-                }
-              case _NodeAction.openGroup:
-                if (group != null) await _openGroupActions(group);
-            }
-          },
-        ),
+                ),
+              );
+            case _NodeAction.addChild:
+              await _openLibrary(parentId: card.id);
+            case _NodeAction.relocate:
+              _beginPlacement(card);
+            case _NodeAction.extinguish:
+              await _extinguishCard(card, expectedCheckpoint: windowEnd);
+            case _NodeAction.library:
+              await _moveBranchToLibrary(card);
+            case _NodeAction.upgradeToGroup:
+              await _upgradeCardToGroup(card);
+            case _NodeAction.leaveGroup:
+              if (group != null) {
+                await _removeMemberFromGroup(group, card);
+              }
+            case _NodeAction.openGroup:
+              if (group != null) await _openGroupActions(group);
+          }
+        },
       ),
     );
   }

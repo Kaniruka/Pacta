@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../theme/pacta_spacing.dart';
+import '../ui/pacta_form_controls.dart';
+import '../ui/pacta_modal_sheet.dart';
 import 'update_controller.dart';
 import 'update_mirror.dart';
 
@@ -12,10 +14,8 @@ Future<void> showUpdatePromptSheet(
   BuildContext context,
   UpdateController controller,
 ) {
-  return showModalBottomSheet<void>(
+  return showPactaModalSheet<void>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
     builder: (_) => _UpdatePromptSheet(controller: controller),
   );
 }
@@ -28,10 +28,8 @@ Future<void> showWhatsNewSheet(
   BuildContext context,
   UpdateController controller,
 ) async {
-  await showModalBottomSheet<void>(
+  await showPactaModalSheet<void>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
     builder: (_) => _WhatsNewSheet(controller: controller),
   );
   await controller.dismissWhatsNew();
@@ -42,10 +40,8 @@ Future<void> showChangelogSheet(
   BuildContext context,
   UpdateController controller,
 ) {
-  return showModalBottomSheet<void>(
+  return showPactaModalSheet<void>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
     builder: (_) => _ChangelogSheet(controller: controller),
   );
 }
@@ -55,34 +51,9 @@ Future<void> showUpdateMirrorSheet(
   BuildContext context,
   UpdateController controller,
 ) {
-  return showModalBottomSheet<void>(
+  return showPactaModalSheet<void>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
     builder: (_) => _MirrorSheet(controller: controller),
-  );
-}
-
-Widget _sheetSurface(BuildContext context, Widget child) {
-  final theme = Theme.of(context);
-  return ConstrainedBox(
-    constraints: BoxConstraints(
-      maxHeight: MediaQuery.sizeOf(context).height * 0.85,
-    ),
-    child: Padding(
-      padding: EdgeInsets.only(
-        left: PactaSpacing.xl,
-        right: PactaSpacing.xl,
-        top: PactaSpacing.lg,
-        bottom: PactaSpacing.xl + MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: SingleChildScrollView(
-        child: DefaultTextStyle.merge(
-          style: theme.textTheme.bodyMedium ?? const TextStyle(),
-          child: child,
-        ),
-      ),
-    ),
   );
 }
 
@@ -106,27 +77,18 @@ class _UpdatePromptSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
         final candidate = controller.candidate;
         final version = candidate?.versionLabel ?? '';
-        return _sheetSurface(
-          context,
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        return PactaModalSheet(
+          title: '发现新版本 $version',
+          subtitle: '当前版本 ${controller.currentLabel}',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('发现新版本 $version', style: theme.textTheme.titleLarge),
-              const SizedBox(height: PactaSpacing.xs),
-              Text(
-                '当前版本 ${controller.currentLabel}',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: PactaSpacing.md),
               _changelogBody(context, controller.changelogText),
               const SizedBox(height: PactaSpacing.lg),
               ..._actions(context),
@@ -188,11 +150,6 @@ class _UpdatePromptSheet extends StatelessWidget {
     Row(
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('关闭'),
-        ),
-        const SizedBox(width: PactaSpacing.sm),
         FilledButton(
           onPressed: () => controller.startDownload(),
           child: const Text('重试'),
@@ -259,28 +216,19 @@ class _WhatsNewSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return _sheetSurface(
-      context,
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return PactaModalSheet(
+      title: '本次更新内容',
+      subtitle: 'Pacta ${controller.current.short}',
+      closeButtonKey: const ValueKey('whats-new-dismiss'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('本次更新内容', style: theme.textTheme.titleLarge),
-          const SizedBox(height: PactaSpacing.xs),
-          Text(
-            'Pacta ${controller.current.short}',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: PactaSpacing.md),
           _changelogBody(context, controller.currentChangelogText),
           const SizedBox(height: PactaSpacing.lg),
           Align(
             alignment: Alignment.centerRight,
             child: FilledButton(
-              key: const ValueKey('whats-new-dismiss'),
               onPressed: () => Navigator.of(context).pop(),
               child: const Text('知道了'),
             ),
@@ -298,27 +246,15 @@ class _ChangelogSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return _sheetSurface(
-      context,
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return PactaModalSheet(
+      title: controller.currentChangelogTitle,
+      subtitle: controller.currentChangelogFromNetwork
+          ? null
+          : '离线内容，联网后可查看完整更新说明。',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            controller.currentChangelogTitle,
-            style: theme.textTheme.titleLarge,
-          ),
-          if (!controller.currentChangelogFromNetwork) ...[
-            const SizedBox(height: PactaSpacing.xs),
-            Text(
-              '离线内容，联网后可查看完整更新说明。',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-          const SizedBox(height: PactaSpacing.md),
           _changelogBody(context, controller.currentChangelogText),
           const SizedBox(height: PactaSpacing.lg),
           Row(
@@ -376,23 +312,14 @@ class _MirrorSheetState extends State<_MirrorSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final selected = _selected;
-    return _sheetSurface(
-      context,
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return PactaModalSheet(
+      title: '下载源',
+      subtitle: '网络访问 GitHub 不畅时，可以换一个下载源。',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('下载源', style: theme.textTheme.titleLarge),
-          const SizedBox(height: PactaSpacing.xs),
-          Text(
-            '网络访问 GitHub 不畅时，可以换一个下载源。',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: PactaSpacing.md),
           RadioGroup<String>(
             groupValue: selected?.storageKey,
             onChanged: (value) {
@@ -442,7 +369,8 @@ class _MirrorSheetState extends State<_MirrorSheet> {
           if (selected?.kind == UpdateMirrorKind.custom) ...[
             TextField(
               controller: _customPrefix,
-              decoration: const InputDecoration(
+              decoration: pactaCardInputDecoration(
+                context,
                 labelText: '镜像前缀',
                 hintText: 'https://example.com/',
               ),

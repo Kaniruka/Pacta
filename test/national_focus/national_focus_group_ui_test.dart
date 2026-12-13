@@ -893,8 +893,9 @@ void main() {
         findsOneWidget,
       );
       final gutter = PactaSpacing.gutterFor(360);
-      final statusPill = tester.getRect(
+      expect(
         find.byKey(const ValueKey('national-focus-status-pill')),
+        findsNothing,
       );
       final group = tester.getRect(
         find.byKey(
@@ -904,14 +905,15 @@ void main() {
         ),
       );
       expect(group.left - gutter, greaterThanOrEqualTo(-1));
-      expect(statusPill.left, greaterThanOrEqualTo(gutter - 1));
     });
   });
 
   group('国策组 UI 打磨回归', () {
     for (final size in const [Size(360, 780), Size(390, 844), Size(411, 891)]) {
       for (final brightness in Brightness.values) {
-        treeTest('右侧工具坞在 $size $brightness 下纵向收纳全部入口，状态胶囊贴左缘', (tester) async {
+        treeTest('右侧工具坞在 $size $brightness 下纵向收纳全部入口，不再展示每日结算胶囊', (
+          tester,
+        ) async {
           await placedCard('占位卡片');
           await pumpTree(
             tester,
@@ -921,18 +923,15 @@ void main() {
           );
 
           final gutter = PactaSpacing.gutterFor(size.width);
-          final statusFinder = find.byKey(
-            const ValueKey('national-focus-status-pill'),
+          expect(
+            find.byKey(const ValueKey('national-focus-status-pill')),
+            findsNothing,
           );
-          final summaryFinder = find.byKey(
-            const ValueKey('national-focus-checkpoint-summary'),
+          expect(
+            find.byKey(const ValueKey('national-focus-checkpoint-summary')),
+            findsNothing,
+            reason: '每日结算时间属于潜规则，不在画布顶栏常驻展示',
           );
-          expect(statusFinder, findsOneWidget);
-          expect(summaryFinder, findsOneWidget, reason: '每日结算信息收进悬浮状态胶囊');
-          final statusRect = tester.getRect(statusFinder);
-          expect(statusRect.left, closeTo(gutter, 0.01));
-          expect(statusRect.right, lessThan(size.width - gutter));
-          expect(tester.widget<Text>(summaryFinder).data, '每日结算：04:00');
 
           final dockFinder = find.byKey(
             const ValueKey('national-focus-tool-dock'),
@@ -977,7 +976,7 @@ void main() {
       }
     }
 
-    treeTest('跨时区对照文案完整保留在状态胶囊内，单行省略且不溢出', (tester) async {
+    treeTest('跨时区时也不在画布顶部展示每日结算状态胶囊', (tester) async {
       await placedCard('占位卡片');
       await pumpTree(
         tester,
@@ -986,21 +985,14 @@ void main() {
         deviceOffsetOverride: Duration.zero,
       );
 
-      final summaryFinder = find.byKey(
-        const ValueKey('national-focus-checkpoint-summary'),
-      );
-      final summary = tester.widget<Text>(summaryFinder);
       expect(
-        summary.data,
-        '每日结算：账号时区 04:00（当前设备时间 前日 20:00）',
-        reason: '完整对照文案交给胶囊内省略，不再另起一行占画布',
+        find.byKey(const ValueKey('national-focus-checkpoint-summary')),
+        findsNothing,
       );
-      expect(summary.maxLines, 1);
-      expect(summary.overflow, TextOverflow.ellipsis);
-      final statusRect = tester.getRect(
+      expect(
         find.byKey(const ValueKey('national-focus-status-pill')),
+        findsNothing,
       );
-      expect(statusRect.right, lessThanOrEqualTo(411.0));
       expect(tester.takeException(), isNull);
     });
 

@@ -91,7 +91,7 @@ class AboutPactaPage extends StatelessWidget {
         title: Text(title),
         content: const Text('这份文档还在准备中，发布后会在这里直接查看。'),
         actions: [
-          TextButton(
+          FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
             child: const Text('知道了'),
           ),

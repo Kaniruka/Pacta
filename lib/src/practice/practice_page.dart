@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
+import '../ui/pacta_page_header.dart';
 import '../ui/practice_canvas_chrome.dart';
 
 class PracticePage extends StatefulWidget {
@@ -49,7 +50,7 @@ class _PracticePageState extends State<PracticePage> {
             children: [widget.nationalFocus, widget.focusChain],
           ),
           Positioned(
-            top: media.padding.top + PactaSpacing.sm,
+            top: media.padding.top + PactaSpacing.lg,
             left: gutter,
             child: ValueListenableBuilder<bool>(
               valueListenable: _immersive,
@@ -62,9 +63,15 @@ class _PracticePageState extends State<PracticePage> {
                   child: child,
                 ),
               ),
-              child: PracticeSwitcher(
-                selected: widget.selected,
-                onSelected: widget.onSelected,
+              child: SizedBox(
+                height: PactaPageHeader.resolveRowHeight(context),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: PracticeSwitcher(
+                    selected: widget.selected,
+                    onSelected: widget.onSelected,
+                  ),
+                ),
               ),
             ),
           ),

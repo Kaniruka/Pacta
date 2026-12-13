@@ -167,6 +167,8 @@ extension _PlanPageBuild on _PlanPageState {
                                                 ),
                                           ),
                                           children: [
+                                            if (widget.startupAlerts != null)
+                                              widget.startupAlerts!,
                                             _buildCalendar(
                                               context,
                                               taskRepository,
