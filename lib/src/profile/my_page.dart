@@ -72,6 +72,11 @@ class MyPage extends ConsumerWidget {
           // 强制更新锁定期冻结手动云端上传与下载。
           canSync: () =>
               ref.read(updateControllerProvider)?.allowsCloudSync ?? true,
+          // 每次同步前重新读取云端兼容性策略，避免离线期间缓存的放行判定
+          // 让一次已经该被拦下的同步继续执行。
+          refreshPolicy: () async =>
+              ref.read(updateControllerProvider)?.refreshCloudPolicy() ??
+              Future<void>.value(),
           // 摘要里的相对时间按账号显示时区呈现，与常驻同步卡片一致。
           accountTimeZoneIdLoader: () async =>
               (await ref.read(profileRepositoryProvider).getProfile())
@@ -103,6 +108,14 @@ class MyPage extends ConsumerWidget {
                     cloudSyncFocusRepository: ref.read(focusRepositoryProvider),
                     cloudSyncOnDownloaded: () =>
                         invalidateAfterCloudDownload(ref),
+                    cloudSyncCanSync: () =>
+                        ref.read(updateControllerProvider)?.allowsCloudSync ??
+                        true,
+                    cloudSyncRefreshPolicy: () async =>
+                        ref
+                            .read(updateControllerProvider)
+                            ?.refreshCloudPolicy() ??
+                        Future<void>.value(),
                     personalMemoryRepository: ref.read(
                       personalMemoryRepositoryProvider,
                     ),
@@ -264,6 +277,7 @@ class _CloudSyncTile extends StatefulWidget {
     required this.focusRepository,
     required this.now,
     required this.canSync,
+    required this.refreshPolicy,
     required this.accountTimeZoneIdLoader,
     required this.onDownloaded,
   });
@@ -276,6 +290,9 @@ class _CloudSyncTile extends StatefulWidget {
 
   /// 强制更新锁定期返回 false，同步入口直接给出一句提示。
   final bool Function() canSync;
+
+  /// 同步前重新读取云端兼容性策略。
+  final Future<void> Function() refreshPolicy;
 
   /// 账号显示时区；摘要相对时间按它呈现，未配置时回落设备时区。
   final Future<String?> Function() accountTimeZoneIdLoader;
@@ -303,6 +320,7 @@ class _CloudSyncTileState extends State<_CloudSyncTile> {
       onDownloaded: widget.onDownloaded,
       now: widget.now,
       canSync: widget.canSync,
+      refreshPolicyBeforeSync: widget.refreshPolicy,
       accountTimeZoneIdLoader: widget.accountTimeZoneIdLoader,
       // 发现云端新版本时自动弹出覆盖确认：这枚入口随外壳常驻（我的页在
       // IndexedStack 里始终挂载），与原先常驻同步卡片的提示行为一致。
@@ -327,6 +345,13 @@ class _CloudSyncTileState extends State<_CloudSyncTile> {
       _flow = _createFlow();
       previous.removeListener(_flowChanged);
       previous.dispose();
+    } else {
+      // 回调每次重建都是新闭包：就地更新，避免把进行中的传输拆掉。
+      _flow.updateDependencies(
+        onDownloaded: widget.onDownloaded,
+        accountTimeZoneIdLoader: widget.accountTimeZoneIdLoader,
+        refreshPolicyBeforeSync: widget.refreshPolicy,
+      );
     }
   }
 

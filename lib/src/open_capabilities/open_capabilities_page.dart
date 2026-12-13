@@ -44,6 +44,8 @@ class NationalFocusAiAnalysisEntry extends StatelessWidget {
     this.cloudSyncAutoUpload,
     this.cloudSyncFocusRepository,
     this.cloudSyncOnDownloaded,
+    this.cloudSyncCanSync,
+    this.cloudSyncRefreshPolicy,
     this.accountTimeZoneIdLoader,
     this.personalMemoryRepository,
   });
@@ -55,6 +57,8 @@ class NationalFocusAiAnalysisEntry extends StatelessWidget {
   final CloudAutoUploadCoordinator? cloudSyncAutoUpload;
   final FocusRepository? cloudSyncFocusRepository;
   final Future<void> Function()? cloudSyncOnDownloaded;
+  final bool Function()? cloudSyncCanSync;
+  final Future<void> Function()? cloudSyncRefreshPolicy;
   final Future<String?> Function()? accountTimeZoneIdLoader;
   final PersonalMemoryRepository? personalMemoryRepository;
 
@@ -76,6 +80,8 @@ class NationalFocusAiAnalysisEntry extends StatelessWidget {
               cloudSyncAutoUpload: cloudSyncAutoUpload,
               cloudSyncFocusRepository: cloudSyncFocusRepository,
               cloudSyncOnDownloaded: cloudSyncOnDownloaded,
+              cloudSyncCanSync: cloudSyncCanSync,
+              cloudSyncRefreshPolicy: cloudSyncRefreshPolicy,
               accountTimeZoneIdLoader: accountTimeZoneIdLoader,
               personalMemoryRepository: personalMemoryRepository,
             ),
@@ -96,6 +102,8 @@ class NationalFocusAiAnalysisPage extends StatefulWidget {
     this.cloudSyncAutoUpload,
     this.cloudSyncFocusRepository,
     this.cloudSyncOnDownloaded,
+    this.cloudSyncCanSync,
+    this.cloudSyncRefreshPolicy,
     this.accountTimeZoneIdLoader,
     this.personalMemoryRepository,
   });
@@ -110,6 +118,12 @@ class NationalFocusAiAnalysisPage extends StatefulWidget {
   final FocusRepository? cloudSyncFocusRepository;
   final Future<void> Function()? cloudSyncOnDownloaded;
 
+  /// 强制更新门禁：锁定期冻结这个入口的手动同步。
+  final bool Function()? cloudSyncCanSync;
+
+  /// 同步前重新读取云端兼容性策略。
+  final Future<void> Function()? cloudSyncRefreshPolicy;
+
   final Future<String?> Function()? accountTimeZoneIdLoader;
   final PersonalMemoryRepository? personalMemoryRepository;
 
@@ -120,6 +134,8 @@ class NationalFocusAiAnalysisPage extends StatefulWidget {
 
 class _NationalFocusAiAnalysisPageState
     extends State<NationalFocusAiAnalysisPage> {
+  static bool _alwaysAllowSync() => true;
+
   final GlobalKey<TooltipState> _infoTooltipKey = GlobalKey<TooltipState>();
   List<NationalFocusAiGrant> _grants = const [];
   List<NationalFocusAiAuditLog> _auditLogs = const [];
@@ -160,6 +176,8 @@ class _NationalFocusAiAnalysisPageState
       autoUpload: widget.cloudSyncAutoUpload,
       focusRepository: widget.cloudSyncFocusRepository,
       onDownloaded: widget.cloudSyncOnDownloaded ?? () async {},
+      canSync: widget.cloudSyncCanSync ?? _alwaysAllowSync,
+      refreshPolicyBeforeSync: widget.cloudSyncRefreshPolicy,
       accountTimeZoneIdLoader: widget.accountTimeZoneIdLoader,
     );
     flow.addListener(_syncFlowChanged);

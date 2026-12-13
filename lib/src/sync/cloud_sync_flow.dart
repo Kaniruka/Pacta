@@ -31,6 +31,7 @@ class CloudSyncFlow extends ChangeNotifier {
     DateTime Function()? now,
     this.automaticPrompts = false,
     this.canSync = _alwaysCanSync,
+    this.refreshPolicyBeforeSync,
   }) : _now = now ?? DateTime.now,
        _onDownloaded = onDownloaded,
        controller = CloudSyncController(
@@ -54,6 +55,9 @@ class CloudSyncFlow extends ChangeNotifier {
 
   /// 同步前检查：强制更新锁定期返回 false，云端上传与下载一并冻结。
   final bool Function() canSync;
+
+  /// 同步前重新读取云端兼容性策略；为空时沿用调用方已有的缓存判定。
+  Future<void> Function()? refreshPolicyBeforeSync;
 
   bool _busy = false;
   bool _disposed = false;
@@ -107,8 +111,10 @@ class CloudSyncFlow extends ChangeNotifier {
   void updateDependencies({
     required Future<void> Function() onDownloaded,
     Future<String?> Function()? accountTimeZoneIdLoader,
+    Future<void> Function()? refreshPolicyBeforeSync,
   }) {
     _onDownloaded = onDownloaded;
+    this.refreshPolicyBeforeSync = refreshPolicyBeforeSync;
     controller.updateDependencies(
       versionCheck: controller.versionCheck,
       autoUpload: controller.autoUpload,
@@ -143,11 +149,24 @@ class CloudSyncFlow extends ChangeNotifier {
     }
   }
 
+  /// 每次同步前刷新一次云端策略，再读取门禁；刷新失败沿用已有判定。
+  Future<bool> _syncAllowed() async {
+    final refresh = refreshPolicyBeforeSync;
+    if (refresh != null) {
+      try {
+        await refresh();
+      } catch (_) {
+        // 云端暂时不可达时，不让旧策略挡住本机已有的同步决定。
+      }
+    }
+    return canSync();
+  }
+
   /// 用户点击同步入口：后台传输 → 打开进度；检查失败 → 重试；否则开面板。
   Future<void> open(BuildContext context) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger != null) attachMessenger(messenger);
-    if (!canSync()) {
+    if (!await _syncAllowed()) {
       _announce('需要更新 Pacta 后才能继续同步。');
       return;
     }
@@ -210,7 +229,7 @@ class CloudSyncFlow extends ChangeNotifier {
   }
 
   Future<void> _maybeAutomatic() async {
-    if (_busy || backgroundRunning || !canSync()) return;
+    if (_busy || backgroundRunning || !await _syncAllowed()) return;
     final offer = await controller.evaluateAutomatic();
     if (_disposed || offer == null) return;
     if (offer.deferred) {

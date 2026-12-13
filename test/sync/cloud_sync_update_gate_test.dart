@@ -51,4 +51,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('需要更新 Pacta 后才能继续同步。'), findsNothing);
   });
+
+  testWidgets('同步前先重新读取云端策略，再按新判定拦截', (tester) async {
+    var refreshed = false;
+    var allowed = true;
+    final flow = CloudSyncFlow(
+      repository: null,
+      onDownloaded: () async {},
+      canSync: () => allowed,
+      refreshPolicyBeforeSync: () async {
+        refreshed = true;
+        allowed = false;
+      },
+    );
+    addTearDown(flow.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => flow.open(context),
+              child: const Text('同步'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('同步'));
+    await tester.pumpAndSettle();
+    expect(refreshed, isTrue);
+    expect(find.text('需要更新 Pacta 后才能继续同步。'), findsOneWidget);
+  });
 }

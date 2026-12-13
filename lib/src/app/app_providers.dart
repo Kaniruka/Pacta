@@ -140,10 +140,13 @@ final cloudAutoUploadCoordinatorProvider =
         now: ref.watch(cloudCheckClockProvider),
         debounceDuration: ref.watch(cloudAutoUploadDebounceProvider),
         // 强制更新期间冻结自动上传：与访问判定同一条路径，后台去抖重试也
-        // 不会在锁定期偷偷把数据传上云端。
-        canAccess: () async =>
-            await gate.canAccess() &&
-            (ref.read(updateControllerProvider)?.allowsCloudSync ?? true),
+        // 不会在锁定期偷偷把数据传上云端。上传前先重读一次云端策略，
+        // 避免离线期间缓存的放行判定让本应冻结的自动上传继续执行。
+        canAccess: () async {
+          await ref.read(updateControllerProvider)?.refreshCloudPolicy();
+          return await gate.canAccess() &&
+              (ref.read(updateControllerProvider)?.allowsCloudSync ?? true);
+        },
         isAccessible: gate.isAccessible,
       );
       final signals = ref.watch(cloudAutoUploadSignalProvider);
