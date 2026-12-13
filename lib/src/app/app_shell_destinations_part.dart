@@ -91,7 +91,10 @@ extension _AppShellPages on _AppShellState {
           focusChain: const FocusChainPage(),
         ),
       ),
-      withAlerts(show: dataAlerts, child: const DataPage()),
+      withAlerts(
+        show: dataAlerts,
+        child: DataPage(isActive: _destination == PactaDestination.data),
+      ),
       MyPage(
         startupDestination: _startupDestination,
         onStartupDestinationChanged: _applyStartupDestination,

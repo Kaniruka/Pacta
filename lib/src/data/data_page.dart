@@ -44,7 +44,9 @@ class _CachedStream<T> {
 /// 右侧/下方是所选日回溯与 7/30 天专注时长趋势。页面不写任何业务数据：
 /// 月份切换、点选日期与下钻都只改变本地展示状态或打开只读页面。
 class DataPage extends ConsumerStatefulWidget {
-  const DataPage({super.key});
+  const DataPage({super.key, this.isActive = true});
+
+  final bool isActive;
 
   @override
   ConsumerState<DataPage> createState() => _DataPageState();
@@ -66,6 +68,14 @@ class _DataPageState extends ConsumerState<DataPage> {
   bool _sessionsLoading = true;
   bool _sessionsFailed = false;
   AppointmentChainRecord? _appointmentRecord;
+
+  @override
+  void didUpdateWidget(covariant DataPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.isActive && widget.isActive && _sessionsRepo != null) {
+      unawaited(_loadAppointmentRecord(_sessionsRepo!, _sessionsGeneration));
+    }
+  }
 
   @override
   void dispose() {
@@ -148,7 +158,9 @@ class _DataPageState extends ConsumerState<DataPage> {
           _sessionsLoading = false;
           _sessionsFailed = false;
         });
-        unawaited(_loadAppointmentRecord(repository, generation));
+        if (widget.isActive) {
+          unawaited(_loadAppointmentRecord(repository, generation));
+        }
       },
       onError: (Object _) {
         if (!mounted ||
@@ -162,7 +174,6 @@ class _DataPageState extends ConsumerState<DataPage> {
         });
       },
     );
-    unawaited(_loadAppointmentRecord(repository, generation));
   }
 
   Future<void> _loadAppointmentRecord(
