@@ -9,6 +9,7 @@ import '../data/data_page.dart';
 import '../focus/focus_chain_page.dart';
 import '../focus/focus_flow_helpers.dart';
 import '../focus/focus_models.dart';
+import '../focus/focus_repository.dart';
 import '../focus/focus_session_pages.dart';
 import '../national_focus/national_focus_checkpoint_scheduler.dart';
 import '../national_focus/national_focus_models.dart';
@@ -79,6 +80,7 @@ class _AppShellState extends ConsumerState<AppShell>
   String? _reminderTimeZoneId;
   late StreamSubscription<List<NationalFocusCard>>
   _nationalFocusReminderSubscription;
+  StreamSubscription<List<FocusSession>>? _focusStatusSubscription;
   late final NationalFocusCheckpointScheduler _nationalFocusCheckpointScheduler;
 
   /// 自更新编排器；未注入时整条更新流程静默跳过。
@@ -140,6 +142,7 @@ class _AppShellState extends ConsumerState<AppShell>
             // Notification reconciliation never changes National Focus state.
           },
         );
+    _listenFocusStatus(ref.read(focusRepositoryProvider));
     unawaited(_resolveStartupDestination());
     _updateController = ref.read(updateControllerProvider)
       ?..addListener(_onUpdateChanged);
@@ -289,6 +292,20 @@ class _AppShellState extends ConsumerState<AppShell>
     }
   }
 
+  /// 专注/预约状态流：会话在应用内结算的同一拍对账强制更新门。
+  ///
+  /// 冷启、回前台与联网恢复都会重新读一次状态；这里补齐运行中结算的路径，
+  /// 否则 deferred 要等到下一次恢复才升级为 locked。
+  void _listenFocusStatus(FocusRepository repository) {
+    unawaited(_focusStatusSubscription?.cancel());
+    _focusStatusSubscription = repository.watchSessions().listen(
+      (_) => unawaited(_syncFocusStatus()),
+      onError: (Object _) {
+        // 状态流失败时保留现有门禁判定；下一次恢复会重新对账。
+      },
+    );
+  }
+
   Future<void> _syncFocusStatus() async {
     try {
       final focusRepository = ref.read(focusRepositoryProvider);
@@ -381,6 +398,7 @@ class _AppShellState extends ConsumerState<AppShell>
     _scheduleOpenSubscription.cancel();
     unawaited(_profileReminderSubscription?.cancel());
     _nationalFocusReminderSubscription.cancel();
+    unawaited(_focusStatusSubscription?.cancel());
     _nationalFocusCheckpointScheduler.dispose();
     unawaited(_scheduleReminderSync.detach());
     // 正常退出只停止本进程监听，未来 OS 提醒继续排队；登出/切号走 releaseUser。
@@ -398,6 +416,7 @@ class _AppShellState extends ConsumerState<AppShell>
       );
     });
     ref.listen(focusRepositoryProvider, (previous, next) {
+      _listenFocusStatus(next);
       unawaited(_syncFocusStatus());
     });
     ref.watch(scheduleRepositoryProvider);

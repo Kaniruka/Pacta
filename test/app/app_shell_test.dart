@@ -11,6 +11,7 @@ import 'package:pacta/src/app/pacta_locales.dart';
 import 'package:pacta/src/auth/auth_repository.dart';
 import 'package:pacta/src/auth/user_lifecycle.dart';
 import 'package:pacta/src/auth/user_lifecycle_models.dart';
+import 'package:pacta/src/focus/focus_models.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
@@ -22,7 +23,11 @@ import 'package:pacta/src/schedules/schedule_repository.dart';
 import 'package:pacta/src/sync/cloud_auto_upload_queue.dart';
 import 'package:pacta/src/sync/cloud_auto_upload_signal.dart';
 import 'package:pacta/src/tasks/task_database.dart' show PactaDatabase;
+import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
+import 'package:pacta/src/update/compatibility_policy.dart';
+import 'package:pacta/src/update/forced_update_gate.dart';
+import 'package:pacta/src/update/update_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/disabled_notifications.dart';
@@ -114,9 +119,14 @@ void main() {
         );
   });
 
-  Widget buildShell({CloudAutoUploadQueueStore? queueStore}) {
+  Widget buildShell({
+    CloudAutoUploadQueueStore? queueStore,
+    UpdateController? updateController,
+  }) {
     return ProviderScope(
       overrides: [
+        if (updateController != null)
+          updateControllerProvider.overrideWithValue(updateController),
         authRepositoryProvider.overrideWithValue(authRepository),
         focusNotificationServiceProvider.overrideWithValue(notificationService),
         displayClockProvider.overrideWithValue(() => clock),
@@ -659,6 +669,70 @@ void main() {
     );
     expect(treeAfter.key, const ValueKey<String?>('shell-user-b'));
     expect(treeAfter.userId, 'shell-user-b');
+
+    await unmountShell(tester);
+  });
+
+  testWidgets('专注在应用内结算后，等待中的强制更新立即锁定', (tester) async {
+    useView(tester, const Size(390, 844));
+    final update = UpdateController(
+      currentVersion: '0.6.1+8',
+      platformKey: 'android-arm64',
+      localSnapshotSchemaVersion: 7,
+    );
+    addTearDown(update.dispose);
+
+    await tester.pumpWidget(buildShell(updateController: update));
+    await pumpShell(tester);
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(AppShell)),
+    );
+    final focusRepository = container.read(focusRepositoryProvider);
+    final taskRepository = container.read(taskRepositoryProvider);
+    final sessionId = await tester.runAsync(() async {
+      final goal = await taskRepository.createGoal(
+        const GoalDraft(
+          title: '目标',
+          classification: TaskClassification.regular,
+        ),
+      );
+      final task = await taskRepository.createTask(
+        goal.id,
+        const TaskDraft(
+          title: '任务',
+          classification: TaskClassification.regular,
+        ),
+      );
+      final session = await focusRepository.startSession(
+        taskId: task.id,
+        mode: FocusChainMode.regular,
+        duration: const Duration(minutes: 10),
+      );
+      return session.id;
+    });
+    await pumpShell(tester);
+
+    // 专注进行中收到强制信号：先只冻结同步，界面不被覆盖。
+    update.applyCloudPolicy(
+      const CompatibilityPolicy(
+        source: CompatibilitySource.cloud,
+        minSnapshotSchemaVersion: 8,
+      ),
+    );
+    await pumpShell(tester);
+    expect(update.gate.phase, ForcedUpdatePhase.deferred);
+
+    // 会话在应用内结算：状态流立刻把门从等待升级为锁定。
+    await tester.runAsync(
+      () => focusRepository.markSessionFailed(
+        sessionId: sessionId!,
+        failureReason: '分心',
+      ),
+    );
+    await pumpShell(tester);
+    expect(update.isForcedLocked, isTrue);
+    expect(update.gate.trigger, ForcedUpdateTrigger.focusSettled);
 
     await unmountShell(tester);
   });
