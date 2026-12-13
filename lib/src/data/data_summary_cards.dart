@@ -229,14 +229,17 @@ class _KpiCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: PactaSpacing.xxs),
-          Text(
-            value,
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.headlineSmall?.copyWith(
-              color: valueColor,
-              fontWeight: PactaFonts.semibold,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              maxLines: 1,
+              softWrap: false,
+              style: theme.textTheme.headlineSmall?.copyWith(
+                color: valueColor,
+                fontWeight: PactaFonts.semibold,
+              ),
             ),
           ),
           const SizedBox(height: PactaSpacing.xxs),
