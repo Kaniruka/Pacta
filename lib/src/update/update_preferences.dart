@@ -106,7 +106,7 @@ class UpdateManifestCache {
 
   static const _manifestKey = 'pacta.update.manifest_cache';
 
-  Future<void> write(ReleaseManifest manifest, {required String raw}) async {
+  Future<void> write({required String raw}) async {
     final preferences = await SharedPreferences.getInstance();
     await preferences.setString(_manifestKey, raw);
   }

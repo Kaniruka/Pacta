@@ -215,8 +215,19 @@ class UpdateController extends ChangeNotifier {
     if (manifest == null) return;
     _manifest = manifest;
     _cachedChangelog = manifest.changelog ?? _cachedChangelog;
-    await const UpdateManifestCache().write(manifest, raw: text);
+    await const UpdateManifestCache().write(raw: text);
     _manifestPolicy = CompatibilityPolicy.fromManifest(manifest);
+    _recomputeCompatibility();
+  }
+
+  /// 冷启动先恢复上次收到的清单：离线重启仍保留已经生效的强制门，
+  /// 而不是等到下一次成功联网才重新发现。
+  Future<void> _loadCachedManifest() async {
+    final cached = await const UpdateManifestCache().read();
+    if (_disposed || cached == null) return;
+    _manifest = cached;
+    _cachedChangelog ??= cached.changelog;
+    _manifestPolicy = CompatibilityPolicy.fromManifest(cached);
     _recomputeCompatibility();
   }
 
@@ -261,6 +272,7 @@ class UpdateController extends ChangeNotifier {
   Future<void> onColdStart() async {
     if (_coldStartEvaluated) return;
     _coldStartEvaluated = true;
+    await _loadCachedManifest();
     await evaluateWhatsNew();
     unawaited(refreshCloudPolicy());
     unawaited(check());
@@ -394,6 +406,9 @@ class UpdateController extends ChangeNotifier {
       return;
     }
     _manifest = manifest;
+    if (text != null) {
+      await const UpdateManifestCache().write(raw: text);
+    }
     final asset = manifest.assetFor(platformKey);
     if (asset == null) {
       _failDownload('这一版没有适合本设备的安装包，请前往 Release 页面查看。');

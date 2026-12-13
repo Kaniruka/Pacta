@@ -350,6 +350,41 @@ void main() {
       expect(controller.compatibility.reasonText, '请更新后继续同步。');
     });
 
+    test('离线冷启恢复上次清单的强制门与离线更新说明', () async {
+      const manifestUrl =
+          'https://github.com/Kaniruka/Pacta/releases/download/v0.7.0/manifest.json';
+      final manifest = jsonEncode(<String, Object?>{
+        'version': '0.7.0',
+        'min_required_version': '0.7.0',
+        'snapshot_schema_version': 7,
+        'update_reason': '请更新后继续同步。',
+        'changelog': '离线也能看到的更新说明。',
+      });
+      final online = build(
+        http: _FakeHttp(
+          (url, _) async => url.path.endsWith('manifest.json')
+              ? UpdateHttpResponse(statusCode: 200, body: manifest)
+              : UpdateHttpResponse(
+                  statusCode: 200,
+                  body: jsonEncode(<Object?>[
+                    _release('v0.7.0', manifestUrl: manifestUrl),
+                  ]),
+                ),
+        ),
+      );
+      await online.check();
+      await settle();
+      expect(online.isForcedLocked, isTrue);
+
+      // 同一设备离线重启：不联网、拿不到云端策略，也要保留已收到的强制门。
+      final offline = build();
+      await offline.onColdStart();
+      expect(offline.isForcedLocked, isTrue);
+      expect(offline.compatibility.source, CompatibilitySource.manifest);
+      expect(offline.compatibility.reasonText, '请更新后继续同步。');
+      expect(offline.changelogText, '离线也能看到的更新说明。');
+    });
+
     test('专注进行中只冻结同步，结算后锁定', () async {
       final controller = build();
       controller.setFocusActive(true);
