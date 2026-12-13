@@ -170,6 +170,38 @@ void main() {
     expect(relaunch.whatsNewVisible, isFalse);
   });
 
+  testWidgets('本次更新内容被遮罩关闭后仍只出现一次', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'pacta.update.last_seen_version': '0.6.1+8',
+    });
+    final controller = _controller(version: '0.7.0+9');
+    await tester.runAsync(() => controller.evaluateWhatsNew());
+    expect(controller.whatsNewVisible, isTrue);
+
+    await _pumpHost(
+      tester,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () => showWhatsNewSheet(context, controller),
+          child: const Text('打开'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开'));
+    await tester.pumpAndSettle();
+    expect(find.text('本次更新内容'), findsOneWidget);
+
+    // 不点「知道了」，直接点遮罩关闭（与滑动关闭走同一段路由结束逻辑）。
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.text('本次更新内容'), findsNothing);
+    expect(controller.whatsNewVisible, isFalse);
+
+    final relaunch = _controller(version: '0.7.0+9');
+    await tester.runAsync(() => relaunch.evaluateWhatsNew());
+    expect(relaunch.whatsNewVisible, isFalse);
+  });
+
   testWidgets('强制更新锁屏没有稍后/忽略，只保留升级动作', (tester) async {
     final controller = _controller();
     await tester.runAsync(() => controller.check());

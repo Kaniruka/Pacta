@@ -21,16 +21,20 @@ Future<void> showUpdatePromptSheet(
 }
 
 /// 升级后首次冷启的「本次更新内容」，每个版本只出现一次。
+///
+/// 关闭方式不改变「已经看过」：点按钮、滑动下滑或点遮罩关闭都会把当前
+/// 版本记为已阅，下一次冷启不再重复弹出。
 Future<void> showWhatsNewSheet(
   BuildContext context,
   UpdateController controller,
-) {
-  return showModalBottomSheet<void>(
+) async {
+  await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     builder: (_) => _WhatsNewSheet(controller: controller),
   );
+  await controller.dismissWhatsNew();
 }
 
 /// 「关于 Pacta」里的常驻更新日志。
