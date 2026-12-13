@@ -482,8 +482,9 @@ begin
     current_setting('t08.busy_hash'),
     (snapshot.revision)::bigint,
     lighting,
-    snapshot.payload -> 'tables' -> 'local_schedule_recurrences'
-      - 1, -- keep only the lighting rule; the non-lighting rule is preserved
+    jsonb_build_array(
+      snapshot.payload -> 'tables' -> 'local_schedule_recurrences' -> 0
+    ), -- keep only the lighting rule; the non-lighting rule is preserved
     'write_national_focus_lighting_schedules',
     '调整点亮计划');
 
