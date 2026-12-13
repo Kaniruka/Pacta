@@ -12,17 +12,17 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:pacta/main.dart';
+import 'package:pacta/src/app/pacta_floating_nav_bar.dart';
 import 'package:pacta/src/focus/chain_signals_repository.dart';
 import 'package:pacta/src/focus/focus_models.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
-import 'package:pacta/src/national_focus/national_focus_tree_page.dart'
-    show NationalFocusTreePage;
 import 'package:pacta/src/notifications/focus_notification_settings_page.dart'
     show FocusNotificationSettingsPage;
 import 'package:pacta/src/open_capabilities/open_capabilities_access.dart';
 import 'package:pacta/src/personal_memory/personal_memory_repository.dart';
+import 'package:pacta/src/practice/practice_page.dart';
 import 'package:pacta/src/schedules/schedule_models.dart';
 import 'package:pacta/src/schedules/schedule_repository.dart';
 import 'package:pacta/src/schedules/system_calendar/system_calendar_import_page.dart';
@@ -31,7 +31,6 @@ import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
 import 'package:pacta/src/ui/pacta_check_circle.dart';
 import 'package:pacta/src/ui/pacta_page_header.dart';
-import 'package:pacta/src/ui/pacta_popup_menu_button.dart';
 
 import '../test/support/fake_auth_repository.dart';
 
@@ -52,7 +51,7 @@ const _seedTaskTitle = '阅读一章，留下三个要点';
 
 const _pages = String.fromEnvironment(
   'UI_BASELINE_PAGES',
-  defaultValue: 'focus,plan-goals,plan-calendar,my',
+  defaultValue: 'plan-goals,plan-calendar,focus,national,data,my',
 );
 
 const _sizes = <Size>[
@@ -742,9 +741,23 @@ void main() {
     }
 
     Future<void> openDestination(String label) async {
+      if (label == '国策树' || label == '专注链') {
+        await openDestination('践行');
+        final view = label == '国策树' ? PracticeView.tree : PracticeView.focus;
+        await tester.tap(
+          find.byKey(ValueKey('practice-switcher-${view.name}')),
+        );
+        await settle();
+        return;
+      }
+      final floating = find.byType(PactaFloatingNavBar);
       final bar = find.byType(NavigationBar);
       final rail = find.byType(NavigationRail);
-      final host = bar.evaluate().isNotEmpty ? bar : rail;
+      final host = floating.evaluate().isNotEmpty
+          ? floating
+          : bar.evaluate().isNotEmpty
+          ? bar
+          : rail;
       await tester.tap(find.descendant(of: host, matching: find.text(label)));
       await settle();
     }
@@ -863,26 +876,16 @@ void main() {
           key.value.startsWith('national-focus-card-');
     });
 
-    /// 国策视图偏好菜单：整个应用只有国策树页有 PactaPopupMenuButton<bool>，
-    /// 这里仍按页面收敛，避免以后别的页面加同类菜单时取到错误的那个。
-    Finder nationalViewMenu() => find.descendant(
-      of: find.byType(NationalFocusTreePage),
-      matching: find.byType(PactaPopupMenuButton<bool>),
-    );
-
-    Finder nationalViewLabel(String label) =>
-        find.descendant(of: nationalViewMenu(), matching: find.text(label));
-
     Future<void> captureAll(String suffix) async {
       final wanted = _pages.split(',').map((page) => page.trim()).toSet();
       const known = {
         'focus',
         'plan-goals',
         'plan-calendar',
+        'data',
         'my',
         'personal-memory',
         'national',
-        'board',
       };
       final unknown = wanted.difference(known);
       if (unknown.isNotEmpty) {
@@ -1351,205 +1354,38 @@ void main() {
         );
         await shot('national-$suffix');
         if (suffix.endsWith('-s1.0')) {
-          // 默认是简洁视图，详细视图的根徽标、3dp 状态色条与恒两行国策规则
-          // 需要一张独立基线。亮暗两轮都跑；离开前把偏好切回进入时的状态，
-          // s2.0 与下一轮矩阵因此不会继承详细视图。
-          final menu = nationalViewMenu();
-          await reveal(menu);
-          // 弹层有自己的过渡动画：先让菜单完全展开，再点目标项，绝不在动画
-          // 中间点到相邻项。
-          Future<void> selectView(String label) async {
-            // 偏好读写期间菜单是禁用态：先等「正在更新视图…」消失，再展开。
-            await waitUntilGone(find.text('正在更新视图…'));
-            await tester.tap(menu);
-            await settle();
-            await tester.pump(const Duration(milliseconds: 300));
-            await waitFor(find.text(label), reason: '国策视图菜单应展开并给出「$label」项');
-            await tester.tap(find.text(label).last);
-            await settle();
-          }
-
-          final startedDetailed = nationalViewLabel('详细视图')
-              .evaluate()
-              .isNotEmpty;
-          if (!startedDetailed) {
-            await selectView('详细视图');
-          }
-          await waitFor(nationalViewLabel('详细视图'), reason: '国策树应切到详细视图');
-          await waitUntilGone(find.text('正在更新视图…'));
-          await waitFor(
-            nationalViewLabel('详细视图'),
-            reason: '国策视图偏好写入完成后详细视图应保持选中',
+          final toggle = find.byKey(
+            const ValueKey('national-focus-view-toggle'),
           );
-          await shot('national-detailed-$suffix');
-          if (!startedDetailed) {
-            await selectView('简洁视图');
-            await waitFor(
-              nationalViewLabel('简洁视图'),
-              reason: '离开前应恢复简洁视图偏好，避免污染后续轮次',
-            );
+          if (toggle.evaluate().isNotEmpty) {
+            await tester.tap(toggle);
+            await settle();
+            await waitUntilGone(find.text('正在更新视图…'));
+            await shot('national-detailed-$suffix');
+            await tester.tap(toggle);
+            await settle();
             await waitUntilGone(find.text('正在更新视图…'));
           }
         }
       }
-      if (wanted.contains('board')) {
-        await openDestination('看板');
+      if (wanted.contains('data')) {
+        await openDestination('数据');
         await waitFor(
           find.byKey(const ValueKey('board-focus-national-card')),
-          reason: '看板融合卡应渲染，截图不得静默跳过',
+          reason: '数据页专注热力月历应渲染，截图不得静默跳过',
         );
-        await shot('board-$suffix');
+        await shot('data-$suffix');
         if (suffix.endsWith('-s1.0')) {
-          // 单栏顶槽的胶囊切换栏只在有置顶目标（或目标读取失败）时出现；
-          // 宽屏两栏把置顶目标交给左栏摘要，顶槽没有胶囊，直接跳过。
-          final statusPill = find.byKey(
-            const ValueKey('board-top-slot-status'),
-          );
-          final pinnedPill = find.byKey(
-            const ValueKey('board-top-slot-pinned'),
-          );
-          final hasTopSlotSwitch =
-              statusPill.evaluate().isNotEmpty &&
-              pinnedPill.evaluate().isNotEmpty;
-          // 顶槽默认页签：今日待确认数为 0 时默认展示置顶目标，否则国策状态。
-          // 截完按同一规则复位，矩阵下一轮的同名截图才不会串态。
-          final defaultTab =
-              find
-                  .byKey(const ValueKey('board-today-national-focus'))
-                  .evaluate()
-                  .isNotEmpty
-              ? 'status'
-              : 'pinned';
-          if (hasTopSlotSwitch) {
-            await reveal(statusPill);
-            await tester.tap(statusPill);
-            await settle();
-            await waitFor(find.text('今日国策状态'), reason: '国策状态页签应展示今日国策状态');
-            // AnimatedSwitcher 退出后 AnimatedSize 还要单独收一轮，多等一帧
-            // 才能截到最终高度，而不是过渡中的中间态。
-            await settle();
-            await shot('board-status-$suffix');
-            await reveal(pinnedPill);
-            await tester.tap(pinnedPill);
-            await settle();
-            await waitFor(
-              find.byKey(ValueKey('board-pinned-goal-${weeklyGoal.id}')),
-              reason: '两条置顶目标都应完整展示',
-            );
-            expect(
-              find.text('置顶目标（2）'),
-              findsOneWidget,
-              reason: '顶槽胶囊使用两条置顶目标的全角计数',
-            );
-            expect(
-              find.text('查看全部 3 个 →'),
-              findsNothing,
-              reason: '两条置顶目标不出现第三条出口',
-            );
-            await settle();
-            await shot('board-pinned-$suffix');
-          }
-          // 11 月 12 日：90 分钟专注 + 历史国策失败记录。点日期格后顶槽切到
-          // 「11月12日国策记录」，历史结论与今日实时状态可在同一张卡上对照。
           final pastDay = find.byKey(const ValueKey('board-focus-day-12'));
           await reveal(pastDay);
           await tester.tap(pastDay);
           await settle();
-          await waitFor(
-            find.text('11月12日国策记录'),
-            reason: '点选 11 月 12 日后顶槽应显示当日国策记录',
-          );
           await waitFor(find.text('3 条失败'), reason: '3 条历史失败记录应加载完成');
-          await reveal(
-            find.byKey(const ValueKey('board-today-national-focus')),
-          );
-          await settle();
-          await shot('board-past-day-$suffix');
-          // 3 条失败：先目检前两条直出与「展开其余 1 条」，再展开收起各一张。
-          await tester.tap(
-            find.byKey(const ValueKey('board-failure-details-toggle')),
-          );
-          await settle();
-          await waitFor(find.text('收起'), reason: '展开后应出现「收起」入口');
-          await shot('board-past-day-expanded-$suffix');
-          await tester.tap(
-            find.byKey(const ValueKey('board-failure-details-toggle')),
-          );
-          await settle();
-          await waitFor(find.text('展开其余 1 条'), reason: '收起后应恢复折叠入口');
-
-          // 11 月 14 日：只有 1 条失败，用于目检单条直出精确徽章。
-          final oneFailureDay = find.byKey(
-            const ValueKey('board-focus-day-14'),
-          );
-          await reveal(oneFailureDay);
-          await tester.tap(oneFailureDay);
-          await settle();
-          await waitFor(
-            find.text('11月14日国策记录'),
-            reason: '点选 11 月 14 日后顶槽应显示当日国策记录',
-          );
-          await waitFor(find.text('1 条失败'), reason: '单条失败应显示精确徽章');
-          await reveal(
-            find.byKey(const ValueKey('board-today-national-focus')),
-          );
-          await settle();
-          await shot('board-past-day-one-failure-$suffix');
-
-          // 历史无失败日与未来日：两种诚实结论各留一张对照。
-          final emptyPastDay = find.byKey(const ValueKey('board-focus-day-9'));
-          await reveal(emptyPastDay);
-          await tester.tap(emptyPastDay);
-          await settle();
-          await waitFor(find.text('当天无失败记录，历史状态未知'), reason: '历史无失败日必须显式显示未知');
-          await reveal(
-            find.byKey(const ValueKey('board-today-national-focus')),
-          );
-          await settle();
-          await shot('board-history-none-$suffix');
-
-          // 图例 + 日期详情：把日期详情顶到视口约三分之一处，热力图例仍
-          // 留在同一张截图里，用于目检两行图例的左右对齐与箭头居中。
-          await Scrollable.ensureVisible(
-            tester.element(find.text('日期详情')),
-            alignment: 0.35,
-            duration: Duration.zero,
-          );
-          await settle();
-          await shot('board-legend-detail-$suffix');
-
-          final futureDay = find.byKey(const ValueKey('board-focus-day-20'));
-          await reveal(futureDay);
-          await tester.tap(futureDay);
-          await settle();
-          await waitFor(find.text('尚未到达结算时间'), reason: '未来日必须显示尚未到达结算时间');
-          await reveal(
-            find.byKey(const ValueKey('board-today-national-focus')),
-          );
-          await settle();
-          await shot('board-future-$suffix');
-
-          // 复位到今天：顶槽标题、日期详情与日格选中态都回到默认。
+          await shot('data-past-day-$suffix');
           final todayCell = find.byKey(const ValueKey('board-focus-day-18'));
           await reveal(todayCell);
           await tester.tap(todayCell);
           await settle();
-          await waitFor(find.text('今日国策状态'), reason: '恢复今天后顶槽应回到今日国策状态');
-          if (hasTopSlotSwitch && defaultTab == 'pinned') {
-            await reveal(pinnedPill);
-            await tester.tap(pinnedPill);
-            await settle();
-            await waitFor(
-              find.byKey(ValueKey('board-pinned-goal-${weeklyGoal.id}')),
-              reason: '复位到默认的置顶目标页签',
-            );
-          }
-          // 日期详情：有效专注与只读安排两块 tonal 容器。
-          await reveal(
-            find.byKey(const ValueKey('board-focus-day-duration-panel')),
-          );
-          await settle();
-          await shot('board-day-detail-$suffix');
           await scrollToTop(
             find.byKey(const ValueKey('board-focus-national-card')),
           );

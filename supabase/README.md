@@ -305,7 +305,7 @@ fallback.
 This is a deployment
 instruction, not evidence that the shared project has been migrated.
 
-Run `supabase/tests/cloud_business_snapshots.sql` in an isolated test
+Run `python scripts/run_supabase_sql.py --file supabase/tests/cloud_business_snapshots.sql` in an isolated test
 project after applying the migration. Client tests do not prove deployed RLS
 or a successful Android/Windows transfer. Migration preparation is distinct
 from applying it to a live project.
@@ -350,7 +350,7 @@ fallback.
 Explicit purge now deletes the request ledger and the history table before the
 snapshot, so account clearing leaves no cloud business copy behind.
 
-Run `supabase/tests/cloud_snapshot_history.sql` in an isolated test project
+Run `python scripts/run_supabase_sql.py --file supabase/tests/cloud_snapshot_history.sql` in an isolated test project
 after applying this migration. It needs two active registered users and skips
 nothing: identity selection, seeding and result assertions run in the trusted
 session, while the authenticated role is used only for the RLS and
@@ -489,6 +489,8 @@ snapshots like display name, avatar, and time zone):
 
 All current migrations live in `supabase/migrations/`. Beyond the initial
 snapshot and profile migrations documented above, apply them in timestamp order:
+
+- Current schema probe: `supabase/tests/cloud_snapshot_schema_v7.sql` (obsolete v2–v5 schema probes were removed; use `python scripts/run_supabase_sql.py --file <path>` to execute any rollback probe).
 
 | Migration | Scope |
 | --- | --- |

@@ -10,6 +10,54 @@
 -- auth.users or the purge ledger as a client role.
 begin;
 
+create function pg_temp.v7_snapshot(owner_id uuid, note_text text default null)
+returns jsonb
+language sql
+as $$
+  select jsonb_build_object(
+    'schemaVersion', 7,
+    'userId', owner_id::text,
+    'tables', jsonb_build_object(
+      'local_goals', '[]'::jsonb,
+      'local_tasks', '[]'::jsonb,
+      'local_national_focus_groups', '[]'::jsonb,
+      'local_national_focus_cards', '[]'::jsonb,
+      'local_national_focus_strengthening_levels', '[]'::jsonb,
+      'local_national_focus_maintenance', '[]'::jsonb,
+      'local_national_focus_failures', '[]'::jsonb,
+      'focus_precedent_rules', '[]'::jsonb,
+      'focus_appointments', '[]'::jsonb,
+      'focus_sessions', '[]'::jsonb,
+      'focus_nodes', '[]'::jsonb,
+      'focus_chain_records', '[]'::jsonb,
+      'appointment_chain_records', '[]'::jsonb,
+      'chain_signals', '[]'::jsonb,
+      'focus_sync_sources', '[]'::jsonb,
+      'local_calendar_sources', '[]'::jsonb,
+      'local_calendar_blocks', '[]'::jsonb,
+      'local_schedules', '[]'::jsonb,
+      'local_schedule_recurrences', '[]'::jsonb,
+      'local_national_focus_card_edits', '[]'::jsonb,
+      'local_quick_notes',
+        case
+          when note_text is null then '[]'::jsonb
+          else jsonb_build_array(
+            jsonb_build_object(
+              'user_id', owner_id::text,
+              'id', 'note-marker',
+              'date_key', '2026-11-16',
+              'text', note_text,
+              'tag', null,
+              'created_at', 1763251200,
+              'updated_at', 1763251200
+            )
+          )
+        end,
+      'local_national_focus_lighting_logs', '[]'::jsonb
+    )
+  );
+$$;
+
 do $setup$
 declare
   owner_id uuid;
@@ -74,11 +122,7 @@ begin
   for index in 0..16 loop
     perform public.save_cloud_business_snapshot(
       index,
-      jsonb_build_object(
-        'schemaVersion', '3',
-        'userId', current_setting('history_test.owner_id'),
-        'tables', jsonb_build_object('local_schedules', '[]'::jsonb, 'local_schedule_recurrences', '[]'::jsonb, 'focus_appointments', '[]'::jsonb, 'local_goals', '[]'::jsonb, 'local_national_focus_failures', '[]'::jsonb)
-      ),
+      pg_temp.v7_snapshot(current_setting('history_test.owner_id')::uuid),
       'device-a', 'Pixel 7（Android）', now(), 0
     );
   end loop;
@@ -118,11 +162,7 @@ begin
   begin
     perform public.save_cloud_business_snapshot(
       3,
-      jsonb_build_object(
-        'schemaVersion', '3',
-        'userId', current_setting('history_test.owner_id'),
-        'tables', jsonb_build_object('local_schedules', '[]'::jsonb, 'local_schedule_recurrences', '[]'::jsonb, 'focus_appointments', '[]'::jsonb, 'local_goals', '[]'::jsonb, 'local_national_focus_failures', '[]'::jsonb)
-      ),
+      pg_temp.v7_snapshot(current_setting('history_test.owner_id')::uuid),
       'device-a', 'Pixel 7（Android）', now(), 0
     );
     raise exception 'stale_revision_was_accepted';
@@ -147,21 +187,13 @@ declare
 begin
   saved := public.save_cloud_business_snapshot(
     17,
-    jsonb_build_object(
-      'schemaVersion', '3',
-      'userId', current_setting('history_test.owner_id'),
-      'tables', jsonb_build_object('local_schedules', '[]'::jsonb, 'local_schedule_recurrences', '[]'::jsonb, 'focus_appointments', '[]'::jsonb, 'local_goals', '[]'::jsonb, 'local_national_focus_failures', '[]'::jsonb)
-    ),
+    pg_temp.v7_snapshot(current_setting('history_test.owner_id')::uuid),
     'device-a', 'Pixel 7（Android）', now(), 0,
     null, null, null, 'request-92'
   );
   retried := public.save_cloud_business_snapshot(
     17,
-    jsonb_build_object(
-      'schemaVersion', '3',
-      'userId', current_setting('history_test.owner_id'),
-      'tables', jsonb_build_object('local_schedules', '[]'::jsonb, 'local_schedule_recurrences', '[]'::jsonb, 'focus_appointments', '[]'::jsonb, 'local_goals', '[]'::jsonb, 'local_national_focus_failures', '[]'::jsonb)
-    ),
+    pg_temp.v7_snapshot(current_setting('history_test.owner_id')::uuid),
     'device-a', 'Pixel 7（Android）', now(), 0,
     null, null, null, 'request-92'
   );
@@ -190,11 +222,7 @@ begin
   -- plpgsql 不能对函数返回值直接取字段，先赋给合成类型变量。
   owner_saved := public.save_cloud_business_snapshot(
     18,
-    jsonb_build_object(
-      'schemaVersion', '3',
-      'userId', current_setting('history_test.owner_id'),
-      'tables', jsonb_build_object('local_schedules', '[]'::jsonb, 'local_schedule_recurrences', '[]'::jsonb, 'focus_appointments', '[]'::jsonb, 'local_goals', '[]'::jsonb, 'local_national_focus_failures', '[]'::jsonb)
-    ),
+    pg_temp.v7_snapshot(current_setting('history_test.owner_id')::uuid),
     'device-a', 'Pixel 7（Android）', now(), 0,
     null, null, null, 'request-92-second'
   );
@@ -206,21 +234,13 @@ begin
   -- Another device writes a newer version after this request succeeded.
   perform public.save_cloud_business_snapshot(
     owner_revision,
-    jsonb_build_object(
-      'schemaVersion', '3',
-      'userId', current_setting('history_test.owner_id'),
-      'tables', jsonb_build_object('local_schedules', '[]'::jsonb, 'local_schedule_recurrences', '[]'::jsonb, 'focus_appointments', '[]'::jsonb, 'local_goals', '[]'::jsonb, 'local_national_focus_failures', '[]'::jsonb)
-    ),
+    pg_temp.v7_snapshot(current_setting('history_test.owner_id')::uuid),
     'device-b', 'DESKTOP-ABC（Windows）', now(), 0
   );
 
   retried := public.save_cloud_business_snapshot(
     18,
-    jsonb_build_object(
-      'schemaVersion', '3',
-      'userId', current_setting('history_test.owner_id'),
-      'tables', jsonb_build_object('local_schedules', '[]'::jsonb, 'local_schedule_recurrences', '[]'::jsonb, 'focus_appointments', '[]'::jsonb, 'local_goals', '[]'::jsonb, 'local_national_focus_failures', '[]'::jsonb)
-    ),
+    pg_temp.v7_snapshot(current_setting('history_test.owner_id')::uuid),
     'device-a', 'Pixel 7（Android）', now(), 0,
     null, null, null, 'request-92-second'
   );
@@ -240,10 +260,9 @@ begin
   begin
     perform public.save_cloud_business_snapshot(
       current_setting('history_test.request_two_revision')::bigint,
-      jsonb_build_object(
-        'schemaVersion', '3',
-        'userId', current_setting('history_test.owner_id'),
-        'tables', jsonb_build_object('local_schedules', '[]'::jsonb, 'local_schedule_recurrences', '[]'::jsonb, 'focus_appointments', '[]'::jsonb, 'marker', 'different')
+      pg_temp.v7_snapshot(
+        current_setting('history_test.owner_id')::uuid,
+        'different'
       ),
       'device-a', 'Pixel 7（Android）', now(), 0,
       null, null, null, 'request-92-second'
@@ -275,11 +294,7 @@ begin
   for index in 1..16 loop
     perform public.save_cloud_business_snapshot(
       current,
-      jsonb_build_object(
-        'schemaVersion', '3',
-        'userId', current_setting('history_test.owner_id'),
-        'tables', jsonb_build_object('local_schedules', '[]'::jsonb, 'local_schedule_recurrences', '[]'::jsonb, 'focus_appointments', '[]'::jsonb, 'local_goals', '[]'::jsonb, 'local_national_focus_failures', '[]'::jsonb)
-      ),
+      pg_temp.v7_snapshot(current_setting('history_test.owner_id')::uuid),
       'device-c', 'Filler device', now(), 0
     );
     current := current + 1;
@@ -299,11 +314,7 @@ begin
   begin
     perform public.save_cloud_business_snapshot(
       current,
-      jsonb_build_object(
-        'schemaVersion', '3',
-        'userId', current_setting('history_test.owner_id'),
-        'tables', jsonb_build_object('local_schedules', '[]'::jsonb, 'local_schedule_recurrences', '[]'::jsonb, 'focus_appointments', '[]'::jsonb, 'local_goals', '[]'::jsonb, 'local_national_focus_failures', '[]'::jsonb)
-      ),
+      pg_temp.v7_snapshot(current_setting('history_test.owner_id')::uuid),
       'device-a', 'Pixel 7（Android）', now(), 0,
       null, null, null, 'request-92-second'
     );
@@ -349,11 +360,7 @@ begin
     ) values (
       current_setting('history_test.owner_id')::uuid,
       9999,
-      jsonb_build_object(
-        'schemaVersion', '3',
-        'userId', current_setting('history_test.owner_id'),
-        'tables', jsonb_build_object('local_schedules', '[]'::jsonb, 'local_schedule_recurrences', '[]'::jsonb, 'focus_appointments', '[]'::jsonb, 'local_goals', '[]'::jsonb, 'local_national_focus_failures', '[]'::jsonb)
-      ),
+      pg_temp.v7_snapshot(current_setting('history_test.owner_id')::uuid),
       'direct-write', 'Direct write', now(), 0
     );
     raise exception 'authenticated_direct_history_write_was_accepted';
@@ -418,11 +425,7 @@ begin
   where request.user_id = owner_id
     and request.request_id = 'request-92';
   expected_fingerprint := md5(
-    jsonb_build_object(
-      'schemaVersion', '3',
-      'userId', owner_id,
-      'tables', jsonb_build_object('local_schedules', '[]'::jsonb, 'local_schedule_recurrences', '[]'::jsonb, 'focus_appointments', '[]'::jsonb, 'local_goals', '[]'::jsonb, 'local_national_focus_failures', '[]'::jsonb)
-    )::text
+    pg_temp.v7_snapshot(owner_id)::text
   );
   if fingerprint is distinct from expected_fingerprint then
     raise exception 'upload_request_ledger_fingerprint_mismatch';
@@ -494,11 +497,7 @@ begin
   ) values (
     target_id,
     1,
-    jsonb_build_object(
-      'schemaVersion', '3',
-      'userId', target_id,
-      'tables', jsonb_build_object('local_schedules', '[]'::jsonb, 'local_schedule_recurrences', '[]'::jsonb, 'focus_appointments', '[]'::jsonb, 'local_goals', '[]'::jsonb, 'local_national_focus_failures', '[]'::jsonb)
-    ),
+    pg_temp.v7_snapshot(target_id),
     'seed', 'Seed', now(), 0
   );
   insert into public.cloud_business_snapshot_upload_requests (

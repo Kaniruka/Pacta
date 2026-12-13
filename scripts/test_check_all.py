@@ -49,6 +49,10 @@ class CheckAllDiscoveryTests(unittest.TestCase):
             steps['Node MCP tests'],
         )
         self.assertEqual(
+            steps['supabase migrations'],
+            [sys.executable, 'scripts/check_supabase_migrations.py'],
+        )
+        self.assertEqual(
             steps['static Dart guardrails'],
             ['dart', 'run', 'tool/check_dart_guardrails.dart'],
         )

@@ -43,6 +43,8 @@ jobs:
           python scripts/check_commit_msg.py --range "$range"
       # Local-only AI artifacts must never reach the index; see scripts/check_repository_hygiene.py.
       - run: python scripts/check_repository_hygiene.py
+      # Supabase migration timestamp prefixes must stay unique and well-formed.
+      - run: python scripts/check_supabase_migrations.py
       # Keep all five version-sync locations aligned with pubspec.yaml.
       - run: python scripts/check_version_sync.py
       # Bundled MCP skills must stay synchronized with skills/ sources.

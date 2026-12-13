@@ -103,7 +103,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--device', default='windows')
     parser.add_argument('--mode', default='device', choices=('device', 'matrix'))
-    parser.add_argument('--pages', default='focus,plan-goals,plan-calendar,my')
+    parser.add_argument(
+        '--pages', default='plan-goals,plan-calendar,focus,national,data,my'
+    )
     parser.add_argument('--run-id', default=None)
     parser.add_argument('--flutter', default=None)
     args = parser.parse_args(argv)

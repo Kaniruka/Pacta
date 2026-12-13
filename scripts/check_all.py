@@ -95,6 +95,10 @@ def build_steps(
             [python_executable, 'scripts/check_repository_hygiene.py'],
         ),
         (
+            'supabase migrations',
+            [python_executable, 'scripts/check_supabase_migrations.py'],
+        ),
+        (
             'version sync',
             [python_executable, 'scripts/check_version_sync.py'],
         ),

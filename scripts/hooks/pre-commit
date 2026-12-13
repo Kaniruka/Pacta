@@ -38,6 +38,14 @@ if printf '%s\n' "$staged_paths" | grep -Eq '^(pubspec\.yaml|lib/src/profile/abo
   fi
 fi
 
+# Supabase migration filenames and timestamp prefixes must stay unique.
+if printf '%s\n' "$staged_paths" | grep -Eq '^supabase/migrations/'; then
+  if ! "${PYTHON:-python}" scripts/check_supabase_migrations.py; then
+    printf '%s\n' 'pre-commit: supabase migration timestamp collision or invalid filename.' >&2
+    exit 1
+  fi
+fi
+
 # Formatting is part of review: an unformatted staged Dart file never lands.
 # A NUL-separated listing keeps paths with spaces or newlines intact for xargs.
 staged_dart=$(git diff --cached --name-only --diff-filter=ACM -- '*.dart')

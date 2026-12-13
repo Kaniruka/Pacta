@@ -29,6 +29,7 @@ const String _checkCircleSource = 'lib/src/ui/pacta_check_circle.dart';
 const String _todayLabelSource = 'lib/src/ui/pacta_calendar_day_cell.dart';
 const String _sharedDisclosureSource =
     'lib/src/ui/pacta_disclosure_section.dart';
+const String _modalSheetSource = 'lib/src/ui/pacta_modal_sheet.dart';
 const String _heatLegendFilename = 'pacta_focus_heat_legend.dart';
 const String _centeredScrollWhitelist = 'lib/src/auth/auth_screen.dart';
 const String _iconSizesClass = 'PactaIconSizes';
@@ -196,6 +197,21 @@ List<GuardrailViolation> checkRemovedArtifacts({
       ),
     );
   }
+  final normalizedForApp = path.replaceAll('\\', '/');
+  if (normalizedForApp.startsWith('lib/src/app/')) {
+    for (final token in const <String>['BoardPage', 'board_page.dart']) {
+      for (final offset in _exactTokenOffsets(source, token)) {
+        violations.add(
+          GuardrailViolation(
+            rule: 'removed_board_in_shell',
+            path: path,
+            line: _lineAt(source, offset),
+            detail: '应用外壳禁止重新引入已退场的 $token',
+          ),
+        );
+      }
+    }
+  }
   return violations;
 }
 
@@ -350,7 +366,15 @@ class _SinglePassUiVisitor extends RecursiveAstVisitor<void> {
         '禁止直接调用 Material showTimePicker，请使用 showPactaTimePicker',
       );
     } else if (name == 'showModalBottomSheet') {
-      _checkScrollControlledSheet(node.argumentList, node.offset);
+      if (path != _modalSheetSource) {
+        _add(
+          'bare_show_modal_bottom_sheet',
+          node.offset,
+          '禁止直接调用 Material showModalBottomSheet，请使用 showPactaModalSheet',
+        );
+      } else {
+        _checkScrollControlledSheet(node.argumentList, node.offset);
+      }
     } else {
       _inspectCall(
         name: name,
@@ -425,11 +449,25 @@ class _SinglePassUiVisitor extends RecursiveAstVisitor<void> {
     super.visitNamedArgument(node);
   }
 
+  static const List<String> _forbiddenUserJargon = <String>[
+    'Release 页面',
+    'JSON 数组',
+  ];
+
+  void _checkUserJargon(int offset, String value) {
+    for (final term in _forbiddenUserJargon) {
+      if (value.contains(term)) {
+        _add('forbidden_user_jargon', offset, '可见文案禁止出现技术术语「$term」');
+      }
+    }
+  }
+
   @override
   void visitSimpleStringLiteral(SimpleStringLiteral node) {
     if (node.value.contains('·')) {
       _add('middot_literal', node.offset, '字符串字面量禁止使用中圆点「·」');
     }
+    _checkUserJargon(node.offset, node.value);
     _checkChineseTypography(node);
     super.visitSimpleStringLiteral(node);
   }
@@ -439,6 +477,7 @@ class _SinglePassUiVisitor extends RecursiveAstVisitor<void> {
     if (node.value.contains('·')) {
       _add('middot_literal', node.offset, '字符串插值禁止使用中圆点「·」');
     }
+    _checkUserJargon(node.offset, node.value);
     super.visitInterpolationString(node);
   }
 
@@ -505,11 +544,15 @@ class _SinglePassUiVisitor extends RecursiveAstVisitor<void> {
 
   void _checkTooltipRedundancy(ArgumentList arguments, int offset) {
     String? message;
+    String? messageSource;
     Expression? child;
     for (final argument in arguments.arguments) {
       if (argument is NamedArgument) {
         if (argument.name.lexeme == 'message') {
           message = _stringLiteralValue(argument.argumentExpression);
+          messageSource = _normalizedExpressionSource(
+            argument.argumentExpression,
+          );
         }
         if (argument.name.lexeme == 'child') {
           child = argument.argumentExpression;
@@ -521,13 +564,21 @@ class _SinglePassUiVisitor extends RecursiveAstVisitor<void> {
     if (child == null) return;
     final probe = _TooltipChildProbe();
     child.accept(probe);
-    if (message != null && probe.texts.contains(message)) {
-      _add('tooltip_duplicate', offset, 'Tooltip 文案与子树可见 Text 重复：$message');
+    if ((message != null && probe.texts.contains(message)) ||
+        (messageSource != null && probe.textSources.contains(messageSource))) {
+      _add(
+        'tooltip_duplicate',
+        offset,
+        'Tooltip 文案与子树可见 Text 重复：${message ?? messageSource}',
+      );
     }
     if (probe.hasTooltip) {
       _add('tooltip_nested', offset, 'Tooltip 子树内禁止嵌套另一个 Tooltip');
     }
   }
+
+  static String _normalizedExpressionSource(Expression expression) =>
+      expression.toSource().replaceFirst(RegExp(r'^const\s+'), '').trim();
 
   void _checkScrollControlledSheet(ArgumentList arguments, int offset) {
     var scrollControlled = false;
@@ -632,7 +683,20 @@ class _SingleChildScrollViewProbe extends RecursiveAstVisitor<void> {
 
 class _TooltipChildProbe extends RecursiveAstVisitor<void> {
   final Set<String> texts = <String>{};
+  final Set<String> textSources = <String>{};
   bool hasTooltip = false;
+
+  void _recordText(ArgumentList argumentList) {
+    for (final argument in argumentList.arguments) {
+      if (argument is NamedArgument || argument is! Expression) continue;
+      final literal = _SinglePassUiVisitor._stringLiteralValue(argument);
+      if (literal != null) texts.add(literal);
+      textSources.add(
+        _SinglePassUiVisitor._normalizedExpressionSource(argument),
+      );
+      break;
+    }
+  }
 
   @override
   void visitInstanceCreationExpression(InstanceCreationExpression node) {
@@ -646,12 +710,7 @@ class _TooltipChildProbe extends RecursiveAstVisitor<void> {
       }
     }
     if (name == 'Text') {
-      for (final argument in node.argumentList.arguments) {
-        if (argument is Expression) {
-          final literal = _SinglePassUiVisitor._stringLiteralValue(argument);
-          if (literal != null) texts.add(literal);
-        }
-      }
+      _recordText(node.argumentList);
     }
     super.visitInstanceCreationExpression(node);
   }
@@ -668,12 +727,7 @@ class _TooltipChildProbe extends RecursiveAstVisitor<void> {
       }
     }
     if (name == 'Text') {
-      for (final argument in node.argumentList.arguments) {
-        if (argument is Expression) {
-          final literal = _SinglePassUiVisitor._stringLiteralValue(argument);
-          if (literal != null) texts.add(literal);
-        }
-      }
+      _recordText(node.argumentList);
     }
     super.visitMethodInvocation(node);
   }

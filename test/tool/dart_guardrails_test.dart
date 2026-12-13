@@ -153,15 +153,45 @@ final good = OutlineInputBorder(borderRadius: BorderRadius.circular(12));
       expect(found.map((v) => v.line), [3, 4]);
     });
 
-    test('Tooltip guard catches duplicate text and nested Tooltip', () {
+    test('Tooltip guard catches duplicate text, expression duplicate, and nested Tooltip', () {
       const dup = "final w = Tooltip(message: '保存', child: Text('保存'));";
+      const exprDup =
+          'Widget w(dynamic d) => Tooltip(message: d.label, child: Text(d.label));';
       const nested =
           "final w = Tooltip(message: '外', child: IconButton(tooltip: '内', onPressed: null, icon: Icon(Icons.add)));";
       const clean =
           "final w = Tooltip(message: '说明', child: Icon(Icons.info_outline));";
       expect(_uiViolations(dup).map((v) => v.rule), ['tooltip_duplicate']);
+      expect(_uiViolations(exprDup).map((v) => v.rule), ['tooltip_duplicate']);
       expect(_uiViolations(nested).map((v) => v.rule), ['tooltip_nested']);
       expect(_uiViolations(clean), isEmpty);
+    });
+
+    test('forbidden user jargon rejects Release 页面 and JSON 数组 in strings', () {
+      const bad = "const a = '请前往 Release 页面'; const b = '请输入 JSON 数组';";
+      const good = "const a = '请前往下载页面'; const b = '请输入有效列表';";
+      expect(_uiViolations(bad).map((v) => v.rule), [
+        'forbidden_user_jargon',
+        'forbidden_user_jargon',
+      ]);
+      expect(_uiViolations(good), isEmpty);
+    });
+
+    test('app shell forbids reintroducing BoardPage', () {
+      expect(
+        _artifactViolations(
+          'const x = BoardPage;',
+          path: 'lib/src/app/app_shell.dart',
+        ).map((v) => v.rule),
+        ['removed_board_in_shell'],
+      );
+      expect(
+        _artifactViolations(
+          'const x = BoardPage;',
+          path: 'lib/src/board/board_page.dart',
+        ),
+        isEmpty,
+      );
     });
 
     test('middot, showTimePicker, and scroll-controlled sheet guards work', () {
@@ -180,10 +210,29 @@ Future<void> run(BuildContext context) async {
       expect(rules, [
         'middot_literal',
         'bare_show_time_picker',
-        'scroll_controlled_sheet_safe_area',
+        'bare_show_modal_bottom_sheet',
       ]);
 
       const goodSheet = '''
+Future<void> run(BuildContext context) => showPactaModalSheet<void>(
+  context: context,
+  builder: (_) => const SizedBox(),
+);
+''';
+      expect(_uiViolations(goodSheet), isEmpty);
+
+      expect(
+        _uiViolations(
+          bad,
+          path: 'lib/src/ui/pacta_modal_sheet.dart',
+        ).map((v) => v.rule),
+        [
+          'middot_literal',
+          'bare_show_time_picker',
+          'scroll_controlled_sheet_safe_area',
+        ],
+      );
+      const goodHelperSheet = '''
 Future<void> run(BuildContext context) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
@@ -191,7 +240,13 @@ Future<void> run(BuildContext context) => showModalBottomSheet<void>(
   builder: (_) => const SizedBox(),
 );
 ''';
-      expect(_uiViolations(goodSheet), isEmpty);
+      expect(
+        _uiViolations(
+          goodHelperSheet,
+          path: 'lib/src/ui/pacta_modal_sheet.dart',
+        ),
+        isEmpty,
+      );
     });
 
     test('Chinese typography guard catches spaced dates, half-width parens, unspaced units', () {
