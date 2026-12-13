@@ -54,7 +54,7 @@ extension _PlanPageGoals on _PlanPageState {
                 const SizedBox(height: PactaSpacing.md),
                 Text('还没有目标', style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: PactaSpacing.sm),
-                const Text('新建目标后在这里管理任务；看板只显示置顶目标摘要。'),
+                const Text('新建目标后在这里管理任务；可置顶关键目标方便查找。'),
               ],
             ),
           ),

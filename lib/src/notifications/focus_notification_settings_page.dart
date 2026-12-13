@@ -792,7 +792,7 @@ class _FocusNotificationSettingsPageState
             value: preferences.dailyOpenReminderEnabled,
             onChanged: _updating ? null : _setDailyOpenReminderEnabled,
             title: const Text('每天打开 Pacta'),
-            subtitle: const Text('提醒后点按通知直接打开看板。'),
+            subtitle: const Text('提醒后点按通知直接打开 Pacta。'),
           ),
           PactaSettingsTile(
             tileKey: const Key('daily-open-reminder-time'),

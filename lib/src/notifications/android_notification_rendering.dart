@@ -55,7 +55,7 @@ abstract final class AndroidNotificationRendering {
     AndroidNotificationChannel(
       dailyOpenReminderChannelId,
       '每日打开提醒',
-      description: '每天在本机当地时间提醒打开 Pacta 看板。',
+      description: '每天在本机当地时间提醒打开 Pacta。',
       importance: Importance.high,
       playSound: true,
       enableVibration: true,
@@ -155,7 +155,7 @@ abstract final class AndroidNotificationRendering {
     android: AndroidNotificationDetails(
       dailyOpenReminderChannelId,
       '每日打开提醒',
-      channelDescription: '每天在本机当地时间提醒打开 Pacta 看板。',
+      channelDescription: '每天在本机当地时间提醒打开 Pacta。',
       importance: Importance.high,
       priority: Priority.high,
       category: AndroidNotificationCategory.reminder,

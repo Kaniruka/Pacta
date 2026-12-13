@@ -179,7 +179,7 @@ class ReminderScheduler {
           id: FocusNotificationIds.dailyOpenReminder,
           kind: PactaNotificationKind.dailyOpenReminder,
           title: '打开 Pacta',
-          body: '查看今天的看板。',
+          body: '查看今天的计划与进度。',
           at: plan.scheduledAt.toUtc(),
           payload: 'daily-open-reminder:${plan.dayKey}',
           timeZoneId: timeZoneId,
@@ -241,7 +241,7 @@ class ReminderScheduler {
           id: FocusNotificationIds.dailyOpenReminder,
           kind: PactaNotificationKind.dailyOpenReminder,
           title: '打开 Pacta',
-          body: '查看今天的看板。',
+          body: '查看今天的计划与进度。',
           payload: 'daily-open-reminder:$dayKey',
         ),
       );
