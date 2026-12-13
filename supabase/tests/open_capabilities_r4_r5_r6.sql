@@ -445,7 +445,7 @@ begin
   begin
     perform public.write_national_focus_mcp_schedules(
       current_setting('t08.busy_hash'), 3,
-      jsonb_set(schedules, '{0,task_id}', '"task-1"'::jsonb),
+      jsonb_build_array(jsonb_set(schedules -> 0, '{task_id}', '"task-1"'::jsonb)),
       '[]'::jsonb, 'probe_schedules', '尝试双重链接');
     raise exception 'lighting plan with task_id was accepted';
   exception when sqlstate '22023' then null;
@@ -454,7 +454,8 @@ begin
   -- CAS mismatch.
   begin
     perform public.write_national_focus_mcp_schedules(
-      current_setting('t08.busy_hash'), 99, schedules, '[]'::jsonb,
+      current_setting('t08.busy_hash'), 99,
+      jsonb_build_array(schedules -> 0), '[]'::jsonb,
       'probe_schedules', '过期 revision');
     raise exception 'stale revision was accepted';
   exception when sqlstate 'PT409' then null;
