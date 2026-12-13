@@ -19,6 +19,7 @@ class NationalFocusCardEditsStore {
   String get _userId => _ctx.userId;
 
   Future<NationalFocusCard> createCard(NationalFocusCardDraft draft) async {
+    _ctx.writeGate?.requireWritesAllowed();
     await _ctx.settleDueCheckpoints();
     await _ctx.lifecycleAccess.requireActive();
     final timestamp = _ctx.nextTimestamp();
@@ -97,6 +98,7 @@ class NationalFocusCardEditsStore {
     required String cardId,
     required NationalFocusCardDraft draft,
   }) async {
+    _ctx.writeGate?.requireWritesAllowed();
     await _ctx.settleDueCheckpoints();
     await _ctx.lifecycleAccess.requireActive();
     final normalized = NationalFocusCardDraft(
@@ -211,6 +213,7 @@ class NationalFocusCardEditsStore {
     required String cardId,
     required String name,
   }) async {
+    _ctx.writeGate?.requireWritesAllowed();
     await _ctx.settleDueCheckpoints();
     await _ctx.lifecycleAccess.requireActive();
     final normalizedName = _ctx.requiredText(name, '名称');
@@ -249,6 +252,7 @@ class NationalFocusCardEditsStore {
     int? levelNumber,
     required NationalFocusStrengtheningLevelDraft draft,
   }) async {
+    _ctx.writeGate?.requireWritesAllowed();
     await _ctx.settleDueCheckpoints();
     await _ctx.lifecycleAccess.requireActive();
     final triggerOverride = _ctx.optionalText(draft.triggerCondition);
@@ -371,6 +375,7 @@ class NationalFocusCardEditsStore {
     required String cardId,
     required int? levelNumber,
   }) async {
+    _ctx.writeGate?.requireWritesAllowed();
     await _ctx.settleDueCheckpoints();
     await _ctx.lifecycleAccess.requireActive();
     var changed = false;

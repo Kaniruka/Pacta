@@ -77,6 +77,7 @@ class NationalFocusGroupStore {
     bool lightUnlitMembers = false,
     bool confirmDownstreamCascade = false,
   }) async {
+    _ctx.writeGate?.requireWritesAllowed();
     await _ctx.settleDueCheckpoints();
     await _ctx.lifecycleAccess.requireActive();
     draft.validated();
@@ -169,6 +170,9 @@ class NationalFocusGroupStore {
             updatedAt: _ctx.nextTimestamp(row.updatedAt),
           ),
         );
+        if (light) {
+          await _ctx.recordManualLightingLog(cardId: member.id);
+        }
       }
       return group.copyWith(allowedFailures: clamped);
     });
@@ -181,6 +185,7 @@ class NationalFocusGroupStore {
     required String cardId,
     required NationalFocusGroupDraft draft,
   }) async {
+    _ctx.writeGate?.requireWritesAllowed();
     await _ctx.settleDueCheckpoints();
     await _ctx.lifecycleAccess.requireActive();
     draft.validated();
@@ -398,6 +403,7 @@ class NationalFocusGroupStore {
     bool lightImmediately = false,
     bool confirmDownstreamCascade = false,
   }) async {
+    _ctx.writeGate?.requireWritesAllowed();
     await _ctx.settleDueCheckpoints();
     await _ctx.lifecycleAccess.requireActive();
     await _db.transaction(() async {
@@ -463,6 +469,9 @@ class NationalFocusGroupStore {
           updatedAt: _ctx.nextTimestamp(cardRow.updatedAt),
         ),
       );
+      if (light) {
+        await _ctx.recordManualLightingLog(cardId: cardNode.id);
+      }
       final memberCount =
           (index.membersByGroup[groupId] ?? const []).length + 1;
       final clamped = math.min(
@@ -493,6 +502,7 @@ class NationalFocusGroupStore {
     required String cardId,
     bool moveToLibrary = false,
   }) async {
+    _ctx.writeGate?.requireWritesAllowed();
     await _ctx.settleDueCheckpoints();
     await _ctx.lifecycleAccess.requireActive();
     await _db.transaction(() async {

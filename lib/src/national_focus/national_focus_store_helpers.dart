@@ -53,6 +53,32 @@ class NationalFocusStoreContext {
       autoUploadSignal?.call(CloudAutoUploadScope.nationalFocus);
   final Uuid uuid = const Uuid();
 
+  /// 手动将已熄灭卡片新点亮或复亮时，在同一事务内写入 R7 点亮日志。
+  Future<void> recordManualLightingLog({
+    required String cardId,
+    DateTime? litAt,
+  }) async {
+    final accountRow = await (database.select(
+      database.localProfileAccounts,
+    )..where((entry) => entry.userId.equals(userId))).getSingleOrNull();
+    final timestamp = (litAt ?? now()).toUtc();
+    final dateKey = AccountTimeZones.civilDateKey(
+      timestamp,
+      accountTimeZoneId: accountRow?.timeZoneId,
+    );
+    await database
+        .into(database.localNationalFocusLightingLogs)
+        .insertOnConflictUpdate(
+          LocalNationalFocusLightingLogsCompanion.insert(
+            userId: userId,
+            id: uuid.v4(),
+            cardId: cardId,
+            litAt: timestamp,
+            dateKey: dateKey,
+          ),
+        );
+  }
+
   DateTime trustedNow() => now().toUtc();
 
   Future<String> accountCheckpointTimeZoneId() async {
@@ -405,6 +431,7 @@ class NationalFocusStoreContext {
   }
 
   Future<void> disbandGroup(String groupId) async {
+    writeGate?.requireWritesAllowed();
     await settleDueCheckpoints();
     await lifecycleAccess.requireActive();
     await database.transaction(() async {
@@ -418,6 +445,7 @@ class NationalFocusStoreContext {
   }
 
   Future<void> moveGroupBranchToLibrary(String groupId) async {
+    writeGate?.requireWritesAllowed();
     await settleDueCheckpoints();
     await lifecycleAccess.requireActive();
     await database.transaction(() async {

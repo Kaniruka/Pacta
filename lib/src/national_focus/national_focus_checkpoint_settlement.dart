@@ -327,6 +327,7 @@ class NationalFocusCheckpointSettlementStore {
   }
 
   Future<void> markFailureReviewed({required String batchId}) async {
+    _ctx.writeGate?.requireWritesAllowed();
     await settleDueCheckpoints();
     await _ctx.lifecycleAccess.requireActive();
     final reviewedAt = _ctx.nextTimestamp();
@@ -360,6 +361,7 @@ class NationalFocusCheckpointSettlementStore {
     required String batchId,
     required String? explanation,
   }) async {
+    _ctx.writeGate?.requireWritesAllowed();
     await settleDueCheckpoints();
     await _ctx.lifecycleAccess.requireActive();
     final normalized = _ctx.optionalText(explanation);

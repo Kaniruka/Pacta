@@ -106,6 +106,7 @@ extension _ScheduleImport on LocalScheduleRepository {
   Future<CalendarImportOutcome> confirmCalendarImportImpl(
     CalendarImportPreview preview,
   ) async {
+    writeGate?.requireWritesAllowed();
     await lifecycleAccess.requireActive();
     final created = <Schedule>[];
     var skipped = 0;

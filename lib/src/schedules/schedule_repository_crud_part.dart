@@ -2,6 +2,7 @@ part of 'schedule_repository.dart';
 
 extension _ScheduleCrud on LocalScheduleRepository {
   Future<Schedule> createScheduleImpl(ScheduleDraft draft) async {
+    writeGate?.requireWritesAllowed();
     await lifecycleAccess.requireActive();
     final title = _requiredTitle(draft.title);
     final window = _validateWindow(draft.window);
@@ -35,6 +36,7 @@ extension _ScheduleCrud on LocalScheduleRepository {
     String scheduleId,
     ScheduleDraft draft,
   ) async {
+    writeGate?.requireWritesAllowed();
     await lifecycleAccess.requireActive();
     final existing = await _findSchedule(scheduleId);
     final window = _validateWindow(draft.window);
@@ -67,6 +69,7 @@ extension _ScheduleCrud on LocalScheduleRepository {
     String scheduleId,
     ScheduleWindow window,
   ) async {
+    writeGate?.requireWritesAllowed();
     await lifecycleAccess.requireActive();
     final existing = await _findSchedule(scheduleId);
     final updated = _replaceFields(
@@ -83,6 +86,7 @@ extension _ScheduleCrud on LocalScheduleRepository {
   }
 
   Future<void> deleteScheduleImpl(String scheduleId) async {
+    writeGate?.requireWritesAllowed();
     await lifecycleAccess.requireActive();
     final existing = await _findSchedule(scheduleId);
     if (existing.isRecurring) {
@@ -109,6 +113,7 @@ extension _ScheduleCrud on LocalScheduleRepository {
     String scheduleId, {
     required bool isCompleted,
   }) async {
+    writeGate?.requireWritesAllowed();
     await lifecycleAccess.requireActive();
     final existing = await _findSchedule(scheduleId);
     if (existing.isCompleted == isCompleted) return existing;
@@ -128,6 +133,7 @@ extension _ScheduleCrud on LocalScheduleRepository {
     String scheduleId, {
     int? minutesBefore,
   }) async {
+    writeGate?.requireWritesAllowed();
     await lifecycleAccess.requireActive();
     final offset = _validatedReminder(minutesBefore);
     final existing = await _findSchedule(scheduleId);
@@ -147,6 +153,7 @@ extension _ScheduleCrud on LocalScheduleRepository {
     required String timeZoneId,
     int? reminderMinutesBefore,
   }) async {
+    writeGate?.requireWritesAllowed();
     await lifecycleAccess.requireActive();
     final title = _requiredTitle(draft.title);
     final window = _validateWindow(draft.window);
@@ -192,6 +199,7 @@ extension _ScheduleCrud on LocalScheduleRepository {
     int? reminderMinutesBefore,
     bool clearReminder = false,
   }) async {
+    writeGate?.requireWritesAllowed();
     await lifecycleAccess.requireActive();
     if (clearReminder && reminderMinutesBefore != null) {
       throw ArgumentError('清除提醒时不能再指定提醒时间。');

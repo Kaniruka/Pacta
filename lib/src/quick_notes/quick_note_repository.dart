@@ -5,6 +5,7 @@ import '../auth/user_lifecycle.dart';
 import '../sync/cloud_auto_upload_signal.dart';
 import '../tasks/task_database.dart';
 import '../ui/pacta_date_key.dart';
+import '../update/business_write_gate.dart';
 import 'quick_note_models.dart';
 
 export 'quick_note_models.dart';
@@ -44,6 +45,7 @@ class LocalQuickNoteRepository implements QuickNoteRepository {
     UserLifecycleAccess? lifecycleAccess,
     DateTime Function()? now,
     this.autoUploadSignal,
+    this.writeGate,
   }) : lifecycleAccess =
            lifecycleAccess ?? const AlwaysActiveUserLifecycleAccess(),
        _now = now ?? DateTime.now {
@@ -60,6 +62,9 @@ class LocalQuickNoteRepository implements QuickNoteRepository {
 
   /// 用户新建、编辑或删除随手记后报告自动上传意图。
   final CloudAutoUploadSignal? autoUploadSignal;
+
+  /// 强制更新锁定期间冻结业务写入的共享闸门。
+  final BusinessWriteGate? writeGate;
 
   void _markPlanChanged() =>
       autoUploadSignal?.call(CloudAutoUploadScope.planScheduleNotes);
@@ -97,6 +102,7 @@ class LocalQuickNoteRepository implements QuickNoteRepository {
     required String text,
     QuickNoteTag? tag,
   }) async {
+    writeGate?.requireWritesAllowed();
     await lifecycleAccess.requireActive();
     requirePactaDateKey(dateKey);
     final timestamp = _nextTimestamp();
@@ -131,6 +137,7 @@ class LocalQuickNoteRepository implements QuickNoteRepository {
     String? text,
     Object? tag = _unchangedTag,
   }) async {
+    writeGate?.requireWritesAllowed();
     await lifecycleAccess.requireActive();
     final existing = await _find(noteId);
     final updated = existing.copyWith(
@@ -157,6 +164,7 @@ class LocalQuickNoteRepository implements QuickNoteRepository {
 
   @override
   Future<void> delete(String noteId) async {
+    writeGate?.requireWritesAllowed();
     await lifecycleAccess.requireActive();
     await (database.delete(database.localQuickNotes)
           ..where((row) => row.userId.equals(userId))

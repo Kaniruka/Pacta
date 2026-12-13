@@ -9,6 +9,7 @@ import '../auth/user_lifecycle.dart';
 import '../sync/cloud_auto_upload_signal.dart';
 import '../tasks/task_database.dart';
 import '../time/pacta_time_zones.dart';
+import '../update/business_write_gate.dart';
 import 'calendar_import_models.dart';
 import 'schedule_migration.dart';
 import 'schedule_models.dart';
@@ -119,6 +120,7 @@ class LocalScheduleRepository implements ScheduleRepository {
     UserLifecycleAccess? lifecycleAccess,
     DateTime Function()? now,
     this.autoUploadSignal,
+    this.writeGate,
   }) : lifecycleAccess =
            lifecycleAccess ?? const AlwaysActiveUserLifecycleAccess(),
        _now = now ?? DateTime.now;
@@ -130,6 +132,9 @@ class LocalScheduleRepository implements ScheduleRepository {
   /// 用户新建、编辑或结算日程后报告自动上传意图；日历浏览触发的重复日程
   /// 懒物化与旧日历投影迁移不报告。
   final CloudAutoUploadSignal? autoUploadSignal;
+
+  /// 强制更新锁定期间冻结业务写入的共享闸门。
+  final BusinessWriteGate? writeGate;
   final DateTime Function() _now;
 
   /// 已经真正建立数据库观察的订阅；未订阅的流不在这里。

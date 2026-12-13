@@ -390,6 +390,9 @@ Future<void> invalidateAfterCloudDownload(WidgetRef ref) async {
   ref.invalidate(focusRepositoryProvider);
   ref.invalidate(nationalFocusRepositoryProvider);
   ref.invalidate(calendarRepositoryProvider);
+  ref.invalidate(scheduleRepositoryProvider);
+  ref.invalidate(quickNoteRepositoryProvider);
+  ref.invalidate(lightingLogRepositoryProvider);
   await ref.read(nationalFocusRepositoryProvider).settleDueCheckpoints();
 }
 

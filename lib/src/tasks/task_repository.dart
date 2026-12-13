@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../auth/user_lifecycle.dart';
 import '../sync/cloud_auto_upload_signal.dart';
+import '../update/business_write_gate.dart';
 import 'goal_task_order_store.dart';
 import 'task_database.dart';
 import 'task_models.dart';
@@ -49,6 +50,7 @@ class LocalTaskRepository implements TaskRepository {
     DateTime Function()? now,
     this.taskOrderStore = const GoalTaskOrderStore(),
     this.autoUploadSignal,
+    this.writeGate,
   }) : lifecycleAccess =
            lifecycleAccess ?? const AlwaysActiveUserLifecycleAccess(),
        _now = now ?? DateTime.now;
@@ -59,6 +61,9 @@ class LocalTaskRepository implements TaskRepository {
 
   /// 用户完成计划/任务写入后报告自动上传意图；后台或替身写入不报告。
   final CloudAutoUploadSignal? autoUploadSignal;
+
+  /// 强制更新锁定期间冻结业务写入的共享闸门。
+  final BusinessWriteGate? writeGate;
 
   /// 未完成任务的手动顺序；默认使用本机偏好存储，测试可注入替身。
   final GoalTaskOrderStore taskOrderStore;
@@ -130,6 +135,7 @@ class LocalTaskRepository implements TaskRepository {
 
   @override
   Future<Goal> createGoal(GoalDraft draft) async {
+    writeGate?.requireWritesAllowed();
     await lifecycleAccess.requireActive();
     final title = _requiredTitle(draft.title, '目标');
     final timestamp = _nextTimestamp();
@@ -149,6 +155,7 @@ class LocalTaskRepository implements TaskRepository {
 
   @override
   Future<Goal> updateGoal(String goalId, GoalDraft draft) async {
+    writeGate?.requireWritesAllowed();
     await lifecycleAccess.requireActive();
     final existing = await _findGoal(goalId);
     final updated = existing.copyWith(
@@ -165,6 +172,7 @@ class LocalTaskRepository implements TaskRepository {
 
   @override
   Future<void> deleteGoal(String goalId) async {
+    writeGate?.requireWritesAllowed();
     await lifecycleAccess.requireActive();
     final existing = await _findGoalIncludingDeleted(goalId);
     if (existing.isDeleted) return;
@@ -205,6 +213,7 @@ class LocalTaskRepository implements TaskRepository {
 
   @override
   Future<void> setGoalPinned(String goalId, {required bool isPinned}) async {
+    writeGate?.requireWritesAllowed();
     await lifecycleAccess.requireActive();
     final existing = await _findGoal(goalId);
     if (existing.isPinned == isPinned) return;
@@ -236,6 +245,7 @@ class LocalTaskRepository implements TaskRepository {
 
   @override
   Future<void> reorderPinnedGoals(List<String> orderedGoalIds) async {
+    writeGate?.requireWritesAllowed();
     await lifecycleAccess.requireActive();
     final pinned = [
       for (final goal in await getGoals())
@@ -260,6 +270,7 @@ class LocalTaskRepository implements TaskRepository {
 
   @override
   Future<void> reorderUnpinnedGoals(List<String> orderedGoalIds) async {
+    writeGate?.requireWritesAllowed();
     await lifecycleAccess.requireActive();
     final unpinnedIds = <String>{
       for (final goal in await getGoals())
@@ -283,6 +294,7 @@ class LocalTaskRepository implements TaskRepository {
 
   @override
   Future<void> reorderTasks(String goalId, List<String> orderedTaskIds) async {
+    writeGate?.requireWritesAllowed();
     await lifecycleAccess.requireActive();
     // _findGoal 同时校验归属：跨用户或已删除的目标不会被写入顺序。
     final goal = await _findGoal(goalId);
@@ -311,6 +323,7 @@ class LocalTaskRepository implements TaskRepository {
 
   @override
   Future<Task> createTask(String goalId, TaskDraft draft) async {
+    writeGate?.requireWritesAllowed();
     await lifecycleAccess.requireActive();
     final goal = await _findGoal(goalId);
     final timestamp = _nextTimestamp();
@@ -334,6 +347,7 @@ class LocalTaskRepository implements TaskRepository {
 
   @override
   Future<Task> updateTask(String taskId, TaskDraft draft) async {
+    writeGate?.requireWritesAllowed();
     await lifecycleAccess.requireActive();
     final existing = await _findTask(taskId);
     final requested = draft.classification;
@@ -360,6 +374,7 @@ class LocalTaskRepository implements TaskRepository {
     String taskId, {
     required bool isComplete,
   }) async {
+    writeGate?.requireWritesAllowed();
     await lifecycleAccess.requireActive();
     final existing = await _findTask(taskId);
     await _saveTask(
@@ -374,6 +389,7 @@ class LocalTaskRepository implements TaskRepository {
 
   @override
   Future<void> deleteTask(String taskId) async {
+    writeGate?.requireWritesAllowed();
     await lifecycleAccess.requireActive();
     final existing = await _findTaskIncludingDeleted(taskId);
     if (existing.isDeleted) return;

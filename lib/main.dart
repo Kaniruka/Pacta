@@ -168,6 +168,7 @@ Future<void> main() async {
           userId: userId,
         ),
         autoUploadSignal: autoUploadSignal.notify,
+        writeGate: businessWriteGate,
       ),
       focusRepositoryFactory: (userId) => LocalFocusRepository(
         database: database,
@@ -207,6 +208,7 @@ Future<void> main() async {
           userId: userId,
         ),
         autoUploadSignal: autoUploadSignal.notify,
+        writeGate: businessWriteGate,
       ),
       quickNoteRepositoryFactory: (userId) => LocalQuickNoteRepository(
         database: database,
@@ -215,6 +217,8 @@ Future<void> main() async {
           database: database,
           userId: userId,
         ),
+        autoUploadSignal: autoUploadSignal.notify,
+        writeGate: businessWriteGate,
       ),
       lightingLogRepositoryFactory: (userId) =>
           LocalNationalFocusLightingLogRepository(
@@ -224,6 +228,7 @@ Future<void> main() async {
               database: database,
               userId: userId,
             ),
+            writeGate: businessWriteGate,
           ),
       chainSignalsRepositoryFactory: (userId) => ChainSignalsRepository(
         database: database,

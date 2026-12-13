@@ -2,6 +2,8 @@ import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/src/national_focus/national_focus_lighting_log_repository.dart';
+import 'package:pacta/src/national_focus/national_focus_models.dart';
+import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/quick_notes/quick_note_repository.dart';
 import 'package:pacta/src/sync/cloud_snapshot_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart';
@@ -406,6 +408,85 @@ void main() {
         hasLength(1),
         reason: '重置只清记录，卡片结构保留',
       );
+    });
+
+    test('彻底删卡与按批删失败历史一并清理对应点亮日志，不再留下悬空引用', () async {
+      await _seedAccountTimeZone(database, 'Asia/Shanghai');
+      final nf = LocalNationalFocusRepository(
+        database: database,
+        userId: 'user-a',
+        now: () => DateTime.utc(2026, 12, 12, 2),
+      );
+      addTearDown(nf.dispose);
+      final card = await nf.createCard(
+        const NationalFocusCardDraft(name: '待删卡片', action: '行动'),
+      );
+      await nf.placeCard(cardId: card.id, parentId: null);
+      await nf.lightCard(card.id);
+      expect(
+        await database.select(database.localNationalFocusLightingLogs).get(),
+        hasLength(1),
+      );
+
+      // 情形 1：无失败历史引用时直接彻底删卡。
+      await nf.moveCardToLibrary(card.id);
+      final deletion = await nf.deleteCard(card.id);
+      expect(deletion, NationalFocusCardDeletion.permanentlyDeleted);
+      expect(
+        await database.select(database.localNationalFocusLightingLogs).get(),
+        isEmpty,
+      );
+
+      // 情形 2：受失败历史引用先软删除，按批删除失败历史后连同点亮日志清理，云快照校验通过。
+      final card2 = await nf.createCard(
+        const NationalFocusCardDraft(name: '带失败卡片', action: '行动'),
+      );
+      await nf.placeCard(cardId: card2.id, parentId: null);
+      await nf.lightCard(card2.id);
+      await database
+          .into(database.localNationalFocusFailures)
+          .insert(
+            LocalNationalFocusFailuresCompanion.insert(
+              userId: 'user-a',
+              id: 'fail-1',
+              batchId: 'batch-1',
+              cardId: card2.id,
+              checkpointAt: DateTime.utc(2026, 12, 12, 2),
+              cause: 'unconfirmed',
+              treeSnapshot: '{"cards":[{"id":"${card2.id}"}],"groups":[]}',
+            ),
+          );
+      await nf.moveCardToLibrary(card2.id);
+      expect(
+        await nf.deleteCard(card2.id),
+        NationalFocusCardDeletion.softDeleted,
+      );
+      await nf.deleteFailureBatch(batchId: 'batch-1');
+      expect(
+        await database.select(database.localNationalFocusLightingLogs).get(),
+        isEmpty,
+      );
+      final local = await repository.captureLocalState();
+      await expectLater(
+        _validate(
+          repository,
+          local,
+          Map<String, dynamic>.from(local.payload['tables'] as Map),
+        ),
+        completes,
+      );
+    });
+
+    test('点亮日志的 lit_at 计入快照 latestDataTimestamp', () async {
+      await _seedAccountTimeZone(database, 'Asia/Shanghai');
+      await _seedCard(database, id: 'card-lit');
+      final futureLitAt = DateTime.utc(2026, 12, 20, 8);
+      await LocalNationalFocusLightingLogRepository(
+        database: database,
+        userId: 'user-a',
+      ).append(cardId: 'card-lit', litAt: futureLitAt);
+      final local = await repository.captureLocalState();
+      expect(local.dataUpdatedAt.isAtSameMomentAs(futureLitAt), isTrue);
     });
   });
 }

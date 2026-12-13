@@ -259,6 +259,19 @@ void main() {
       );
       expect(events, [CloudAutoUploadScope.focusAppointmentSettlement]);
     });
+
+    test('提前进入预约结算成功时报告专注通道', () async {
+      final task = await seedTask();
+      final appointment = await focus.startAppointment(
+        taskId: task.id,
+        mode: FocusChainMode.regular,
+        duration: const Duration(minutes: 5),
+        preparation: const Duration(minutes: 5),
+      );
+      events.clear();
+      await focus.enterAppointmentEarly(appointment.id);
+      expect(events, [CloudAutoUploadScope.focusAppointmentSettlement]);
+    });
   });
 
   group('国策', () {

@@ -5,6 +5,7 @@ import '../auth/user_lifecycle.dart';
 import '../tasks/task_database.dart';
 import '../time/account_time_zone.dart';
 import '../ui/pacta_date_key.dart';
+import '../update/business_write_gate.dart';
 import 'national_focus_models.dart';
 
 export 'national_focus_models.dart' show NationalFocusLightingLog;
@@ -41,6 +42,7 @@ class LocalNationalFocusLightingLogRepository
     required this.userId,
     UserLifecycleAccess? lifecycleAccess,
     DateTime Function()? now,
+    this.writeGate,
   }) : lifecycleAccess =
            lifecycleAccess ?? const AlwaysActiveUserLifecycleAccess(),
        _now = now ?? DateTime.now {
@@ -52,6 +54,7 @@ class LocalNationalFocusLightingLogRepository
   final PactaDatabase database;
   final String userId;
   final UserLifecycleAccess lifecycleAccess;
+  final BusinessWriteGate? writeGate;
   final DateTime Function() _now;
   final _uuid = const Uuid();
 
@@ -60,6 +63,7 @@ class LocalNationalFocusLightingLogRepository
     required String cardId,
     DateTime? litAt,
   }) async {
+    writeGate?.requireWritesAllowed();
     await lifecycleAccess.requireActive();
     final cardRow =
         await (database.select(database.localNationalFocusCards)

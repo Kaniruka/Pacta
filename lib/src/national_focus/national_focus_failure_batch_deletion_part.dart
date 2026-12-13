@@ -9,6 +9,7 @@ Future<void> _deleteFailureBatch(
   LocalNationalFocusRepository repository, {
   required String batchId,
 }) async {
+  repository.writeGate?.requireWritesAllowed();
   final database = repository.database;
   final userId = repository.userId;
   await repository.settleDueCheckpoints();
@@ -83,6 +84,9 @@ Future<void> _purgeCardRows(
   await (database.delete(database.localNationalFocusCardEdits)..where(
         (edit) => edit.userId.equals(userId) & edit.cardId.equals(cardId),
       ))
+      .go();
+  await (database.delete(database.localNationalFocusLightingLogs)
+        ..where((log) => log.userId.equals(userId) & log.cardId.equals(cardId)))
       .go();
   await (database.delete(database.localNationalFocusCards)
         ..where((candidate) => candidate.userId.equals(userId))

@@ -248,6 +248,8 @@ class MyPage extends ConsumerWidget {
     ref.invalidate(nationalFocusRepositoryProvider);
     ref.invalidate(calendarRepositoryProvider);
     ref.invalidate(scheduleRepositoryProvider);
+    ref.invalidate(quickNoteRepositoryProvider);
+    ref.invalidate(lightingLogRepositoryProvider);
     final notificationService = ref.read(focusNotificationServiceProvider);
     try {
       await notificationService.syncNationalFocusReminder(

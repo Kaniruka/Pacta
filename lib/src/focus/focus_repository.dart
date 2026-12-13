@@ -59,6 +59,7 @@ class LocalFocusRepository implements FocusRepository {
       onSettled: () => autoUploadSignal?.call(
         CloudAutoUploadScope.focusAppointmentSettlement,
       ),
+      writeGate: writeGate,
     );
   }
 
@@ -261,6 +262,7 @@ class LocalFocusRepository implements FocusRepository {
     required FocusChainMode mode,
     required Duration duration,
   }) async {
+    writeGate?.requireWritesAllowed();
     validateFocusDuration(duration);
     final task = await _store.taskForStart(taskId);
     requireLockedChainMode(task.classification, mode);
@@ -454,6 +456,7 @@ class LocalFocusRepository implements FocusRepository {
     required String sessionId,
     required String failureReason,
   }) async {
+    writeGate?.requireWritesAllowed();
     await lifecycleAccess.requireActive();
     final reason = requireFocusFailureReason(failureReason);
     final row = await _store.sessionRow(sessionId);
@@ -471,6 +474,7 @@ class LocalFocusRepository implements FocusRepository {
     required String nodeId,
     required String note,
   }) async {
+    writeGate?.requireWritesAllowed();
     await lifecycleAccess.requireActive();
     final normalized = note.trim();
     if (normalized.length > 500) throw ArgumentError('节点备注不能超过 500 字。');

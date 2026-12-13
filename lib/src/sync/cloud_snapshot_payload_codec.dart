@@ -341,6 +341,7 @@ class CloudSnapshotPayloadCodec {
       'checkpoint_at',
       'last_settled_checkpoint_at',
       'edited_at',
+      'lit_at',
     };
     DateTime? latest;
     final tables = payload['tables'] as Map<String, dynamic>;

@@ -133,6 +133,29 @@ void main() {
       written = await allLogs();
       expect(written, hasLength(3));
       expect(written.last.dateKey, '2026-09-26');
+
+      // 建组/加成员立即点亮时同样写入点亮日志；confirmToday 不写。
+      final c1 = await focus.createCard(
+        const NationalFocusCardDraft(name: '组卡一', action: '做一'),
+      );
+      final c2 = await focus.createCard(
+        const NationalFocusCardDraft(name: '组卡二', action: '做二'),
+      );
+      now = now.add(const Duration(seconds: 1));
+      final group = await focus.createGroup(
+        draft: NationalFocusGroupDraft(name: '测试组', allowedFailures: 0),
+        memberCardIds: [c1.id],
+        lightUnlitMembers: true,
+      );
+      now = now.add(const Duration(seconds: 1));
+      await focus.addCardToGroup(
+        cardId: c2.id,
+        groupId: group.id,
+        lightImmediately: true,
+      );
+      written = await allLogs();
+      expect(written, hasLength(5));
+      expect(written.skip(3).map((e) => e.cardId), [c1.id, c2.id]);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 1));

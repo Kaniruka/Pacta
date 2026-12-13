@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 
 import '../auth/user_lifecycle.dart';
 import '../tasks/task_database.dart' as db;
+import '../update/business_write_gate.dart';
 import 'focus_chain_engine.dart';
 import 'focus_models.dart';
 import 'focus_session_store.dart';
@@ -19,6 +20,7 @@ class FocusAppointmentStore {
     required this.getSession,
     required this.publish,
     this.onSettled,
+    this.writeGate,
   });
 
   final FocusSessionStore store;
@@ -32,6 +34,9 @@ class FocusAppointmentStore {
 
   /// 预约结算完成后的自动上传意图；开始、改期与准备心跳不报告。
   final void Function()? onSettled;
+
+  /// 强制更新锁定期间冻结业务写入的共享闸门。
+  final BusinessWriteGate? writeGate;
 
   final _uuid = const Uuid();
   Future<void>? _appointmentSettlement;
@@ -86,6 +91,7 @@ class FocusAppointmentStore {
     required Duration duration,
     Duration preparation = AppointmentPreparationDuration.defaultDuration,
   }) async {
+    writeGate?.requireWritesAllowed();
     validateFocusDuration(duration);
     final preparationDuration = AppointmentPreparationDuration.validate(
       preparation,
@@ -133,6 +139,7 @@ class FocusAppointmentStore {
     required FocusChainMode mode,
     required Duration duration,
   }) async {
+    writeGate?.requireWritesAllowed();
     validateFocusDuration(duration);
     await settleDueAppointments();
     await lifecycleAccess.requireActive();
@@ -217,6 +224,7 @@ class FocusAppointmentStore {
       ),
       reviewDispositionUpdatedAt: row.reviewDispositionUpdatedAt,
     );
+    var settledNow = false;
     await _database.transaction(() async {
       final current = await store.appointmentRow(appointmentId);
       if (current == null ||
@@ -230,12 +238,15 @@ class FocusAppointmentStore {
         settledAt: currentWall,
         updatedAt: currentWall,
       );
-      if (succeeded &&
-          current.reviewDisposition ==
-              FocusRecordDisposition.accepted.storageValue) {
-        await _incrementAppointmentRecord(currentWall);
+      if (succeeded) {
+        settledNow = true;
+        if (current.reviewDisposition ==
+            FocusRecordDisposition.accepted.storageValue) {
+          await _incrementAppointmentRecord(currentWall);
+        }
       }
     });
+    if (settledNow) onSettled?.call();
     await publish();
     return (await getSession(session.id))!;
   }
@@ -311,6 +322,7 @@ class FocusAppointmentStore {
   }
 
   Future<PrecedentRule> createPrecedentRule({required String text}) async {
+    writeGate?.requireWritesAllowed();
     await lifecycleAccess.requireActive();
     final ruleText = requirePrecedentRuleText(text);
     final timestamp = now().toUtc();
@@ -338,6 +350,7 @@ class FocusAppointmentStore {
     required String ruleId,
     required String text,
   }) async {
+    writeGate?.requireWritesAllowed();
     await lifecycleAccess.requireActive();
     final ruleText = requirePrecedentRuleText(text);
     final row =
@@ -367,6 +380,7 @@ class FocusAppointmentStore {
   }
 
   Future<void> deletePrecedentRule(String ruleId) async {
+    writeGate?.requireWritesAllowed();
     await lifecycleAccess.requireActive();
     final row =
         await (_database.select(_database.focusPrecedentRules)
@@ -387,6 +401,7 @@ class FocusAppointmentStore {
   }
 
   Future<void> _settleDueAppointmentsInternal() async {
+    if (writeGate?.allowsWrites == false) return;
     final timestamp = now().toUtc();
     final rows =
         await (_database.select(_database.focusAppointments)

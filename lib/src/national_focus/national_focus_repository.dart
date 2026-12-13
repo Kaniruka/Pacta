@@ -253,6 +253,7 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
     String? parentId,
     String? parentGroupId,
   }) async {
+    _ctx.writeGate?.requireWritesAllowed();
     await settleDueCheckpoints();
     await lifecycleAccess.requireActive();
     if (parentId != null && parentGroupId != null) {
@@ -335,6 +336,7 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
 
   @override
   Future<void> moveCardToLibrary(String cardId) async {
+    _ctx.writeGate?.requireWritesAllowed();
     await settleDueCheckpoints();
     await lifecycleAccess.requireActive();
     var changed = false;
@@ -372,6 +374,7 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
 
   @override
   Future<NationalFocusCardDeletion> deleteCard(String cardId) async {
+    _ctx.writeGate?.requireWritesAllowed();
     await settleDueCheckpoints();
     await lifecycleAccess.requireActive();
     final outcome = await database.transaction(() async {
@@ -423,6 +426,7 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
 
   @override
   Future<void> restoreDeletedCard(String cardId) async {
+    _ctx.writeGate?.requireWritesAllowed();
     await settleDueCheckpoints();
     await lifecycleAccess.requireActive();
     var restored = false;
@@ -451,6 +455,7 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
     String cardId, {
     DateTime? expectedConfirmationCheckpoint,
   }) async {
+    _ctx.writeGate?.requireWritesAllowed();
     await settleDueCheckpoints();
     await lifecycleAccess.requireActive();
     final zoneId = await _ctx.accountCheckpointTimeZoneId();
@@ -511,6 +516,7 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
         throw StateError(pendingBlockMessage);
       }
       if (card.state == NationalFocusCardState.lit) return;
+      final wasExtinguished = card.state == NationalFocusCardState.extinguished;
 
       await _ctx.updateCard(
         cardRow,
@@ -529,6 +535,9 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
           updatedAt: Value(_ctx.nextTimestamp(cardRow.updatedAt)),
         ),
       );
+      if (wasExtinguished) {
+        await _ctx.recordManualLightingLog(cardId: card.id);
+      }
       // 检查点确认属于「每日确认」；无检查点的临时点亮不触发自动上传。
       confirmedNow = expectedConfirmationCheckpoint != null;
     });
@@ -542,6 +551,7 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
     String? failureReason,
     DateTime? expectedConfirmationCheckpoint,
   }) async {
+    _ctx.writeGate?.requireWritesAllowed();
     await settleDueCheckpoints();
     await lifecycleAccess.requireActive();
     final zoneId = await _ctx.accountCheckpointTimeZoneId();
