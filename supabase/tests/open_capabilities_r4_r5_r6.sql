@@ -339,6 +339,7 @@ $lease_rejects$;
 -- ---------------------------------------------------------------------------
 do $source_label$
 declare
+  written jsonb;
   snapshot public.cloud_business_snapshots;
   renamed jsonb;
   cards jsonb;
@@ -355,7 +356,7 @@ begin
   -- Force a substantive write so the source device label is stamped.
   cards := jsonb_set(cards, '{0,name}', '"晨读（修订）"'::jsonb);
 
-  snapshot := public.write_national_focus_mcp_snapshot(
+  written := public.write_national_focus_mcp_snapshot(
     current_setting('t08.busy_hash'),
     2,
     cards,
@@ -365,6 +366,12 @@ begin
     '测试来源标签',
     '[]'::jsonb
   );
+  if written -> 'source_device' ->> 'name' <> '夜间复盘链接（MCP）' then
+    raise exception 'unexpected MCP written source label: %', written -> 'source_device' ->> 'name';
+  end if;
+  select * into snapshot
+  from public.cloud_business_snapshots
+  where user_id = current_setting('t08.owner_id')::uuid;
   if snapshot.device_name <> '夜间复盘链接（MCP）' then
     raise exception 'unexpected MCP source label: %', snapshot.device_name;
   end if;
@@ -380,12 +387,8 @@ $source_label$;
 do $schedule_access$
 declare
   metadata jsonb;
-  snapshot public.cloud_business_snapshots;
   busy jsonb;
 begin
-  select payload into snapshot
-  from public.cloud_business_snapshots
-  where user_id = current_setting('t08.owner_id')::uuid;
 
   -- schedule_access defaults to none on new grants.
   if (select schedule_access from public.national_focus_mcp_grants
@@ -466,7 +469,7 @@ declare
   written jsonb;
   other_row jsonb;
 begin
-  select payload into snapshot
+  select * into snapshot
   from public.cloud_business_snapshots
   where user_id = current_setting('t08.owner_id')::uuid;
   lighting := jsonb_build_array(
@@ -490,7 +493,7 @@ begin
     raise exception 'schedule write used a non-conforming source label';
   end if;
 
-  select payload into snapshot
+  select * into snapshot
   from public.cloud_business_snapshots
   where user_id = current_setting('t08.owner_id')::uuid;
   if jsonb_array_length(snapshot.payload -> 'tables' -> 'local_schedules') <> 2 then
@@ -518,7 +521,7 @@ declare
   snapshot public.cloud_business_snapshots;
   row_data jsonb;
 begin
-  select payload into snapshot
+  select * into snapshot
   from public.cloud_business_snapshots
   where user_id = current_setting('t08.owner_id')::uuid;
 
@@ -538,7 +541,7 @@ begin
     raise exception 'failure review did not report one update';
   end if;
 
-  select payload into snapshot
+  select * into snapshot
   from public.cloud_business_snapshots
   where user_id = current_setting('t08.owner_id')::uuid;
   select value into row_data
