@@ -1318,7 +1318,7 @@ void main() {
         isA<StateError>().having(
           (error) => error.message,
           'message',
-          contains('重置开发数据库'),
+          contains('不支持过早版本本地数据库自动迁移'),
         ),
       ),
     );
@@ -1452,7 +1452,7 @@ void main() {
         isA<StateError>().having(
           (error) => error.message,
           'message',
-          contains('重置开发数据库'),
+          contains('不支持过早版本本地数据库自动迁移'),
         ),
       ),
     );
