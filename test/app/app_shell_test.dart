@@ -690,27 +690,18 @@ void main() {
     );
     final focusRepository = container.read(focusRepositoryProvider);
     final taskRepository = container.read(taskRepositoryProvider);
-    final sessionId = await tester.runAsync(() async {
-      final goal = await taskRepository.createGoal(
-        const GoalDraft(
-          title: '目标',
-          classification: TaskClassification.regular,
-        ),
-      );
-      final task = await taskRepository.createTask(
-        goal.id,
-        const TaskDraft(
-          title: '任务',
-          classification: TaskClassification.regular,
-        ),
-      );
-      final session = await focusRepository.startSession(
-        taskId: task.id,
-        mode: FocusChainMode.regular,
-        duration: const Duration(minutes: 10),
-      );
-      return session.id;
-    });
+    final goal = await taskRepository.createGoal(
+      const GoalDraft(title: '目标', classification: TaskClassification.regular),
+    );
+    final task = await taskRepository.createTask(
+      goal.id,
+      const TaskDraft(title: '任务', classification: TaskClassification.regular),
+    );
+    final session = await focusRepository.startSession(
+      taskId: task.id,
+      mode: FocusChainMode.regular,
+      duration: const Duration(minutes: 10),
+    );
     await pumpShell(tester);
 
     // 专注进行中收到强制信号：先只冻结同步，界面不被覆盖。
@@ -724,11 +715,9 @@ void main() {
     expect(update.gate.phase, ForcedUpdatePhase.deferred);
 
     // 会话在应用内结算：状态流立刻把门从等待升级为锁定。
-    await tester.runAsync(
-      () => focusRepository.markSessionFailed(
-        sessionId: sessionId!,
-        failureReason: '分心',
-      ),
+    await focusRepository.markSessionFailed(
+      sessionId: session.id,
+      failureReason: '分心',
     );
     await pumpShell(tester);
     expect(update.isForcedLocked, isTrue);
