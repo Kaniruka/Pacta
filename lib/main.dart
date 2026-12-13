@@ -1,6 +1,7 @@
 import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -70,6 +71,7 @@ Future<void> main() async {
   // lucide_icons_flutter 会把整套字重字体原样打包（约 3 MB）。
   LucideIcons.forceCompileTimeTreeShaking();
   WidgetsFlutterBinding.ensureInitialized();
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   final sourceDevice = await SourceDeviceInfo.load();
   final database = PactaDatabase.open();
   late final FocusNotificationService focusNotificationService;
@@ -444,12 +446,29 @@ class PactaApp extends StatelessWidget {
         // 本地化会重写 textTheme，AppBar 主题必须在这里用本地化后的字阶补齐。
         // 键盘守卫同时挂在这里：软键盘被用户收起后清掉残留焦点，覆盖全部
         // 路由与弹层，且不触碰任何页面布局。
-        builder: (context, child) => PactaKeyboardDismissal(
-          child: Theme(
-            data: applyPactaPageTitle(Theme.of(context)),
-            child: child ?? const SizedBox.shrink(),
-          ),
-        ),
+        builder: (context, child) {
+          final theme = applyPactaPageTitle(Theme.of(context));
+          final dark = theme.brightness == Brightness.dark;
+          final iconBrightness = dark ? Brightness.light : Brightness.dark;
+          return AnnotatedRegion<SystemUiOverlayStyle>(
+            value: SystemUiOverlayStyle(
+              statusBarColor: Colors.transparent,
+              statusBarIconBrightness: iconBrightness,
+              statusBarBrightness: theme.brightness,
+              systemNavigationBarColor: Colors.transparent,
+              systemNavigationBarDividerColor: Colors.transparent,
+              systemNavigationBarIconBrightness: iconBrightness,
+              systemNavigationBarContrastEnforced: false,
+              systemStatusBarContrastEnforced: false,
+            ),
+            child: PactaKeyboardDismissal(
+              child: Theme(
+                data: theme,
+                child: child ?? const SizedBox.shrink(),
+              ),
+            ),
+          );
+        },
         // 开屏层在最外层：冷启动后先看品牌动画，再露出清理观察器与首屏，
         // 动画结束即整块卸载，不会给首屏留一层透明拦截。
         home: PactaSplashGate(

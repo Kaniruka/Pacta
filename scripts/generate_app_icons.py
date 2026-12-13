@@ -11,21 +11,21 @@ import resvg_py
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "assets/branding/pacta-foreground.svg"
 RES = ROOT / "android/app/src/main/res"
-# Adaptive background colors behind the full-bleed field: brand cobalt and its
-# dark-mode variant. The field path itself paints both the adaptive foreground
-# and the rounded legacy/Windows tile.
+# Adaptive background colors behind the foreground mark: brand cobalt and its
+# dark-mode variant. The foreground XML omits the full-bleed field path so the
+# adaptive <background> resource remains active, while legacy/Windows tiles still
+# render the full-bleed rounded icon.
 LIGHT = "#0B57D0"
 DARK = "#082C6C"
-# Scheme A paints a full-bleed #0B57D0 field, so the 1024 canvas maps onto the
-# whole 108dp adaptive canvas instead of the nominal 72dp visible area. The
-# centered mark then sits at 26.4–81.6dp, inside the 66% safe zone (18–90dp),
-# and the field never reveals the launcher background on large masks.
-PORTRAIT_SCALE = 1.5
-PORTRAIT_X = -256
-PORTRAIT_Y = -256
-# The first path is the full-bleed brand field. Android tints every path of a
-# monochrome layer with one color, so the field is dropped there; keeping it
-# would paint over the anchor instead of masking it.
+# Map the 1024 source canvas onto Android's nominal 72dp visible viewport
+# (18..90dp on the 108dp adaptive canvas). At 1.0x scale, the anchor spans
+# ~45dp (~62% of the visible icon), staying well inside the 66dp safe zone
+# with clean breathing room matching peer launcher icons.
+PORTRAIT_SCALE = 1.0
+PORTRAIT_X = 0
+PORTRAIT_Y = 0
+# The first path is the full-bleed brand field. Adaptive foreground & monochrome
+# layers drop it so the background color and launcher mask/tinting work cleanly.
 BACKGROUND_FIELD = "M0 0H1024V1024H0Z"
 
 
@@ -52,6 +52,8 @@ def main():
               f'    <group android:scaleX="{PORTRAIT_SCALE * unit}" android:scaleY="{PORTRAIT_SCALE * unit}"',
               f'        android:translateX="{18 + PORTRAIT_X * unit}" android:translateY="{18 + PORTRAIT_Y * unit}">']
     for path in paths:
+        if path.attrib["d"] == BACKGROUND_FIELD:
+            continue
         vector.append(f'        <path android:fillColor="{path.attrib["fill"]}" '
                       f'android:pathData="{path.attrib["d"]}" />')
     vector += ['    </group>', '</vector>', '']
