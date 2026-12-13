@@ -29,6 +29,11 @@ class _CachedStream<T> {
   Object? _key;
   Stream<T>? _stream;
 
+  void clear() {
+    _key = null;
+    _stream = null;
+  }
+
   Stream<T> resolve(Object key, Stream<T> Function() create) {
     final existing = _stream;
     if (existing != null && _key == key) return existing;
@@ -128,10 +133,11 @@ class _DataPageState extends ConsumerState<DataPage> {
     timeZoneId,
     month.year,
     month.month,
+    _projectionGeneration,
   ), () => repository.watchMonthMetrics(timeZoneId: timeZoneId, month: month));
 
   Stream<List<NationalFocusCard>> _cards(ProfileOverviewSource source) =>
-      _cardsStream.resolve(source, source.watchCards);
+      _cardsStream.resolve((source, _projectionGeneration), source.watchCards);
 
   void _ensureSessionsSubscription(FocusRepository repository) {
     if (identical(_sessionsRepo, repository) &&
@@ -213,6 +219,11 @@ class _DataPageState extends ConsumerState<DataPage> {
         final state = controller.state;
         final zoneId = state.displayTimeZoneId;
         final currentMonth = state.currentMonthInZone;
+        if (zoneId == null) {
+          // 控制器重建或时区短暂归空时必须释放旧单订阅流引用，避免下次
+          // 时区就绪后把已监听/已取消过的流再次交给 StreamBuilder。
+          _monthStream.clear();
+        }
         return StreamBuilder<List<NationalFocusCard>>(
           stream: _cards(overview),
           builder: (context, cardsSnapshot) => StreamBuilder<FocusMonthMetrics>(

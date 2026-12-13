@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -360,4 +362,203 @@ void main() {
       await database.close();
     }
   });
+
+  testWidgets('数据页读取失败后连续点击重试不复用单订阅流，恢复后正常显示数据', (tester) async {
+    final now = DateTime.utc(2026, 11, 12, 2);
+    final profileRepo = _ToggleProfileRepository(now: now);
+    final focusRepo = _ToggleFocusRepository(now: now);
+    final treeRepo = _ToggleNationalFocusRepository(now: now);
+    tester.view.physicalSize = const Size(393, 873);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      PactaApp(
+        authRepository: FakeAuthRepository()..signedInUser = _user,
+        focusRepositoryFactory: (_) => focusRepo,
+        nationalFocusRepositoryFactory: (_) => treeRepo,
+        profileRepositoryFactory: (_) => profileRepo,
+        displayClock: () => now,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await openData(tester);
+
+    expect(find.text('暂时无法读取'), findsWidgets);
+    expect(
+      find.byKey(const ValueKey('board-focus-heat-retry')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+
+    // 失败态连续点击热力图重试与 KPI 重试，不应抛出 Stream has already been listened to。
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('board-focus-heat-retry')),
+    );
+    await tester.tap(find.byKey(const ValueKey('board-focus-heat-retry')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const ValueKey('board-focus-heat-retry')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('data-kpi-focus')));
+    await tester.tap(find.byKey(const ValueKey('data-kpi-focus')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(ErrorWidget), findsNothing);
+    expect(find.text('暂时无法读取'), findsWidgets);
+
+    // 恢复仓储为可用单订阅流后再次点击重试，页内全部数据正常渲染。
+    profileRepo.fail = false;
+    focusRepo.fail = false;
+    treeRepo.fail = false;
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('board-focus-heat-retry')),
+    );
+    await tester.tap(find.byKey(const ValueKey('board-focus-heat-retry')));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(ErrorWidget), findsNothing);
+    expect(find.text('暂时无法读取'), findsNothing);
+    expect(find.text('25 分钟'), findsWidgets);
+    expect(find.text('1 张'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+}
+
+class _ToggleProfileRepository extends UnavailableProfileRepository {
+  _ToggleProfileRepository({required this.now});
+
+  final DateTime now;
+  bool fail = true;
+
+  @override
+  Stream<ProfileAccount> watchProfile() => Stream.fromFuture(getProfile());
+
+  @override
+  Future<ProfileAccount> getProfile() async {
+    if (fail) throw StateError('Simulated profile failure');
+    return const ProfileAccount(
+      userId: _user,
+      displayTimeZoneId: 'Asia/Shanghai',
+    );
+  }
+}
+
+class _ToggleFocusRepository extends UnavailableFocusRepository {
+  _ToggleFocusRepository({required this.now});
+
+  final DateTime now;
+  bool fail = true;
+
+  @override
+  Stream<FocusMonthMetrics> watchMonthMetrics({
+    required String timeZoneId,
+    required DateTime month,
+  }) =>
+      _openStream(() => getMonthMetrics(timeZoneId: timeZoneId, month: month));
+
+  @override
+  Future<FocusMonthMetrics> getMonthMetrics({
+    required String timeZoneId,
+    required DateTime month,
+  }) async {
+    if (fail) throw StateError('Simulated month metrics failure');
+    return FocusMonthMetrics(
+      displayTimeZoneId: timeZoneId,
+      month: month,
+      days: [
+        for (var day = 1; day <= 30; day++)
+          FocusActivityDay(
+            date: DateTime.utc(month.year, month.month, day),
+            activeSeconds: day == 12 ? 1500 : 0,
+          ),
+      ],
+      totalActiveSeconds: 1500,
+      activeDayCount: 1,
+    );
+  }
+
+  @override
+  Stream<List<FocusSession>> watchSessions() => _openStream(getSessions);
+
+  @override
+  Future<List<FocusSession>> getSessions() async {
+    if (fail) return const [];
+    return [
+      FocusSession(
+        id: 'retry-session-1',
+        taskId: 'task-1',
+        mode: FocusChainMode.elite,
+        durationSeconds: 1500,
+        startedAt: now.subtract(const Duration(minutes: 25)),
+        endsAt: now,
+        completedAt: now,
+        status: FocusSessionStatus.completed,
+        effectiveSeconds: 1500,
+        effectiveIntervals: [
+          FocusTimeInterval(
+            startedAt: now.subtract(const Duration(minutes: 25)),
+            endedAt: now,
+          ),
+        ],
+      ),
+    ];
+  }
+}
+
+class _ToggleNationalFocusRepository
+    extends UnavailableNationalFocusRepository {
+  _ToggleNationalFocusRepository({required this.now});
+
+  final DateTime now;
+  bool fail = true;
+
+  @override
+  Stream<List<NationalFocusCard>> watchTreeCards() => _openStream(() async {
+    if (fail) throw StateError('Simulated card fail');
+    return [
+      NationalFocusCard(
+        id: 'nf-1',
+        name: '早睡',
+        triggerCondition: '十一点',
+        action: '关灯',
+        isInTree: true,
+        state: NationalFocusCardState.lit,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    ];
+  });
+
+  @override
+  Stream<List<NationalFocusCard>> watchLibraryCards() => _openStream(() async {
+    if (fail) throw StateError('Simulated lib fail');
+    return const [];
+  });
+
+  @override
+  Stream<List<NationalFocusFailure>> watchFailures() => Stream.value(const []);
+}
+
+Stream<T> _openStream<T>(Future<T> Function() load) {
+  late StreamController<T> controller;
+  controller = StreamController<T>(
+    onListen: () {
+      load().then(
+        (value) {
+          if (!controller.isClosed) controller.add(value);
+        },
+        onError: (Object error, StackTrace stack) {
+          if (!controller.isClosed) controller.addError(error, stack);
+        },
+      );
+    },
+  );
+  return controller.stream;
 }
