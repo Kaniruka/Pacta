@@ -1,9 +1,12 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
 import '../auth/user_lifecycle_models.dart';
 
 part 'task_database.g.dart';
+part 'task_database_migration_part.dart';
 part 'task_database_v7_tables_part.dart';
 
 class LocalGoals extends Table {
@@ -820,10 +823,7 @@ class PactaDatabase extends _$PactaDatabase {
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) => m.createAll(),
     onUpgrade: (m, from, to) async {
-      throw StateError(
-        '不支持测试期旧版本数据库升级（v$from → v$to）；'
-        '请重置开发数据库后使用 v$schemaVersion 重建。',
-      );
+      await upgradePactaDatabaseForward(this, m, from: from, to: to);
     },
     // 每次打开既有库都把测试期残留的旧核对状态直接掰正：待核对 / 重复
     // 记录一律变成正常记录。不新增 DB migration，也不改 schemaVersion。
