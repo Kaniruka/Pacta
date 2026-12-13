@@ -73,6 +73,40 @@ void main() {
     expect(candidate.manifestUrl, isNull);
   });
 
+  test('摘要附件不会顶替清单：优先精确 manifest.json，只有摘要则无清单', () {
+    final both = ReleaseCatalog.fromJson(<Object?>[
+      _release(
+        tag: 'v0.7.0',
+        assets: const [
+          {
+            'name': 'SHA256SUMS.txt',
+            'browser_download_url': 'https://x/SHA256SUMS.txt',
+          },
+          {
+            'name': 'manifest.json',
+            'browser_download_url': 'https://x/manifest.json',
+          },
+        ],
+      ),
+    ]).updateFor(AppVersion.parseOrDefault('0.6.1'));
+    expect(both!.manifestUrl, 'https://x/manifest.json');
+    expect(both.canInstall, isTrue);
+
+    final checksumOnly = ReleaseCatalog.fromJson(<Object?>[
+      _release(
+        tag: 'v0.7.0',
+        assets: const [
+          {
+            'name': 'SHA256SUMS.txt',
+            'browser_download_url': 'https://x/SHA256SUMS.txt',
+          },
+        ],
+      ),
+    ]).updateFor(AppVersion.parseOrDefault('0.6.1'));
+    expect(checksumOnly!.manifestUrl, isNull);
+    expect(checksumOnly.canInstall, isFalse);
+  });
+
   test('结构异常返回空目录而不是抛异常', () {
     expect(ReleaseCatalog.fromJson(null).visible, isEmpty);
     expect(ReleaseCatalog.fromJson('oops').visible, isEmpty);

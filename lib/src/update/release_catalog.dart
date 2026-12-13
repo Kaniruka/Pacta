@@ -26,10 +26,12 @@ class GitHubRelease {
   AppVersion? get version => AppVersion.tryParse(tagName);
 
   /// 发版清单在这个 Release 上的下载地址。
+  ///
+  /// 只认精确的 `manifest.json`：`SHA256SUMS.txt` 只是摘要附件，把它当清单
+  /// 会解析失败并悄悄丢掉清单兜底的强制门与离线更新说明。
   String? get manifestUrl {
     for (final asset in assets) {
-      final lower = asset.name.toLowerCase();
-      if (lower == 'manifest.json' || lower == 'sha256sums.txt') {
+      if (asset.name.toLowerCase() == 'manifest.json') {
         return asset.downloadUrl;
       }
     }
