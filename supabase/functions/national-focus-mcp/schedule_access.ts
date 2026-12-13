@@ -77,7 +77,12 @@ export const SCHEDULE_WRITE_TOOL = {
             title: { type: 'string', minLength: 1, maxLength: 120 },
             notes: { type: 'string', maxLength: 4000 },
             frequency: { type: 'string', enum: ['daily', 'weekly'] },
-            weekdays: { type: 'array', maxItems: 7, items: { type: 'integer', minimum: 0, maximum: 6 } },
+            weekdays: {
+              type: 'array',
+              maxItems: 7,
+              description: 'ISO weekday numbers (1 = Monday .. 7 = Sunday).',
+              items: { type: 'integer', minimum: 1, maximum: 7 },
+            },
             first_date: { type: 'string' },
             end_date: { type: ['string', 'null'] },
             time_zone_id: { type: 'string', minLength: 1, maxLength: 64 },
@@ -194,7 +199,7 @@ function weekdayList(value: unknown): number[] | null {
   try {
     const parsed = JSON.parse(value) as unknown;
     if (!Array.isArray(parsed)) return null;
-    const days = parsed.filter((item) => Number.isSafeInteger(item) && item >= 0 && item <= 6);
+    const days = parsed.filter((item) => Number.isSafeInteger(item) && item >= 1 && item <= 7);
     return days.length === parsed.length ? days : null;
   } catch {
     return null;
@@ -426,7 +431,7 @@ function validateRuleInput(value: unknown): string | null {
     || (value.frequency !== 'daily' && value.frequency !== 'weekly')
     || !Array.isArray(value.weekdays)
     || value.weekdays.length > 7
-    || value.weekdays.some((day) => !Number.isSafeInteger(day) || Number(day) < 0 || Number(day) > 6)
+    || value.weekdays.some((day) => !Number.isSafeInteger(day) || Number(day) < 1 || Number(day) > 7)
     || dateText(value.first_date) === null
     || (value.end_date !== undefined
       && value.end_date !== null

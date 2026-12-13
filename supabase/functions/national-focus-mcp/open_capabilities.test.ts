@@ -618,6 +618,73 @@ test('write tool rejects converting a non-lighting schedule and unknown lighting
   assert.match(body.error.message, /Unknown lighting schedule id/);
 });
 
+test('weekly lighting schedule rules accept ISO Sunday (7) and reject 0 or 8', async () => {
+  const f = fixtures();
+  f.setGrants(await baseGrants());
+
+  const writeSun = await (
+    await f.post(
+      readwriteUrl,
+      rwBusyToken,
+      toolCall('write_national_focus_lighting_schedules', {
+        expected_revision: 2,
+        schedules: [],
+        schedule_recurrences: [
+          {
+            card_id: 'card-a',
+            title: '周日复盘规律',
+            frequency: 'weekly',
+            weekdays: [7, 1],
+            first_date: '2026-12-14',
+            time_zone_id: 'Asia/Shanghai',
+            start_minutes_of_day: 510,
+            duration_minutes: 30,
+          },
+        ],
+        summary: '写入周日规律',
+      }),
+    )
+  ).json();
+  assert.equal(writeSun.result.isError, false);
+  const storedRule = f.getState().rules.find((row) => row.title === '周日复盘规律')!;
+  assert.equal(storedRule.weekdays, '[1,7]');
+
+  const readBack = await (
+    await f.post(readwriteUrl, rwBusyToken, toolCall('get_national_focus_schedules', {}))
+  ).json();
+  const readRule = (readBack.result.structuredContent.lighting_plan_rules as Array<Record<string, unknown>>)
+    .find((row) => row.id === storedRule.id)!;
+  assert.deepEqual(readRule.weekdays, [1, 7]);
+
+  for (const invalidDay of [0, 8]) {
+    const badWeekday = await (
+      await f.post(
+        readwriteUrl,
+        rwBusyToken,
+        toolCall('write_national_focus_lighting_schedules', {
+          expected_revision: 3,
+          schedules: [],
+          schedule_recurrences: [
+            {
+              card_id: 'card-a',
+              title: '非法星期',
+              frequency: 'weekly',
+              weekdays: [invalidDay],
+              first_date: '2026-12-14',
+              time_zone_id: 'Asia/Shanghai',
+              start_minutes_of_day: 510,
+              duration_minutes: 30,
+            },
+          ],
+          summary: '非法星期测试',
+        }),
+      )
+    ).json();
+    assert.equal(badWeekday.error.code, -32602);
+    assert.match(badWeekday.error.message, /Invalid lighting schedule rule arguments/);
+  }
+});
+
 test('write tool returns snapshot_changed on CAS mismatch and rejects unknown cards', async () => {
   const f = fixtures();
   f.setGrants(await baseGrants());
