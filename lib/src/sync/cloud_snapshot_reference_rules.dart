@@ -251,7 +251,7 @@ class CloudSnapshotReferenceRules {
     for (final row in tables['local_national_focus_failures']!) {
       requireRule(
         isNationalFocusTreeSnapshot(row['tree_snapshot']),
-        '快照里的国策失败树快照不是 v5 结构，已整体拒绝；'
+        '快照里的国策失败树快照格式无效，已整体拒绝；'
         '请重新上传完整快照。',
       );
     }

@@ -169,15 +169,14 @@ extension _NationalFocusAiGrants on _NationalFocusAiAnalysisPageState {
     final trailingAction = active
         ? Icon(
             Icons.chevron_right,
-            size: PactaIconSizes.sm,
+            size: PactaIconSizes.compact,
             color: colors.onSurfaceVariant,
           )
         : IconButton(
             key: ValueKey('national-focus-ai-delete-${grant.id}'),
             onPressed: _working ? null : () => _deleteGrant(grant),
             tooltip: '删除此记录',
-            visualDensity: VisualDensity.compact,
-            constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             padding: EdgeInsets.zero,
             icon: Icon(
               Icons.delete_outline,

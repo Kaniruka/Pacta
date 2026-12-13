@@ -136,12 +136,17 @@ class _NationalFocusAiCreateConnectionSheetState
   Widget build(BuildContext context) {
     final created = _created;
     final viewInsets = MediaQuery.of(context).viewInsets.bottom;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + viewInsets),
-      child: SingleChildScrollView(
-        child: created == null
-            ? _buildCreateForm(context)
-            : _buildCredentialResult(context, created),
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.88,
+      ),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + viewInsets),
+        child: SingleChildScrollView(
+          child: created == null
+              ? _buildCreateForm(context)
+              : _buildCredentialResult(context, created),
+        ),
       ),
     );
   }
@@ -241,7 +246,7 @@ class _NationalFocusAiCreateConnectionSheetState
         const SizedBox(height: PactaSpacing.xs),
         Text(
           _memoryAccess == GrantMemoryAccess.none
-              ? '默认不可访问：该连接看不到也读不到你的个人记忆。'
+              ? '该连接看不到也读不到你的个人记忆。'
               : _scope == NationalFocusAiScope.read
               ? '只读主权限最高仅可读记忆；外部客户端可能需要重连后才能看到记忆工具。'
               : '可读并可请求修改个人记忆；每次改动仍需你在对话中确认，且外部客户端可能需要重连后才能看到记忆工具。',

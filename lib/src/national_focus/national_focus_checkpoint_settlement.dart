@@ -473,7 +473,7 @@ class NationalFocusCheckpointSettlementStore {
   NationalFocusFailure _failureFromRow(LocalNationalFocusFailure row) {
     final decoded = jsonDecode(row.treeSnapshot);
     if (decoded is! Map<String, dynamic>) {
-      throw StateError('国策历史快照不是 v5 结构；请重置开发数据库。');
+      throw StateError('国策历史快照格式无效，无法读取。');
     }
     final groups = decodeNationalFocusSnapshotGroups(decoded['groups']);
     final snapshot = (decoded['cards'] as List<dynamic>)

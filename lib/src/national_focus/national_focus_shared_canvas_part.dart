@@ -37,6 +37,7 @@ class NationalFocusTreeCanvas extends StatefulWidget {
     this.minimumFitScale = 0,
     this.fitViewportToContent = false,
     this.fillViewport = false,
+    this.immersive = false,
   });
 
   final double treeWidth;
@@ -54,6 +55,9 @@ class NationalFocusTreeCanvas extends StatefulWidget {
 
   /// 视口是否填满父级给出的剩余高度（实时主树）。
   final bool fillViewport;
+
+  /// 是否处于沉浸画布态；沉浸态下桌面端同时收起右下缩放簇。
+  final bool immersive;
 
   @override
   State<NationalFocusTreeCanvas> createState() =>
@@ -238,7 +242,7 @@ class NationalFocusTreeCanvasState extends State<NationalFocusTreeCanvas> {
           if (mounted) _fit(viewport);
         });
       }
-      final showZoomCluster = _isDesktop;
+      final showZoomCluster = _isDesktop && !widget.immersive;
       final showFitOnly = !_isDesktop && widget.fitViewportToContent;
       return DecoratedBox(
         // 全幅画布只有底色：没有圆角、没有描边，边界就是屏幕边缘。
@@ -401,7 +405,7 @@ class _CanvasFitButton extends StatelessWidget {
       shape: StadiumBorder(side: BorderSide(color: colors.outlineVariant)),
       child: IconButton(
         tooltip: '适应屏幕',
-        constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+        constraints: const BoxConstraints.tightFor(width: 48, height: 48),
         icon: const Icon(Icons.fit_screen, size: PactaIconSizes.md),
         onPressed: onPressed,
       ),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -51,14 +53,23 @@ class DataPage extends ConsumerStatefulWidget {
 class _DataPageState extends ConsumerState<DataPage> {
   var _projectionGeneration = 0;
   int _trendDays = 7;
+  final GlobalKey _retrospectiveKey = GlobalKey();
   BoardCalendarController? _controller;
   Object? _controllerKey;
   final _monthStream = _CachedStream<FocusMonthMetrics>();
   final _cardsStream = _CachedStream<List<NationalFocusCard>>();
-  final _sessionsStream = _CachedStream<List<FocusSession>>();
+
+  FocusRepository? _sessionsRepo;
+  int _sessionsGeneration = -1;
+  StreamSubscription<List<FocusSession>>? _sessionsSub;
+  List<FocusSession>? _sessions;
+  bool _sessionsLoading = true;
+  bool _sessionsFailed = false;
+  AppointmentChainRecord? _appointmentRecord;
 
   @override
   void dispose() {
+    unawaited(_sessionsSub?.cancel());
     _controller?.dispose();
     super.dispose();
   }
@@ -112,15 +123,64 @@ class _DataPageState extends ConsumerState<DataPage> {
   Stream<List<NationalFocusCard>> _cards(ProfileOverviewSource source) =>
       _cardsStream.resolve(source, source.watchCards);
 
-  Stream<List<FocusSession>> _sessions(FocusRepository repository) =>
-      _sessionsStream.resolve(
-        repository,
-        // asBroadcastStream：每次重建页面都可能重新监听；暂停而不是取消底层
-        // 订阅，避免反复重算整棵卡片投影。
-        () => repository.watchSessions().asBroadcastStream(
-          onCancel: (subscription) => subscription.resume(),
-        ),
-      );
+  void _ensureSessionsSubscription(FocusRepository repository) {
+    if (identical(_sessionsRepo, repository) &&
+        _sessionsGeneration == _projectionGeneration) {
+      return;
+    }
+    unawaited(_sessionsSub?.cancel());
+    _sessionsRepo = repository;
+    final generation = _projectionGeneration;
+    _sessionsGeneration = generation;
+    _sessions = null;
+    _sessionsLoading = true;
+    _sessionsFailed = false;
+    _appointmentRecord = null;
+    _sessionsSub = repository.watchSessions().listen(
+      (sessions) {
+        if (!mounted ||
+            !identical(_sessionsRepo, repository) ||
+            _sessionsGeneration != generation) {
+          return;
+        }
+        setState(() {
+          _sessions = sessions;
+          _sessionsLoading = false;
+          _sessionsFailed = false;
+        });
+        unawaited(_loadAppointmentRecord(repository, generation));
+      },
+      onError: (Object _) {
+        if (!mounted ||
+            !identical(_sessionsRepo, repository) ||
+            _sessionsGeneration != generation) {
+          return;
+        }
+        setState(() {
+          _sessionsLoading = false;
+          _sessionsFailed = true;
+        });
+      },
+    );
+    unawaited(_loadAppointmentRecord(repository, generation));
+  }
+
+  Future<void> _loadAppointmentRecord(
+    FocusRepository repository,
+    int generation,
+  ) async {
+    try {
+      final record = await repository.getAppointmentChainRecord();
+      if (!mounted ||
+          !identical(_sessionsRepo, repository) ||
+          _sessionsGeneration != generation) {
+        return;
+      }
+      setState(() => _appointmentRecord = record);
+    } catch (_) {
+      // 预约连击读取失败时保持可降级展示，不阻断整个数据页。
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -129,6 +189,7 @@ class _DataPageState extends ConsumerState<DataPage> {
     final profileRepository = ref.watch(profileRepositoryProvider);
     final lightingLogRepository = ref.watch(lightingLogRepositoryProvider);
     final overview = ref.watch(profileOverviewSourceProvider);
+    _ensureSessionsSubscription(focusRepository);
     final controller = _controllerFor(
       profileRepository: profileRepository,
       focusRepository: focusRepository,
@@ -141,43 +202,29 @@ class _DataPageState extends ConsumerState<DataPage> {
         final state = controller.state;
         final zoneId = state.displayTimeZoneId;
         final currentMonth = state.currentMonthInZone;
-        return StreamBuilder<List<FocusSession>>(
-          stream: _sessions(focusRepository),
-          builder: (context, sessionsSnapshot) =>
-              StreamBuilder<List<NationalFocusCard>>(
-                stream: _cards(overview),
-                builder: (context, cardsSnapshot) =>
-                    StreamBuilder<FocusMonthMetrics>(
-                      stream: zoneId == null
-                          ? null
-                          : _monthMetrics(
-                              focusRepository,
-                              zoneId,
-                              currentMonth,
-                            ),
-                      builder: (context, monthlySnapshot) => _buildContent(
-                        context,
-                        controller: controller,
-                        overview: overview,
-                        nationalFocusRepository: nationalFocusRepository,
-                        monthly: monthlySnapshot.data,
-                        monthlyLoading:
-                            monthlySnapshot.connectionState ==
-                            ConnectionState.waiting,
-                        monthlyFailed: monthlySnapshot.hasError,
-                        cards: cardsSnapshot.data,
-                        cardsLoading:
-                            cardsSnapshot.connectionState ==
-                            ConnectionState.waiting,
-                        cardsFailed: cardsSnapshot.hasError,
-                        sessions: sessionsSnapshot.data,
-                        sessionsLoading:
-                            sessionsSnapshot.connectionState ==
-                            ConnectionState.waiting,
-                        sessionsFailed: sessionsSnapshot.hasError,
-                      ),
-                    ),
-              ),
+        return StreamBuilder<List<NationalFocusCard>>(
+          stream: _cards(overview),
+          builder: (context, cardsSnapshot) => StreamBuilder<FocusMonthMetrics>(
+            stream: zoneId == null
+                ? null
+                : _monthMetrics(focusRepository, zoneId, currentMonth),
+            builder: (context, monthlySnapshot) => _buildContent(
+              context,
+              controller: controller,
+              overview: overview,
+              monthly: monthlySnapshot.data,
+              monthlyLoading:
+                  monthlySnapshot.connectionState == ConnectionState.waiting,
+              monthlyFailed: monthlySnapshot.hasError,
+              cards: cardsSnapshot.data,
+              cardsLoading:
+                  cardsSnapshot.connectionState == ConnectionState.waiting,
+              cardsFailed: cardsSnapshot.hasError,
+              sessions: _sessions,
+              sessionsLoading: _sessionsLoading,
+              sessionsFailed: _sessionsFailed,
+            ),
+          ),
         );
       },
     );
@@ -187,7 +234,6 @@ class _DataPageState extends ConsumerState<DataPage> {
     BuildContext context, {
     required BoardCalendarController controller,
     required ProfileOverviewSource overview,
-    required NationalFocusRepository nationalFocusRepository,
     required FocusMonthMetrics? monthly,
     required bool monthlyLoading,
     required bool monthlyFailed,
@@ -222,14 +268,18 @@ class _DataPageState extends ConsumerState<DataPage> {
       sessions: sessions,
       sessionsLoading: sessionsLoading,
       sessionsFailed: sessionsFailed,
+      appointmentRecord: _appointmentRecord,
       onOpenFocusHistory: openFocusHistory,
       onOpenNationalFocusStats: openNationalFocusStats,
+      onRetry: _retryProjection,
     );
+    final viewportWidth = MediaQuery.sizeOf(context).width;
+    final split = viewportWidth >= PactaSpacing.navigationRailBreakpoint;
     final heatmap = Card(
       key: const ValueKey('data-heatmap-card'),
       margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.only(top: PactaSpacing.lg),
+        padding: const EdgeInsets.symmetric(vertical: PactaSpacing.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -237,7 +287,24 @@ class _DataPageState extends ConsumerState<DataPage> {
               calendar: state,
               onShowMonth: controller.showMonth,
               onRetryProjection: _retryProjection,
-              onSelectDay: (date) => controller.selectDay(date.day),
+              onSelectDay: (date) {
+                controller.selectDay(date.day);
+                if (!split) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    final target = _retrospectiveKey.currentContext;
+                    if (target != null) {
+                      unawaited(
+                        Scrollable.ensureVisible(
+                          target,
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          alignment: 0.1,
+                        ),
+                      );
+                    }
+                  });
+                }
+              },
             ),
             const SizedBox(height: PactaSpacing.md),
             Padding(
@@ -249,10 +316,9 @@ class _DataPageState extends ConsumerState<DataPage> {
       ),
     );
     final retrospective = DataDayRetrospective(
+      anchorKey: _retrospectiveKey,
       calendar: state,
       cards: cards ?? const <NationalFocusCard>[],
-      nationalFocusRepository: nationalFocusRepository,
-      now: ref.read(displayClockProvider),
     );
     final trend = DataTrendCard(
       child: _buildTrend(sessions, sessionsLoading, sessionsFailed),
@@ -265,11 +331,16 @@ class _DataPageState extends ConsumerState<DataPage> {
         trend,
       ],
     );
-    final content = LayoutBuilder(
-      builder: (context, constraints) {
-        final split = constraints.maxWidth >= 880;
-        if (!split) {
-          return Column(
+    final Widget content = split
+        ? Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(flex: 3, child: heatmap),
+              const SizedBox(width: PactaSpacing.lg),
+              Expanded(flex: 2, child: sideColumn),
+            ],
+          )
+        : Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               heatmap,
@@ -279,17 +350,6 @@ class _DataPageState extends ConsumerState<DataPage> {
               trend,
             ],
           );
-        }
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(flex: 3, child: heatmap),
-            const SizedBox(width: PactaSpacing.lg),
-            Expanded(flex: 2, child: sideColumn),
-          ],
-        );
-      },
-    );
     return ListView(
       key: const ValueKey('data-page'),
       padding: EdgeInsets.fromLTRB(
@@ -308,10 +368,16 @@ class _DataPageState extends ConsumerState<DataPage> {
   }
 
   Widget _buildTrend(List<FocusSession>? sessions, bool loading, bool failed) {
-    if (failed) return const DataTrendPlaceholder(message: '暂时不能读取专注记录。');
+    if (failed) {
+      return DataTrendPlaceholder(
+        message: '暂时不能读取专注记录。',
+        onRetry: _retryProjection,
+      );
+    }
     if (sessions == null) {
       return DataTrendPlaceholder(
         message: loading ? '正在读取专注记录…' : '暂时不能读取专注记录。',
+        onRetry: loading ? null : _retryProjection,
       );
     }
     final zoneId =

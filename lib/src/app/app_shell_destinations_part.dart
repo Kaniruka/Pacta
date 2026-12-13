@@ -40,7 +40,16 @@ extension _AppShellPages on _AppShellState {
                 MediaQuery.sizeOf(context).width,
               ),
             ),
-            child: StartupAlertsHost(onOpenNationalFocus: _openNationalFocus),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: PactaSpacing.maxContentWidth,
+                ),
+                child: StartupAlertsHost(
+                  onOpenNationalFocus: _openNationalFocus,
+                ),
+              ),
+            ),
           ),
         Expanded(child: child),
       ],

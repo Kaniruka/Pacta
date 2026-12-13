@@ -333,7 +333,7 @@ class _CanvasPlacementBanner extends StatelessWidget {
             TextButton(
               key: const ValueKey('national-focus-place-top'),
               style: TextButton.styleFrom(
-                minimumSize: const Size(48, 44),
+                minimumSize: const Size(48, 48),
                 visualDensity: VisualDensity.compact,
               ),
               onPressed: onPlaceTop,
@@ -341,7 +341,7 @@ class _CanvasPlacementBanner extends StatelessWidget {
             ),
             IconButton(
               tooltip: '取消选择位置',
-              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               onPressed: onCancel,
               icon: const Icon(Icons.close, size: PactaIconSizes.md),
             ),

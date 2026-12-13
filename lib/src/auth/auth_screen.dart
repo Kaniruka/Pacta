@@ -10,6 +10,7 @@ import '../app/app_shell.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../ui/pacta_error_text.dart';
+import '../update/update_controller.dart';
 import '../update/update_forced_overlay.dart';
 import 'user_lifecycle.dart';
 

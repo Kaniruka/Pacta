@@ -181,7 +181,7 @@ class AboutPactaPage extends StatelessWidget {
                     tileKey: const ValueKey('about-theory-source-entry'),
                     leadingIcon: Icons.menu_book_outlined,
                     title: '理论出处',
-                    subtitle: '知乎原回答',
+                    subtitle: '知乎问题 19888447',
                     trailing: Icon(
                       Icons.open_in_new_outlined,
                       size: PactaIconSizes.compact,
@@ -189,7 +189,7 @@ class AboutPactaPage extends StatelessWidget {
                     ),
                     onTap: () => _showLinkSheet(
                       context,
-                      title: '知乎原回答',
+                      title: '知乎问题 19888447',
                       url: pactaTheorySourceUrl,
                       urlKey: const ValueKey('about-theory-link-url'),
                     ),
@@ -207,7 +207,7 @@ class AboutPactaPage extends StatelessWidget {
                   ),
                 ],
               ),
-              PactaSectionHeader(title: '字体与开源许可'),
+              PactaSectionHeader(title: '项目与字体'),
               PactaGroupedList(
                 children: [
                   PactaSettingsTile(
@@ -379,17 +379,25 @@ class AboutPactaPage extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 _versionPill(context),
-                if (updateController?.updateAvailable == true)
-                  Padding(
-                    padding: const EdgeInsets.only(top: PactaSpacing.xxs),
-                    child: Text(
-                      '有新版',
-                      key: const ValueKey('about-new-version-badge'),
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: colors.primary,
-                        fontWeight: PactaFonts.medium,
-                      ),
-                    ),
+                if (updateController != null)
+                  ListenableBuilder(
+                    listenable: updateController!,
+                    builder: (context, _) {
+                      if (!updateController!.updateAvailable) {
+                        return const SizedBox.shrink();
+                      }
+                      return Padding(
+                        padding: const EdgeInsets.only(top: PactaSpacing.xxs),
+                        child: Text(
+                          '有新版',
+                          key: const ValueKey('about-new-version-badge'),
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colors.primary,
+                            fontWeight: PactaFonts.medium,
+                          ),
+                        ),
+                      );
+                    },
                   ),
               ],
             ),

@@ -150,36 +150,32 @@ class _FloatingNavItem extends StatelessWidget {
       button: true,
       selected: selected,
       label: destination.label,
-      child: Tooltip(
-        message: destination.label,
-        excludeFromSemantics: true,
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            key: ValueKey('floating-nav-${destination.name}'),
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(PactaSpacing.pillRadius),
-            child: AnimatedContainer(
-              key: selected
-                  ? const ValueKey('floating-nav-active-capsule')
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          key: ValueKey('floating-nav-${destination.name}'),
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(PactaSpacing.pillRadius),
+          child: AnimatedContainer(
+            key: selected
+                ? const ValueKey('floating-nav-active-capsule')
+                : null,
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            decoration: BoxDecoration(
+              color: selected
+                  ? colors.primary.withValues(alpha: dark ? 0.20 : 0.12)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(PactaSpacing.pillRadius),
+              border: selected
+                  ? Border.all(
+                      color: dark
+                          ? PactaSurfaces.glassCapsuleEdgeDark
+                          : PactaSurfaces.glassCapsuleEdgeLight,
+                    )
                   : null,
-              duration: const Duration(milliseconds: 180),
-              curve: Curves.easeOutCubic,
-              decoration: BoxDecoration(
-                color: selected
-                    ? colors.primary.withValues(alpha: dark ? 0.20 : 0.12)
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(PactaSpacing.pillRadius),
-                border: selected
-                    ? Border.all(
-                        color: dark
-                            ? PactaSurfaces.glassCapsuleEdgeDark
-                            : PactaSurfaces.glassCapsuleEdgeLight,
-                      )
-                    : null,
-              ),
-              child: content,
             ),
+            child: content,
           ),
         ),
       ),

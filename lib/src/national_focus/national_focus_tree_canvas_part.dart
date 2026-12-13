@@ -89,6 +89,7 @@ extension _NationalFocusTreeCanvasSection on _NationalFocusTreePageState {
                 ? _detailedMinimumFitScale
                 : _compactMinimumFitScale,
             fillViewport: true,
+            immersive: immersive,
             child: roots.isEmpty
                 ? const SizedBox.shrink()
                 : Row(

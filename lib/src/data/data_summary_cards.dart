@@ -27,8 +27,10 @@ class DataKpiSection extends StatelessWidget {
     required this.sessions,
     required this.sessionsLoading,
     required this.sessionsFailed,
+    this.appointmentRecord,
     this.onOpenFocusHistory,
     this.onOpenNationalFocusStats,
+    this.onRetry,
   });
 
   /// 当前自然月的有效专注投影；为 null 表示尚未读取成功。
@@ -45,9 +47,11 @@ class DataKpiSection extends StatelessWidget {
   final List<FocusSession>? sessions;
   final bool sessionsLoading;
   final bool sessionsFailed;
+  final AppointmentChainRecord? appointmentRecord;
 
   final VoidCallback? onOpenFocusHistory;
   final VoidCallback? onOpenNationalFocusStats;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -68,7 +72,7 @@ class DataKpiSection extends StatelessWidget {
           _KpiCard(
             key: const ValueKey('data-kpi-focus'),
             label: '本月有效专注',
-            onTap: onOpenFocusHistory,
+            onTap: monthlyFailed ? onRetry : onOpenFocusHistory,
             value: _focusValue,
             valueColor: Theme.of(context).colorScheme.primary,
             sub: _focusSub,
@@ -76,7 +80,7 @@ class DataKpiSection extends StatelessWidget {
           _KpiCard(
             key: const ValueKey('data-kpi-national'),
             label: '当前点亮国策',
-            onTap: onOpenNationalFocusStats,
+            onTap: cardsFailed ? onRetry : onOpenNationalFocusStats,
             value: _nationalValue(lit),
             valueColor: PactaStatusColors.of(context).onSuccessContainer,
             sub: _nationalSub(internalized),
@@ -84,6 +88,7 @@ class DataKpiSection extends StatelessWidget {
           _KpiCard(
             key: const ValueKey('data-kpi-streak'),
             label: '链连击',
+            onTap: sessionsFailed ? onRetry : onOpenFocusHistory,
             value: _streakValue(elite),
             valueColor: Theme.of(context).colorScheme.onSurface,
             sub: _streakSub(elite, regular),
@@ -135,7 +140,7 @@ class DataKpiSection extends StatelessWidget {
   }
 
   String get _focusSub {
-    if (monthlyFailed) return '稍后重试';
+    if (monthlyFailed) return '点击重试';
     if (monthlyLoading) return '按账号时区统计';
     final metrics = monthly;
     if (metrics == null) return '稍后重试';
@@ -153,7 +158,7 @@ class DataKpiSection extends StatelessWidget {
   }
 
   String _nationalSub(int internalized) {
-    if (cardsFailed) return '稍后重试';
+    if (cardsFailed) return '点击重试';
     if (cardsLoading) return '含卡片库';
     if (cards == null) return '稍后重试';
     return '已内化 $internalized 张';
@@ -167,14 +172,11 @@ class DataKpiSection extends StatelessWidget {
   }
 
   String _streakSub(FocusChainTimeline? elite, FocusChainTimeline? regular) {
-    if (sessionsFailed) return '稍后重试';
+    if (sessionsFailed) return '点击重试';
     if (sessionsLoading) return '按已结算记录回放';
     if (sessions == null) return '稍后重试';
-    final best = [
-      elite?.bestStreak ?? 0,
-      regular?.bestStreak ?? 0,
-    ].fold<int>(0, (value, streak) => streak > value ? streak : value);
-    return '普通 #${regular?.currentStreak ?? 0}；最高 #$best';
+    final appointmentStreak = appointmentRecord?.currentConsecutive ?? 0;
+    return '普通 #${regular?.currentStreak ?? 0}，预约 #$appointmentStreak';
   }
 }
 

@@ -1356,7 +1356,7 @@ void main() {
         matcher: isA<StateError>().having(
           (error) => error.message,
           'message',
-          contains('失败树快照不是 v5 结构'),
+          contains('失败树快照格式无效'),
         ),
       );
     });
@@ -1376,7 +1376,7 @@ void main() {
         matcher: isA<StateError>().having(
           (error) => error.message,
           'message',
-          contains('失败树快照不是 v5 结构'),
+          contains('失败树快照格式无效'),
         ),
       );
     });

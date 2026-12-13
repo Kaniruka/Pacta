@@ -5,11 +5,9 @@ import '../focus/effective_duration_text.dart';
 import '../focus/focus_chain_page.dart' show FocusHistoryPage;
 import '../national_focus/national_focus_failure_pages.dart';
 import '../national_focus/national_focus_models.dart';
-import '../national_focus/national_focus_repository.dart';
 import '../theme/pacta_fonts.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
-import '../time/national_focus_checkpoints.dart';
 import '../ui/pacta_date_format.dart';
 import '../ui/pacta_grouped_list.dart';
 
@@ -22,8 +20,6 @@ class DataDayRetrospective extends StatelessWidget {
     super.key,
     required this.calendar,
     required this.cards,
-    required this.nationalFocusRepository,
-    required this.now,
     this.anchorKey,
   });
 
@@ -31,8 +27,6 @@ class DataDayRetrospective extends StatelessWidget {
 
   /// 树内 + 卡片库的卡片，用于把点亮日志的 cardId 翻成可读名称。
   final List<NationalFocusCard> cards;
-  final NationalFocusRepository nationalFocusRepository;
-  final DateTime Function() now;
   final Key? anchorKey;
 
   @override
@@ -132,13 +126,8 @@ class DataDayRetrospective extends StatelessWidget {
             const SizedBox(height: PactaSpacing.sm),
             _FailureBlock(
               failures: failures,
-              repository: nationalFocusRepository,
+              cards: cards,
               displayTimeZoneId: zoneId,
-              checkpointTimeZoneId:
-                  calendar.checkpointTimeZoneId ??
-                  calendar.displayTimeZoneId ??
-                  'Etc/UTC',
-              now: now,
             ),
           ],
         ],
@@ -215,64 +204,165 @@ class _LightingBlock extends StatelessWidget {
   }
 }
 
-class _FailureBlock extends StatelessWidget {
+class _FailureBlock extends StatefulWidget {
   const _FailureBlock({
     required this.failures,
-    required this.repository,
+    required this.cards,
     required this.displayTimeZoneId,
-    required this.checkpointTimeZoneId,
-    required this.now,
   });
 
   final List<NationalFocusFailure> failures;
-  final NationalFocusRepository repository;
+  final List<NationalFocusCard> cards;
   final String displayTimeZoneId;
-  final String checkpointTimeZoneId;
-  final DateTime Function() now;
+
+  @override
+  State<_FailureBlock> createState() => _FailureBlockState();
+}
+
+class _FailureBlockState extends State<_FailureBlock> {
+  bool _expanded = false;
+
+  String _cardName(NationalFocusFailure failure) {
+    for (final snapshotCard in failure.treeSnapshot) {
+      if (snapshotCard.id == failure.cardId) return snapshotCard.name;
+    }
+    for (final card in widget.cards) {
+      if (card.id == failure.cardId) return card.name;
+    }
+    return '已删除的国策卡';
+  }
+
+  void _openFrozenTree(BuildContext context, NationalFocusFailure failure) {
+    final checkpointLabel = formatPactaDateTimeInZone(
+      failure.checkpointAt,
+      timeZoneId: widget.displayTimeZoneId,
+    );
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => NationalFocusFailureTreePage(
+          failure: failure,
+          checkpointLabel: checkpointLabel,
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return Material(
+    final failures = widget.failures;
+    final visible = _expanded || failures.length <= 2
+        ? failures
+        : failures.take(2).toList(growable: false);
+    final hiddenCount = failures.length - visible.length;
+
+    return Container(
       key: const ValueKey('data-day-failure'),
-      color: scheme.errorContainer,
-      borderRadius: BorderRadius.circular(PactaSpacing.menuItemRadius),
+      decoration: BoxDecoration(
+        color: scheme.errorContainer,
+        borderRadius: BorderRadius.circular(PactaSpacing.menuItemRadius),
+      ),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => NationalFocusFailureHistoryPage(
-              repository: repository,
-              displayTimeZoneId: displayTimeZoneId,
-              accountCheckpointTimeZoneId: checkpointTimeZoneId,
-              nextCheckpointAt: nextNationalFocusCheckpoint(
-                now().toUtc(),
-                timeZoneId: checkpointTimeZoneId,
-              ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              PactaSpacing.md,
+              PactaSpacing.md,
+              PactaSpacing.md,
+              PactaSpacing.xs,
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.warning_amber_rounded,
+                  size: PactaIconSizes.sm,
+                  color: scheme.onErrorContainer,
+                ),
+                const SizedBox(width: PactaSpacing.sm),
+                Expanded(
+                  child: Text(
+                    '国策失败（${failures.length} 条）',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onErrorContainer,
+                      fontWeight: PactaFonts.medium,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(PactaSpacing.md),
-          child: Row(
-            children: [
-              Expanded(
+          for (final failure in visible)
+            InkWell(
+              key: ValueKey('data-day-failure-item-${failure.id}'),
+              onTap: () => _openFrozenTree(context, failure),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: PactaSpacing.md,
+                  vertical: PactaSpacing.xs,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _cardName(failure),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: scheme.onErrorContainer,
+                            ),
+                          ),
+                          Text(
+                            failure.failureReason?.trim().isNotEmpty == true
+                                ? '${failure.cause.label}，${failure.failureReason}'
+                                : failure.cause.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onErrorContainer.withValues(
+                                alpha: 0.85,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(
+                      Icons.chevron_right,
+                      size: PactaIconSizes.compact,
+                      color: scheme.onErrorContainer,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          if (failures.length > 2)
+            InkWell(
+              key: const ValueKey('data-day-failure-toggle'),
+              onTap: () => setState(() => _expanded = !_expanded),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: PactaSpacing.md,
+                  vertical: PactaSpacing.sm,
+                ),
                 child: Text(
-                  '当日有 ${failures.length} 组国策失败',
-                  style: theme.textTheme.bodyMedium?.copyWith(
+                  _expanded ? '收起' : '展开其余 $hiddenCount 条',
+                  style: theme.textTheme.labelMedium?.copyWith(
                     color: scheme.onErrorContainer,
+                    fontWeight: PactaFonts.medium,
                   ),
                 ),
               ),
-              Icon(
-                Icons.chevron_right,
-                size: PactaIconSizes.compact,
-                color: scheme.onErrorContainer,
-              ),
-            ],
-          ),
-        ),
+            )
+          else
+            const SizedBox(height: PactaSpacing.xs),
+        ],
       ),
     );
   }

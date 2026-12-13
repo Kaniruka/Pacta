@@ -1,9 +1,13 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/main.dart';
 import 'package:pacta/src/profile/about_pacta_page.dart';
+import 'package:pacta/src/update/update_controller.dart';
+import 'package:pacta/src/update/update_http_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fake_auth_repository.dart';
@@ -54,9 +58,9 @@ void main() {
     expect(find.text('用户协议'), findsOneWidget);
     expect(find.text('隐私政策'), findsOneWidget);
     expect(find.text('理论出处'), findsOneWidget);
-    expect(find.text('知乎原回答'), findsOneWidget);
+    expect(find.text('知乎问题 19888447'), findsOneWidget);
     expect(find.text('开源许可'), findsOneWidget);
-    expect(find.text('字体与开源许可'), findsOneWidget);
+    expect(find.text('项目与字体'), findsOneWidget);
     // 知乎行只保留人类可读的短副标题，长 URL 不再铺在页面上。
     expect(find.text(pactaTheorySourceUrl), findsNothing);
     // GitHub 项目地址仍完整可见。
@@ -91,7 +95,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(AlertDialog),
-        matching: find.text('知乎原回答'),
+        matching: find.text('知乎问题 19888447'),
       ),
       findsOneWidget,
     );
@@ -266,7 +270,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final theoryParagraph = tester.renderObject<RenderParagraph>(
-      find.text('知乎原回答'),
+      find.text('知乎问题 19888447'),
     );
     expect(theoryParagraph.didExceedMaxLines, isFalse);
 
@@ -384,4 +388,55 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets('手动检查发现新版时顶部品牌卡实时亮出有新版徽标', (tester) async {
+    final controller = UpdateController(
+      currentVersion: '0.7.0+9',
+      platformKey: 'android-arm64',
+      localSnapshotSchemaVersion: 7,
+      client: GitHubReleaseClient(
+        http: _StaticReleaseHttp(
+          jsonEncode([
+            {
+              'tag_name': 'v0.7.1',
+              'name': 'Pacta v0.7.1',
+              'body': '修复若干问题',
+              'draft': false,
+              'prerelease': true,
+              'assets': <Object?>[],
+            },
+          ]),
+        ),
+      ),
+    );
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: pactaTheme(Brightness.light),
+        home: AboutPactaPage(updateController: controller),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('about-new-version-badge')), findsNothing);
+
+    await tester.runAsync(() => controller.check(manual: true));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('about-new-version-badge')),
+      findsOneWidget,
+    );
+  });
+}
+
+class _StaticReleaseHttp implements UpdateHttpClient {
+  const _StaticReleaseHttp(this._body);
+
+  final String _body;
+
+  @override
+  Future<UpdateHttpResponse> get(
+    Uri url, {
+    Map<String, String>? headers,
+  }) async => UpdateHttpResponse(statusCode: 200, body: _body);
 }

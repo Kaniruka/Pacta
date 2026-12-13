@@ -313,9 +313,10 @@ class DataTrendCard extends StatelessWidget {
 
 /// 趋势卡空态/失败时的最小说明（数据页在记录未就绪时使用）。
 class DataTrendPlaceholder extends StatelessWidget {
-  const DataTrendPlaceholder({super.key, required this.message});
+  const DataTrendPlaceholder({super.key, required this.message, this.onRetry});
 
   final String message;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -336,6 +337,8 @@ class DataTrendPlaceholder extends StatelessWidget {
             ),
           ),
         ),
+        if (onRetry != null)
+          TextButton(onPressed: onRetry, child: const Text('重试')),
       ],
     );
   }
