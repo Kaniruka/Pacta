@@ -580,7 +580,7 @@ function fixture() {
         snapshot = {
           ...snapshot,
           revision: snapshot.revision + 1,
-          source_device: { id: `mcp:${grant.grant_id}`, name: `MCP · ${grant.label}` },
+          source_device: { id: `mcp:${grant.grant_id}`, name: `${grant.label}（MCP）` },
           uploaded_at: '2026-10-21T02:00:00Z',
           data_updated_at: '2026-10-21T02:00:00Z',
           tables: {
@@ -936,6 +936,12 @@ test('readwrite creates, updates, moves, soft-deletes and restores cards with CA
   ).json();
   assert.equal(created.result.isError, false);
   assert.equal(created.result.structuredContent.metadata.revision, 3);
+  // 服务端来源标签与设备标签同形：`连接名（MCP）`，不再保留旧的中圆点。
+  assert.equal(
+    created.result.structuredContent.metadata.source_device.name,
+    'Antigravity RW（MCP）',
+  );
+  assert.ok(!created.result.structuredContent.metadata.source_device.name.includes('·'));
   assert.equal(created.result.structuredContent.card.id, 'new-card-1');
   assert.equal(created.result.structuredContent.card.is_in_tree, false);
   assert.equal(created.result.structuredContent.card.state, 'extinguished');
