@@ -5,6 +5,7 @@ import '../focus/focus_metrics_projection.dart';
 import '../focus/focus_models.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
+import '../time/account_time_zone.dart';
 import '../time/pacta_time_zones.dart';
 
 /// 一根趋势柱：一天的有效专注秒数与它在账号时区里的日期。
@@ -46,6 +47,7 @@ List<DataTrendBar> computeDataTrendBars({
       _barFor(
         timezone.TZDateTime(location, today.year, today.month, today.day - ago),
         secondsByDay,
+        zoneId,
       ),
   ];
 }
@@ -53,11 +55,12 @@ List<DataTrendBar> computeDataTrendBars({
 DataTrendBar _barFor(
   timezone.TZDateTime localDate,
   Map<String, int> secondsByDay,
+  String zoneId,
 ) {
-  final key =
-      '${localDate.year.toString().padLeft(4, '0')}-'
-      '${localDate.month.toString().padLeft(2, '0')}-'
-      '${localDate.day.toString().padLeft(2, '0')}';
+  final key = AccountTimeZones.civilDateKey(
+    localDate,
+    accountTimeZoneId: zoneId,
+  );
   return DataTrendBar(
     date: DateTime.utc(localDate.year, localDate.month, localDate.day),
     seconds: secondsByDay[key] ?? 0,

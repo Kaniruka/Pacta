@@ -348,7 +348,7 @@ class NationalFocusTreeCanvasState extends State<NationalFocusTreeCanvas> {
         children: [
           IconButton(
             tooltip: '缩小画布',
-            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             icon: const Icon(Icons.remove, size: PactaIconSizes.sm),
             onPressed: () => _zoomBy(1 / 1.18),
           ),
@@ -367,13 +367,13 @@ class NationalFocusTreeCanvasState extends State<NationalFocusTreeCanvas> {
           ),
           IconButton(
             tooltip: '放大画布',
-            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             icon: const Icon(Icons.add, size: PactaIconSizes.sm),
             onPressed: () => _zoomBy(1.18),
           ),
           IconButton(
             tooltip: '适应屏幕',
-            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             icon: const Icon(Icons.fit_screen, size: PactaIconSizes.sm),
             onPressed: fitViewport,
           ),

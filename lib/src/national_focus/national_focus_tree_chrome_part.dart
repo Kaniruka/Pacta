@@ -5,7 +5,7 @@ part of 'national_focus_tree_page.dart';
 ///
 /// 所有浮层表面都是高不透明 `surfaceContainerHigh` + 发丝描边 + 轻投影，
 /// Android 单指平移画布时不叠加持续 `BackdropFilter`，避免整帧模糊拖慢平移。
-const double _canvasControlMinSize = 44;
+const double _canvasControlMinSize = 48;
 
 /// 悬浮胶囊表面：高不透明、发丝描边、轻投影。
 class _CanvasPillSurface extends StatelessWidget {

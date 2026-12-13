@@ -276,26 +276,14 @@ class CloudAutoUploadCoordinator extends ChangeNotifier {
       if (!_active(generation)) return false;
       await _finish(saved, generation);
       return false;
-    } on CloudUploadRequestConflict catch (error) {
-      await _block(error.message, generation);
-    } on CloudUploadRequestEvicted catch (error) {
-      await _block(error.message, generation);
-    } on CloudUploadRequestIdUnsupported catch (error) {
-      await _block(error.message, generation);
-    } on CloudUploadRevisionChanged {
-      // 服务端台账没有该请求且云端已被推进：先核对云端再继续。
-      if (!await _mutateQueue((queue) => queue.clearRequest(), generation)) {
-        return false;
-      }
-      await _stopForUnhandledCloud(generation);
-    } on CloudSnapshotSchemaOutdated {
+    } catch (error) {
       // 旧请求按当前版本重新生成；本机按当前版本上传本就能通过。
-      return _mutateQueue((queue) => queue.clearRequest(), generation);
-    } catch (_) {
-      // 离线、超时或登录状态变化：保留身份，下次继续。
+      if (error is CloudSnapshotSchemaOutdated) {
+        return _mutateQueue((queue) => queue.clearRequest(), generation);
+      }
+      await _handleUploadFailure(error, generation);
       return false;
     }
-    return false;
   }
 
   Future<void> _uploadLatest(int generation, int servedThrough) async {
@@ -345,24 +333,36 @@ class CloudAutoUploadCoordinator extends ChangeNotifier {
       );
       if (!_active(generation)) return;
       await _finish(saved, generation);
-    } on CloudUploadRequestConflict catch (error) {
-      await _block(error.message, generation);
-    } on CloudUploadRequestEvicted catch (error) {
-      await _block(error.message, generation);
-    } on CloudUploadRequestIdUnsupported catch (error) {
-      await _block(error.message, generation);
-    } on CloudUploadRevisionChanged {
+    } catch (error) {
+      if (error is CloudSnapshotSchemaOutdated) {
+        // 本机已按当前版本生成载荷，服务端仍要求更高的载荷版本：这是能力
+        // 缺失，反复重试不会成功。停止并提示更新，保留待传标记。
+        await _block(error.message, generation);
+        return;
+      }
+      await _handleUploadFailure(error, generation);
+    }
+  }
+
+  /// 请求级冲突、版本错位与普通失败的统一处置。
+  ///
+  /// 冲突类暂停队列并提示；云端已被推进时先清掉请求身份再核对云端；
+  /// 其余（离线、超时、登录状态变化）保留请求与待传意图，等待下次触发。
+  Future<void> _handleUploadFailure(Object error, int generation) async {
+    if (error is CloudUploadRequestConflict ||
+        error is CloudUploadRequestEvicted ||
+        error is CloudUploadRequestIdUnsupported) {
+      await _block((error as StateError).message, generation);
+      return;
+    }
+    if (error is CloudUploadRevisionChanged) {
       if (!await _mutateQueue((queue) => queue.clearRequest(), generation)) {
         return;
       }
       await _stopForUnhandledCloud(generation);
-    } on CloudSnapshotSchemaOutdated catch (error) {
-      // 本机已按当前版本生成载荷，服务端仍要求更高的载荷版本：这是能力缺失，
-      // 反复重试不会成功。停止并提示更新，保留待传标记。
-      await _block(error.message, generation);
-    } catch (_) {
-      // 失败保留请求与意图，联网或恢复访问后重试。
+      return;
     }
+    // 离线、超时或登录状态变化：保留身份与待传标记，下次继续。
   }
 
   /// 云端版本与上次成功同步的基线不一致（含本机从未同步过任何版本）即暂停。

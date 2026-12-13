@@ -22,6 +22,19 @@ import 'data_day_retrospective.dart';
 import 'data_summary_cards.dart';
 import 'data_trend.dart';
 
+/// 键相等的查询流只构造一次，页面重建时复用同一条订阅。
+class _CachedStream<T> {
+  Object? _key;
+  Stream<T>? _stream;
+
+  Stream<T> resolve(Object key, Stream<T> Function() create) {
+    final existing = _stream;
+    if (existing != null && _key == key) return existing;
+    _key = key;
+    return _stream = create();
+  }
+}
+
 /// 数据目的地：只读的分析与回溯页（ADR 0015）。
 ///
 /// 顶部 KPI 摘要（本月有效专注、国策点亮/内化、链连击），中部纯专注热力
@@ -40,12 +53,9 @@ class _DataPageState extends ConsumerState<DataPage> {
   int _trendDays = 7;
   BoardCalendarController? _controller;
   Object? _controllerKey;
-  Stream<FocusMonthMetrics>? _monthStream;
-  Object? _monthStreamKey;
-  Stream<List<NationalFocusCard>>? _cardsStream;
-  Object? _cardsStreamKey;
-  Stream<List<FocusSession>>? _sessionsStream;
-  Object? _sessionsStreamKey;
+  final _monthStream = _CachedStream<FocusMonthMetrics>();
+  final _cardsStream = _CachedStream<List<NationalFocusCard>>();
+  final _sessionsStream = _CachedStream<List<FocusSession>>();
 
   @override
   void dispose() {
@@ -92,36 +102,25 @@ class _DataPageState extends ConsumerState<DataPage> {
     FocusRepository repository,
     String timeZoneId,
     DateTime month,
-  ) {
-    final key = (repository, timeZoneId, month.year, month.month);
-    if (_monthStreamKey == key) return _monthStream!;
-    _monthStreamKey = key;
-    _monthStream = repository.watchMonthMetrics(
-      timeZoneId: timeZoneId,
-      month: month,
-    );
-    return _monthStream!;
-  }
+  ) => _monthStream.resolve((
+    repository,
+    timeZoneId,
+    month.year,
+    month.month,
+  ), () => repository.watchMonthMetrics(timeZoneId: timeZoneId, month: month));
 
-  Stream<List<NationalFocusCard>> _cards(ProfileOverviewSource source) {
-    if (identical(_cardsStreamKey, source)) return _cardsStream!;
-    _cardsStreamKey = source;
-    // asBroadcastStream：每次重建页面都可能重新监听；暂停而不是取消底层
-    // 订阅，避免反复重算整棵卡片投影。
-    _cardsStream = source.watchCards().asBroadcastStream(
-      onCancel: (subscription) => subscription.resume(),
-    );
-    return _cardsStream!;
-  }
+  Stream<List<NationalFocusCard>> _cards(ProfileOverviewSource source) =>
+      _cardsStream.resolve(source, source.watchCards);
 
-  Stream<List<FocusSession>> _sessions(FocusRepository repository) {
-    if (identical(_sessionsStreamKey, repository)) return _sessionsStream!;
-    _sessionsStreamKey = repository;
-    _sessionsStream = repository.watchSessions().asBroadcastStream(
-      onCancel: (subscription) => subscription.resume(),
-    );
-    return _sessionsStream!;
-  }
+  Stream<List<FocusSession>> _sessions(FocusRepository repository) =>
+      _sessionsStream.resolve(
+        repository,
+        // asBroadcastStream：每次重建页面都可能重新监听；暂停而不是取消底层
+        // 订阅，避免反复重算整棵卡片投影。
+        () => repository.watchSessions().asBroadcastStream(
+          onCancel: (subscription) => subscription.resume(),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {

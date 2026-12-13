@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:timezone/timezone.dart' as timezone;
 
 import '../board/board_calendar_controller.dart';
 import '../focus/effective_duration_text.dart';
@@ -11,7 +10,6 @@ import '../theme/pacta_fonts.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../time/national_focus_checkpoints.dart';
-import '../time/pacta_time_zones.dart';
 import '../ui/pacta_date_format.dart';
 import '../ui/pacta_grouped_list.dart';
 
@@ -167,12 +165,8 @@ class _LightingBlock extends StatelessWidget {
     return '已删除的国策卡';
   }
 
-  String _timeLabel(DateTime litAt) {
-    final location = PactaTimeZones.location(timeZoneId);
-    final local = timezone.TZDateTime.from(litAt.toUtc(), location);
-    return '${local.hour.toString().padLeft(2, '0')}:'
-        '${local.minute.toString().padLeft(2, '0')}';
-  }
+  String _timeLabel(DateTime litAt) =>
+      formatPactaTimeInZone(litAt, timeZoneId: timeZoneId);
 
   @override
   Widget build(BuildContext context) {

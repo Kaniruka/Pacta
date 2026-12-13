@@ -17,11 +17,18 @@ import '../tasks/task_repository.dart';
 import '../time/account_time_zone.dart';
 import '../time/pacta_time_zones.dart';
 
-/// 账号显示时区的公民日键，`YYYY-MM-DD`；随手记与点亮日志共用同一形状。
-String boardDateKey(DateTime day) =>
-    '${day.year.toString().padLeft(4, '0')}-'
-    '${day.month.toString().padLeft(2, '0')}-'
-    '${day.day.toString().padLeft(2, '0')}';
+/// 账号显示时区公民日的 `YYYY-MM-DD` 键；随手记与点亮日志共用同一形状。
+String boardDateKey(DateTime day, {String? accountTimeZoneId}) {
+  final location = PactaTimeZones.location(
+    AccountTimeZones.effectiveId(accountTimeZoneId),
+  );
+  // 以当地正午为锚点，避开夏令时在午夜跳变时可能落到相邻日期的问题。
+  final civil = timezone.TZDateTime(location, day.year, day.month, day.day, 12);
+  return AccountTimeZones.civilDateKey(
+    civil,
+    accountTimeZoneId: accountTimeZoneId,
+  );
+}
 
 /// Immutable board projection for one account and one display month.
 ///
@@ -157,7 +164,7 @@ class BoardCalendarState {
 
   /// 某一天的手动点亮记录；日期归属已在写入时按账号显示时区定死。
   List<NationalFocusLightingLog> lightingsOn(DateTime day) {
-    final dateKey = boardDateKey(day);
+    final dateKey = boardDateKey(day, accountTimeZoneId: displayTimeZoneId);
     return [
       for (final log in lightingLogs)
         if (log.dateKey == dateKey) log,
@@ -532,8 +539,14 @@ class BoardCalendarController extends ChangeNotifier {
     final month = _month;
     if (repository == null || zoneId == null || month == null) return;
 
-    final from = boardDateKey(DateTime(month.year, month.month, 1));
-    final to = boardDateKey(DateTime(month.year, month.month + 1, 0));
+    final from = boardDateKey(
+      DateTime(month.year, month.month, 1),
+      accountTimeZoneId: zoneId,
+    );
+    final to = boardDateKey(
+      DateTime(month.year, month.month + 1, 0),
+      accountTimeZoneId: zoneId,
+    );
     try {
       _lightingSubscription = repository
           .watchByDateRange(fromDateKey: from, toDateKey: to)
