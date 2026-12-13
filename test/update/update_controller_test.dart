@@ -253,6 +253,41 @@ void main() {
       expect(offline.changelogFromNetwork, isFalse);
     });
 
+    test('What\'s New 与当前更新日志按本机版本 Tag 匹配，不混入更高版说明', () async {
+      final controller = build(
+        version: '0.7.0+9',
+        http: _FakeHttp(
+          (_, _) async => UpdateHttpResponse(
+            statusCode: 200,
+            body: jsonEncode(<Object?>[
+              _release('v0.7.1', body: '未来 0.7.1 说明'),
+              _release('v0.7.0', body: '当前 0.7.0 说明'),
+            ]),
+          ),
+        ),
+      );
+      await controller.check();
+      expect(controller.candidate!.latest.short, '0.7.1');
+      expect(controller.changelogText, '未来 0.7.1 说明');
+      expect(controller.currentChangelogText, '当前 0.7.0 说明');
+      expect(controller.currentChangelogFromNetwork, isTrue);
+
+      final noMatch = build(
+        version: '0.7.0+9',
+        http: _FakeHttp(
+          (_, _) async => UpdateHttpResponse(
+            statusCode: 200,
+            body: jsonEncode(<Object?>[
+              _release('v0.7.1', body: '未来 0.7.1 说明'),
+            ]),
+          ),
+        ),
+      );
+      await noMatch.check();
+      expect(noMatch.currentChangelogFromNetwork, isFalse);
+      expect(noMatch.currentChangelogText, contains('随手记'));
+    });
+
     test('稍后只在本次使用期间抑制；忽略按版本持久化', () async {
       final http = _FakeHttp(
         (_, _) async => UpdateHttpResponse(
@@ -556,7 +591,7 @@ void main() {
       expect(controller.canDownload, isFalse);
       await controller.startDownload();
       expect(controller.downloadPhase, UpdateDownloadPhase.failed);
-      expect(controller.downloadError, contains('Release'));
+      expect(controller.downloadError, contains('下载页面'));
     });
   });
 }

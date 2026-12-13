@@ -113,6 +113,11 @@ extension _AppShellNotifications on _AppShellState {
           cloudSyncAutoUpload: ref.read(cloudAutoUploadCoordinatorProvider),
           cloudSyncFocusRepository: ref.read(focusRepositoryProvider),
           cloudSyncOnDownloaded: () => invalidateAfterCloudDownload(ref),
+          cloudSyncCanSync: () =>
+              ref.read(updateControllerProvider)?.allowsCloudSync ?? true,
+          cloudSyncRefreshPolicy: () async =>
+              ref.read(updateControllerProvider)?.refreshCloudPolicy() ??
+              Future<void>.value(),
           personalMemoryRepository: ref.read(personalMemoryRepositoryProvider),
           accountTimeZoneIdLoader: () async =>
               (await ref.read(profileRepositoryProvider).getProfile())

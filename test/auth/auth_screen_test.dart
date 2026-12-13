@@ -7,6 +7,10 @@ import 'package:pacta/main.dart';
 import 'package:pacta/src/auth/auth_repository.dart';
 import 'package:pacta/src/auth/supabase_auth_repository.dart';
 import 'package:pacta/src/auth/user_lifecycle_models.dart';
+import 'package:pacta/src/update/app_version.dart';
+import 'package:pacta/src/update/compatibility_policy.dart';
+import 'package:pacta/src/update/update_controller.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 
 /// 只记录调用与注入失败的仓储：界面断言关心「拦下了什么」和「显示了什么」，
@@ -424,4 +428,41 @@ void main() {
       });
     }
   }
+
+  testWidgets('未登录时触发强制更新也会锁定 AuthScreen', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final repository = _ScriptedAuthRepository();
+    addTearDown(repository.dispose);
+    final update = UpdateController(
+      currentVersion: '0.6.1+8',
+      platformKey: 'android-arm64',
+      localSnapshotSchemaVersion: 7,
+      policySource: _StaticPolicySource(
+        const CompatibilityPolicy(
+          source: CompatibilitySource.cloud,
+          minAppVersion: AppVersion(0, 7, 0),
+          updateReason: '请升级到最新版本后再登录。',
+        ),
+      ),
+    );
+    addTearDown(update.dispose);
+
+    await tester.pumpWidget(
+      PactaApp(authRepository: repository, updateController: update),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('需要更新后继续使用'), findsOneWidget);
+    expect(find.text('请升级到最新版本后再登录。'), findsOneWidget);
+    expect(find.byKey(const ValueKey('auth-login-button')), findsNothing);
+  });
+}
+
+class _StaticPolicySource implements CompatibilityPolicySource {
+  const _StaticPolicySource(this._policy);
+
+  final CompatibilityPolicy? _policy;
+
+  @override
+  Future<CompatibilityPolicy?> fetch() async => _policy;
 }

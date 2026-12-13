@@ -10,6 +10,7 @@ import '../app/app_shell.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../ui/pacta_error_text.dart';
+import '../update/update_forced_overlay.dart';
 import 'user_lifecycle.dart';
 
 class UserPurgeCleanupLifecycleObserver extends StatefulWidget {
@@ -120,6 +121,15 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   String? _error;
 
   @override
+  void initState() {
+    super.initState();
+    final updateController = ref.read(updateControllerProvider);
+    if (updateController != null) {
+      unawaited(updateController.onColdStart());
+    }
+  }
+
+  @override
   void dispose() {
     _email.dispose();
     _password.dispose();
@@ -179,7 +189,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final width = MediaQuery.sizeOf(context).width;
-    return Scaffold(
+    final updateController = ref.watch(updateControllerProvider);
+    final scaffold = Scaffold(
       body: Center(
         child: SingleChildScrollView(
           padding: EdgeInsets.symmetric(
@@ -323,6 +334,19 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           ),
         ),
       ),
+    );
+    if (updateController == null) return scaffold;
+    return ListenableBuilder(
+      listenable: updateController,
+      child: scaffold,
+      builder: (context, child) {
+        if (!updateController.isForcedLocked) return child!;
+        return ForcedUpdateOverlay(
+          controller: updateController,
+          onOpenReleasePage: updateController.openReleasePage,
+          onOpenDownloadFolder: updateController.openDownloadFolder,
+        );
+      },
     );
   }
 }

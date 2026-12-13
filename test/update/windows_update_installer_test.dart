@@ -68,6 +68,45 @@ void main() {
     );
   });
 
+  test('真实 reg query 路径不含双反斜杠，且按 InstallLocation 区分安装版与便携版', () async {
+    final queriedKeys = <String>[];
+    Future<ProcessResult> fakeReg(String exe, List<String> args) async {
+      expect(exe, 'reg');
+      queriedKeys.add(args[1]);
+      return ProcessResult(
+        0,
+        0,
+        'HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{8D9A2E47-6C3D-4F18-9E3A-7F12C6A5B401}_is1\r\n'
+            '    InstallLocation    REG_SZ    C:\\Program Files\\Pacta\\\r\n',
+        '',
+      );
+    }
+
+    final installed = WindowsUpdateInstaller(
+      processRunner: fakeReg,
+      currentExecutable: () => r'C:\Program Files\Pacta\pacta.exe',
+      downloadsDirectory: () async => tempDir,
+      launcher: (_, _) async => true,
+    );
+    expect(await installed.detectInstallMode(), UpdateInstallMode.installed);
+    expect(queriedKeys.single, isNot(contains(r'\\')));
+    expect(
+      queriedKeys.single,
+      r'HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\{8D9A2E47-6C3D-4F18-9E3A-7F12C6A5B401}_is1',
+    );
+
+    final portableElsewhere = WindowsUpdateInstaller(
+      processRunner: fakeReg,
+      currentExecutable: () => r'D:\Portable\Pacta\pacta.exe',
+      downloadsDirectory: () async => tempDir,
+      launcher: (_, _) async => true,
+    );
+    expect(
+      await portableElsewhere.detectInstallMode(),
+      UpdateInstallMode.portable,
+    );
+  });
+
   test('打开下载文件夹用资源管理器打开更新目录', () async {
     final launched = <(String, List<String>)>[];
     final installer = WindowsUpdateInstaller(

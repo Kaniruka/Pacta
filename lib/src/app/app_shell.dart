@@ -81,6 +81,7 @@ class _AppShellState extends ConsumerState<AppShell>
   late StreamSubscription<List<NationalFocusCard>>
   _nationalFocusReminderSubscription;
   StreamSubscription<List<FocusSession>>? _focusStatusSubscription;
+  StreamSubscription<AppointmentPreparation?>? _appointmentStatusSubscription;
   late final NationalFocusCheckpointScheduler _nationalFocusCheckpointScheduler;
 
   /// 自更新编排器；未注入时整条更新流程静默跳过。
@@ -298,11 +299,16 @@ class _AppShellState extends ConsumerState<AppShell>
   /// 否则 deferred 要等到下一次恢复才升级为 locked。
   void _listenFocusStatus(FocusRepository repository) {
     unawaited(_focusStatusSubscription?.cancel());
+    unawaited(_appointmentStatusSubscription?.cancel());
     _focusStatusSubscription = repository.watchSessions().listen(
       (_) => unawaited(_syncFocusStatus()),
       onError: (Object _) {
         // 状态流失败时保留现有门禁判定；下一次恢复会重新对账。
       },
+    );
+    _appointmentStatusSubscription = repository.watchActiveAppointment().listen(
+      (_) => unawaited(_syncFocusStatus()),
+      onError: (Object _) {},
     );
   }
 
@@ -399,6 +405,7 @@ class _AppShellState extends ConsumerState<AppShell>
     unawaited(_profileReminderSubscription?.cancel());
     _nationalFocusReminderSubscription.cancel();
     unawaited(_focusStatusSubscription?.cancel());
+    unawaited(_appointmentStatusSubscription?.cancel());
     _nationalFocusCheckpointScheduler.dispose();
     unawaited(_scheduleReminderSync.detach());
     // 正常退出只停止本进程监听，未来 OS 提醒继续排队；登出/切号走 releaseUser。

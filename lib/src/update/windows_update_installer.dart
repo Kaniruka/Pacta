@@ -16,11 +16,13 @@ class WindowsUpdateInstaller implements IUpdateInstaller {
   WindowsUpdateInstaller({
     this._downloadsDirectory,
     this._registryProbe,
+    this._processRunner,
+    this._currentExecutable,
     this._launcher,
   });
 
   static const String uninstallKeySuffix =
-      r'\{8D9A2E47-6C3D-4F18-9E3A-7F12C6A5B401}_is1';
+      r'{8D9A2E47-6C3D-4F18-9E3A-7F12C6A5B401}_is1';
   static const List<String> silentArgs = <String>[
     '/VERYSILENT',
     '/SUPPRESSMSGBOXES',
@@ -30,6 +32,12 @@ class WindowsUpdateInstaller implements IUpdateInstaller {
 
   final Future<Directory> Function()? _downloadsDirectory;
   final Future<bool> Function()? _registryProbe;
+  final Future<ProcessResult> Function(
+    String executable,
+    List<String> arguments,
+  )?
+  _processRunner;
+  final String Function()? _currentExecutable;
   final Future<bool> Function(String executable, List<String> arguments)?
   _launcher;
 
@@ -53,21 +61,58 @@ class WindowsUpdateInstaller implements IUpdateInstaller {
         return UpdateInstallMode.unknown;
       }
     }
-    // 在卸载注册表里找 Inno Setup 写入的 InstallLocation（当前用户或全机）。
+    // 在卸载注册表里找 Inno Setup 写入的 InstallLocation（当前用户或全机），
+    // 并核对当前正在运行的程序确实落在该安装目录内，避免便携版误覆盖安装版。
+    final runProcess = _processRunner ?? Process.run;
+    final executablePath =
+        (_currentExecutable ?? () => Platform.resolvedExecutable)();
     for (final root in const <String>['HKCU', 'HKLM']) {
       try {
-        final result = await Process.run('reg', <String>[
+        final result = await runProcess('reg', <String>[
           'query',
           '$root\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\$uninstallKeySuffix',
           '/v',
           'InstallLocation',
         ]);
-        if (result.exitCode == 0) return UpdateInstallMode.installed;
+        if (result.exitCode != 0) continue;
+        final installDir = parseInstallLocation(result.stdout.toString());
+        if (installDir != null &&
+            matchesInstallLocation(installDir, executablePath)) {
+          return UpdateInstallMode.installed;
+        }
       } catch (_) {
         return UpdateInstallMode.unknown;
       }
     }
     return UpdateInstallMode.portable;
+  }
+
+  /// 从 `reg query .../v InstallLocation` 输出提取安装目录。
+  static String? parseInstallLocation(String stdoutText) {
+    final match = RegExp(
+      r'^\s*InstallLocation\s+REG_\w+\s+(.+?)\s*$',
+      multiLine: true,
+      caseSensitive: false,
+    ).firstMatch(stdoutText);
+    final value = match?.group(1)?.trim();
+    return value == null || value.isEmpty ? null : value;
+  }
+
+  /// 判断当前可执行文件是否位于 [installDir] 目录树下。
+  static bool matchesInstallLocation(String installDir, String executablePath) {
+    String normalizeDir(String raw) {
+      var normalized = raw.trim().replaceAll('/', '\\');
+      while (normalized.length > 3 && normalized.endsWith('\\')) {
+        normalized = normalized.substring(0, normalized.length - 1);
+      }
+      return normalized.toLowerCase();
+    }
+
+    final dirLower = normalizeDir(installDir);
+    final exeLower = executablePath.trim().replaceAll('/', '\\').toLowerCase();
+    if (dirLower.isEmpty || exeLower.isEmpty) return false;
+    final prefix = dirLower.endsWith('\\') ? dirLower : '$dirLower\\';
+    return exeLower.startsWith(prefix);
   }
 
   @override

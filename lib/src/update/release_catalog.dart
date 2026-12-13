@@ -138,6 +138,19 @@ class ReleaseCatalog {
     return list;
   }
 
+  /// 查找与 [target] 语义版本（major.minor.patch）匹配的可见 Release。
+  GitHubRelease? releaseFor(AppVersion target) {
+    for (final release in visible) {
+      final version = release.version!;
+      if (version.major == target.major &&
+          version.minor == target.minor &&
+          version.patch == target.patch) {
+        return release;
+      }
+    }
+    return null;
+  }
+
   /// 相对 [current] 的最新可用更新；没有更新的版本时返回 null。
   UpdateCandidate? updateFor(AppVersion current) {
     for (final release in visible) {

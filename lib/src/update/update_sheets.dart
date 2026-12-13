@@ -86,7 +86,7 @@ Widget _sheetSurface(BuildContext context, Widget child) {
   );
 }
 
-Widget _changelogBody(BuildContext context, UpdateController controller) {
+Widget _changelogBody(BuildContext context, String text) {
   final theme = Theme.of(context);
   return Container(
     width: double.infinity,
@@ -95,7 +95,7 @@ Widget _changelogBody(BuildContext context, UpdateController controller) {
       color: theme.colorScheme.surfaceContainerHighest,
       borderRadius: BorderRadius.circular(PactaSpacing.md),
     ),
-    child: Text(controller.changelogText, style: theme.textTheme.bodyMedium),
+    child: Text(text, style: theme.textTheme.bodyMedium),
   );
 }
 
@@ -127,7 +127,7 @@ class _UpdatePromptSheet extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: PactaSpacing.md),
-              _changelogBody(context, controller),
+              _changelogBody(context, controller.changelogText),
               const SizedBox(height: PactaSpacing.lg),
               ..._actions(context),
             ],
@@ -275,16 +275,13 @@ class _WhatsNewSheet extends StatelessWidget {
             ),
           ),
           const SizedBox(height: PactaSpacing.md),
-          _changelogBody(context, controller),
+          _changelogBody(context, controller.currentChangelogText),
           const SizedBox(height: PactaSpacing.lg),
           Align(
             alignment: Alignment.centerRight,
             child: FilledButton(
               key: const ValueKey('whats-new-dismiss'),
-              onPressed: () async {
-                await controller.dismissWhatsNew();
-                if (context.mounted) Navigator.of(context).pop();
-              },
+              onPressed: () => Navigator.of(context).pop(),
               child: const Text('知道了'),
             ),
           ),
@@ -308,8 +305,11 @@ class _ChangelogSheet extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(controller.changelogTitle, style: theme.textTheme.titleLarge),
-          if (!controller.changelogFromNetwork) ...[
+          Text(
+            controller.currentChangelogTitle,
+            style: theme.textTheme.titleLarge,
+          ),
+          if (!controller.currentChangelogFromNetwork) ...[
             const SizedBox(height: PactaSpacing.xs),
             Text(
               '离线内容，联网后可查看完整更新说明。',
@@ -319,7 +319,7 @@ class _ChangelogSheet extends StatelessWidget {
             ),
           ],
           const SizedBox(height: PactaSpacing.md),
-          _changelogBody(context, controller),
+          _changelogBody(context, controller.currentChangelogText),
           const SizedBox(height: PactaSpacing.lg),
           Row(
             mainAxisAlignment: MainAxisAlignment.end,

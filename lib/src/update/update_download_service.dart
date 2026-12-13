@@ -119,7 +119,7 @@ class UpdateDownloadService {
   }) async {
     final origin = Uri.tryParse(asset.url);
     if (origin == null || !origin.hasScheme) {
-      return UpdateDownloadOutcome.failed('下载地址无效，请前往 Release 页面手动下载。');
+      return UpdateDownloadOutcome.failed('下载地址无效，请前往下载页面手动更新。');
     }
     final directory = await _prepareDirectory();
     final fileName = updateFileName(asset.platform);
@@ -193,12 +193,12 @@ class UpdateDownloadService {
 
     if (lastIntegrityFailure != null) {
       return UpdateDownloadOutcome.failed(
-        '安装包校验未通过，已丢弃这份文件。请换一个下载源重试，或前往 Release 页面手动下载。',
+        '安装包校验未通过，已丢弃这份文件。请换一个下载源重试，或前往下载页面手动更新。',
         attempts: attempts,
       );
     }
     return UpdateDownloadOutcome.failed(
-      '下载失败，请检查网络后重试，或前往 Release 页面手动下载。',
+      '下载失败，请检查网络后重试，或前往下载页面手动更新。',
       attempts: attempts,
     );
   }

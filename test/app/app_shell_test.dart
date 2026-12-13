@@ -725,4 +725,56 @@ void main() {
 
     await unmountShell(tester);
   });
+
+  testWidgets('预约进行中收到强制信号时不覆盖当前预约，取消后立即锁定', (tester) async {
+    useView(tester, const Size(390, 844));
+    final update = UpdateController(
+      currentVersion: '0.6.1+8',
+      platformKey: 'android-arm64',
+      localSnapshotSchemaVersion: 7,
+    );
+    addTearDown(update.dispose);
+
+    await tester.pumpWidget(buildShell(updateController: update));
+    await pumpShell(tester);
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(AppShell)),
+    );
+    final focusRepository = container.read(focusRepositoryProvider);
+    final taskRepository = container.read(taskRepositoryProvider);
+    final goal = await taskRepository.createGoal(
+      const GoalDraft(title: '目标', classification: TaskClassification.regular),
+    );
+    final task = await taskRepository.createTask(
+      goal.id,
+      const TaskDraft(title: '任务', classification: TaskClassification.regular),
+    );
+    final appointment = await focusRepository.startAppointment(
+      taskId: task.id,
+      mode: FocusChainMode.regular,
+      duration: const Duration(minutes: 10),
+    );
+    await pumpShell(tester);
+
+    // 预约进行中收到强制信号：先冻结同步、保持 deferred；取消预约后流立刻升级为锁定。
+    update.applyCloudPolicy(
+      const CompatibilityPolicy(
+        source: CompatibilitySource.cloud,
+        minSnapshotSchemaVersion: 8,
+      ),
+    );
+    await pumpShell(tester);
+    expect(update.isForcedDeferred, isTrue);
+    expect(update.isForcedLocked, isFalse);
+
+    await focusRepository.cancelAppointment(
+      appointmentId: appointment.id,
+      failureReason: '临时调整',
+    );
+    await pumpShell(tester);
+    expect(update.isForcedLocked, isTrue);
+
+    await unmountShell(tester);
+  });
 }

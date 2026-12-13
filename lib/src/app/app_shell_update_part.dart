@@ -5,10 +5,13 @@ part of 'app_shell.dart';
 /// 只做「何时弹什么」的决策；检查、下载与安装的状态机住在
 /// `UpdateController`，外壳不复制任何一份状态。
 extension _AppShellUpdateFlow on _AppShellState {
-  /// 冷启动更新流程：评估「本次更新内容」、读取云端策略并自动检查。
+  /// 冷启动更新流程：先同步当前专注/预约状态再加载缓存清单，避免把进行中的
+  /// 会话直接盖住；随后评估「本次更新内容」、读取云端策略并自动检查。
   Future<void> _startUpdateFlow() async {
     final controller = _updateController;
     if (controller == null) return;
+    await _syncFocusStatus();
+    if (!mounted) return;
     try {
       await controller.onColdStart();
     } catch (_) {

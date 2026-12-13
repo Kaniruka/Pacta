@@ -82,6 +82,7 @@ class UpdateController extends ChangeNotifier {
   CompatibilityPolicy? _cloudPolicy;
   CompatibilityPolicy? _manifestPolicy;
   String? _cachedChangelog;
+  UpdateMirror? _activeMirror;
 
   UpdateDownloadOutcome? _downloadOutcome;
   int _received = 0;
@@ -332,12 +333,30 @@ class UpdateController extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  /// 更新说明正文：优先在线 Release 正文，其次缓存清单，最后随包内置。
+  /// 升级前更新说明正文：优先候选 Release 在线正文，其次缓存清单，最后随包内置。
   String get changelogText {
     final online = _candidate?.release.changelog.trim();
     if (online != null && online.isNotEmpty) return online;
     final cached = _cachedChangelog?.trim();
     if (cached != null && cached.isNotEmpty) return cached;
+    return _bundled.plainText;
+  }
+
+  /// 当前已安装版本的更新说明正文：优先当前版本对应 Tag 的 GitHub Release
+  /// 正文，其次匹配当前版本的缓存清单，离线或未命中回退随包内置。
+  String get currentChangelogText {
+    final currentRelease = _catalog?.releaseFor(_current)?.changelog.trim();
+    if (currentRelease != null && currentRelease.isNotEmpty) {
+      return currentRelease;
+    }
+    final manifest = _manifest;
+    if (manifest != null &&
+        manifest.version.major == _current.major &&
+        manifest.version.minor == _current.minor &&
+        manifest.version.patch == _current.patch) {
+      final cached = manifest.changelog?.trim();
+      if (cached != null && cached.isNotEmpty) return cached;
+    }
     return _bundled.plainText;
   }
 
@@ -347,10 +366,18 @@ class UpdateController extends ChangeNotifier {
     return online != null && online.isNotEmpty;
   }
 
+  /// 当前版本更新日志是否来自在线 Release 正文。
+  bool get currentChangelogFromNetwork {
+    final currentRelease = _catalog?.releaseFor(_current)?.changelog.trim();
+    return currentRelease != null && currentRelease.isNotEmpty;
+  }
+
   String get changelogTitle {
     final version = _candidate?.versionLabel;
     return version == null ? '更新日志' : '更新日志 $version';
   }
+
+  String get currentChangelogTitle => '更新日志 ${_current.short}';
 
   /// 当前下载源；设置面板读取。
   Future<UpdateMirror> readMirror() => preferences.readMirror();
@@ -376,7 +403,7 @@ class UpdateController extends ChangeNotifier {
     }
     final manifestUrl = candidate.manifestUrl;
     if (manifestUrl == null) {
-      _failDownload('这一版没有提供安装包信息，请前往 Release 页面手动下载。');
+      _failDownload('这一版没有提供安装包信息，请前往下载页面手动更新。');
       return;
     }
     _downloadPhase = UpdateDownloadPhase.downloading;
@@ -387,6 +414,7 @@ class UpdateController extends ChangeNotifier {
     notifyListeners();
 
     final mirror = await preferences.readMirror();
+    _activeMirror = mirror;
     final fallbacks = _fallbackMirrors(mirror);
     final text = await client.fetchManifestText(
       Uri.parse(manifestUrl),
@@ -396,13 +424,13 @@ class UpdateController extends ChangeNotifier {
     if (_disposed) return;
     final manifest = text == null ? null : _decodeManifest(text);
     if (manifest == null) {
-      _failDownload('下载信息读取失败，请检查网络后重试，或前往 Release 页面手动下载。');
+      _failDownload('下载信息读取失败，请检查网络后重试，或前往下载页面手动更新。');
       return;
     }
     // 清单版本不得低于已发现的版本：缓存或镜像滞后时宁可让用户重试，
     // 也不能把旧安装包当成新版本装上去。
     if (manifest.version < candidate.latest) {
-      _failDownload('这一版的安装信息还不完整，请稍后重试，或前往 Release 页面手动下载。');
+      _failDownload('这一版的安装信息还不完整，请稍后重试，或前往下载页面手动更新。');
       return;
     }
     _manifest = manifest;
@@ -411,7 +439,7 @@ class UpdateController extends ChangeNotifier {
     }
     final asset = manifest.assetFor(platformKey);
     if (asset == null) {
-      _failDownload('这一版没有适合本设备的安装包，请前往 Release 页面查看。');
+      _failDownload('这一版没有适合本设备的安装包，请前往下载页面查看。');
       return;
     }
 
@@ -420,7 +448,7 @@ class UpdateController extends ChangeNotifier {
     unawaited(
       _notifier.showProgress(
         title: '正在下载 Pacta ${candidate.versionLabel}',
-        body: '可以继续使用 Pacta，下载会在后台完成。',
+        body: '正在通过 ${mirror.label} 下载，可以继续使用 Pacta。',
         fraction: null,
         payload: 'update-ready',
       ),
@@ -487,12 +515,14 @@ class UpdateController extends ChangeNotifier {
     final now = _now();
     if (last == null || now.difference(last) >= const Duration(seconds: 1)) {
       _lastNotificationAt = now;
+      final sourceLabel = _activeMirror?.label;
+      final sourceSuffix = sourceLabel == null ? '' : '（$sourceLabel）';
       unawaited(
         _notifier.showProgress(
           title: '正在下载 Pacta ${_candidate?.versionLabel ?? ''}',
           body: downloadFraction == null
-              ? '下载中…'
-              : '已下载 ${(downloadFraction! * 100).round()}%',
+              ? '下载中…$sourceSuffix'
+              : '已下载 ${(downloadFraction! * 100).round()}%$sourceSuffix',
           fraction: downloadFraction,
           payload: 'update-ready',
         ),
