@@ -8,6 +8,7 @@ import '../sync/cloud_auto_upload_signal.dart';
 import '../tasks/task_database.dart';
 import '../time/account_time_zone.dart';
 import '../time/national_focus_checkpoints.dart';
+import '../update/business_write_gate.dart';
 import 'national_focus_card_edits.dart';
 import 'national_focus_checkpoint_settlement.dart';
 import 'national_focus_group_store.dart';
@@ -47,6 +48,7 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
     UserLifecycleAccess? lifecycleAccess,
     DateTime Function()? now,
     this.autoUploadSignal,
+    this.writeGate,
   }) : lifecycleAccess =
            lifecycleAccess ?? const AlwaysActiveUserLifecycleAccess(),
        _now = now ?? DateTime.now {
@@ -60,6 +62,7 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
       now: _now,
       settleDueCheckpoints: settleDueCheckpoints,
       autoUploadSignal: autoUploadSignal,
+      writeGate: writeGate,
     );
     _cardEdits = NationalFocusCardEditsStore(_ctx);
     _groups = NationalFocusGroupStore(_ctx);
@@ -73,6 +76,9 @@ class LocalNationalFocusRepository implements NationalFocusRepository {
   /// 国策结构编辑、每日确认与失败回顾后的自动上传意图；
   /// 单张卡片的临时点亮/熄灭不报告。
   final CloudAutoUploadSignal? autoUploadSignal;
+
+  /// 强制更新锁定期间冻结业务写入的共享闸门。
+  final BusinessWriteGate? writeGate;
   final DateTime Function() _now;
   late final NationalFocusStoreContext _ctx;
   late final NationalFocusCardEditsStore _cardEdits;

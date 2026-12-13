@@ -8,6 +8,7 @@ import 'package:pacta/src/focus/focus_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart' hide FocusSyncSource;
 import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
+import 'package:pacta/src/update/business_write_gate.dart';
 
 void main() {
   late PactaDatabase database;
@@ -1359,5 +1360,41 @@ void main() {
       deletedTask.focusProgressSeconds,
       const Duration(minutes: 5).inSeconds,
     );
+  });
+
+  test('强制更新锁定期间暂停结算，解锁后自然收尾', () async {
+    var locked = false;
+    final gated = LocalFocusRepository(
+      database: database,
+      userId: 'user-a',
+      now: () => now,
+      writeGate: BusinessWriteGate(() => !locked),
+    );
+    try {
+      now = DateTime.utc(2026, 10, 2, 9);
+      final task = await createTask('锁定结算');
+      final session = await gated.startSession(
+        taskId: task.id,
+        mode: FocusChainMode.regular,
+        duration: const Duration(minutes: 25),
+      );
+      locked = true;
+      now = session.endsAt;
+      await gated.settleDueSessions();
+      expect(
+        (await gated.getSession(session.id))!.status,
+        FocusSessionStatus.active,
+        reason: '锁定期间后台结算不得落库',
+      );
+
+      locked = false;
+      await gated.settleDueSessions();
+      expect(
+        (await gated.getSession(session.id))!.status,
+        FocusSessionStatus.completed,
+      );
+    } finally {
+      await gated.dispose();
+    }
   });
 }

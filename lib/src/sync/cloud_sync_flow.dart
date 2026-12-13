@@ -170,6 +170,7 @@ class CloudSyncFlow extends ChangeNotifier {
       _announce('需要更新 Pacta 后才能继续同步。');
       return;
     }
+    if (!context.mounted) return;
     final transfer = controller.activeTransfer;
     if (transfer != null && transfer.running && !transfer.foregrounded) {
       await _presentTransferModal(context, transfer);
@@ -180,6 +181,7 @@ class CloudSyncFlow extends ChangeNotifier {
       await controller.versionCheck?.check(force: true);
       return;
     }
+    if (!context.mounted) return;
     await _inspect(context);
   }
 

@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import '../auth/user_lifecycle.dart';
 import '../sync/cloud_auto_upload_signal.dart';
 import '../tasks/task_database.dart' as db;
+import '../update/business_write_gate.dart';
 import 'focus_appointment_store.dart';
 import 'focus_chain_engine.dart';
 import 'focus_models.dart';
@@ -24,6 +25,7 @@ class LocalFocusRepository implements FocusRepository {
     DateTime Function()? now,
     Duration Function()? monotonicNow,
     this.autoUploadSignal,
+    this.writeGate,
   }) : lifecycleAccess =
            lifecycleAccess ?? const AlwaysActiveUserLifecycleAccess(),
        _now = now ?? DateTime.now,
@@ -43,6 +45,7 @@ class LocalFocusRepository implements FocusRepository {
       onSettled: () => autoUploadSignal?.call(
         CloudAutoUploadScope.focusAppointmentSettlement,
       ),
+      writeGate: writeGate,
     );
     _appointments = FocusAppointmentStore(
       store: _store,
@@ -65,6 +68,9 @@ class LocalFocusRepository implements FocusRepository {
 
   /// 专注或预约结算完成后报告自动上传意图；计时心跳与准备倒计时不报告。
   final CloudAutoUploadSignal? autoUploadSignal;
+
+  /// 强制更新锁定期间冻结业务写入的共享闸门。
+  final BusinessWriteGate? writeGate;
   final DateTime Function() _now;
   final Duration Function()? _injectedMonotonicNow;
   final bool _clockJumpDetectionEnabled;

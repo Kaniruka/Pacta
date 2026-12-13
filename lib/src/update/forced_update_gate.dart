@@ -23,8 +23,9 @@ enum ForcedUpdateTrigger { none, compatibility, focusSettled }
 /// 规则：
 /// - 无强制信号 → [ForcedUpdatePhase.inactive]；
 /// - 有强制信号且专注活跃 → [ForcedUpdatePhase.deferred]：立即冻结同步，
-///   但界面不打断当前会话；
-/// - 有强制信号且专注已结束 → [ForcedUpdatePhase.locked]；
+///   但界面不打断当前会话，并放行当前流程的结算写入；
+/// - 有强制信号且专注已结束 → [ForcedUpdatePhase.locked]：同步与业务写入
+///   一并冻结；
 /// - 信号消失（例如云端策略被撤回、离线从未拿到信号）→ 回到 inactive，
 ///   绝不因为「曾经强制过」而保持锁定。
 class ForcedUpdateGate {
@@ -46,8 +47,11 @@ class ForcedUpdateGate {
   CompatibilityStatus get status => _status;
 
   /// 是否允许云端同步与业务写入。
+  ///
+  /// 同步在 deferred 就冻结；业务写入只在真正锁住界面后冻结——deferred 的
+  /// 存在意义就是让当前专注/预约不被中断地自然结算，结算本身也要落库。
   bool get allowsCloudSync => _phase == ForcedUpdatePhase.inactive;
-  bool get allowsBusinessWrites => _phase == ForcedUpdatePhase.inactive;
+  bool get allowsBusinessWrites => _phase != ForcedUpdatePhase.locked;
 
   /// 是否应展示强制更新界面（deferred 时展示一个不遮挡当前会话的提示）。
   bool get isLocked => _phase == ForcedUpdatePhase.locked;

@@ -67,6 +67,7 @@ class NationalFocusCheckpointSettlementStore {
   String get _userId => _ctx.userId;
 
   Future<int> confirmToday({DateTime? expectedConfirmationCheckpoint}) async {
+    _ctx.writeGate?.requireWritesAllowed();
     await settleDueCheckpoints();
     await _ctx.lifecycleAccess.requireActive();
     final zoneId = await _ctx.accountCheckpointTimeZoneId();
@@ -114,6 +115,7 @@ class NationalFocusCheckpointSettlementStore {
   }
 
   Future<void> settleDueCheckpoints() async {
+    if (_ctx.writeGate?.allowsWrites == false) return;
     await _db.transaction(() async {
       await _settleCheckpointsThrough(_ctx.trustedNow());
     });

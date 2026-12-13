@@ -7,6 +7,7 @@ import '../auth/user_lifecycle.dart';
 import '../sync/cloud_auto_upload_signal.dart';
 import '../tasks/task_database.dart';
 import '../time/account_time_zone.dart';
+import '../update/business_write_gate.dart';
 import 'national_focus_models.dart';
 import 'national_focus_tree_engine.dart';
 
@@ -32,6 +33,7 @@ class NationalFocusStoreContext {
     required this.now,
     required this.settleDueCheckpoints,
     this.autoUploadSignal,
+    this.writeGate,
   });
 
   final PactaDatabase database;
@@ -43,6 +45,9 @@ class NationalFocusStoreContext {
   /// 国策结构编辑、每日确认与失败回顾落库后的自动上传意图。
   /// 单张卡片的临时点亮/熄灭与检查点自动结算不报告。
   final CloudAutoUploadSignal? autoUploadSignal;
+
+  /// 强制更新锁定期间冻结业务写入的共享闸门。
+  final BusinessWriteGate? writeGate;
 
   void markUserChange() =>
       autoUploadSignal?.call(CloudAutoUploadScope.nationalFocus);

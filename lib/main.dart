@@ -36,6 +36,7 @@ import 'src/tasks/task_repository.dart';
 import 'src/theme/pacta_theme.dart';
 import 'src/ui/pacta_keyboard_dismissal.dart';
 import 'src/update/android_update_installer.dart';
+import 'src/update/business_write_gate.dart';
 import 'src/update/http_update_client.dart';
 import 'src/update/supabase_compatibility_policy_source.dart';
 import 'src/update/update_controller.dart';
@@ -143,6 +144,11 @@ Future<void> main() async {
       installer: updateInstaller,
     ),
   );
+  // 强制更新锁定期间，仓储在决定性写入入口查询同一闸门；deferred 阶段
+  // 仍放行当前专注/预约自然结算。
+  final businessWriteGate = BusinessWriteGate(
+    () => updateController.allowsBusinessWrites,
+  );
   runApp(
     PactaApp(
       updateController: updateController,
@@ -171,6 +177,7 @@ Future<void> main() async {
           userId: userId,
         ),
         autoUploadSignal: autoUploadSignal.notify,
+        writeGate: businessWriteGate,
       ),
       nationalFocusRepositoryFactory: (userId) => LocalNationalFocusRepository(
         database: database,
@@ -180,6 +187,7 @@ Future<void> main() async {
           userId: userId,
         ),
         autoUploadSignal: autoUploadSignal.notify,
+        writeGate: businessWriteGate,
       ),
       calendarRepositoryFactory: (userId) =>
           LocalSystemCalendarImportRepository(

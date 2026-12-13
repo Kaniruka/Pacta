@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../auth/user_lifecycle.dart';
 import '../tasks/task_database.dart' as db;
+import '../update/business_write_gate.dart';
 import 'focus_chain_engine.dart';
 import 'focus_models.dart';
 import 'focus_session_store.dart';
@@ -23,6 +24,7 @@ class FocusSessionSettlement {
     required this.publish,
     required this.getSession,
     this.onSettled,
+    this.writeGate,
   });
 
   final db.PactaDatabase database;
@@ -37,6 +39,9 @@ class FocusSessionSettlement {
   /// 专注结算完成后的自动上传意图；进行中时钟心跳与设备时钟恢复不报告。
   final void Function()? onSettled;
   final Future<FocusSession?> Function(String sessionId) getSession;
+
+  /// 强制更新锁定期间冻结结算写入；deferred 阶段仍放行让当前会话自然收尾。
+  final BusinessWriteGate? writeGate;
   late final String clockEpochId = const Uuid().v4();
   final Stopwatch _monotonicStopwatch = Stopwatch()..start();
   FocusClockSample? _lastClockSample;
@@ -86,6 +91,7 @@ class FocusSessionSettlement {
   }
 
   Future<void> settleDueSessions() async {
+    if (writeGate?.allowsWrites == false) return;
     await observeDeviceClock();
     final clockSample = sampleClock();
     await _persistActiveClockCheckpoint(clockSample);

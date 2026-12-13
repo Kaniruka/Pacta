@@ -36,9 +36,9 @@ void main() {
     gate.applyCompatibility(_forced());
     expect(gate.phase, ForcedUpdatePhase.deferred);
     expect(gate.isLocked, isFalse);
-    // 关键契约：同步立即冻结，当前专注允许自然结算。
+    // 关键契约：同步立即冻结；当前专注要能自然结算，因此写入仍然放行。
     expect(gate.allowsCloudSync, isFalse);
-    expect(gate.allowsBusinessWrites, isFalse);
+    expect(gate.allowsBusinessWrites, isTrue);
 
     final changed = gate.applyFocusActive(false);
     expect(changed, isTrue);

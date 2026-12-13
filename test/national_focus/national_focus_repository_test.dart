@@ -5,6 +5,7 @@ import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/time/national_focus_checkpoints.dart';
+import 'package:pacta/src/update/business_write_gate.dart';
 
 void main() {
   late PactaDatabase database;
@@ -1455,5 +1456,41 @@ void main() {
         ),
       ),
     );
+  });
+
+  test('强制更新锁定期间拒绝每日确认，解锁后恢复', () async {
+    var locked = false;
+    final gated = LocalNationalFocusRepository(
+      database: database,
+      userId: 'user-a',
+      now: () => now,
+      writeGate: BusinessWriteGate(() => !locked),
+    );
+    addTearDown(gated.dispose);
+    final card = await gated.createCard(plainDraft('锁定确认', '收尾'));
+    await gated.placeCard(cardId: card.id, parentId: null);
+    await gated.lightCard(card.id);
+
+    now = DateTime.utc(2026, 9, 25, 20);
+    locked = true;
+    await expectLater(
+      gated.confirmToday(),
+      throwsA(isA<BusinessWritesFrozenException>()),
+    );
+    await gated.settleDueCheckpoints();
+    expect(
+      (await gated.getCard(card.id)).state,
+      NationalFocusCardState.lit,
+      reason: '锁定期间自动结算也不得落库',
+    );
+
+    locked = false;
+    await gated.settleDueCheckpoints();
+    expect(
+      (await gated.getCard(card.id)).state,
+      NationalFocusCardState.pendingTodayConfirmation,
+    );
+    expect(await gated.confirmToday(), 1);
+    expect((await gated.getCard(card.id)).state, NationalFocusCardState.lit);
   });
 }
