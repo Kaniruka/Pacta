@@ -355,6 +355,26 @@ void main() {
       await tree.markFailureReviewed(batchId: 'batch-1');
       expect(events, hasLength(2));
     });
+
+    test('整批删除失败历史报告国策通道', () async {
+      await database
+          .into(database.localNationalFocusFailures)
+          .insert(
+            LocalNationalFocusFailuresCompanion.insert(
+              userId: _userId,
+              id: 'failure-delete',
+              batchId: 'batch-delete',
+              cardId: 'card-delete',
+              checkpointAt: now,
+              cause: 'test',
+              treeSnapshot: '{"cards":[],"groups":[]}',
+            ),
+          );
+      events.clear();
+
+      await tree.deleteFailureBatch(batchId: 'batch-delete');
+      expect(events, [CloudAutoUploadScope.nationalFocus]);
+    });
   });
 
   group('严格排除项', () {

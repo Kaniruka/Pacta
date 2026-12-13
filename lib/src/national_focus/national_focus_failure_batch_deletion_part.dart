@@ -54,6 +54,9 @@ Future<void> _deleteFailureBatch(
       await _purgeCardRows(repository, card.id);
     }
   });
+  // 整批删除属于失败回顾写操作；与回顾/补充说明一样在事务提交后报告
+  // 自动上传意图。
+  repository._ctx.markUserChange();
 }
 
 /// 彻底移除一张卡片：先清空日程与重复规则上的链接，再删强化等级、编辑
