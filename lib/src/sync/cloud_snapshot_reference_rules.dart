@@ -236,12 +236,12 @@ class CloudSnapshotReferenceRules {
       );
       requireRule(
         isJsonArray(row['strengthening_levels_json']),
-        '快照里的国策卡编辑强化等级内容不是 JSON 数组，已整体拒绝；'
+        '快照里的国策卡编辑强化等级内容不是有效列表，已整体拒绝；'
         '请重新上传完整快照。',
       );
       requireRule(
         isJsonArray(row['changed_fields_json']),
-        '快照里的国策卡编辑改动字段不是 JSON 数组，已整体拒绝；'
+        '快照里的国策卡编辑改动字段不是有效列表，已整体拒绝；'
         '请重新上传完整快照。',
       );
     }

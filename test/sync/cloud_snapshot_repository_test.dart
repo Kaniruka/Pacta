@@ -1600,7 +1600,7 @@ void main() {
         matcher: isA<StateError>().having(
           (error) => error.message,
           'message',
-          contains('改动字段不是 JSON 数组'),
+          contains('改动字段不是有效列表'),
         ),
       );
     });
