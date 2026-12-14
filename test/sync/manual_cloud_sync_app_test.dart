@@ -418,10 +418,7 @@ void main() {
             );
             await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
             await tester.pumpAndSettle();
-            expect(
-              find.text('云端来源：Android emulator test mirror'),
-              findsOneWidget,
-            );
+            expect(find.text('Android emulator test mirror'), findsOneWidget);
             // 来源只显示名称与平台；厂商型号不再单列。
             expect(find.textContaining('设备标识'), findsNothing);
             expect(find.textContaining('google · Pixel 8'), findsNothing);

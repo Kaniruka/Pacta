@@ -250,7 +250,7 @@ void main() {
         }
         await tester.pumpAndSettle();
         expect(find.text('云端与本机'), findsOneWidget);
-        expect(find.text('云端来源：Latest device'), findsOneWidget);
+        expect(find.text('Latest device'), findsOneWidget);
         expect(remote.transfers, 0);
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pumpAndSettle();
@@ -303,19 +303,19 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
       await tester.pumpAndSettle();
-      expect(find.text('云端来源：Other device'), findsOneWidget);
+      expect(find.text('Other device'), findsOneWidget);
       remote.revision = 3;
       remote.deviceName = 'Latest device';
       now = now.add(const Duration(minutes: 25));
       await focus.settleDueSessions();
       await tester.pumpAndSettle();
       // The user's open preview stays stable until it is closed.
-      expect(find.text('云端来源：Other device'), findsOneWidget);
-      expect(find.text('云端来源：Latest device'), findsNothing);
+      expect(find.text('Other device'), findsOneWidget);
+      expect(find.text('Latest device'), findsNothing);
       await tester.tap(find.byTooltip('收起'));
       await tester.pumpAndSettle();
       expect(find.text('云端与本机'), findsOneWidget);
-      expect(find.text('云端来源：Latest device'), findsOneWidget);
+      expect(find.text('Latest device'), findsOneWidget);
       await tester.tap(find.byTooltip('收起'));
       await tester.pumpAndSettle();
       expect(find.text('云端与本机'), findsNothing);
@@ -402,11 +402,11 @@ void main() {
       await tester.tap(find.text('保存'));
       await tester.pumpAndSettle();
       expect(find.text('云端与本机'), findsOneWidget);
-      expect(find.text('云端来源：Latest device'), findsOneWidget);
+      expect(find.text('Latest device'), findsOneWidget);
       notifications.release.complete();
       await tester.pumpAndSettle();
       expect(find.text('云端与本机'), findsOneWidget);
-      expect(find.text('云端来源：Latest device'), findsOneWidget);
+      expect(find.text('Latest device'), findsOneWidget);
       await tester.tap(find.byTooltip('收起'));
       await tester.pumpAndSettle();
       expect(find.text('预约准备'), findsNothing);
@@ -695,7 +695,7 @@ void main() {
         // 待处理版本改为在弹层内呈现：再次打开即可看到新的云端版本。
         await tester.tap(find.byKey(const ValueKey('my-cloud-sync-entry')));
         await tester.pumpAndSettle();
-        expect(find.textContaining('云端来源：'), findsOneWidget);
+        expect(find.text('Other device'), findsOneWidget);
         await tester.tap(find.byTooltip('收起'));
         await tester.pumpAndSettle();
         expect(remote.transfers, 0);

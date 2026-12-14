@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/src/sync/cloud_auto_upload.dart';
 import 'package:pacta/src/sync/cloud_auto_upload_preference.dart';
@@ -55,15 +56,19 @@ void main() {
 
       // 顶部卡片：云端状态与上传/下载收进同一张卡片，双方向同为描边按钮。
       final cloudIcon = tester.getRect(find.byIcon(Icons.cloud_outlined));
-      final sourceText = tester.getRect(find.textContaining('云端来源：'));
+      final sourceText = find.text('家里的电脑（Windows）');
+      expect(sourceText, findsOneWidget);
+      expect(find.textContaining('云端来源：'), findsNothing);
+      final sourceRect = tester.getRect(sourceText);
       expect(
         cloudIcon.left,
         moreOrLessEquals(statusRect.left + 16, epsilon: 0.01),
       );
       expect(
-        sourceText.left,
+        sourceRect.left,
         moreOrLessEquals(cloudIcon.right + 16, epsilon: 0.01),
       );
+      expect(_lineCount(tester, sourceText), 1, reason: '设备名由云图标表达来源，单行显示不折行');
       final upload = find.widgetWithText(OutlinedButton, '上传');
       final download = find.widgetWithText(OutlinedButton, '下载');
       expect(upload, findsOneWidget);
@@ -93,7 +98,7 @@ void main() {
         reason: '有云端数据时两个方向都以描边次级按钮呈现',
       );
 
-      // 自动上传：主题色分区标题贴齐卡片左缘，卡片内开关行用发丝分割线。
+      // 自动上传：主题色分区标题贴齐卡片左缘，开关行使用应用主题的分段卡片。
       expect(find.byType(PactaSectionHeader), findsOneWidget);
       final sectionLabel = tester.widget<Text>(find.text('自动上传'));
       expect(sectionLabel.style?.color, theme.colorScheme.primary);
@@ -113,21 +118,63 @@ void main() {
         switchTitle.left,
         moreOrLessEquals(switchesRect.left + 16, epsilon: 0.01),
       );
-      final dividers = tester
-          .widgetList<Divider>(
+      expect(
+        find.descendant(
+          of: find.byKey(_switchesCardKey),
+          matching: find.byType(Divider),
+        ),
+        findsNothing,
+        reason: '应用主题的分组用 2dp 透明间隙分段，不用 Divider',
+      );
+      final segments = tester
+          .widgetList<Material>(
             find.descendant(
               of: find.byKey(_switchesCardKey),
-              matching: find.byType(Divider),
+              matching: find.byType(Material),
             ),
           )
           .toList();
-      expect(dividers, hasLength(2));
-      for (final divider in dividers) {
-        expect(divider.height, 1);
-        expect(divider.thickness, 1);
-        expect(divider.indent, 16);
-        expect(divider.endIndent, 16);
-        expect(divider.color, surfaces.hairline);
+      expect(segments, hasLength(3), reason: '三条开关各自成段');
+      for (final material in segments) {
+        expect(material.color, surfaces.page);
+        expect(material.clipBehavior, Clip.antiAlias);
+        expect(material.shape, isA<RoundedRectangleBorder>());
+      }
+      final radii = [
+        for (final material in segments)
+          (material.shape! as RoundedRectangleBorder).borderRadius,
+      ];
+      expect(
+        radii[0],
+        const BorderRadius.vertical(
+          top: Radius.circular(20),
+          bottom: Radius.circular(4),
+        ),
+      );
+      expect(
+        radii[1],
+        const BorderRadius.vertical(
+          top: Radius.circular(4),
+          bottom: Radius.circular(4),
+        ),
+      );
+      expect(
+        radii[2],
+        const BorderRadius.vertical(
+          top: Radius.circular(4),
+          bottom: Radius.circular(20),
+        ),
+      );
+      final segmentRects = [
+        for (final material in segments)
+          tester.getRect(find.byWidget(material)),
+      ];
+      for (var index = 1; index < segmentRects.length; index++) {
+        expect(
+          segmentRects[index].top,
+          moreOrLessEquals(segmentRects[index - 1].bottom + 2, epsilon: 0.01),
+          reason: '相邻段之间留 2dp 页底透出的透明间隙',
+        );
       }
 
       // 历史备份：独立卡片，图标、文案与箭头共用 16dp 内边距。
@@ -203,6 +250,10 @@ void main() {
         tester.getRect(find.text('计划、日程与随手记变动')).left,
         moreOrLessEquals(statusRect.left + 16, epsilon: 0.01),
       );
+      final sourceText = find.text('家里的电脑（Windows）');
+      expect(sourceText, findsOneWidget);
+      expect(find.textContaining('云端来源：'), findsNothing);
+      expect(_lineCount(tester, sourceText), 1, reason: '360dp 窄屏下设备名仍单行显示');
 
       final uploadRect = tester.getRect(
         find.widgetWithText(OutlinedButton, '上传'),
@@ -290,6 +341,21 @@ void main() {
       await fixture.dispose();
     }
   });
+}
+
+int _lineCount(WidgetTester tester, Finder finder) {
+  final paragraph = tester.renderObject<RenderParagraph>(finder);
+  final painter = TextPainter(
+    text: paragraph.text,
+    textDirection: paragraph.textDirection,
+    textScaler: paragraph.textScaler,
+    maxLines: paragraph.maxLines,
+    locale: paragraph.locale,
+    textAlign: paragraph.textAlign,
+  )..layout(maxWidth: paragraph.size.width);
+  final count = painter.computeLineMetrics().length;
+  painter.dispose();
+  return count;
 }
 
 class _PendingInspectRemote extends InMemoryCloudSnapshotRemote {

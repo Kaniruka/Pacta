@@ -65,34 +65,22 @@ class _AutoUploadSwitchesState extends State<_AutoUploadSwitches> {
   Widget build(BuildContext context) {
     final surfaces = PactaSurfaces.of(context);
     final scopes = CloudAutoUploadScope.values;
-    return _SyncCard(
+    return PactaGroupedList(
       key: const ValueKey('cloud-sync-auto-upload-card'),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var index = 0; index < scopes.length; index++) ...[
-            if (index > 0)
-              Divider(
-                height: 1,
-                thickness: 1,
-                indent: PactaSpacing.lg,
-                endIndent: PactaSpacing.lg,
-                color: surfaces.hairline,
-              ),
-            SwitchListTile(
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: PactaSpacing.lg,
-              ),
-              title: Text(_labels[scopes[index]]!),
-              value: widget.coordinator.isEnabled(scopes[index]),
-              onChanged: _loaded && !_working
-                  ? (value) => _toggle(scopes[index], value)
-                  : null,
+      backgroundColor: surfaces.page,
+      children: [
+        for (final scope in scopes)
+          SwitchListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: PactaSpacing.lg,
             ),
-          ],
-        ],
-      ),
+            title: Text(_labels[scope]!),
+            value: widget.coordinator.isEnabled(scope),
+            onChanged: _loaded && !_working
+                ? (value) => _toggle(scope, value)
+                : null,
+          ),
+      ],
     );
   }
 }
@@ -125,7 +113,7 @@ typedef CloudSyncSelection = ({
 ///
 /// 手动点击「数据同步」时弹层首帧就出现；[CloudSnapshotRepository.inspectCloud]
 /// 与轻量的 [CloudSnapshotRepository.hasUnfinishedFlow] 在面板内部并发执行，
-/// 不生成整库快照。云端元数据一到就显示「云端来源」；只有用户真正选定
+/// 不生成整库快照。云端元数据一到就显示设备名；只有用户真正选定
 /// 上传 / 下载后，外层才会在确认阶段扫描本机并计算指纹。读取失败时整个面板
 /// 保留，可原地重试。
 class CloudSyncOperationsModal extends StatefulWidget {
@@ -430,9 +418,7 @@ class CloudSyncOperationsModalState extends State<CloudSyncOperationsModal> {
               if (_ready) ...[
                 PactaSettingsTile(
                   leadingIcon: Icons.cloud_outlined,
-                  title: cloud == null
-                      ? '云端暂无数据，可首次上传。'
-                      : '云端来源：${cloud.deviceName}',
+                  title: cloud == null ? '云端暂无数据，可首次上传。' : cloud.deviceName,
                   subtitle: cloud == null
                       ? null
                       : formatPactaRelativePast(cloud.dataUpdatedAt),
