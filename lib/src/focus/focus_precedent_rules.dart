@@ -9,10 +9,12 @@ import '../app/app_providers.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
+import '../ui/pacta_circle_icon_button.dart';
 import '../ui/pacta_error_text.dart';
 import '../ui/pacta_grouped_list.dart';
 import '../ui/pacta_modal_sheet.dart';
 import '../ui/pacta_popup_menu_button.dart';
+import 'focus_chain_overview.dart';
 import 'focus_flow_helpers.dart';
 import 'focus_models.dart';
 
@@ -38,6 +40,7 @@ class _PrecedentRulesPageState extends State<PrecedentRulesPage> {
       context,
       Scaffold(
         appBar: AppBar(
+          leading: const PactaBackButton(),
           title: const Text('下必为例'),
           actions: [
             Padding(
@@ -258,29 +261,56 @@ class PrecedentRulesCardState extends ConsumerState<PrecedentRulesCard> {
   ) {
     if (_loading) {
       return [
-        _plainCard(
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: PactaSpacing.lg),
-            child: Center(child: CircularProgressIndicator()),
-          ),
+        // 加载态也走分段分组卡：与规则行、新建行保持同一张卡片语法，
+        // 不再在卡外单独铺一段转圈区域。
+        PactaGroupedList(
+          children: [
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: PactaSpacing.lg,
+              ),
+              horizontalTitleGap: PactaSpacing.md,
+              minLeadingWidth: 32,
+              leading: const SizedBox(
+                width: 32,
+                height: 32,
+                child: Padding(
+                  padding: EdgeInsets.all(PactaSpacing.sm),
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+              title: const Text('正在读取共享规则…'),
+            ),
+          ],
         ),
       ];
     }
     if (_rules.isEmpty) {
-      // 空态与错误都收进纯白 20dp 卡片：页面底部不再裸铺一段文字。
+      // 空态与错误都收进分段卡：页面底部不再裸铺一段文字。
       return [
-        _plainCard(
-          Text(
-            _error ?? '还没有共享规则。',
-            style: _error == null
-                ? theme.textTheme.bodyMedium
-                : theme.textTheme.bodyMedium?.copyWith(color: colors.error),
-          ),
+        PactaGroupedList(
+          children: [
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: PactaSpacing.lg,
+              ),
+              horizontalTitleGap: PactaSpacing.md,
+              minLeadingWidth: 32,
+              leading: focusChainIconWell(
+                context,
+                Icons.rule_outlined,
+                emphasised: false,
+              ),
+              title: Text(
+                _error ?? '还没有共享规则。',
+                style: _error == null
+                    ? theme.textTheme.bodyMedium
+                    : theme.textTheme.bodyMedium?.copyWith(color: colors.error),
+              ),
+            ),
+            if (widget.showCreateButton) _createTile(context),
+          ],
         ),
-        if (widget.showCreateButton) ...[
-          const SizedBox(height: PactaSpacing.sm),
-          PactaGroupedList(children: [_createTile(colors)]),
-        ],
       ];
     }
     return [
@@ -288,7 +318,7 @@ class PrecedentRulesCardState extends ConsumerState<PrecedentRulesCard> {
         key: const ValueKey('precedent-rules-list'),
         children: [
           for (final rule in _rules) _ruleRow(context, theme, rule),
-          if (widget.showCreateButton) _createTile(colors),
+          if (widget.showCreateButton) _createTile(context),
         ],
       ),
       if (_error != null) ...[
@@ -302,51 +332,47 @@ class PrecedentRulesCardState extends ConsumerState<PrecedentRulesCard> {
   }
 
   /// 一条规则：整行点击编辑，右侧只留一颗溢出菜单。
-  Widget _ruleRow(
-    BuildContext context,
-    ThemeData theme,
-    PrecedentRule rule,
-  ) => InkWell(
-    onTap: _busy ? null : () => _edit(rule),
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),
-      child: Row(
-        children: [
-          Expanded(child: Text(rule.text, style: theme.textTheme.bodyLarge)),
-          PactaPopupMenuButton<String>(
-            tooltip: '规则操作',
-            icon: const Icon(Icons.more_vert, size: PactaIconSizes.compact),
-            onSelected: (value) {
-              switch (value) {
-                case 'edit':
-                  unawaited(_edit(rule));
-                case 'delete':
-                  unawaited(_delete(rule));
-              }
-            },
-            items: const [
-              PactaMenuItem(value: 'edit', label: '编辑'),
-              PactaMenuItem(value: 'delete', label: '删除', destructive: true),
-            ],
-          ),
-        ],
-      ),
-    ),
-  );
+  ///
+  /// 与上方链记录、信号行共用 32dp 圆底图标井；文字左缘由统一的
+  /// 32dp 井宽 + 12dp 间距决定，和新建行严格对齐。
+  Widget _ruleRow(BuildContext context, ThemeData theme, PrecedentRule rule) =>
+      ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: PactaSpacing.lg),
+        horizontalTitleGap: PactaSpacing.md,
+        minLeadingWidth: 32,
+        leading: focusChainIconWell(
+          context,
+          Icons.rule_outlined,
+          emphasised: false,
+        ),
+        title: Text(rule.text, style: theme.textTheme.bodyLarge),
+        trailing: PactaPopupMenuButton<String>(
+          tooltip: '规则操作',
+          icon: const Icon(Icons.more_vert, size: PactaIconSizes.compact),
+          onSelected: (value) {
+            switch (value) {
+              case 'edit':
+                unawaited(_edit(rule));
+              case 'delete':
+                unawaited(_delete(rule));
+            }
+          },
+          items: const [
+            PactaMenuItem(value: 'edit', label: '编辑'),
+            PactaMenuItem(value: 'delete', label: '删除', destructive: true),
+          ],
+        ),
+        onTap: _busy ? null : () => _edit(rule),
+      );
 
-  /// 独立嵌入时的设置式新建入口：与规则条目同属一个分段组，不是裸大按钮。
-  Widget _createTile(ColorScheme colors) => PactaSettingsTile(
-    leading: Icon(
-      Icons.add_circle_outline,
-      size: PactaIconSizes.md,
-      color: colors.primary,
-    ),
-    title: '新建规则',
-    showChevron: false,
+  /// 独立嵌入时的设置式新建入口：与规则条目同属一个分段组，左缘与
+  /// 规则行文字完全对齐，而不是靠 ListTile 默认的 40dp 前导宽另起一列。
+  Widget _createTile(BuildContext context) => ListTile(
+    contentPadding: const EdgeInsets.symmetric(horizontal: PactaSpacing.lg),
+    horizontalTitleGap: PactaSpacing.md,
+    minLeadingWidth: 32,
+    leading: focusChainIconWell(context, Icons.add, emphasised: true),
+    title: const Text('新建规则'),
     onTap: _busy ? null : _create,
-  );
-
-  Widget _plainCard(Widget child) => Card(
-    child: Padding(padding: PactaSpacing.cardInsets, child: child),
   );
 }

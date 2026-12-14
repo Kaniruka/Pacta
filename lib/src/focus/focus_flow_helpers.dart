@@ -2,8 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../tasks/task_models.dart';
 import '../theme/pacta_icon_sizes.dart';
+import '../theme/pacta_motion.dart';
+import '../theme/pacta_spacing.dart';
+import '../theme/pacta_surfaces.dart';
 import '../ui/pacta_error_text.dart';
 import '../ui/pacta_form_controls.dart';
+import '../ui/pacta_grouped_list.dart';
+import '../ui/pacta_modal_sheet.dart';
 import 'focus_models.dart';
 import 'focus_repository.dart';
 
@@ -118,18 +123,21 @@ Future<String?> showPrecedentRulePicker(
   required List<PrecedentRule> rules,
   required String confirmLabel,
 }) {
-  return showDialog<String>(
+  return showPactaModalSheet<String>(
     context: context,
-    builder: (_) => _PrecedentRulePickerDialog(
-      repository: repository,
-      rules: rules,
-      confirmLabel: confirmLabel,
+    builder: (sheetContext) => PactaSurfaces.wrapIfMissing(
+      sheetContext,
+      _PrecedentRulePickerSheet(
+        repository: repository,
+        rules: rules,
+        confirmLabel: confirmLabel,
+      ),
     ),
   );
 }
 
-class _PrecedentRulePickerDialog extends StatefulWidget {
-  const _PrecedentRulePickerDialog({
+class _PrecedentRulePickerSheet extends StatefulWidget {
+  const _PrecedentRulePickerSheet({
     required this.repository,
     required this.rules,
     required this.confirmLabel,
@@ -140,12 +148,11 @@ class _PrecedentRulePickerDialog extends StatefulWidget {
   final String confirmLabel;
 
   @override
-  State<_PrecedentRulePickerDialog> createState() =>
-      _PrecedentRulePickerDialogState();
+  State<_PrecedentRulePickerSheet> createState() =>
+      _PrecedentRulePickerSheetState();
 }
 
-class _PrecedentRulePickerDialogState
-    extends State<_PrecedentRulePickerDialog> {
+class _PrecedentRulePickerSheetState extends State<_PrecedentRulePickerSheet> {
   late List<PrecedentRule> _rules;
   String? _selectedRuleId;
   String? _error;
@@ -185,48 +192,110 @@ class _PrecedentRulePickerDialogState
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('选择下必为例'),
-    content: SizedBox(
-      width: 420,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    return PactaModalSheet(
+      title: '选择下必为例',
+      subtitle: '选择已有规则，或新建一条并立即使用。',
+      footer: Row(
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              onPressed: _busy ? null : () => Navigator.of(context).maybePop(),
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+              child: const Text('取消'),
+            ),
+          ),
+          const SizedBox(width: PactaSpacing.md),
+          Expanded(
+            child: FilledButton(
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+              onPressed: _busy || _selectedRuleId == null
+                  ? null
+                  : () {
+                      final selected = _rules.firstWhere(
+                        (rule) => rule.id == _selectedRuleId,
+                      );
+                      Navigator.of(context).pop(selected.text);
+                    },
+              child: Text(widget.confirmLabel),
+            ),
+          ),
+        ],
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('选择已有规则，或新建一条并立即使用。'),
-          const SizedBox(height: 12),
           if (_rules.isEmpty)
-            const Text('还没有共享规则，请先新建。')
-          else
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 220),
-              child: SingleChildScrollView(
-                child: RadioGroup<String>(
-                  groupValue: _selectedRuleId,
-                  onChanged: _busy
-                      ? (_) {}
-                      : (value) => setState(() => _selectedRuleId = value),
-                  child: Column(
-                    children: [
-                      for (final rule in _rules)
-                        RadioListTile<String>(
-                          value: rule.id,
-                          title: Text(rule.text),
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                    ],
+            PactaGroupedList(
+              children: [
+                ListTile(
+                  leading: Icon(
+                    Icons.rule_outlined,
+                    size: PactaIconSizes.md,
+                    color: colors.onSurfaceVariant,
                   ),
+                  title: const Text('还没有共享规则，请先新建。'),
                 ),
+              ],
+            )
+          else
+            RadioGroup<String>(
+              groupValue: _selectedRuleId,
+              onChanged: _busy
+                  ? (_) {}
+                  : (value) => setState(() => _selectedRuleId = value),
+              child: PactaGroupedList(
+                children: [
+                  for (final rule in _rules)
+                    // 选中背景用与全站一致的 180ms 过渡，而不是单选圆点
+                    // 独自跳变；整行可点，圆点仍承担单选语义。
+                    AnimatedContainer(
+                      duration: PactaMotion.selectionDuration,
+                      curve: PactaMotion.curve,
+                      decoration: BoxDecoration(
+                        color: rule.id == _selectedRuleId
+                            ? colors.primary.withValues(
+                                alpha: dark ? 0.22 : 0.10,
+                              )
+                            : Colors.transparent,
+                      ),
+                      // ListTile 的水波纹画在紧贴它的透明 Material 上，
+                      // 位于 180ms 动画底色之上；不会因动画背景而不可见。
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.fromLTRB(
+                            PactaSpacing.lg,
+                            0,
+                            PactaSpacing.sm,
+                            0,
+                          ),
+                          title: Text(
+                            rule.text,
+                            style: theme.textTheme.bodyLarge,
+                          ),
+                          trailing: Radio<String>(value: rule.id),
+                          onTap: _busy
+                              ? null
+                              : () => setState(() => _selectedRuleId = rule.id),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           if (_error != null) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: PactaSpacing.sm),
             Text(
               _error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+              style: theme.textTheme.bodyMedium?.copyWith(color: colors.error),
             ),
           ],
-          const SizedBox(height: 8),
+          const SizedBox(height: PactaSpacing.md),
           OutlinedButton.icon(
             onPressed: _busy ? null : _createAndUse,
             icon: const Icon(Icons.add, size: PactaIconSizes.sm),
@@ -234,23 +303,6 @@ class _PrecedentRulePickerDialogState
           ),
         ],
       ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: _busy ? null : () => Navigator.pop(context),
-        child: const Text('取消'),
-      ),
-      FilledButton(
-        onPressed: _busy || _selectedRuleId == null
-            ? null
-            : () {
-                final selected = _rules.firstWhere(
-                  (rule) => rule.id == _selectedRuleId,
-                );
-                Navigator.pop(context, selected.text);
-              },
-        child: Text(widget.confirmLabel),
-      ),
-    ],
-  );
+    );
+  }
 }

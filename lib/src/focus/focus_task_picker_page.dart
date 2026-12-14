@@ -7,6 +7,7 @@ import '../app/app_providers.dart';
 import '../tasks/task_models.dart';
 import '../tasks/task_repository.dart';
 import '../theme/pacta_theme.dart';
+import '../ui/pacta_circle_icon_button.dart';
 import '../ui/pacta_grouped_list.dart';
 import '../ui/pacta_horizontal_pager.dart';
 import 'chain_signals_card.dart';
@@ -101,7 +102,10 @@ class _FocusTaskPickerPageState extends ConsumerState<FocusTaskPickerPage> {
     final gutter = PactaSpacing.gutterFor(MediaQuery.sizeOf(context).width);
     final goalsStream = _watchGoals(ref.watch(taskRepositoryProvider));
     return Scaffold(
-      appBar: AppBar(title: const Text('选择任务')),
+      appBar: AppBar(
+        leading: const PactaBackButton(),
+        title: const Text('选择任务'),
+      ),
       // 分页作用域铺满整窗：左右留白处也能横拖、滚轮与快捷键切页。
       body: PactaHorizontalPagerScope(
         pageCount: _filters.length,

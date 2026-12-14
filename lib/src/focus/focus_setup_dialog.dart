@@ -9,6 +9,7 @@ import '../tasks/task_models.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../ui/pacta_error_text.dart';
+import '../ui/pacta_form_controls.dart';
 import 'chain_signals_card.dart';
 import 'chain_signals_repository.dart';
 import 'focus_models.dart';
@@ -310,7 +311,11 @@ class _FocusSetupDialogState extends ConsumerState<FocusSetupDialog> {
                 controller: _duration,
                 enabled: !_busy,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: '时长（分钟）'),
+                decoration: pactaCardInputDecoration(
+                  context,
+                  labelText: '时长（分钟）',
+                  enabled: !_busy,
+                ),
               ),
               const SizedBox(height: PactaSpacing.sm),
               // 输入框在上、快捷档位在下：先看到要填什么，再看到可以直接点的档位。
@@ -319,11 +324,13 @@ class _FocusSetupDialogState extends ConsumerState<FocusSetupDialog> {
                 controller: _preparation,
                 enabled: !_busy,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
+                decoration: pactaCardInputDecoration(
+                  context,
                   labelText: '预约准备时长（分钟）',
                   helperText: '1–60 分钟；超出范围或非整数不会开始预约。',
                   // 360dp 弹窗里这行提示放不进单行：允许两行，不要省略号。
                   helperMaxLines: 2,
+                  enabled: !_busy,
                 ),
                 onChanged: (_) => setState(() => _error = null),
               ),

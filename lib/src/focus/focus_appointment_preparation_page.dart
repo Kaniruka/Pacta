@@ -8,7 +8,9 @@ import '../app/app_providers.dart';
 import '../tasks/task_models.dart';
 import '../theme/pacta_fonts.dart';
 import '../theme/pacta_spacing.dart';
+import '../ui/pacta_circle_icon_button.dart';
 import '../ui/pacta_error_text.dart';
+import '../ui/pacta_form_controls.dart';
 import '../ui/pacta_grouped_list.dart';
 import 'chain_signals_card.dart';
 import 'focus_flow_helpers.dart';
@@ -319,7 +321,10 @@ class _AppointmentPreparationPageState
     final canEdit = !_busy;
     final canProceed = !_busy;
     return Scaffold(
-      appBar: AppBar(title: const Text('预约准备')),
+      appBar: AppBar(
+        leading: const PactaBackButton(),
+        title: const Text('预约准备'),
+      ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
@@ -442,7 +447,10 @@ class _AppointmentPreparationPageState
                                 tasks.any((task) => task.id == _taskId)
                                 ? _taskId
                                 : null,
-                            decoration: const InputDecoration(labelText: '任务'),
+                            decoration: pactaCardInputDecoration(
+                              context,
+                              labelText: '任务',
+                            ),
                             items: [
                               for (final task in tasks)
                                 DropdownMenuItem(
@@ -505,8 +513,10 @@ class _AppointmentPreparationPageState
                           controller: _duration,
                           enabled: canEdit,
                           keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
+                          decoration: pactaCardInputDecoration(
+                            context,
                             labelText: '专注时长（分钟）',
+                            enabled: canEdit,
                           ),
                         ),
                         const SizedBox(height: 12),

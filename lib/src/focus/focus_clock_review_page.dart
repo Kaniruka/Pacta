@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
+import '../ui/pacta_circle_icon_button.dart';
 import '../ui/pacta_date_format.dart';
 import '../ui/pacta_error_text.dart';
 import 'effective_duration_text.dart';
@@ -73,7 +74,10 @@ class _FocusClockReviewPageState extends State<FocusClockReviewPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('设备时间核对')),
+    appBar: AppBar(
+      leading: const PactaBackButton(),
+      title: const Text('设备时间核对'),
+    ),
     body: StreamBuilder<List<FocusClockReviewCase>>(
       stream: widget.repository.watchClockReviewCases(),
       initialData: const [],

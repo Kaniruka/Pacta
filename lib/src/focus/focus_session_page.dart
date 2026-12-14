@@ -8,6 +8,7 @@ import '../app/app_providers.dart';
 import '../theme/pacta_fonts.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
+import '../ui/pacta_circle_icon_button.dart';
 import '../ui/pacta_error_text.dart';
 import '../ui/pacta_grouped_list.dart';
 import 'chain_signals_card.dart';
@@ -289,7 +290,10 @@ class _FocusSessionPageState extends ConsumerState<FocusSessionPage> {
     final settled = !session.isUnfinished;
     final settledText = _settledStatusText(session);
     return Scaffold(
-      appBar: AppBar(title: const Text('专注进行中')),
+      appBar: AppBar(
+        leading: const PactaBackButton(),
+        title: const Text('专注进行中'),
+      ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),

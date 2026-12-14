@@ -223,7 +223,7 @@ void main() {
       h.advance(const Duration(minutes: 10));
       await tester.tap(find.text('暂停'));
       await _boundedSettle(tester);
-      await tester.tap(find.byType(RadioListTile<String>));
+      await tester.tap(find.text('需要喝水时允许短暂离开'));
       await tester.pump();
       await tester.tap(find.text('确认暂停'));
       await _boundedSettle(tester);
@@ -237,7 +237,7 @@ void main() {
       h.advance(const Duration(minutes: 10));
       await tester.tap(find.text('提前完成'));
       await _boundedSettle(tester);
-      await tester.tap(find.byType(RadioListTile<String>));
+      await tester.tap(find.text('需要喝水时允许短暂离开'));
       await tester.pump();
       await tester.tap(find.text('选择依据'));
       await _boundedSettle(tester);

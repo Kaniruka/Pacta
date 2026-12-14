@@ -16,7 +16,7 @@ import 'focus_statistics.dart';
 ///
 /// 图标本身取 [PactaIconSizes.compact]，圆底 32dp；主链用主色容器，
 /// 预约链与次级动作退到第二层容器，层级由底色而不是描边表达。
-Widget _chainIconWell(
+Widget focusChainIconWell(
   BuildContext context,
   IconData icon, {
   required bool emphasised,
@@ -211,7 +211,7 @@ class FocusChainOverview extends StatelessWidget {
       ),
       child: Row(
         children: [
-          _chainIconWell(context, icon, emphasised: !isAppointment),
+          focusChainIconWell(context, icon, emphasised: !isAppointment),
           // 图标井与信息列之间 8dp：12dp 时窄屏上精锐链的长时长会把
           // 「累计/平均」折成两行，三张卡立刻高矮不一。
           const SizedBox(width: PactaSpacing.sm),
@@ -363,7 +363,7 @@ class _SignalAction extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            _chainIconWell(
+            focusChainIconWell(
               context,
               target.icon,
               emphasised: target == SignalTarget.marker,

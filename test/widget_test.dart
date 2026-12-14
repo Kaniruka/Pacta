@@ -447,9 +447,11 @@ void main() {
     now = now.add(const Duration(minutes: 10));
     await tester.tap(find.text('暂停'));
     await tester.pump(const Duration(seconds: 1));
+    // 底部抽屉在 tap 的这一帧才插入路由，先等滑入动画走完再点选项。
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('选择下必为例'), findsOneWidget);
     expect(find.text('需要喝水时允许短暂离开'), findsOneWidget);
-    await tester.tap(find.byType(RadioListTile<String>));
+    await tester.tap(find.text('需要喝水时允许短暂离开'));
     await tester.pump();
     await tester.tap(find.text('确认暂停'));
     await tester.pump(const Duration(seconds: 1));
@@ -463,7 +465,8 @@ void main() {
     now = now.add(const Duration(minutes: 10));
     await tester.tap(find.text('提前完成'));
     await tester.pump(const Duration(seconds: 1));
-    await tester.tap(find.byType(RadioListTile<String>));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('需要喝水时允许短暂离开'));
     await tester.pump();
     await tester.tap(find.text('选择依据'));
     await tester.pump(const Duration(seconds: 1));

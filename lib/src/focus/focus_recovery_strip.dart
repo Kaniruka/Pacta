@@ -40,7 +40,6 @@ class FocusRecoveryStrip extends StatelessWidget {
         ? colors.onPrimaryContainer
         : colors.onSecondaryContainer;
     return Container(
-      margin: const EdgeInsets.only(top: PactaSpacing.xs),
       padding: const EdgeInsets.fromLTRB(
         PactaSpacing.md,
         PactaSpacing.xs,
