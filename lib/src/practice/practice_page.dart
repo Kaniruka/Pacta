@@ -1,75 +1,77 @@
 import 'package:flutter/material.dart';
 
-import '../theme/pacta_icon_sizes.dart';
+import '../theme/pacta_motion.dart';
 import '../theme/pacta_spacing.dart';
-import '../theme/pacta_surfaces.dart';
 import '../ui/pacta_page_header.dart';
 import '../ui/practice_canvas_chrome.dart';
 
-class PracticePage extends StatefulWidget {
+class PracticePage extends StatelessWidget {
   const PracticePage({
     super.key,
     required this.selected,
     required this.onSelected,
+    required this.immersive,
     required this.nationalFocus,
     required this.focusChain,
   });
 
   final PracticeView selected;
   final ValueChanged<PracticeView> onSelected;
+
+  /// 沉浸画布由外壳持有：树页与底栏、页头共用同一份显隐状态。
+  final ValueNotifier<bool> immersive;
   final Widget nationalFocus;
   final Widget focusChain;
-
-  @override
-  State<PracticePage> createState() => _PracticePageState();
-}
-
-class _PracticePageState extends State<PracticePage> {
-  /// 国策树的「沉浸画布」也收起这枚切换器：切换器是画布浮层的一部分，
-  /// 而不是独立占一行高度的页头。
-  final ValueNotifier<bool> _immersive = ValueNotifier<bool>(false);
-
-  @override
-  void dispose() {
-    _immersive.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     final gutter = PactaSpacing.gutterFor(media.size.width);
     return PracticeCanvasChrome(
-      immersive: _immersive,
+      immersive: immersive,
       child: Stack(
         fit: StackFit.expand,
         children: [
           IndexedStack(
             key: const ValueKey('practice-views'),
-            index: widget.selected.index,
-            children: [widget.nationalFocus, widget.focusChain],
+            index: selected.index,
+            children: [nationalFocus, focusChain],
           ),
           Positioned(
-            top: media.padding.top + PactaSpacing.lg,
-            left: gutter,
-            child: ValueListenableBuilder<bool>(
-              valueListenable: _immersive,
-              builder: (context, immersive, child) => IgnorePointer(
-                ignoring: immersive,
-                child: AnimatedOpacity(
-                  opacity: immersive ? 0 : 1,
-                  duration: const Duration(milliseconds: 140),
-                  curve: Curves.easeOutCubic,
-                  child: child,
+            top: PactaSpacing.lg,
+            left: 0,
+            right: 0,
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: PactaSpacing.maxContentWidth,
                 ),
-              ),
-              child: SizedBox(
-                height: PactaPageHeader.resolveRowHeight(context),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: PracticeSwitcher(
-                    selected: widget.selected,
-                    onSelected: widget.onSelected,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: gutter),
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable: immersive,
+                    builder: (context, hidden, child) => IgnorePointer(
+                      ignoring: hidden,
+                      child: AnimatedSlide(
+                        offset: hidden ? const Offset(0, -0.2) : Offset.zero,
+                        duration: PactaMotion.selectionDuration,
+                        curve: PactaMotion.curve,
+                        child: AnimatedOpacity(
+                          opacity: hidden ? 0 : 1,
+                          duration: PactaMotion.selectionDuration,
+                          curve: PactaMotion.curve,
+                          child: child,
+                        ),
+                      ),
+                    ),
+                    child: PactaPageHeader(
+                      title: '践行',
+                      trailing: PracticeSwitcher(
+                        selected: selected,
+                        onSelected: onSelected,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -95,14 +97,9 @@ enum PracticeView {
     PracticeView.tree => Icons.account_tree_outlined,
     PracticeView.focus => Icons.bolt_outlined,
   };
-
-  IconData get selectedIcon => switch (this) {
-    PracticeView.tree => Icons.account_tree,
-    PracticeView.focus => Icons.bolt,
-  };
 }
 
-/// 目的地内的分段胶囊：图标 + 标签，选中项整枚胶囊包住内容。
+/// 目的地内的分段切换：与计划页使用同一种 `SegmentedButton`。
 class PracticeSwitcher extends StatelessWidget {
   const PracticeSwitcher({
     super.key,
@@ -115,95 +112,22 @@ class PracticeSwitcher extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Material(
-      color: colors.surfaceContainerHigh,
-      elevation: 2,
-      shadowColor: colors.shadow,
-      shape: StadiumBorder(side: BorderSide(color: colors.outlineVariant)),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.all(2),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final view in PracticeView.values)
-              _SwitcherSegment(
-                view: view,
-                selected: view == selected,
-                onTap: () => onSelected(view),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SwitcherSegment extends StatelessWidget {
-  const _SwitcherSegment({
-    required this.view,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final PracticeView view;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final foreground = selected ? colors.onSurface : colors.onSurfaceVariant;
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: view.label,
-      child: InkWell(
-        key: ValueKey('practice-switcher-${view.name}'),
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(PactaSpacing.pillRadius),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
-          curve: Curves.easeOutCubic,
-          padding: const EdgeInsets.symmetric(
-            horizontal: PactaSpacing.md,
-            vertical: 3,
+    return SegmentedButton<PracticeView>(
+      key: const ValueKey('practice-switcher'),
+      showSelectedIcon: false,
+      segments: [
+        for (final view in PracticeView.values)
+          ButtonSegment(
+            value: view,
+            icon: Icon(view.icon),
+            label: KeyedSubtree(
+              key: ValueKey('practice-switcher-${view.name}'),
+              child: Text(view.label),
+            ),
           ),
-          decoration: BoxDecoration(
-            color: selected ? colors.surface : Colors.transparent,
-            borderRadius: BorderRadius.circular(PactaSpacing.pillRadius),
-            boxShadow: selected
-                ? const [
-                    BoxShadow(
-                      color: PactaSurfaces.raisedShadowLight,
-                      blurRadius: 3,
-                      offset: Offset(0, 1),
-                    ),
-                  ]
-                : null,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                selected ? view.selectedIcon : view.icon,
-                size: PactaIconSizes.micro,
-                color: foreground,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                view.label,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: foreground,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+      ],
+      selected: {selected},
+      onSelectionChanged: (selection) => onSelected(selection.first),
     );
   }
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -18,6 +19,7 @@ import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_tree_page.dart';
 import 'package:pacta/src/plan/plan_calendar_view.dart';
 import 'package:pacta/src/practice/practice_page.dart';
+import 'package:pacta/src/profile/avatar_image.dart';
 import 'package:pacta/src/profile/profile_repository.dart';
 import 'package:pacta/src/schedules/schedule_repository.dart';
 import 'package:pacta/src/sync/cloud_auto_upload_queue.dart';
@@ -238,6 +240,17 @@ void main() {
       )
       .index!;
 
+  double navOpacity(WidgetTester tester) => tester
+      .widget<AnimatedOpacity>(
+        find
+            .ancestor(
+              of: find.byType(PactaFloatingNavBar),
+              matching: find.byType(AnimatedOpacity),
+            )
+            .first,
+      )
+      .opacity;
+
   testWidgets('360×800 使用悬浮胶囊底栏，恰有四个目的地且选中项图文同包', (tester) async {
     useView(tester, const Size(360, 800));
 
@@ -306,6 +319,115 @@ void main() {
         findsOneWidget,
       );
     }
+
+    await unmountShell(tester);
+  });
+
+  testWidgets('悬浮底栏为 58dp 纯白单层轻影胶囊，选中胶囊无边框且动效取统一令牌', (tester) async {
+    useView(tester, const Size(360, 800));
+
+    await tester.pumpWidget(buildShell());
+    await pumpShell(tester);
+
+    expect(PactaFloatingNavBar.height, 58);
+    expect(PactaFloatingNavBar.horizontalMargin, 20);
+    expect(PactaFloatingNavBar.bottomMargin, 14);
+
+    final shellDecoration =
+        tester
+                .widget<DecoratedBox>(
+                  find
+                      .descendant(
+                        of: find.byType(PactaFloatingNavBar),
+                        matching: find.byType(DecoratedBox),
+                      )
+                      .first,
+                )
+                .decoration
+            as BoxDecoration;
+    expect(shellDecoration.color, Colors.white, reason: '亮色外胶囊纯白');
+    expect(shellDecoration.border, isNull, reason: '亮色不再加外框描边');
+    expect(shellDecoration.boxShadow, hasLength(1), reason: '只保留单层轻影');
+    expect(shellDecoration.boxShadow!.single.blurRadius, 20);
+    expect(shellDecoration.boxShadow!.single.offset, const Offset(0, 6));
+
+    final capsule = tester.widget<AnimatedContainer>(
+      find.byKey(const ValueKey('floating-nav-active-capsule')),
+    );
+    final capsuleDecoration = capsule.decoration! as BoxDecoration;
+    expect(capsuleDecoration.border, isNull, reason: '选中胶囊不再描边');
+    expect(capsule.duration, PactaMotion.selectionDuration);
+    expect(capsule.curve, PactaMotion.curve);
+    expect(
+      capsuleDecoration.color,
+      pactaTheme(Brightness.light).colorScheme.primary.withValues(alpha: 0.12),
+    );
+
+    expect(
+      find.descendant(
+        of: find.byType(PactaFloatingNavBar),
+        matching: find.byIcon(Icons.person_outline),
+      ),
+      findsOneWidget,
+      reason: '无头像时「我的」回退到 person 图标',
+    );
+
+    await unmountShell(tester);
+  });
+
+  testWidgets('「我的」Tab 使用 22dp 圆形账号头像，选中时外包主蓝圆环', (tester) async {
+    useView(tester, const Size(360, 800));
+    final avatarBytes = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+    );
+    final profileRepository = LocalProfileRepository(
+      database: database,
+      userId: 'shell-user-a',
+      now: () => clock,
+    );
+    await profileRepository.saveProfile(
+      displayName: '测试账号',
+      avatar: ProfileAvatar(bytes: avatarBytes, mimeType: 'image/png'),
+    );
+    await profileRepository.dispose();
+
+    await tester.pumpWidget(buildShell());
+    await pumpShell(tester);
+
+    final avatar = find.descendant(
+      of: find.byType(PactaFloatingNavBar),
+      matching: find.byType(PactaNavAvatar),
+    );
+    expect(avatar, findsOneWidget);
+    expect(tester.getSize(avatar), const Size.square(22));
+    expect(
+      find.descendant(
+        of: avatar,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Image && widget.image is MemoryImage,
+          description: 'MemoryImage 账号头像',
+        ),
+      ),
+      findsOneWidget,
+      reason: '有头像时渲染账号头像而不是 person 图标',
+    );
+
+    await tester.tap(floatingDestination('我的'));
+    await pumpShell(tester, frames: 6);
+    expect(shellIndex(tester), 3);
+
+    final ring = tester.widget<DecoratedBox>(
+      find.descendant(of: avatar, matching: find.byType(DecoratedBox)).first,
+    );
+    final decoration = ring.decoration as BoxDecoration;
+    expect(decoration.shape, BoxShape.circle);
+    final border = decoration.border! as Border;
+    expect(border.top.width, PactaNavAvatar.ringWidth);
+    expect(
+      border.top.color,
+      pactaTheme(Brightness.light).colorScheme.primary,
+      reason: '选中时圆环取品牌主蓝',
+    );
 
     await unmountShell(tester);
   });
@@ -492,6 +614,21 @@ void main() {
       find.byKey(const ValueKey('national-focus-immersive-restore')),
       findsOneWidget,
     );
+    expect(navOpacity(tester), 0, reason: '沉浸画布同时隐藏底部导航栏');
+    expect(
+      tester
+          .widget<IgnorePointer>(
+            find
+                .ancestor(
+                  of: find.byType(PactaFloatingNavBar),
+                  matching: find.byType(IgnorePointer),
+                )
+                .first,
+          )
+          .ignoring,
+      isTrue,
+      reason: '隐藏中的底栏不能拦截画布手势',
+    );
 
     await tester.tap(
       find.byKey(const ValueKey('national-focus-immersive-restore')),
@@ -505,6 +642,56 @@ void main() {
           .opacity,
       1,
     );
+    expect(navOpacity(tester), 1, reason: '恢复控件后底部导航栏滑回');
+
+    await unmountShell(tester);
+  });
+
+  testWidgets('沉浸状态下切到专注链或切换目的地都会恢复底部导航栏', (tester) async {
+    useView(tester, const Size(360, 800));
+
+    await tester.pumpWidget(buildShell());
+    await pumpShell(tester);
+    await tester.tap(floatingDestination('践行'));
+    await pumpShell(tester, frames: 6);
+    await tester.tap(
+      find.byKey(const ValueKey('national-focus-immersive-toggle')),
+    );
+    await pumpShell(tester, frames: 6);
+    expect(navOpacity(tester), 0);
+
+    // 沉浸时切换器被淡出且不接收点击，用同一回调模拟内部视图切换。
+    final switcher = tester.widget<SegmentedButton<PracticeView>>(
+      find.byKey(const ValueKey('practice-switcher')),
+    );
+    switcher.onSelectionChanged!({PracticeView.focus});
+    await pumpShell(tester, frames: 6);
+    expect(shellIndex(tester), PactaDestination.practice.index);
+    expect(find.byType(FocusChainPage), findsOneWidget);
+    expect(navOpacity(tester), 1, reason: '切到专注链必须复位沉浸态');
+
+    // 回到国策树时沉浸已复位，工具坞与底栏同时可见。
+    await tester.tap(find.byKey(const ValueKey('practice-switcher-tree')));
+    await pumpShell(tester, frames: 6);
+    expect(
+      find.byKey(const ValueKey('national-focus-tool-dock')),
+      findsOneWidget,
+    );
+    expect(navOpacity(tester), 1);
+
+    // 再次进入沉浸后切换一级目的地，也要恢复底栏。
+    await tester.tap(
+      find.byKey(const ValueKey('national-focus-immersive-toggle')),
+    );
+    await pumpShell(tester, frames: 6);
+    expect(navOpacity(tester), 0);
+    tester
+        .widget<PactaFloatingNavBar>(find.byType(PactaFloatingNavBar))
+        .onSelected(PactaDestination.plan);
+    await pumpShell(tester, frames: 6);
+    expect(shellIndex(tester), PactaDestination.plan.index);
+    expect(find.byType(PlanPage), findsOneWidget);
+    expect(navOpacity(tester), 1, reason: '切换目的地必须复位沉浸态');
 
     await unmountShell(tester);
   });

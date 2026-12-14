@@ -10,6 +10,7 @@ import '../app/app_shell.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../ui/pacta_error_text.dart';
+import '../ui/pacta_form_controls.dart';
 import '../update/update_controller.dart';
 import '../update/update_forced_overlay.dart';
 import 'user_lifecycle.dart';
@@ -233,9 +234,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                       keyboardType: TextInputType.emailAddress,
                       textInputAction: TextInputAction.next,
                       autocorrect: false,
-                      decoration: const InputDecoration(
+                      decoration: pactaCardInputDecoration(
+                        context,
                         labelText: '邮箱',
-                        prefixIcon: Icon(Icons.alternate_email_rounded),
+                        prefixIcon: const Icon(Icons.alternate_email_rounded),
                       ),
                     ),
                     const SizedBox(height: PactaSpacing.md),
@@ -248,7 +250,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                       // 回车提交默认走登录：注册是低频的显式动作。
                       onSubmitted: (_) =>
                           unawaited(_submit(registering: false)),
-                      decoration: InputDecoration(
+                      decoration: pactaCardInputDecoration(
+                        context,
                         labelText: '密码',
                         prefixIcon: const Icon(Icons.lock_outline_rounded),
                         suffixIcon: IconButton(

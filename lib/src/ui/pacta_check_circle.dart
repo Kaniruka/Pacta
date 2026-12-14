@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/pacta_icon_sizes.dart';
+import '../theme/pacta_motion.dart';
 
 /// 完成任务/安排时统一的语义动作文案。
 String completionActionLabel(String title, {required bool isCompleted}) =>
@@ -51,10 +52,22 @@ class PactaCheckCircle extends StatelessWidget {
     final color = !compact && !enabled
         ? baseColor.withValues(alpha: 0.38)
         : baseColor;
-    final icon = Icon(
-      value ? Icons.check_circle : Icons.radio_button_unchecked,
-      size: effectiveVisualSize,
-      color: color,
+    // 勾选状态切换用与全站选中一致的 180ms：缩放 + 淡入淡出，
+    // 空心圆与实心勾不再在同一帧硬切；首帧不播放动画。
+    final icon = AnimatedSwitcher(
+      duration: PactaMotion.selectionDuration,
+      switchInCurve: PactaMotion.curve,
+      switchOutCurve: PactaMotion.curve,
+      transitionBuilder: (child, animation) => ScaleTransition(
+        scale: CurvedAnimation(parent: animation, curve: PactaMotion.curve),
+        child: FadeTransition(opacity: animation, child: child),
+      ),
+      child: Icon(
+        value ? Icons.check_circle : Icons.radio_button_unchecked,
+        key: ValueKey<bool>(value),
+        size: effectiveVisualSize,
+        color: color,
+      ),
     );
     if (compact) {
       return Semantics(

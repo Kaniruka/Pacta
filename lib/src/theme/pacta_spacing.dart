@@ -36,6 +36,9 @@ abstract final class PactaSpacing {
   /// 胶囊形圆角：悬浮底栏、分段切换器与胶囊按钮共用的全圆角。
   static const double pillRadius = 999;
 
+  /// 文本输入框与下拉菜单的统一圆角。
+  static const double inputRadius = 16;
+
   /// 外壳悬浮底栏占用的底部留白（胶囊高度 + 距底间距 + 系统安全区）。
   ///
   /// 外壳用 `Scaffold.extendBody` 让正文铺到胶囊下面，Scaffold 因此把底栏

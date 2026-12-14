@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
@@ -18,14 +19,13 @@ import '../national_focus/national_focus_tree_page.dart';
 import '../notifications/focus_notification_service.dart';
 import '../notifications/schedule_reminder_plan.dart';
 import '../notifications/schedule_reminder_sync.dart';
-import '../open_capabilities/open_capabilities_access.dart';
-import '../open_capabilities/open_capabilities_page.dart';
 import '../plan/plan_page.dart';
 import '../plan/plan_target.dart';
 import '../practice/practice_page.dart';
 import '../profile/my_page.dart';
 import '../profile/profile_models.dart';
 import '../schedules/schedule_models.dart';
+import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../time/account_time_zone.dart';
 import '../update/update_controller.dart';
@@ -36,6 +36,7 @@ import 'pacta_destinations.dart';
 import 'pacta_floating_nav_bar.dart';
 import 'pacta_startup_alerts.dart';
 
+part 'app_shell_chrome_part.dart';
 part 'app_shell_destinations_part.dart';
 part 'app_shell_notifications_part.dart';
 part 'app_shell_update_part.dart';
@@ -52,6 +53,9 @@ class _AppShellState extends ConsumerState<AppShell>
   /// 当前目的地；启动时按设备偏好落位。
   var _destination = PactaDestination.plan;
   var _practiceView = PracticeView.tree;
+
+  /// 践行国策树的沉浸画布：由外壳持有，底栏与恢复浮钮据此联动。
+  final ValueNotifier<bool> _canvasImmersive = ValueNotifier<bool>(false);
 
   /// 设备偏好里的启动目的地：提醒只出现在这一站的首屏顶部。
   var _startupDestination = PactaDestination.plan;
@@ -78,6 +82,7 @@ class _AppShellState extends ConsumerState<AppShell>
   late final ScheduleReminderSync _scheduleReminderSync;
   StreamSubscription<ProfileAccount>? _profileReminderSubscription;
   String? _reminderTimeZoneId;
+  Uint8List? _profileAvatarBytes;
   late StreamSubscription<List<NationalFocusCard>>
   _nationalFocusReminderSubscription;
   StreamSubscription<List<FocusSession>>? _focusStatusSubscription;
@@ -198,17 +203,20 @@ class _AppShellState extends ConsumerState<AppShell>
 
   void _selectDestination(PactaDestination destination) {
     if (_destination == destination) return;
+    _canvasImmersive.value = false;
     setState(() => _destination = destination);
   }
 
   void _selectPracticeView(PracticeView view) {
     if (_practiceView == view) return;
+    _canvasImmersive.value = false;
     setState(() => _practiceView = view);
   }
 
   /// 打开践行并切到国策树（启动告警与国策状态卡共用）。
   void _openNationalFocus() {
     if (!mounted) return;
+    _canvasImmersive.value = false;
     setState(() {
       _destination = PactaDestination.practice;
       _practiceView = PracticeView.tree;
@@ -361,6 +369,10 @@ class _AppShellState extends ConsumerState<AppShell>
         .watchProfile()
         .listen(
           (profile) {
+            final avatarBytes = profile.avatar?.bytes;
+            if (!identical(avatarBytes, _profileAvatarBytes) && mounted) {
+              setState(() => _profileAvatarBytes = avatarBytes);
+            }
             final zone = AccountTimeZones.effectiveId(
               profile.displayTimeZoneId,
             );
@@ -407,6 +419,7 @@ class _AppShellState extends ConsumerState<AppShell>
     unawaited(_focusStatusSubscription?.cancel());
     unawaited(_appointmentStatusSubscription?.cancel());
     _nationalFocusCheckpointScheduler.dispose();
+    _canvasImmersive.dispose();
     unawaited(_scheduleReminderSync.detach());
     // 正常退出只停止本进程监听，未来 OS 提醒继续排队；登出/切号走 releaseUser。
     unawaited(_focusNotificationService.detachForProcessExit());
@@ -512,59 +525,60 @@ class _AppShellState extends ConsumerState<AppShell>
         ),
       ),
     );
-    final body = Row(
-      children: [
-        if (wide) ...[
-          NavigationRail(
-            selectedIndex: _destination.index,
-            labelType: NavigationRailLabelType.all,
-            // 四个目的地垂直居中：桌面首屏不再在左上角挤成一列。
-            groupAlignment: 0.0,
-            onDestinationSelected: (value) =>
-                _selectDestination(pactaDestinations[value]),
-            destinations: [
-              for (final item in pactaDestinations)
-                NavigationRailDestination(
-                  icon: Icon(item.icon),
-                  selectedIcon: Icon(item.selectedIcon),
-                  label: Text(item.label),
+    final body = _buildShellBody(context, wide: wide, content: content);
+    return ValueListenableBuilder<bool>(
+      valueListenable: _canvasImmersive,
+      builder: (context, immersive, _) {
+        final media = MediaQuery.of(context);
+        final hideChrome =
+            !wide &&
+            immersive &&
+            _destination == PactaDestination.practice &&
+            _practiceView == PracticeView.tree;
+        return Scaffold(
+          // 移动端把胶囊放进 `bottomNavigationBar` 槽并让正文铺到它下面：
+          // 全幅画布仍然通到屏幕底缘，而 SnackBar 会停在胶囊上方，不会被
+          // 悬浮底栏盖住，也不会挡住底栏的点击。
+          extendBody: !wide,
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              body,
+              if (hideChrome)
+                Positioned(
+                  right: PactaSpacing.gutterFor(media.size.width),
+                  bottom: media.viewPadding.bottom + PactaSpacing.lg,
+                  child: _ImmersiveRestoreButton(
+                    onPressed: () => _canvasImmersive.value = false,
+                  ),
                 ),
             ],
           ),
-          const VerticalDivider(width: 1),
-        ],
-        Expanded(
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                // 国策树、计划与数据自己按阅读线内居中：外壳不再先裁一层，
-                // 分页视图才能铺满整窗宽度接住鼠标横拖与触控板横滑。
-                maxWidth: _destination.allowsFullWidth
-                    ? double.infinity
-                    : PactaSpacing.maxContentWidth,
-              ),
-              child: content,
-            ),
-          ),
-        ),
-      ],
-    );
-    return Scaffold(
-      // 移动端把胶囊放进 `bottomNavigationBar` 槽并让正文铺到它下面：
-      // 全幅画布仍然通到屏幕底缘，而 SnackBar 会停在胶囊上方，不会被
-      // 悬浮底栏盖住，也不会挡住底栏的点击。
-      extendBody: !wide,
-      body: body,
-      bottomNavigationBar: wide
-          ? null
-          : SafeArea(
-              top: false,
-              child: PactaFloatingNavBar(
-                selected: _destination,
-                onSelected: _selectDestination,
-              ),
-            ),
+          bottomNavigationBar: wide
+              ? null
+              : IgnorePointer(
+                  ignoring: hideChrome,
+                  child: AnimatedSlide(
+                    offset: hideChrome ? const Offset(0, 1.4) : Offset.zero,
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOutCubic,
+                    child: AnimatedOpacity(
+                      opacity: hideChrome ? 0 : 1,
+                      duration: const Duration(milliseconds: 180),
+                      curve: Curves.easeOutCubic,
+                      child: SafeArea(
+                        top: false,
+                        child: PactaFloatingNavBar(
+                          selected: _destination,
+                          onSelected: _selectDestination,
+                          profileAvatarBytes: _profileAvatarBytes,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+        );
+      },
     );
   }
 }

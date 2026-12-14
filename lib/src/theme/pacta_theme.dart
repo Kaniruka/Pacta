@@ -10,6 +10,7 @@ import 'pacta_surfaces.dart';
 export 'pacta_calendar_colors.dart';
 export 'pacta_fonts.dart';
 export 'pacta_icon_sizes.dart';
+export 'pacta_motion.dart';
 export 'pacta_spacing.dart';
 export 'pacta_status_colors.dart';
 export 'pacta_surfaces.dart';
@@ -85,16 +86,16 @@ ThemeData pactaTheme(Brightness brightness) {
         onTertiary: Color(dark ? 0xff402d00 : 0xffffffff),
         tertiaryContainer: Color(dark ? 0xff5b4300 : 0xfffff1c2),
         onTertiaryContainer: Color(dark ? 0xffffe8aa : 0xff3f2a00),
-        surface: Color(dark ? 0xff111318 : 0xfff8fafd),
+        surface: Color(dark ? 0xff111318 : 0xffffffff),
         onSurface: Color(dark ? 0xffe3e3e3 : 0xff1f1f1f),
         onSurfaceVariant: Color(dark ? 0xffc4c7c5 : 0xff444746),
         surfaceContainerLowest: Color(dark ? 0xff0d0f14 : 0xffffffff),
-        surfaceContainerLow: Color(dark ? 0xff1b1d23 : 0xfff0f4f9),
-        surfaceContainer: Color(dark ? 0xff23262d : 0xffe9eef6),
-        surfaceContainerHigh: Color(dark ? 0xff2b2e36 : 0xffe3eaf5),
-        surfaceContainerHighest: Color(dark ? 0xff34373f : 0xffdee5f0),
+        surfaceContainerLow: Color(dark ? 0xff1b1d23 : 0xfff4f6f8),
+        surfaceContainer: Color(dark ? 0xff23262d : 0xffeceff3),
+        surfaceContainerHigh: Color(dark ? 0xff2b2e36 : 0xffe6eaf0),
+        surfaceContainerHighest: Color(dark ? 0xff34373f : 0xffdee3ea),
         outline: Color(dark ? 0xff8e918f : 0xff747775),
-        outlineVariant: Color(dark ? 0xff444746 : 0xffc4c7c5),
+        outlineVariant: Color(dark ? 0xff444746 : 0xffd0d5dd),
       );
   final surfaces = dark ? PactaSurfaces.dark : PactaSurfaces.light;
   final base = ThemeData(
@@ -227,20 +228,28 @@ ThemeData pactaTheme(Brightness brightness) {
       filled: true,
       fillColor: surfaces.card,
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(PactaSpacing.inputRadius),
         borderSide: BorderSide(color: colors.outline),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(PactaSpacing.inputRadius),
         borderSide: BorderSide(color: colors.outline),
       ),
       disabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(PactaSpacing.inputRadius),
         borderSide: BorderSide(color: colors.outlineVariant),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(PactaSpacing.inputRadius),
         borderSide: BorderSide(color: colors.primary, width: 1.5),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(PactaSpacing.inputRadius),
+        borderSide: BorderSide(color: colors.error),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(PactaSpacing.inputRadius),
+        borderSide: BorderSide(color: colors.error, width: 1.5),
       ),
     ),
   );

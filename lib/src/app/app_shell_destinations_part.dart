@@ -47,11 +47,11 @@ extension _AppShellPages on _AppShellState {
       PracticePage(
         selected: _practiceView,
         onSelected: _selectPracticeView,
+        immersive: _canvasImmersive,
         nationalFocus: NationalFocusTreePage(
           key: ValueKey(ref.watch(authRepositoryProvider).currentUserId),
           userId: ref.watch(authRepositoryProvider).currentUserId,
           repository: nationalFocusRepository,
-          onOpenAiAnalysis: _openNationalFocusAiAnalysis,
           onNotificationCapabilityUse: () => unawaited(
             _focusNotificationService.ensureNotificationPermissionForUse(),
           ),

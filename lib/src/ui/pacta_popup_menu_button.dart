@@ -68,6 +68,7 @@ class PactaPopupMenuButton<T> extends StatefulWidget {
     this.enabled = true,
     this.dense = false,
     this.showDropdownIcon = false,
+    this.preferAbove = false,
   }) : assert(items.length > 0, 'A popup menu needs at least one item.');
 
   final List<PactaMenuItem<T>> items;
@@ -104,6 +105,9 @@ class PactaPopupMenuButton<T> extends StatefulWidget {
   /// 开启后视觉权重与同排「卡片库」等带图标入口对齐，读者不必先点开
   /// 菜单才知道这是视图切换器；仅对 [label] 触发器生效。
   final bool showDropdownIcon;
+
+  /// 菜单向上展开：底部横排工具胶囊里的「新建」不得盖住同排按钮。
+  final bool preferAbove;
 
   final bool enabled;
 
@@ -156,6 +160,12 @@ class _PactaPopupMenuButtonState<T> extends State<PactaPopupMenuButton<T>> {
     final theme = Theme.of(context);
     final popupTheme = theme.popupMenuTheme;
     final itemWidth = _resolveItemWidth(context);
+    // 菜单项高度随字号增长；按最小 48dp 与当前字阶估算，向上展开时
+    // 让菜单底边贴住触发器上缘。
+    final itemHeight = math.max(
+      48.0,
+      MediaQuery.textScalerOf(context).scale(20) + 24,
+    );
     final popupShape = popupTheme.shape;
     final menuShape = popupShape is OutlinedBorder
         ? popupShape
@@ -174,7 +184,9 @@ class _PactaPopupMenuButtonState<T> extends State<PactaPopupMenuButton<T>> {
         popupTheme.menuPadding ?? const EdgeInsets.all(PactaSpacing.xs),
       ),
       shape: WidgetStatePropertyAll<OutlinedBorder>(menuShape),
-      alignment: AlignmentDirectional.bottomEnd,
+      alignment: widget.preferAbove
+          ? AlignmentDirectional.topCenter
+          : AlignmentDirectional.bottomEnd,
     );
     final itemStyle = ButtonStyle(
       shape: WidgetStatePropertyAll<OutlinedBorder>(
@@ -194,7 +206,14 @@ class _PactaPopupMenuButtonState<T> extends State<PactaPopupMenuButton<T>> {
       child: MenuAnchor(
         style: menuStyle,
         clipBehavior: Clip.antiAlias,
-        alignmentOffset: const Offset(0, PactaSpacing.xs),
+        alignmentOffset: widget.preferAbove
+            ? Offset(
+                -itemWidth / 2,
+                -(itemHeight * widget.items.length +
+                    PactaSpacing.xs * 2 +
+                    PactaSpacing.xxs),
+              )
+            : const Offset(0, PactaSpacing.xs),
         childFocusNode: _triggerFocusNode,
         onOpen: _handleOpen,
         onClose: _handleClose,

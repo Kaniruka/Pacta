@@ -268,7 +268,6 @@ void main() {
                     versionCheck: null,
                     autoUpload: null,
                     resultError: null,
-                    onOpenHistory: () async {},
                   ),
                 ),
                 child: const Text('打开云端同步'),

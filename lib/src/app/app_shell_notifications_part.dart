@@ -101,29 +101,4 @@ extension _AppShellNotifications on _AppShellState {
       // Opening a stale notification never changes a settled focus record.
     }
   }
-
-  void _openNationalFocusAiAnalysis() {
-    Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => NationalFocusAiAnalysisPage(
-          mcpUrl: ref.read(nationalFocusMcpUrlProvider),
-          repository: ref.read(nationalFocusAiGrantRepositoryProvider),
-          cloudSyncRepository: ref.read(cloudSnapshotRepositoryProvider),
-          cloudSyncVersionCheck: ref.read(cloudVersionCheckProvider),
-          cloudSyncAutoUpload: ref.read(cloudAutoUploadCoordinatorProvider),
-          cloudSyncFocusRepository: ref.read(focusRepositoryProvider),
-          cloudSyncOnDownloaded: () => invalidateAfterCloudDownload(ref),
-          cloudSyncCanSync: () =>
-              ref.read(updateControllerProvider)?.allowsCloudSync ?? true,
-          cloudSyncRefreshPolicy: () async =>
-              ref.read(updateControllerProvider)?.refreshCloudPolicy() ??
-              Future<void>.value(),
-          personalMemoryRepository: ref.read(personalMemoryRepositoryProvider),
-          accountTimeZoneIdLoader: () async =>
-              (await ref.read(profileRepositoryProvider).getProfile())
-                  .displayTimeZoneId,
-        ),
-      ),
-    );
-  }
 }

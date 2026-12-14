@@ -36,10 +36,10 @@ class PactaSurfaces extends ThemeExtension<PactaSurfaces> {
   final Color actionBarShadow;
 
   static const PactaSurfaces light = PactaSurfaces(
-    page: Color(0xfff2f6fc),
+    page: Color(0xfff4f6f8),
     card: Color(0xffffffff),
     actionBar: Color(0xffffffff),
-    hairline: Color(0xffe3e8ef),
+    hairline: Color(0xffe5e9f0),
     cardShadow: Color(0x00000000),
     actionBarShadow: Color(0x1f000000),
   );
@@ -64,7 +64,7 @@ class PactaSurfaces extends ThemeExtension<PactaSurfaces> {
   static const Color glassCapsuleEdgeDark = Color(0x1fffffff);
   static const Color glassShadowFarLight = Color(0x24000000);
   static const Color glassShadowFarDark = Color(0x8c000000);
-  static const Color glassShadowNearLight = Color(0x0fffffff);
+  static const Color glassShadowNearLight = Color(0x0f000000);
   static const Color glassShadowNearDark = Color(0x3d000000);
   static const Color raisedShadowLight = Color(0x1a000000);
 

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:pacta/main.dart';
 
 import '../support/fake_auth_repository.dart';
@@ -216,6 +217,10 @@ TextStyle? _styleOf(TextTheme theme, String name) => switch (name) {
 Future<void> _openDestination(WidgetTester tester, String label) =>
     openDestination(tester, label);
 
+String _resolvedIconFamily(IconData icon) => icon.fontPackage == null
+    ? icon.fontFamily ?? ''
+    : 'packages/${icon.fontPackage}/${icon.fontFamily}';
+
 void _expectMiSans(WidgetTester tester, String where) {
   var checked = 0;
   for (final element in find.byType(RichText).evaluate()) {
@@ -227,7 +232,11 @@ void _expectMiSans(WidgetTester tester, String where) {
           : (inherited?.merge(span.style) ?? span.style);
       final text = span is TextSpan ? span.text ?? '' : '';
       if (text.trim().isNotEmpty) {
-        if (style?.fontFamily == Icons.check.fontFamily) return;
+        // 图标字形（Material / Lucide）不是正文，字体族不参与 MiSans 检查。
+        if (style?.fontFamily == _resolvedIconFamily(Icons.check) ||
+            style?.fontFamily == _resolvedIconFamily(LucideIcons.history)) {
+          return;
+        }
         expect(
           style?.fontFamily,
           PactaFonts.family,
