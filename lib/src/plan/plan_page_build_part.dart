@@ -58,6 +58,7 @@ extension _PlanPageBuild on _PlanPageState {
                           child: PactaPageHeader(
                             title: '计划',
                             trailing: SegmentedButton<_PlanView>(
+                              showSelectedIcon: false,
                               segments: const [
                                 ButtonSegment(
                                   value: _PlanView.goals,

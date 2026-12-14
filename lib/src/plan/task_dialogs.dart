@@ -356,7 +356,10 @@ class _TaskDialogState extends State<_TaskDialog> {
                 child: DropdownButtonFormField<String>(
                   initialValue: _estimateUnit.name,
                   isExpanded: true,
-                  decoration: const InputDecoration(labelText: '单位'),
+                  decoration: pactaCardInputDecoration(
+                    context,
+                    labelText: '单位',
+                  ),
                   // 下拉层是模态的：先清掉输入框焦点，菜单收起后键盘不会弹回。
                   onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
                   items: [

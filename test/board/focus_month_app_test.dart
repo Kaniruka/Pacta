@@ -201,7 +201,8 @@ void main() {
       await openPlan(tester);
       await tester.tap(find.text('日历'));
       await tester.pumpAndSettle();
-      expect(find.text('11月12日（1 项安排）'), findsOneWidget);
+      expect(find.textContaining('11月12日'), findsOneWidget);
+      expect(find.text('1 项安排'), findsOneWidget);
       expect(find.text('今天的取快递'), findsOneWidget);
       expect(
         find.descendant(

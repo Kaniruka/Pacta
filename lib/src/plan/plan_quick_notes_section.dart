@@ -4,6 +4,7 @@ import '../quick_notes/quick_note_repository.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../ui/pacta_error_text.dart';
+import '../ui/pacta_form_controls.dart';
 
 /// 日历所选日的随手记区（R2）。
 ///
@@ -258,7 +259,8 @@ class _PlanQuickNoteSectionState extends State<PlanQuickNoteSection> {
                 textInputAction: TextInputAction.done,
                 onSubmitted: (_) => _save(),
                 onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(
+                decoration: pactaCardInputDecoration(
+                  context,
                   isDense: true,
                   hintText: '输入一句话…',
                   counterText: '',

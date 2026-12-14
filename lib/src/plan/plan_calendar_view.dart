@@ -17,11 +17,13 @@ import '../tasks/task_models.dart';
 import '../theme/pacta_calendar_colors.dart';
 import '../theme/pacta_fonts.dart';
 import '../theme/pacta_icon_sizes.dart';
+import '../theme/pacta_spacing.dart';
 import '../time/pacta_time_zones.dart';
 import '../ui/pacta_calendar_day_cell.dart';
 import '../ui/pacta_calendar_micro_dot.dart';
 import '../ui/pacta_check_circle.dart';
 import '../ui/pacta_date_format.dart';
+import '../ui/pacta_grouped_list.dart';
 import '../ui/pacta_hold_action_reorder.dart';
 import '../ui/pacta_modal_sheet.dart';
 import '../ui/pacta_popup_menu_button.dart';
@@ -248,117 +250,114 @@ class _ScheduleTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final tile = ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      titleAlignment: ListTileTitleAlignment.top,
+      leading: PactaCheckCircle(
+        value: schedule.isCompleted,
+        semanticLabel: completionActionLabel(
+          schedule.title,
+          isCompleted: schedule.isCompleted,
+        ),
+        onChanged: onToggleCompletion,
+      ),
+      title: Text(
+        schedule.title,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: schedule.isCompleted
+            ? TextStyle(
+                decoration: TextDecoration.lineThrough,
+                color: theme.colorScheme.onSurfaceVariant,
+              )
+            : null,
+      ),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(timeLabel),
+          if (cardLabel != null)
+            Text(
+              '国策点亮：$cardLabel',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            )
+          else if (taskLabel != null)
+            Text('任务：$taskLabel', maxLines: 1, overflow: TextOverflow.ellipsis)
+          else
+            Text(
+              '独立事项',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          if (schedule.isRecurring)
+            Text(
+              '重复安排',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          if (schedule.notes.isNotEmpty)
+            Text(
+              schedule.notes,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall,
+            ),
+          if (schedule.hasReminder)
+            Text(
+              '提前 ${formatReminderOffset(schedule.reminderMinutesBefore!)}提醒',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+        ],
+      ),
+      trailing: PactaPopupMenuButton<String>(
+        tooltip: '安排操作',
+        icon: const Icon(Icons.more_vert, size: PactaIconSizes.compact),
+        onSelected: (value) {
+          switch (value) {
+            case 'edit':
+              onEdit();
+            case 'reschedule':
+              onReschedule();
+            case 'delete':
+              onDelete();
+          }
+        },
+        items: const [
+          PactaMenuItem(value: 'edit', label: '编辑安排'),
+          PactaMenuItem(value: 'reschedule', label: '改期'),
+          PactaMenuItem(value: 'delete', label: '删除安排'),
+        ],
+      ),
+      onTap: onEdit,
+      // 长按与全站一致：底部操作面板；点按仍直接进入编辑。
+      onLongPress: () => _showActions(context),
+    );
     return Semantics(
       container: true,
       selected: highlighted,
-      child: Card(
+      child: KeyedSubtree(
         key: ValueKey(
           highlighted
               ? 'schedule-highlight-${schedule.id}'
               : 'schedule-card-${schedule.id}',
         ),
-        margin: const EdgeInsets.only(top: 8),
-        shape: highlighted
-            ? RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-                side: BorderSide(color: theme.colorScheme.primary, width: 2),
+        child: highlighted
+            ? DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border.all(
+                    color: theme.colorScheme.primary,
+                    width: 2,
+                  ),
+                ),
+                child: tile,
               )
-            : null,
-        child: ListTile(
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: 4,
-          ),
-          titleAlignment: ListTileTitleAlignment.top,
-          leading: PactaCheckCircle(
-            value: schedule.isCompleted,
-            semanticLabel: completionActionLabel(
-              schedule.title,
-              isCompleted: schedule.isCompleted,
-            ),
-            onChanged: onToggleCompletion,
-          ),
-          title: Text(
-            schedule.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: schedule.isCompleted
-                ? TextStyle(
-                    decoration: TextDecoration.lineThrough,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  )
-                : null,
-          ),
-          subtitle: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(timeLabel),
-              if (cardLabel != null)
-                Text(
-                  '国策点亮：$cardLabel',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                )
-              else if (taskLabel != null)
-                Text(
-                  '任务：$taskLabel',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                )
-              else
-                Text(
-                  '独立事项',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              if (schedule.isRecurring)
-                Text(
-                  '重复安排',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              if (schedule.notes.isNotEmpty)
-                Text(
-                  schedule.notes,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall,
-                ),
-              if (schedule.hasReminder)
-                Text(
-                  '提前 ${formatReminderOffset(schedule.reminderMinutesBefore!)}提醒',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-            ],
-          ),
-          trailing: PactaPopupMenuButton<String>(
-            tooltip: '安排操作',
-            icon: const Icon(Icons.more_vert, size: PactaIconSizes.compact),
-            onSelected: (value) {
-              switch (value) {
-                case 'edit':
-                  onEdit();
-                case 'reschedule':
-                  onReschedule();
-                case 'delete':
-                  onDelete();
-              }
-            },
-            items: const [
-              PactaMenuItem(value: 'edit', label: '编辑安排'),
-              PactaMenuItem(value: 'reschedule', label: '改期'),
-              PactaMenuItem(value: 'delete', label: '删除安排'),
-            ],
-          ),
-          onTap: onEdit,
-          // 长按与全站一致：底部操作面板；点按仍直接进入编辑。
-          onLongPress: () => _showActions(context),
-        ),
+            : tile,
       ),
     );
   }

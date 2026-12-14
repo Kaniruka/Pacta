@@ -286,28 +286,41 @@ void main() {
           );
 
           final fit = find.byKey(const ValueKey('national-focus-dock-fit'));
-          expect(fit, findsOneWidget, reason: '${size.width}：适应屏幕在右侧工具坞内');
+          expect(fit, findsOneWidget);
           final fitRect = tester.getRect(fit);
           expect(
             fitRect.width,
             greaterThanOrEqualTo(44),
-            reason: '${size.width}：工具坞按钮保持 44dp 命中区',
+            reason: '${size.width}：工具按钮保持 44dp 命中区',
           );
           expect(fitRect.height, greaterThanOrEqualTo(44));
-          final gutter = PactaSpacing.gutterFor(size.width);
-          expect(
-            canvasRect.right - fitRect.right,
-            closeTo(gutter, 0.5),
-            reason: '${size.width}：工具坞贴右缘 gutter',
-          );
           final dockRect = tester.getRect(
             find.byKey(const ValueKey('national-focus-tool-dock')),
           );
-          expect(
-            dockRect.center.dy,
-            closeTo(canvasRect.center.dy, 1),
-            reason: '${size.width}：工具坞纵向居中',
-          );
+          if (size.width >= PactaSpacing.navigationRailBreakpoint) {
+            final gutter = PactaSpacing.gutterFor(size.width);
+            expect(
+              canvasRect.right - fitRect.right,
+              closeTo(gutter, 0.5),
+              reason: '${size.width}：工具坞贴右缘 gutter',
+            );
+            expect(
+              dockRect.center.dy,
+              closeTo(canvasRect.center.dy, 1),
+              reason: '${size.width}：工具坞纵向居中',
+            );
+          } else {
+            expect(
+              dockRect.center.dx,
+              closeTo(canvasRect.center.dx, 0.5),
+              reason: '${size.width}：工具胶囊水平居中',
+            );
+            expect(
+              dockRect.bottom,
+              closeTo(size.height - PactaSpacing.md, 0.5),
+              reason: '${size.width}：工具胶囊悬浮在底缘上方',
+            );
+          }
 
           for (final entry in [lit, pending, out]) {
             final node = find.byKey(
@@ -386,8 +399,8 @@ void main() {
         );
         expect(
           headerRect.left,
-          moreOrLessEquals(cardRect.left, epsilon: 0.5),
-          reason: '分区标题与目标卡片共用同一条左缘',
+          moreOrLessEquals(cardRect.left + 4, epsilon: 0.5),
+          reason: '分区标题保持全站 4dp 文本内缩，与卡片左缘同一视觉线',
         );
         tester.platformDispatcher.textScaleFactorTestValue = 2;
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);

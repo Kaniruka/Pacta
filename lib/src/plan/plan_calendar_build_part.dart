@@ -358,58 +358,75 @@ extension _PlanCalendarBuild on _PlanCalendarViewState {
       _selectedDay,
       widget.displayTimeZoneId,
     );
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final almanac = _almanac?.describe(_selectedDay);
     final dayLabel = formatPactaChineseMonthDay(_selectedDay);
+    final lunar = almanac?.lunarText.trim() ?? '';
+    final shortLabel = almanac?.shortLabel.trim() ?? '';
+    final dayTitle = lunar.isEmpty
+        ? dayLabel
+        : '$dayLabel（$lunar'
+              '${shortLabel.isNotEmpty && !lunar.contains(shortLabel) ? '，$shortLabel' : ''}'
+              '）';
     // 失败/加载都不冒充"0 项安排"：那不是空内容，是还没读到或读不到。
-    final String summary;
-    if (_schedulesError != null) {
-      summary = '$dayLabel，读取失败';
-    } else if (_loadingSchedules) {
-      summary = '$dayLabel，正在读取';
-    } else {
-      summary = '$dayLabel（${daySchedules.length} 项安排）';
-    }
+    final Widget count = _schedulesError != null
+        ? Text('读取失败', style: theme.textTheme.labelMedium)
+        : _loadingSchedules
+        ? Text('正在读取', style: theme.textTheme.labelMedium)
+        : Text(
+            '${daySchedules.length} 项安排',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(summary, style: Theme.of(context).textTheme.titleSmall),
-        if (_almanac != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Text(
-              _almanac!.describe(_selectedDay).detail,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
+        PactaSectionHeader(title: dayTitle, trailing: count),
         if (_schedulesError != null)
           _buildSchedulesError(context)
         else if (_loadingSchedules)
           _buildSchedulesLoading(context)
         else if (daySchedules.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Text(
-              '这一天还没有安排。用上方「新建安排」添加。',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+          PactaGroupedList(
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: PactaSpacing.lg,
+                  vertical: PactaSpacing.lg,
+                ),
+                child: Text(
+                  '这一天还没有安排。',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
               ),
-            ),
+            ],
           )
         else
-          for (final schedule in daySchedules)
-            _ScheduleTile(
-              key: ValueKey('schedule-${schedule.id}'),
-              schedule: schedule,
-              highlighted: schedule.id == _highlightedScheduleId,
-              timeLabel: scheduleTimeLabel(schedule, widget.displayTimeZoneId),
-              taskLabel: _taskLabel(schedule.taskId),
-              cardLabel: _cardLabel(schedule.nationalFocusCardId),
-              onToggleCompletion: (value) => _setCompletion(schedule, value),
-              onEdit: () => _editSchedule(schedule),
-              onReschedule: () => _reschedule(schedule),
-              onDelete: () => _confirmDelete(schedule),
-            ),
+          PactaGroupedList(
+            children: [
+              for (final schedule in daySchedules)
+                _ScheduleTile(
+                  key: ValueKey('schedule-${schedule.id}'),
+                  schedule: schedule,
+                  highlighted: schedule.id == _highlightedScheduleId,
+                  timeLabel: scheduleTimeLabel(
+                    schedule,
+                    widget.displayTimeZoneId,
+                  ),
+                  taskLabel: _taskLabel(schedule.taskId),
+                  cardLabel: _cardLabel(schedule.nationalFocusCardId),
+                  onToggleCompletion: (value) =>
+                      _setCompletion(schedule, value),
+                  onEdit: () => _editSchedule(schedule),
+                  onReschedule: () => _reschedule(schedule),
+                  onDelete: () => _confirmDelete(schedule),
+                ),
+            ],
+          ),
         if (widget.quickNoteRepository case final quickNotes?)
           PlanQuickNoteSection(
             repository: quickNotes,

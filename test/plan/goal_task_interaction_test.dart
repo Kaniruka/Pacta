@@ -104,7 +104,7 @@ void main() {
         await tester.pumpAndSettle();
         final header = find.descendant(
           of: card,
-          matching: find.byIcon(Icons.expand_less),
+          matching: find.byKey(const ValueKey('goal-expand-toggle')),
         );
         expect(header, findsOneWidget, reason: '头部只剩唯一的展开/折叠箭头');
         for (final tooltip in ['编辑目标', '删除目标', '置顶目标', '上移置顶目标', '下移置顶目标']) {
@@ -128,10 +128,33 @@ void main() {
       await tester.tap(find.text('整理本周材料'));
       await tester.pumpAndSettle();
       expect(find.text('准备材料'), findsNothing);
-      expect(find.byIcon(Icons.expand_more), findsOneWidget);
+      expect(
+        tester
+            .widget<AnimatedRotation>(
+              find.descendant(
+                of: _goalCard('整理本周材料'),
+                matching: find.byKey(const ValueKey('goal-expand-toggle')),
+              ),
+            )
+            .turns,
+        0,
+        reason: '折叠后同一枚箭头旋转到向下',
+      );
       await tester.tap(find.text('整理本周材料'));
       await tester.pumpAndSettle();
       expect(find.text('准备材料'), findsOneWidget);
+      expect(
+        tester
+            .widget<AnimatedRotation>(
+              find.descendant(
+                of: _goalCard('整理本周材料'),
+                matching: find.byKey(const ValueKey('goal-expand-toggle')),
+              ),
+            )
+            .turns,
+        0.5,
+        reason: '重新展开后箭头回到向上',
+      );
 
       // 按住不动打开操作面板：编辑不会顺带切换折叠状态。
       await tester.longPress(find.text('整理本周材料'));

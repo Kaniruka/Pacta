@@ -6,6 +6,7 @@ import '../tasks/task_models.dart';
 import '../tasks/task_repository.dart';
 import '../theme/pacta_fonts.dart';
 import '../theme/pacta_icon_sizes.dart';
+import '../theme/pacta_motion.dart';
 import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
 import '../ui/pacta_check_circle.dart';
@@ -252,9 +253,14 @@ class GoalCardState extends State<GoalCard> {
                   // 窄屏不再出现两排图标把标题挤成两行。图标本体只有 24dp，
                   // 必然矮于右侧两行文字块，不会反向撑高头部。
                   ExcludeSemantics(
-                    child: Icon(
-                      _tasksExpanded ? Icons.expand_less : Icons.expand_more,
-                      size: PactaIconSizes.md,
+                    // 单枚向下箭头旋转 180° 表示展开，不再在两种字形间硬切；
+                    // 动画与展开区高度变化共用 220ms 同一曲线。
+                    child: AnimatedRotation(
+                      key: const ValueKey('goal-expand-toggle'),
+                      turns: _tasksExpanded ? 0.5 : 0,
+                      duration: PactaMotion.expandDuration,
+                      curve: PactaMotion.curve,
+                      child: Icon(Icons.expand_more, size: PactaIconSizes.md),
                     ),
                   ),
                 ],
@@ -272,60 +278,75 @@ class GoalCardState extends State<GoalCard> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           header,
-          if (_tasksExpanded && hasExpandedContent)
-            // 头部底边已经是精确的 12dp，展开区不再补一段间隔：首条任务顶边
-            // 到头部末行文字底边因此恒为 PactaSpacing.md。
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (goal.tasks.isEmpty) _emptyTasksHint(context),
-                  // 全部任务都已完成并被隐藏时，绝不能显示成"暂无任务"：
-                  // 明确说明数量，并给出一步恢复展示的入口。
-                  if (allCompletedHidden)
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+          // 展开区高度走 220ms 动画；收起时保留 0 高占位，卡片不会在
+          // 条件分支切换的同一帧跳变。
+          AnimatedSize(
+            duration: PactaMotion.expandDuration,
+            curve: PactaMotion.curve,
+            alignment: Alignment.topCenter,
+            child: _tasksExpanded && hasExpandedContent
+                // 头部底边已经是精确的 12dp，展开区不再补顶距：首条任务
+                // 顶边到头部末行文字底边因此恒为 PactaSpacing.md。
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text('全部 ${goal.tasks.length} 项任务已完成并隐藏'),
-                        if (widget.onToggleHideCompleted != null)
-                          TextButton(
-                            key: const ValueKey('show-completed-inline'),
-                            onPressed: widget.onToggleHideCompleted,
-                            child: const Text('显示已完成'),
+                        if (goal.tasks.isEmpty) _emptyTasksHint(context),
+                        // 全部任务都已完成并被隐藏时，绝不能显示成"暂无任务"：
+                        // 明确说明数量，并给出一步恢复展示的入口。
+                        if (allCompletedHidden)
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('全部 ${goal.tasks.length} 项任务已完成并隐藏'),
+                              if (widget.onToggleHideCompleted != null)
+                                TextButton(
+                                  key: const ValueKey('show-completed-inline'),
+                                  onPressed: widget.onToggleHideCompleted,
+                                  child: const Text('显示已完成'),
+                                ),
+                            ],
                           ),
+                        if (openTasks.isNotEmpty)
+                          PactaHoldReorderList(
+                            itemCount: openTasks.length,
+                            onReorder: (oldIndex, newIndex) =>
+                                _reorderOpenTasks(
+                                  openTasks,
+                                  oldIndex,
+                                  newIndex,
+                                ),
+                            onHoldMenu: widget.onHoldTask == null
+                                ? null
+                                : (index) =>
+                                      widget.onHoldTask!(openTasks[index]),
+                            // 行距由 TaskTile 自身决定：间距加在列表里会让
+                            // 首条任务比后续任务多一段顶部空隙。
+                            itemSpacing: 0,
+                            // 任务行没有 Card：代理内层用与卡片同值的实底
+                            // 铺满 12dp 圆角本体。外层 Material 仍是
+                            // transparent，间距区不会被框进高亮
+                            // （见 pacta_hold_action_reorder）。
+                            proxyBorderRadius: _taskRowRadius,
+                            proxyBaseColor: proxyBaseColor,
+                            proxyBackgroundColor: _taskProxyLiftColor(
+                              context,
+                              proxyBaseColor,
+                            ),
+                            itemBuilder: (context, index) => KeyedSubtree(
+                              key: ValueKey('task-${openTasks[index].id}'),
+                              child: _taskTile(openTasks[index]),
+                            ),
+                          ),
+                        if (!widget.hideCompletedTasks)
+                          for (final task in completedTasks)
+                            _completedTaskRow(task),
                       ],
                     ),
-                  if (openTasks.isNotEmpty)
-                    PactaHoldReorderList(
-                      itemCount: openTasks.length,
-                      onReorder: (oldIndex, newIndex) =>
-                          _reorderOpenTasks(openTasks, oldIndex, newIndex),
-                      onHoldMenu: widget.onHoldTask == null
-                          ? null
-                          : (index) => widget.onHoldTask!(openTasks[index]),
-                      // 行距由 TaskTile 自身决定：间距加在列表里会让首条任务
-                      // 比后续任务多一段顶部空隙。
-                      itemSpacing: 0,
-                      // 任务行没有 Card：代理内层用与卡片同值的实底铺满
-                      // 12dp 圆角本体。外层 Material 仍是 transparent，间距
-                      // 区不会被框进高亮（见 pacta_hold_action_reorder）。
-                      proxyBorderRadius: _taskRowRadius,
-                      proxyBaseColor: proxyBaseColor,
-                      proxyBackgroundColor: _taskProxyLiftColor(
-                        context,
-                        proxyBaseColor,
-                      ),
-                      itemBuilder: (context, index) => KeyedSubtree(
-                        key: ValueKey('task-${openTasks[index].id}'),
-                        child: _taskTile(openTasks[index]),
-                      ),
-                    ),
-                  if (!widget.hideCompletedTasks)
-                    for (final task in completedTasks) _completedTaskRow(task),
-                ],
-              ),
-            ),
+                  )
+                : const SizedBox.shrink(),
+          ),
         ],
       ),
     );

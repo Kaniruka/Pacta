@@ -105,7 +105,7 @@ void main() {
             of: find.text(_shortTitle),
             matching: find.byType(Card),
           ),
-          matching: find.byIcon(Icons.expand_less),
+          matching: find.byKey(const ValueKey('goal-expand-toggle')),
         ),
         findsOneWidget,
         reason: '收起态只保留一个展开/折叠箭头',
@@ -180,18 +180,19 @@ void main() {
         tester.getRect(pinnedTitle).left,
         closeTo(
           tester
-              .getRect(
-                find
-                    .ancestor(
-                      of: find.text(_shortTitle),
-                      matching: find.byType(Card),
-                    )
-                    .first,
-              )
-              .left,
+                  .getRect(
+                    find
+                        .ancestor(
+                          of: find.text(_shortTitle),
+                          matching: find.byType(Card),
+                        )
+                        .first,
+                  )
+                  .left +
+              4,
           0.5,
         ),
-        reason: '分区标题与目标卡片左缘对齐',
+        reason: '分区标题保持全站 4dp 文本内缩，与卡片左缘同一视觉线',
       );
       final headerRect = tester.getRect(
         find.byKey(ValueKey('goal-header-${goal.id}')),
@@ -659,7 +660,9 @@ void main() {
       );
       await harness.pump(tester, width: 1000);
 
-      final chevron = tester.getRect(find.byIcon(Icons.expand_less));
+      final chevron = tester.getRect(
+        find.byKey(const ValueKey('goal-expand-toggle')),
+      );
       final titleRect = tester.getRect(find.text(_shortTitle));
       expect(chevron.top, lessThan(titleRect.bottom), reason: '宽屏箭头与标题同一行');
       expect(find.byIcon(Icons.edit_outlined), findsNothing);

@@ -223,7 +223,7 @@ extension _ScheduleEditorActions on _ScheduleEditorSheetState {
             key: const ValueKey('schedule-editor-task-link'),
             initialValue: _taskId,
             isExpanded: true,
-            decoration: const InputDecoration(labelText: '任务'),
+            decoration: pactaCardInputDecoration(context, labelText: '任务'),
             // 下拉层是模态的：先清掉输入框焦点，菜单收起后键盘不会弹回。
             onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
             items: [
@@ -255,7 +255,7 @@ extension _ScheduleEditorActions on _ScheduleEditorSheetState {
             key: const ValueKey('schedule-editor-card-link'),
             initialValue: linkedCard?.id,
             isExpanded: true,
-            decoration: const InputDecoration(labelText: '国策卡'),
+            decoration: pactaCardInputDecoration(context, labelText: '国策卡'),
             // 下拉层是模态的：先清掉输入框焦点，菜单收起后键盘不会弹回。
             onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
             items: [

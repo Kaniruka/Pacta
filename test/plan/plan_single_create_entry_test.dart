@@ -87,10 +87,11 @@ void main() {
 
       expect(find.text('新建安排'), findsOneWidget, reason: '页头入口必须保留');
       expect(find.text('添加事项'), findsNothing, reason: '日区重复入口应删除');
+      expect(find.text('这一天还没有安排。'), findsOneWidget);
       expect(
         find.textContaining('用上方「新建安排」添加'),
-        findsOneWidget,
-        reason: '空状态文案要指回页头入口',
+        findsNothing,
+        reason: '空状态不再重复引导文案',
       );
     } finally {
       await harness.dispose(tester);

@@ -76,7 +76,7 @@ class _Host {
 }
 
 void main() {
-  testWidgets('日期格第二行显示节日短标签，选中日显示完整旧历与放假区间', (tester) async {
+  testWidgets('日期格第二行显示节日短标签，选中日页头合并完整旧历与节日', (tester) async {
     final host = _Host.create();
     try {
       await host.pump(
@@ -86,15 +86,17 @@ void main() {
       );
 
       expect(find.text('春节'), findsWidgets);
-      expect(find.textContaining('正月初一'), findsOneWidget);
-      expect(find.textContaining('放假'), findsOneWidget);
-      expect(find.textContaining('2月15日–2月23日'), findsOneWidget);
+      expect(
+        find.textContaining('2月17日（正月初一，春节）'),
+        findsOneWidget,
+        reason: '选中日只保留一条页头标题，公历日不再重复',
+      );
     } finally {
       await host.dispose(tester);
     }
   });
 
-  testWidgets('补班日只在详情说明调休归属，日期格保持旧历', (tester) async {
+  testWidgets('补班日页头只显示旧历，日期格保持旧历', (tester) async {
     final host = _Host.create();
     try {
       await host.pump(
@@ -104,7 +106,7 @@ void main() {
       );
 
       expect(find.text('班'), findsNothing, reason: '休/班不进第二行（定案三档）');
-      expect(find.textContaining('补班'), findsOneWidget);
+      expect(find.textContaining('2月14日（腊月'), findsOneWidget);
     } finally {
       await host.dispose(tester);
     }

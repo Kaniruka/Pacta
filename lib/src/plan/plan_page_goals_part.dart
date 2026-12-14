@@ -62,19 +62,13 @@ extension _PlanPageGoals on _PlanPageState {
         ),
       ],
       if (pinned.isNotEmpty) ...[
-        // 分区标题统一为谷歌蓝 PactaSectionHeader：左侧归零与目标卡片同一条
-        // 左缘，16dp 顶距 + 8dp 底距由组件自己承担，不再另加 SizedBox。
+        // 分区标题统一为谷歌蓝 PactaSectionHeader：16dp 顶距、8dp 底距与
+        // 4dp 文本内缩都由组件默认值承担，页面不再自写一套标题边距。
         PactaSectionHeader(
           title: '置顶目标',
           trailing: showPinnedReorderHint
               ? Text('长按拖动排序', style: reorderHintStyle)
               : null,
-          padding: const EdgeInsets.fromLTRB(
-            0,
-            PactaSpacing.lg,
-            0,
-            PactaSpacing.sm,
-          ),
         ),
         // 置顶与其他目标各用一份独立列表：跨分组拖动没有意义，
         // 分组内排序又分别落到 local_goals.sort_order 的同一列。
@@ -111,12 +105,6 @@ extension _PlanPageGoals on _PlanPageState {
           trailing: showOthersReorderHint
               ? Text('长按拖动排序', style: reorderHintStyle)
               : null,
-          padding: const EdgeInsets.fromLTRB(
-            0,
-            PactaSpacing.lg,
-            0,
-            PactaSpacing.sm,
-          ),
         ),
         PactaHoldReorderList(
           itemCount: others.length,

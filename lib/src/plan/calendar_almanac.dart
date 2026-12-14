@@ -77,11 +77,15 @@ class CalendarDayInfo {
   const CalendarDayInfo({
     required this.kind,
     required this.shortLabel,
+    required this.lunarText,
     required this.detail,
   });
 
   final CalendarDayKind kind;
   final String shortLabel;
+
+  /// 完整旧历日，例如「冬月初八」；日详情页头用它构造唯一日期标题。
+  final String lunarText;
   final String detail;
 }
 
@@ -151,6 +155,7 @@ class CalendarAlmanac {
     return CalendarDayInfo(
       kind: entry?.kind ?? CalendarDayKind.ordinary,
       shortLabel: _truncateLabel(label),
+      lunarText: lunarText,
       detail: _detail(date, entry, lunarText, span),
     );
   }
