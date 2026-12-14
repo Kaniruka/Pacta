@@ -128,7 +128,8 @@ class _AuditCountChip extends StatelessWidget {
             const SizedBox(width: PactaSpacing.xxs),
             AnimatedRotation(
               turns: expanded ? 0.5 : 0,
-              duration: const Duration(milliseconds: 180),
+              duration: PactaMotion.expandDuration,
+              curve: PactaMotion.curve,
               child: Icon(
                 Icons.expand_more,
                 size: PactaIconSizes.micro,

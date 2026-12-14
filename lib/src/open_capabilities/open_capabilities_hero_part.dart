@@ -12,6 +12,7 @@ extension _NationalFocusAiHero on _NationalFocusAiAnalysisPageState {
       context,
       Scaffold(
         appBar: AppBar(
+          leading: const PactaBackButton(),
           title: const Text('开放能力'),
           actions: [
             Tooltip(
@@ -46,6 +47,14 @@ extension _NationalFocusAiHero on _NationalFocusAiAnalysisPageState {
               trailing: activeGrants.length > 1
                   ? TextButton(
                       key: const ValueKey('national-focus-ai-revoke-all'),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(0, 40),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: PactaSpacing.sm,
+                        ),
+                        visualDensity: VisualDensity.compact,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
                       onPressed: _working ? null : _revokeAllGrants,
                       child: const Text('全部撤销'),
                     )
@@ -180,11 +189,14 @@ extension _NationalFocusAiHero on _NationalFocusAiAnalysisPageState {
                   icon: const Icon(Icons.add_link, size: PactaIconSizes.sm),
                   label: const Text('创建连接'),
                 );
+                final syncFlow = _ensureSyncFlow();
+                final syncBusy = syncFlow?.busy ?? false;
                 final syncButton = widget.cloudSyncRepository == null
                     ? null
                     : OutlinedButton.icon(
                         key: const ValueKey('national-focus-ai-open-sync'),
-                        onPressed: _openCloudSync,
+                        // 策略刷新 / 弹层打开期间禁用，弱网下也不会重复开层。
+                        onPressed: syncBusy ? null : _openCloudSync,
                         icon: const Icon(
                           Icons.sync_outlined,
                           size: PactaIconSizes.sm,

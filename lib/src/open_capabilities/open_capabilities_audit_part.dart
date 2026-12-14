@@ -233,32 +233,45 @@ extension _NationalFocusAiAudit on _NationalFocusAiAnalysisPageState {
               ),
             ],
           ),
-          if (expanded) ...[
-            const SizedBox(height: PactaSpacing.sm),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: surfaces.hairline)),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.only(top: PactaSpacing.sm),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (final item in presentation.detailItems)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: PactaSpacing.xs),
-                        child: Text(
-                          item,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
+          // 详情区高度与胶囊上的旋转箭头共用同一条 220ms 曲线：展开时
+          // 分隔线与明细一起推开，收起时一起收拢，不再整块硬切。
+          AnimatedSize(
+            duration: PactaMotion.expandDuration,
+            curve: PactaMotion.curve,
+            alignment: Alignment.topCenter,
+            child: expanded
+                ? Padding(
+                    padding: const EdgeInsets.only(top: PactaSpacing.sm),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: Border(
+                          top: BorderSide(color: surfaces.hairline),
                         ),
                       ),
-                  ],
-                ),
-              ),
-            ),
-          ],
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: PactaSpacing.sm),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            for (final item in presentation.detailItems)
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  bottom: PactaSpacing.xs,
+                                ),
+                                child: Text(
+                                  item,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
         ],
       ),
     );

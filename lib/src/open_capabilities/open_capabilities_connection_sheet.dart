@@ -189,6 +189,7 @@ class _NationalFocusAiCreateConnectionSheetState
           const PactaSheetSectionLabel('授权范围'),
           const SizedBox(height: PactaSpacing.xs),
           SegmentedButton<NationalFocusAiScope>(
+            showSelectedIcon: false,
             segments: [
               for (final scope in NationalFocusAiScope.values)
                 ButtonSegment<NationalFocusAiScope>(
@@ -212,6 +213,7 @@ class _NationalFocusAiCreateConnectionSheetState
           const SizedBox(height: PactaSpacing.xs),
           SegmentedButton<GrantMemoryAccess>(
             key: const ValueKey('national-focus-ai-memory-access'),
+            showSelectedIcon: false,
             segments: [
               for (final access in GrantMemoryAccess.values)
                 ButtonSegment<GrantMemoryAccess>(
@@ -286,6 +288,7 @@ class _NationalFocusAiCreateConnectionSheetState
                 const SizedBox(width: PactaSpacing.sm),
                 Expanded(
                   child: SegmentedButton<NationalFocusAiCustomTtlUnit>(
+                    showSelectedIcon: false,
                     segments: [
                       for (final unit in NationalFocusAiCustomTtlUnit.values)
                         ButtonSegment<NationalFocusAiCustomTtlUnit>(
