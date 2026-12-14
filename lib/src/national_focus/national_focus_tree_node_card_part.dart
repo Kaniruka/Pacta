@@ -383,8 +383,10 @@ class _NationalFocusNodePalette {
     }
     return switch (card.state) {
       // 点亮：翠绿容器色混进提亮基底，绿色描边圈住四条等宽的边。
+      // 浅色画布（surfaceContainerLow #f4f6f8）已经很亮，绿底只留四分之一，
+      // 卡片必须保持浮于画布之上而不是比画布更暗。
       NationalFocusCardState.lit => build(
-        fill: lift(status.successContainer, dark ? 0.7 : 0.35),
+        fill: lift(status.successContainer, dark ? 0.7 : 0.25),
         border: Color.lerp(
           status.successContainer,
           status.onSuccessContainer,

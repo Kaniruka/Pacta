@@ -529,7 +529,7 @@ class NationalFocusGroupIconField extends StatelessWidget {
     final theme = Theme.of(context);
     return InkWell(
       key: const ValueKey('national-focus-group-icon-field'),
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(PactaSpacing.inputRadius),
       onTap: () async {
         FocusManager.instance.primaryFocus?.unfocus();
         final selection = await showNationalFocusIconPicker(

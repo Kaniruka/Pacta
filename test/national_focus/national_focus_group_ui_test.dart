@@ -911,7 +911,7 @@ void main() {
   group('国策组 UI 打磨回归', () {
     for (final size in const [Size(360, 780), Size(390, 844), Size(411, 891)]) {
       for (final brightness in Brightness.values) {
-        treeTest('右侧工具坞在 $size $brightness 下纵向收纳全部入口，不再展示每日结算胶囊', (
+        treeTest('底部横排工具胶囊在 $size $brightness 下收纳全部入口，不再展示每日结算胶囊', (
           tester,
         ) async {
           await placedCard('占位卡片');
@@ -922,7 +922,6 @@ void main() {
             deviceOffsetOverride: const Duration(hours: 8),
           );
 
-          final gutter = PactaSpacing.gutterFor(size.width);
           expect(
             find.byKey(const ValueKey('national-focus-status-pill')),
             findsNothing,
@@ -938,14 +937,19 @@ void main() {
           );
           expect(dockFinder, findsOneWidget);
           final dockRect = tester.getRect(dockFinder);
-          expect(dockRect.right, closeTo(size.width - gutter, 0.01));
-          var previousBottom = double.negativeInfinity;
+          expect(dockRect.center.dx, closeTo(size.width / 2, 0.5));
+          expect(
+            dockRect.bottom,
+            closeTo(size.height - PactaSpacing.md, 0.5),
+            reason: '移动端工具胶囊悬浮在底缘上方',
+          );
+          var previousRight = double.negativeInfinity;
           for (final key in const [
             'national-focus-view-toggle',
             'national-focus-create-menu',
             'national-focus-library-entry',
             'national-focus-dock-fit',
-            'national-focus-more-menu',
+            'national-focus-failures-entry',
             'national-focus-immersive-toggle',
           ]) {
             final rect = tester.getRect(find.byKey(ValueKey(key)));
@@ -960,16 +964,16 @@ void main() {
               reason: '$key 至少 44dp 高',
             );
             expect(
-              rect.center.dx,
-              closeTo(dockRect.center.dx, 0.5),
-              reason: '$key 与工具坞同轴',
+              rect.center.dy,
+              closeTo(dockRect.center.dy, 0.5),
+              reason: '$key 与工具胶囊同一水平轴',
             );
             expect(
-              rect.top,
-              greaterThanOrEqualTo(previousBottom - 0.5),
-              reason: '$key 按固定顺序纵向排列',
+              rect.left,
+              greaterThanOrEqualTo(previousRight - 0.5),
+              reason: '$key 按固定顺序横向排列',
             );
-            previousBottom = rect.bottom;
+            previousRight = rect.right;
           }
           expect(tester.takeException(), isNull);
         });
@@ -993,6 +997,54 @@ void main() {
         find.byKey(const ValueKey('national-focus-status-pill')),
         findsNothing,
       );
+      expect(tester.takeException(), isNull);
+    });
+
+    treeTest('移动端 + 菜单向上展开，完全不遮挡底部工具胶囊', (tester) async {
+      await placedCard('占位卡片');
+
+      await pumpTree(tester, size: const Size(360, 780));
+      final dockRect = tester.getRect(
+        find.byKey(const ValueKey('national-focus-tool-dock')),
+      );
+      await tapAndSettle(
+        tester,
+        find.byKey(const ValueKey('national-focus-create-menu')),
+      );
+
+      final cardOption = find.byKey(
+        const ValueKey('national-focus-create-card-option'),
+      );
+      final groupOption = find.byKey(
+        const ValueKey('national-focus-create-group-option'),
+      );
+      expect(cardOption, findsOneWidget);
+      expect(groupOption, findsOneWidget);
+      final cardRect = tester.getRect(cardOption);
+      final groupRect = tester.getRect(groupOption);
+      final menuTop = cardRect.top < groupRect.top
+          ? cardRect.top
+          : groupRect.top;
+      final menuBottom = cardRect.bottom > groupRect.bottom
+          ? cardRect.bottom
+          : groupRect.bottom;
+      expect(menuTop, greaterThanOrEqualTo(0));
+      expect(
+        menuBottom,
+        lessThanOrEqualTo(dockRect.top + 0.5),
+        reason: '菜单完全展开在工具胶囊上方，绝不遮挡同排按钮',
+      );
+      // 菜单打开时底部六个入口仍在原位且不被弹层覆盖。
+      for (final key in const [
+        'national-focus-view-toggle',
+        'national-focus-library-entry',
+        'national-focus-dock-fit',
+        'national-focus-failures-entry',
+        'national-focus-immersive-toggle',
+      ]) {
+        final rect = tester.getRect(find.byKey(ValueKey(key)));
+        expect(rect.width, greaterThanOrEqualTo(44), reason: '$key 保持命中区');
+      }
       expect(tester.takeException(), isNull);
     });
 

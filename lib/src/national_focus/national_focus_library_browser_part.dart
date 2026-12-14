@@ -183,6 +183,7 @@ class _NationalFocusCardLibraryPageState
 
   Widget _buildPage(BuildContext context) => Scaffold(
     appBar: AppBar(
+      leading: const PactaBackButton(),
       title: const Text('国策卡片库'),
       // 新建入口放在 AppBar，不再用浮层 FAB：卡片的主操作也在右下角，
       // 悬浮按钮会在滚动中途把它盖住。

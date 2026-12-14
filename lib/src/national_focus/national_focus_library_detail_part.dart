@@ -62,6 +62,7 @@ class NationalFocusCardDetailPage extends StatelessWidget {
         final groupSourceName = cascadeSourceGroupName;
         return Scaffold(
           appBar: AppBar(
+            leading: const PactaBackButton(),
             title: const Text('国策卡详情'),
             // 编辑是这张卡唯一的写入口：收进顶栏右侧，与阅读内容不再抢位置。
             actions: [
@@ -124,7 +125,6 @@ class NationalFocusCardDetailPage extends StatelessWidget {
                         'national-focus-detail-lighting-plan',
                       ),
                       repository: scheduleRepository!,
-                      repositoryOwner: repository,
                       card: card,
                       displayTimeZoneId: displayTimeZoneId,
                       goals: scheduleGoals,
@@ -169,14 +169,12 @@ class _LightingPlanSection extends StatelessWidget {
   const _LightingPlanSection({
     super.key,
     required this.repository,
-    required this.repositoryOwner,
     required this.card,
     required this.displayTimeZoneId,
     required this.goals,
   });
 
   final ScheduleRepository repository;
-  final NationalFocusRepository repositoryOwner;
   final NationalFocusCard card;
   final String? displayTimeZoneId;
   final List<Goal> goals;
@@ -205,37 +203,45 @@ class _LightingPlanSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(PactaSpacing.md),
+        padding: PactaSpacing.cardInsets,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
                 Expanded(
-                  child: Text('点亮计划', style: theme.textTheme.titleMedium),
+                  child: Text(
+                    '点亮计划',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: colors.primary,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
                 ),
                 TextButton.icon(
                   key: const ValueKey(
                     'national-focus-detail-add-lighting-plan',
                   ),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 40),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: PactaSpacing.sm,
+                    ),
+                    visualDensity: VisualDensity.compact,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
                   onPressed: displayTimeZoneId == null
                       ? null
                       : () => _createPlan(context),
-                  icon: const Icon(Icons.event_available),
-                  label: const Text('安排点亮计划'),
+                  icon: const Icon(Icons.add, size: PactaIconSizes.sm),
+                  label: const Text('安排'),
                 ),
               ],
             ),
             const SizedBox(height: PactaSpacing.xs),
-            Text(
-              '在这里安排的事会标记为服务这张卡；点亮与否仍由你在国策页决定。',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: PactaSpacing.sm),
             StreamBuilder<List<Schedule>>(
               stream: repository.watchSchedulesForNationalFocusCard(card.id),
               builder: (context, snapshot) {
@@ -247,7 +253,7 @@ class _LightingPlanSection extends StatelessWidget {
                       'national-focus-detail-no-lighting-plan',
                     ),
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                      color: colors.onSurfaceVariant,
                     ),
                   );
                 }
@@ -256,25 +262,10 @@ class _LightingPlanSection extends StatelessWidget {
                   children: [
                     for (final plan in plans)
                       Padding(
-                        padding: const EdgeInsets.only(top: PactaSpacing.xs),
-                        child: Row(
-                          children: [
-                            PactaCheckCircle(
-                              value: plan.isCompleted,
-                              onChanged: null,
-                              compact: true,
-                              semanticLabel: plan.isCompleted ? '已完成' : '未完成',
-                            ),
-                            const SizedBox(width: PactaSpacing.sm),
-                            Expanded(
-                              child: Text(
-                                plan.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodyMedium,
-                              ),
-                            ),
-                          ],
+                        padding: const EdgeInsets.only(top: PactaSpacing.sm),
+                        child: _LightingPlanRow(
+                          plan: plan,
+                          timeZoneId: displayTimeZoneId ?? 'Etc/UTC',
                         ),
                       ),
                   ],
@@ -284,6 +275,57 @@ class _LightingPlanSection extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// 一条点亮计划：只读勾选圈、标题与简短时间副标题。
+class _LightingPlanRow extends StatelessWidget {
+  const _LightingPlanRow({required this.plan, required this.timeZoneId});
+
+  final Schedule plan;
+  final String timeZoneId;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final completed = plan.isCompleted;
+    return Row(
+      children: [
+        PactaCheckCircle(
+          value: completed,
+          onChanged: null,
+          compact: true,
+          semanticLabel: completed ? '已完成' : '未完成',
+        ),
+        const SizedBox(width: PactaSpacing.md),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                plan.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: completed ? colors.onSurfaceVariant : colors.onSurface,
+                  decoration: completed ? TextDecoration.lineThrough : null,
+                ),
+              ),
+              const SizedBox(height: PactaSpacing.xxs),
+              Text(
+                scheduleTimeLabel(plan, timeZoneId),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                  decoration: completed ? TextDecoration.lineThrough : null,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

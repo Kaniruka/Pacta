@@ -6,18 +6,19 @@ extension _NationalFocusTreeCanvasSection on _NationalFocusTreePageState {
   Widget buildCanvas(BuildContext context) {
     final notifier = PracticeCanvasChrome.maybeImmersiveOf(context);
     if (notifier == null) {
-      return _buildCanvasBody(context, immersive: _immersive);
+      return _buildCanvasBody(context, immersive: _immersive, embedded: false);
     }
     return ValueListenableBuilder<bool>(
       valueListenable: notifier,
       builder: (context, immersive, _) =>
-          _buildCanvasBody(context, immersive: immersive),
+          _buildCanvasBody(context, immersive: immersive, embedded: true),
     );
   }
 
   Widget _buildCanvasBody(
     BuildContext context, {
     required bool immersive,
+    required bool embedded,
   }) => StreamBuilder<_NationalFocusTreeSnapshot>(
     stream: _treeSnapshotStream,
     builder: (context, snapshot) {
@@ -57,6 +58,9 @@ extension _NationalFocusTreeCanvasSection on _NationalFocusTreePageState {
           _branchContainsLitCard(placementRef, structure);
 
       final gutter = PactaSpacing.gutterFor(MediaQuery.sizeOf(context).width);
+      final mobile =
+          MediaQuery.sizeOf(context).width <
+          PactaSpacing.navigationRailBreakpoint;
       if (roots.isNotEmpty) _ensureLayout(roots, structure);
 
       final placementCard = _placementCard;
@@ -64,6 +68,34 @@ extension _NationalFocusTreeCanvasSection on _NationalFocusTreePageState {
       final headerRowHeight = PactaPageHeader.resolveRowHeight(context);
       final topInset = media.padding.top + PactaSpacing.lg;
       final notices = _buildCanvasNotices(context);
+      final hasNoticesBelowHeader =
+          placementCard != null ||
+          notices.isNotEmpty ||
+          (!immersive && widget.startupAlerts != null);
+      final showConfirm = !immersive && pendingCount > 0;
+      final headerBottom =
+          topInset + headerRowHeight + PactaPageHeader.bottomGap;
+      // 画布取景只占顶栏、确认行、底栏与工具胶囊之外的真实空白区。
+      final safeCanvasInsets = immersive
+          ? EdgeInsets.fromLTRB(
+              gutter,
+              PactaSpacing.lg,
+              gutter,
+              media.viewPadding.bottom + PactaSpacing.lg,
+            )
+          : EdgeInsets.fromLTRB(
+              gutter,
+              headerBottom +
+                  (showConfirm
+                      ? _canvasControlMinSize + PactaSpacing.sm * 2
+                      : 0),
+              mobile
+                  ? gutter
+                  : gutter + _canvasControlMinSize + PactaSpacing.sm,
+              mobile
+                  ? PactaSpacing.bottomBarInset(context) + 44 + PactaSpacing.md
+                  : PactaSpacing.xl,
+            );
       return Stack(
         fit: StackFit.expand,
         children: [
@@ -71,13 +103,9 @@ extension _NationalFocusTreeCanvasSection on _NationalFocusTreePageState {
             key: _canvasKey,
             treeWidth: _forestWidth,
             treeHeight: _forestHeightValue,
-            // 简洁与详细视图都先给可读取景：初始比例不低于默认字号
-            // 0.8× / 0.85× 的等价可读下限，全览交给「适应屏幕」。
-            minimumFitScale: _detailed
-                ? _detailedMinimumFitScale
-                : _compactMinimumFitScale,
             fillViewport: true,
             immersive: immersive,
+            safeCanvasInsets: safeCanvasInsets,
             child: roots.isEmpty
                 ? const SizedBox.shrink()
                 : Row(
@@ -134,47 +162,51 @@ extension _NationalFocusTreeCanvasSection on _NationalFocusTreePageState {
                 ),
               ),
             ),
-          if (!immersive && pendingCount > 0)
-            Positioned(
-              top: topInset,
-              right: gutter,
-              child: SizedBox(
-                height: headerRowHeight,
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: _CanvasConfirmPill(
-                    pendingCount: pendingCount,
-                    confirming: _confirming,
-                    enabled: placementCard == null,
-                    onConfirm: _confirmToday,
+          if (!immersive)
+            if (mobile)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: PactaSpacing.bottomBarInset(context) + PactaSpacing.md,
+                child: Center(
+                  child: _CanvasToolDock(
+                    mobile: true,
+                    detailed: _detailed,
+                    viewEnabled: placementCard == null && !_viewBusy,
+                    createEnabled: placementCard == null,
+                    immersiveEnabled: placementCard == null,
+                    onToggleView: _saveView,
+                    onCreateCard: _createCard,
+                    onCreateGroup: _createGroup,
+                    onLibrary: placementCard == null ? _openLibrary : null,
+                    onFit: () => _canvasKey.currentState?.fitViewport(),
+                    onOpenFailureRecords: _openFailureRecords,
+                    onImmersive: () => _setImmersive(true),
+                  ),
+                ),
+              )
+            else
+              Align(
+                alignment: Alignment.centerRight,
+                child: Padding(
+                  padding: EdgeInsets.only(right: gutter),
+                  child: _CanvasToolDock(
+                    mobile: false,
+                    detailed: _detailed,
+                    viewEnabled: placementCard == null && !_viewBusy,
+                    createEnabled: placementCard == null,
+                    immersiveEnabled: placementCard == null,
+                    onToggleView: _saveView,
+                    onCreateCard: _createCard,
+                    onCreateGroup: _createGroup,
+                    onLibrary: placementCard == null ? _openLibrary : null,
+                    onFit: () => _canvasKey.currentState?.fitViewport(),
+                    onOpenFailureRecords: _openFailureRecords,
+                    onImmersive: () => _setImmersive(true),
                   ),
                 ),
               ),
-            ),
-          if (!immersive)
-            Align(
-              alignment: Alignment.centerRight,
-              child: Padding(
-                padding: EdgeInsets.only(right: gutter),
-                child: _CanvasToolDock(
-                  detailed: _detailed,
-                  viewEnabled: placementCard == null && !_viewBusy,
-                  createEnabled: placementCard == null,
-                  immersiveEnabled: placementCard == null,
-                  onToggleView: _saveView,
-                  onCreateCard: _createCard,
-                  onCreateGroup: _createGroup,
-                  onLibrary: placementCard == null ? _openLibrary : null,
-                  onFit: () => _canvasKey.currentState?.fitViewport(),
-                  onOpenFailureRecords: _openFailureRecords,
-                  onOpenAiAnalysis: placementCard == null
-                      ? widget.onOpenAiAnalysis
-                      : null,
-                  onImmersive: () => _setImmersive(true),
-                ),
-              ),
-            )
-          else
+          if (immersive && !embedded)
             Align(
               alignment: Alignment.centerRight,
               child: Padding(
@@ -184,16 +216,29 @@ extension _NationalFocusTreeCanvasSection on _NationalFocusTreePageState {
                 ),
               ),
             ),
-          if (placementCard != null ||
-              notices.isNotEmpty ||
-              (!immersive && widget.startupAlerts != null))
+          if (showConfirm || hasNoticesBelowHeader)
             Positioned(
-              top: topInset + headerRowHeight + PactaSpacing.sm,
+              top: headerBottom,
               left: gutter,
               right: gutter,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (showConfirm)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: SizedBox(
+                        height: _canvasControlMinSize,
+                        child: _CanvasConfirmPill(
+                          pendingCount: pendingCount,
+                          confirming: _confirming,
+                          enabled: placementCard == null,
+                          onConfirm: _confirmToday,
+                        ),
+                      ),
+                    ),
+                  if (showConfirm && hasNoticesBelowHeader)
+                    const SizedBox(height: PactaSpacing.sm),
                   if (!immersive && widget.startupAlerts != null)
                     Center(
                       child: ConstrainedBox(

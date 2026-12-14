@@ -109,6 +109,7 @@ class _StrengtheningLevelEditorPageState
         (isEditing ? '编辑强化等级 ' : '新建强化等级 ') + widget.levelNumber.toString();
     return Scaffold(
       appBar: AppBar(
+        leading: const PactaBackButton(),
         title: Text(title),
         actions: [
           Padding(
@@ -178,12 +179,8 @@ class _StrengtheningLevelEditorPageState
                       ),
                     ),
                   ),
-                  const SizedBox(height: PactaSpacing.lg),
                   // 对照参考是只读材料：默认折叠，需要核对时展开同一张白卡。
-                  const PactaSectionHeader(
-                    title: '参考对照',
-                    padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
-                  ),
+                  const PactaSectionHeader(title: '参考对照'),
                   Card(
                     clipBehavior: Clip.antiAlias,
                     child: PactaDisclosureSection(

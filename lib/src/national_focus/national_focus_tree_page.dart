@@ -58,7 +58,6 @@ class NationalFocusTreePage extends StatefulWidget {
     required this.repository,
     this.userId,
     this.viewPreferences = const NationalFocusViewPreferences(),
-    this.onOpenAiAnalysis,
     this.onNotificationCapabilityUse,
     this.displayTimeZoneLoader,
     this.now,
@@ -72,7 +71,6 @@ class NationalFocusTreePage extends StatefulWidget {
   final NationalFocusRepository repository;
   final String? userId;
   final NationalFocusViewPreferences viewPreferences;
-  final VoidCallback? onOpenAiAnalysis;
 
   /// Called on the first user action that relies on reminder notifications.
   final VoidCallback? onNotificationCapabilityUse;

@@ -34,20 +34,15 @@ class NationalFocusTreeCanvas extends StatefulWidget {
     required this.treeWidth,
     required this.treeHeight,
     required this.child,
-    this.minimumFitScale = 0,
     this.fitViewportToContent = false,
     this.fillViewport = false,
     this.immersive = false,
+    this.safeCanvasInsets = EdgeInsets.zero,
   });
 
   final double treeWidth;
   final double treeHeight;
   final Widget child;
-
-  /// 初始取景允许的最小可读比例。0 表示只按全览拟合缩小、绝不放大；
-  /// 历史快照保持全览，实时树的简洁与详细视图都传入可读下限，显式
-  /// 「适应屏幕」仍按全览拟合。
-  final double minimumFitScale;
 
   /// 视口高度是否贴合初始比例下实际渲染的内容高度。历史快照据此不再按
   /// 未缩放的树高在内容上下留下整条空白带。
@@ -58,6 +53,10 @@ class NationalFocusTreeCanvas extends StatefulWidget {
 
   /// 是否处于沉浸画布态；沉浸态下桌面端同时收起右下缩放簇。
   final bool immersive;
+
+  /// 适配取景时要避开的安全区：顶部悬浮页头/确认行、底部底栏与工具胶囊、
+  /// 桌面右侧工具坞。树在剩余空白区的中心展示，而不是整个视口的中心。
+  final EdgeInsets safeCanvasInsets;
 
   @override
   State<NationalFocusTreeCanvas> createState() =>
@@ -82,8 +81,12 @@ class NationalFocusTreeCanvasState extends State<NationalFocusTreeCanvas> {
   @override
   void didUpdateWidget(covariant NationalFocusTreeCanvas oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.treeWidth != widget.treeWidth ||
-        oldWidget.treeHeight != widget.treeHeight) {
+    final treeChanged =
+        oldWidget.treeWidth != widget.treeWidth ||
+        oldWidget.treeHeight != widget.treeHeight;
+    // 树几何（结构、详简视图、字号）变化时重新取景；几何不变的重建不重置
+    // 用户已经平移/缩放过的视角。
+    if (treeChanged) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _viewport != null) _fit(_viewport!);
       });
@@ -109,7 +112,7 @@ class NationalFocusTreeCanvasState extends State<NationalFocusTreeCanvas> {
   /// 右侧工具坞的「适应屏幕」入口：回到整树全览。
   void fitViewport() {
     final viewport = _viewport;
-    if (viewport != null) _fit(viewport, fitAll: true);
+    if (viewport != null) _fit(viewport);
   }
 
   void _onGestureStart(ScaleStartDetails details) {
@@ -156,32 +159,31 @@ class NationalFocusTreeCanvasState extends State<NationalFocusTreeCanvas> {
       ..scaleByDouble(next, next, 1, 1);
   }
 
-  /// 全览拟合比例：把整棵树放进视口，不套用可读下限。
-  ///
-  /// 「适应屏幕」按这个比例取景，保证宽兄弟与高森林都能完整看到。
-  double _fitAllScale(Size viewport) => math.min(
-    1.0,
-    math.min(
-      math.max(1, viewport.width - 24) / widget.treeWidth,
-      math.max(1, viewport.height - 24) / widget.treeHeight,
-    ),
-  );
+  /// 全览拟合比例：把整棵树放进扣除安全区后的视口，不放大超过 1.0。
+  double _fitAllScale(Size viewport) {
+    final insets = widget.safeCanvasInsets;
+    final availableWidth = math.max(1.0, viewport.width - insets.horizontal);
+    final availableHeight = math.max(1.0, viewport.height - insets.vertical);
+    final treeWidth = math.max(1.0, widget.treeWidth);
+    final treeHeight = math.max(1.0, widget.treeHeight);
+    return math.min(
+      1.0,
+      math.min(availableWidth / treeWidth, availableHeight / treeHeight),
+    );
+  }
 
-  /// 初始取景比例：在全览比例之上套用可读下限。
-  double _initialFitScale(Size viewport) =>
-      math.max(_fitAllScale(viewport), widget.minimumFitScale.clamp(0.0, 1.0));
+  double _minimumScale(Size viewport) => math.min(0.01, _fitAllScale(viewport));
 
-  double _minimumScale(Size viewport) =>
-      math.min(0.01, _initialFitScale(viewport));
-
-  void _fit(Size viewport, {bool fitAll = false}) {
+  void _fit(Size viewport) {
     _viewport = viewport;
-    final fitAllScale = _fitAllScale(viewport);
-    final scale = fitAll ? fitAllScale : _initialFitScale(viewport);
-    final scaledWidth = widget.treeWidth * scale;
-    final scaledHeight = widget.treeHeight * scale;
-    final dx = (viewport.width - scaledWidth) / 2;
-    final dy = (viewport.height - scaledHeight) / 2;
+    final insets = widget.safeCanvasInsets;
+    final scale = _fitAllScale(viewport);
+    final scaledWidth = math.max(0.0, widget.treeWidth) * scale;
+    final scaledHeight = math.max(0.0, widget.treeHeight) * scale;
+    final dx =
+        insets.left + (viewport.width - insets.horizontal - scaledWidth) / 2;
+    final dy =
+        insets.top + (viewport.height - insets.vertical - scaledHeight) / 2;
     _transform.value = Matrix4.identity()
       ..translateByDouble(dx, dy, 0, 1)
       ..scaleByDouble(scale, scale, 1, 1);
@@ -206,20 +208,19 @@ class NationalFocusTreeCanvasState extends State<NationalFocusTreeCanvas> {
       // 视口高度必须按初始取景比例换算后的渲染高度计算，而不是未缩放的
       // 树高：详细视图在 2.0× 字号下初始只有 0.425×，原树高 420dp 会
       // 留下 444dp 视口，在约 179dp 的渲染内容上下各空出约 120dp。
+      final insets = widget.safeCanvasInsets;
       final widthFitScale = math.min(
         1.0,
-        math.max(1.0, constraints.maxWidth - 24) / widget.treeWidth,
+        math.max(1.0, constraints.maxWidth - insets.horizontal) /
+            math.max(1.0, widget.treeWidth),
       );
-      final initialContentScale = math.max(
-        widthFitScale,
-        widget.minimumFitScale.clamp(0.0, 1.0),
-      );
+      final initialContentScale = widthFitScale;
       final viewport = Size(
         constraints.maxWidth,
         widget.fillViewport && constraints.hasBoundedHeight
             ? math.max(nationalFocusTreeCanvasMinHeight, constraints.maxHeight)
             : widget.fitViewportToContent
-            ? (widget.treeHeight * initialContentScale + 24).clamp(
+            ? (widget.treeHeight * initialContentScale + insets.vertical).clamp(
                 200.0,
                 availableHeight,
               )

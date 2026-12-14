@@ -248,7 +248,7 @@ class _NationalFocusGroupFormDialogState
             const SizedBox(height: PactaSpacing.md),
             InkWell(
               key: const ValueKey('national-focus-group-parent-field'),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(PactaSpacing.inputRadius),
               onTap: _pickParent,
               child: InputDecorator(
                 decoration: pactaCardInputDecoration(
@@ -294,7 +294,7 @@ class _NationalFocusGroupFormDialogState
                   iconSize: PactaIconSizes.md,
                   dropdownColor:
                       theme.extension<PactaSurfaces>()?.card ?? colors.surface,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(PactaSpacing.inputRadius),
                   alignment: AlignmentDirectional.centerStart,
                   style: theme.textTheme.bodyLarge,
                   // 下拉层是模态的：先清掉名称输入框焦点，菜单收起后键盘不会弹回。
@@ -318,7 +318,7 @@ class _NationalFocusGroupFormDialogState
               // 撑成一页滚动。
               InkWell(
                 key: const ValueKey('national-focus-group-members-field'),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(PactaSpacing.inputRadius),
                 onTap: candidates.isEmpty ? null : _pickMembers,
                 child: InputDecorator(
                   decoration: pactaCardInputDecoration(

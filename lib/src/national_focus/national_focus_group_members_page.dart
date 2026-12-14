@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
+import '../ui/pacta_circle_icon_button.dart';
 import '../ui/pacta_grouped_list.dart';
 import 'national_focus_group_widgets.dart';
 import 'national_focus_models.dart';
@@ -79,7 +80,10 @@ class _NationalFocusGroupMembersPageState
             builder: (context, librarySnapshot) {
               if (!groupSnapshot.hasData || !treeSnapshot.hasData) {
                 return Scaffold(
-                  appBar: AppBar(title: const Text('管理成员')),
+                  appBar: AppBar(
+                    leading: const PactaBackButton(),
+                    title: const Text('管理成员'),
+                  ),
                   body: const Center(child: CircularProgressIndicator()),
                 );
               }
@@ -93,14 +97,20 @@ class _NationalFocusGroupMembersPageState
                 // 移出最后一名成员时仓储会自动解散整组，自动返回国策树。
                 _schedulePop();
                 return Scaffold(
-                  appBar: AppBar(title: const Text('管理成员')),
+                  appBar: AppBar(
+                    leading: const PactaBackButton(),
+                    title: const Text('管理成员'),
+                  ),
                   body: const SizedBox.shrink(),
                 );
               }
               final members = structure.membersOf(group.id);
               final metrics = structure.metricsOf(group.id);
               return Scaffold(
-                appBar: AppBar(title: const Text('管理成员')),
+                appBar: AppBar(
+                  leading: const PactaBackButton(),
+                  title: const Text('管理成员'),
+                ),
                 floatingActionButton: FloatingActionButton.extended(
                   key: const ValueKey('national-focus-group-add-member-action'),
                   onPressed: _busy
@@ -142,16 +152,29 @@ class _NationalFocusGroupMembersPageState
                         ),
                         PactaSectionHeader(title: '成员（${members.length}）'),
                         if (members.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: PactaSpacing.md,
-                            ),
-                            child: Text(
-                              '这个国策组还没有成员。',
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: colors.onSurfaceVariant,
+                          // 空态也用与成员行同一张分段卡：标题下不会出现一段
+                          // 悬空的说明文字，添加成员后行样式原地接续。
+                          PactaGroupedList(
+                            children: [
+                              ListTile(
+                                leading: Icon(
+                                  Icons.group_outlined,
+                                  size: PactaIconSizes.md,
+                                  color: colors.onSurfaceVariant,
+                                ),
+                                title: Text(
+                                  '这个国策组还没有成员。',
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                                onTap: _busy
+                                    ? null
+                                    : () => _runBusy(
+                                        () => widget.onAddMember(group),
+                                      ),
                               ),
-                            ),
+                            ],
                           )
                         else
                           PactaGroupedList(

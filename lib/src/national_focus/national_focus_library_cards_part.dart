@@ -138,7 +138,9 @@ class _LibraryCardShell extends StatelessWidget {
               : null,
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+          // 与正文和操作行之间的 md 同值：按钮上下各一档 12dp，
+          // 卡片底缘不再比按钮上方多出 2dp 的视觉偏移。
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, PactaSpacing.md),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

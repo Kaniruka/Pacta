@@ -127,21 +127,6 @@ extension _NationalFocusTreeGeometry on _NationalFocusTreePageState {
 
   double get _treeNodeWidth => _detailed ? _detailedNodeWidth : 148;
 
-  /// 详细视图的初始可读下限：以默认字号 0.85× 的可读性为基准，按当前
-  /// 文本缩放换算为等价画布比例（2.0× 字号时为 0.425×，卡片字号仍相当于
-  /// 默认字号的 0.85×）。字号不大于默认值时不做额外放大。
-  double get _detailedMinimumFitScale {
-    final textScale = MediaQuery.textScalerOf(context).scale(1);
-    return 0.85 / math.max(1.0, textScale);
-  }
-
-  /// 简洁视图的初始可读下限：简洁节点更小（名称 titleSmall／bodySmall），
-  /// 全览拟合在宽森林下会缩成不可读的缩略图，这里同样按文本缩放换算。
-  double get _compactMinimumFitScale {
-    final textScale = MediaQuery.textScalerOf(context).scale(1);
-    return 0.8 / math.max(1.0, textScale);
-  }
-
   double get _branchGap => 36;
 
   /// 节点高度：详细视图固定单行标题 + 单行胶囊 + 最多三行规则。

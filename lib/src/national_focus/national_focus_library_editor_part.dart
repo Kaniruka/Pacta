@@ -249,7 +249,10 @@ class _NationalFocusCardEditorPageState
     final surfaces = PactaSurfaces.of(context);
     final activeStrengtheningLevel = _activeStrengtheningLevel;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.card == null ? '新建国策卡' : '编辑国策卡')),
+      appBar: AppBar(
+        leading: const PactaBackButton(),
+        title: Text(widget.card == null ? '新建国策卡' : '编辑国策卡'),
+      ),
       body: PactaTapToDismissKeyboard(
         child: Form(
           key: _formKey,

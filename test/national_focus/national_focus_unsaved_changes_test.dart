@@ -5,6 +5,7 @@ import 'package:pacta/src/national_focus/national_focus_library_page.dart';
 import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart';
+import 'package:pacta/src/ui/pacta_circle_icon_button.dart';
 
 void main() {
   late PactaDatabase database;
@@ -85,7 +86,7 @@ void main() {
 
     await tester.enterText(find.byType(TextFormField).at(0), '晨读');
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byType(PactaBackButton));
     await tester.pumpAndSettle();
     expect(find.text('尚未保存更改'), findsOneWidget);
 
@@ -96,7 +97,7 @@ void main() {
     expect(find.text('尚未保存更改'), findsNothing);
     expect(find.text('编辑国策卡'), findsOneWidget);
 
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byType(PactaBackButton));
     await tester.pumpAndSettle();
     await tester.tap(
       find.byKey(const ValueKey('national-focus-editor-discard')),
@@ -118,7 +119,7 @@ void main() {
     await tester.enterText(find.byType(TextFormField).at(0), '晨读');
     await tester.enterText(find.byType(TextFormField).at(1), '阅读 6 页');
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byType(PactaBackButton));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('national-focus-editor-save')));
     await tester.pumpAndSettle();
@@ -217,7 +218,7 @@ void main() {
       '阅读 12 页',
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byType(PactaBackButton));
     await tester.pumpAndSettle();
     expect(find.text('放弃未保存的修改？'), findsOneWidget);
 
@@ -226,7 +227,7 @@ void main() {
     expect(find.text('放弃未保存的修改？'), findsNothing);
     expect(find.byKey(const ValueKey('strengthened-rule')), findsOneWidget);
 
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byType(PactaBackButton));
     await tester.pumpAndSettle();
     await tester.tap(find.text('放弃'));
     await tester.pumpAndSettle();

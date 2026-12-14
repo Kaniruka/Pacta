@@ -145,13 +145,19 @@ class _NationalFocusStrengtheningPageState
     if (_loading) {
       // 读取期间也要保留返回路径：缺 AppBar 时用户只能等读取结束才能退出。
       return Scaffold(
-        appBar: AppBar(title: const Text('国策强化要求')),
+        appBar: AppBar(
+          leading: const PactaBackButton(),
+          title: const Text('国策强化要求'),
+        ),
         body: const Center(child: CircularProgressIndicator()),
       );
     }
     if (card == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('国策强化要求')),
+        appBar: AppBar(
+          leading: const PactaBackButton(),
+          title: const Text('国策强化要求'),
+        ),
         body: Center(child: Text(_error ?? '无法读取这张国策卡。')),
       );
     }
@@ -167,6 +173,7 @@ class _NationalFocusStrengtheningPageState
 
     return Scaffold(
       appBar: AppBar(
+        leading: const PactaBackButton(),
         title: const Text('国策强化要求'),
         actions: [
           // 规则说明收进顶栏 48×48dp 的问号：页面正文不再用一段免责文字
@@ -358,22 +365,23 @@ class _AvailableRequirementRow extends StatelessWidget {
         onTap: busy || active ? null : onSelect,
         child: Stack(
           children: [
-            if (active)
-              Positioned(
-                left: 0,
-                top: PactaSpacing.sm,
-                bottom: PactaSpacing.sm,
-                width: _accentWidth,
-                child: DecoratedBox(
-                  key: const ValueKey(
-                    'national-focus-strengthening-active-bar',
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.primary,
-                    borderRadius: BorderRadius.circular(_accentWidth),
-                  ),
+            // 强调条常驻并只动画宽度：切换生效档位时 3.5dp 竖条从 0 展开，
+            // 不再靠条件插入硬切；未激活档位宽度为 0，不占横向空间。
+            Positioned(
+              left: 0,
+              top: PactaSpacing.sm,
+              bottom: PactaSpacing.sm,
+              child: AnimatedContainer(
+                key: const ValueKey('national-focus-strengthening-active-bar'),
+                duration: PactaMotion.selectionDuration,
+                curve: PactaMotion.curve,
+                width: active ? _accentWidth : 0,
+                decoration: BoxDecoration(
+                  color: colors.primary,
+                  borderRadius: BorderRadius.circular(_accentWidth),
                 ),
               ),
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
               child: LayoutBuilder(

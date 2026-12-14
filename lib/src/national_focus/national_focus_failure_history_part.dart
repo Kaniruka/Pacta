@@ -215,7 +215,10 @@ class _NationalFocusFailureHistoryPageState
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('国策失败记录')),
+      appBar: AppBar(
+        leading: const PactaBackButton(),
+        title: const Text('国策失败记录'),
+      ),
       body: SafeArea(
         child: Align(
           alignment: Alignment.topCenter,

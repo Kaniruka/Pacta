@@ -112,7 +112,7 @@ void main() {
       'national-focus-create-menu',
       'national-focus-library-entry',
       'national-focus-dock-fit',
-      'national-focus-more-menu',
+      'national-focus-failures-entry',
       'national-focus-immersive-toggle',
     ]) {
       final rect = tester.getRect(find.byKey(ValueKey(key)));

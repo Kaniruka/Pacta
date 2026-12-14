@@ -12,6 +12,7 @@ import 'package:pacta/src/national_focus/national_focus_shared_widgets.dart';
 import 'package:pacta/src/national_focus/national_focus_tree_page.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
+import 'package:pacta/src/ui/pacta_page_header.dart';
 
 void main() {
   late PactaDatabase database;
@@ -538,7 +539,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
-  testWidgets('360dp 详细视图初始按可读比例取景、画布填满剩余视口并从第一棵根开始', (tester) async {
+  testWidgets('360dp 详细视图初始适配整树、画布填满剩余视口并水平居中', (tester) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -559,12 +560,8 @@ void main() {
     final canvasRect = tester.getRect(surface);
     final pageRect = tester.getRect(find.byType(NationalFocusTreePage));
     final scale = tester.widget<Transform>(canvas).transform.entry(0, 0).abs();
-    expect(
-      scale,
-      greaterThanOrEqualTo(0.85),
-      reason: '360dp 详细视图初始缩放不应低于可读下限 0.85×',
-    );
-    expect(scale, lessThanOrEqualTo(1.0));
+    expect(scale, greaterThan(0));
+    expect(scale, lessThan(1.0), reason: '宽森林初始按适配整树缩放，不再套用 0.85× 可读下限');
     // 实时树画布铺满整个页面：从视口上缘到悬浮胶囊后的底缘，没有页头、
     // 工具栏或外框让出任何高度。
     expect(canvasRect.height, greaterThanOrEqualTo(360));
@@ -585,15 +582,27 @@ void main() {
       reason: '画布默认水平居中',
     );
     expect(
+      leftmostRoot.left,
+      greaterThanOrEqualTo(canvasRect.left + PactaSpacing.md - 0.5),
+      reason: '初始取景必须完整容纳最左根节点',
+    );
+    expect(
       rightmostRoot.right,
-      greaterThan(canvasRect.right),
-      reason: '宽森林在可读比例下应超出视口，允许拖动查看',
+      lessThanOrEqualTo(canvasRect.right - PactaSpacing.md + 0.5),
+      reason: '初始取景必须完整容纳最右根节点',
     );
     expect(leftmostRoot.top, greaterThanOrEqualTo(canvasRect.top - 0.5));
+    final safeTop =
+        PactaSpacing.lg +
+        PactaPageHeader.resolveRowHeight(tester.element(canvas)) +
+        PactaPageHeader.bottomGap;
+    final safeBottom = 44 + PactaSpacing.md;
+    final safeCenterY =
+        safeTop + (canvasRect.height - safeTop - safeBottom) / 2;
     expect(
       leftmostRoot.bottom,
-      lessThanOrEqualTo(canvasRect.center.dy),
-      reason: '含子节点的森林居中后根节点位于视口上半区',
+      lessThanOrEqualTo(safeCenterY),
+      reason: '含子节点的森林居中于安全取景区后，根节点位于上半区',
     );
 
     expect(find.byTooltip('适应屏幕'), findsOneWidget);
@@ -606,7 +615,7 @@ void main() {
         .transform
         .entry(0, 0)
         .abs();
-    expect(fittedScale, lessThan(0.85), reason: '「适应屏幕」仍回到全览拟合');
+    expect(fittedScale, closeTo(scale, 0.001), reason: '初始已是全览拟合');
     for (final root in roots) {
       final rect = tester.getRect(
         find.byKey(ValueKey('national-focus-node-${root.id}')),
@@ -652,10 +661,10 @@ void main() {
               .abs();
           expect(
             scale,
-            greaterThanOrEqualTo(0.85),
-            reason: '${brightness.name} 下详细视图初始缩放不应低于可读下限',
+            lessThan(1.0),
+            reason: '${brightness.name} 下宽森林按适配整树缩放',
           );
-          expect(scale, lessThanOrEqualTo(1.0));
+          expect(scale, greaterThan(0));
           // 画布铺满整页；不再按渲染内容高度收紧，也不再留 16dp 页边。
           expect(
             canvasRect.bottom,
@@ -672,7 +681,11 @@ void main() {
             closeTo(canvasRect.center.dx, 2),
             reason: '画布默认水平居中',
           );
-          expect(rightmost.right, greaterThan(canvasRect.right));
+          expect(
+            rightmost.right,
+            lessThanOrEqualTo(canvasRect.right - PactaSpacing.md + 0.5),
+            reason: '${brightness.name} 下整棵森林必须落在安全取景区内',
+          );
           expect(tester.takeException(), isNull);
           await tester.pumpWidget(const SizedBox.shrink());
           await tester.pump(const Duration(seconds: 1));
@@ -711,12 +724,8 @@ void main() {
           .transform
           .entry(0, 0)
           .abs();
-      expect(
-        scale,
-        greaterThanOrEqualTo(0.425 - 0.001),
-        reason: '2.0× 字号的可读下限应按文本缩放换算为默认字号 0.85×',
-      );
-      expect(scale, lessThanOrEqualTo(1.0));
+      expect(scale, lessThan(1.0), reason: '2.0× 字号同样按整树适配缩放，不再保留可读下限');
+      expect(scale, greaterThan(0));
       // 画布填满剩余视口；两倍字号只影响初始取景比例，不再把视口压成
       // 内容高度。
       final pageRect = tester.getRect(find.byType(NationalFocusTreePage));
@@ -734,7 +743,10 @@ void main() {
         closeTo(canvasRect.center.dx, 2),
         reason: '2.0× 字号下画布同样默认水平居中',
       );
-      expect(rightmost.right, greaterThan(canvasRect.right));
+      expect(
+        rightmost.right,
+        lessThanOrEqualTo(canvasRect.right - PactaSpacing.md + 0.5),
+      );
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 1));
@@ -761,8 +773,8 @@ void main() {
     final canvasRect = tester.getRect(surface);
     final pageRect = tester.getRect(find.byType(NationalFocusTreePage));
     final scale = tester.widget<Transform>(canvas).transform.entry(0, 0).abs();
-    expect(scale, greaterThanOrEqualTo(0.8), reason: '简洁视图同样套用可读下限，首屏不再是极小缩略图');
-    expect(scale, lessThanOrEqualTo(1.0));
+    expect(scale, greaterThan(0));
+    expect(scale, lessThan(1.0), reason: '简洁视图同样按整树适配缩放');
     // 简洁视图同样铺满整页。
     expect(canvasRect.bottom, closeTo(pageRect.bottom, 0.01));
     expect(canvasRect.top, closeTo(pageRect.top, 0.01));
@@ -775,9 +787,12 @@ void main() {
       closeTo(canvasRect.center.dx, 2),
       reason: '画布默认水平居中',
     );
-    expect(rightmost.right, greaterThan(canvasRect.right));
+    expect(
+      rightmost.right,
+      lessThanOrEqualTo(canvasRect.right - PactaSpacing.md + 0.5),
+    );
 
-    // 「适应屏幕」仍回到全览拟合：全部根节点落在视口内。
+    // 「适应屏幕」保持全览拟合：全部根节点落在视口内。
     expect(find.byTooltip('适应屏幕'), findsOneWidget);
     await tester.tap(find.byTooltip('适应屏幕'));
     await tester.pump();
@@ -787,7 +802,7 @@ void main() {
         .transform
         .entry(0, 0)
         .abs();
-    expect(fittedScale, lessThan(0.8), reason: '「适应屏幕」仍回到全览拟合');
+    expect(fittedScale, closeTo(scale, 0.001), reason: '初始已是全览拟合');
     for (final root in roots) {
       final rect = tester.getRect(
         find.byKey(ValueKey('national-focus-node-${root.id}')),
@@ -824,8 +839,15 @@ void main() {
     final nodeRect = tester.getRect(
       find.byKey(ValueKey('national-focus-node-${card.id}')),
     );
+    final safeTop =
+        PactaSpacing.lg +
+        PactaPageHeader.resolveRowHeight(tester.element(canvas)) +
+        PactaPageHeader.bottomGap;
+    final safeBottom = 44 + PactaSpacing.md;
+    final safeCenterY =
+        safeTop + (canvasRect.height - safeTop - safeBottom) / 2;
     expect(nodeRect.center.dx, closeTo(canvasRect.center.dx, 1));
-    expect(nodeRect.center.dy, closeTo(canvasRect.center.dy, 6));
+    expect(nodeRect.center.dy, closeTo(safeCenterY, 6));
     expect(nodeRect.top, greaterThanOrEqualTo(canvasRect.top - 0.5));
     expect(nodeRect.bottom, lessThanOrEqualTo(canvasRect.bottom + 0.5));
     await tester.pumpWidget(const SizedBox.shrink());
@@ -872,7 +894,8 @@ void main() {
     final canvasRect = tester.getRect(surface);
     final pageRect = tester.getRect(find.byType(NationalFocusTreePage));
     final scale = tester.widget<Transform>(canvas).transform.entry(0, 0).abs();
-    expect(scale, greaterThanOrEqualTo(0.85));
+    expect(scale, greaterThan(0));
+    expect(scale, lessThan(1.0), reason: '高树按整树适配缩放');
     expect(
       canvasRect.bottom,
       closeTo(pageRect.bottom, 0.01),
@@ -885,12 +908,22 @@ void main() {
     final leafRect = tester.getRect(
       find.byKey(ValueKey('national-focus-node-${parent.id}')),
     );
+    final safeTop =
+        PactaSpacing.lg +
+        PactaPageHeader.resolveRowHeight(tester.element(canvas)) +
+        PactaPageHeader.bottomGap;
+    final safeBottom = 44 + PactaSpacing.md;
+    final safeCenterY =
+        safeTop + (canvasRect.height - safeTop - safeBottom) / 2;
     expect(
       (rootRect.top + leafRect.bottom) / 2,
-      closeTo(canvasRect.center.dy, 2),
-      reason: '树高超出视口时画布默认垂直居中',
+      closeTo(safeCenterY, 2),
+      reason: '整树默认垂直居中于顶栏与工具胶囊之间的空白区',
     );
-    expect(leafRect.bottom, greaterThan(canvasRect.bottom));
+    expect(
+      leafRect.bottom,
+      lessThanOrEqualTo(canvasRect.bottom - safeBottom + 0.5),
+    );
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
   });
@@ -1057,9 +1090,14 @@ void main() {
   }
 
   Future<void> openRecords(WidgetTester tester) async {
-    await tester.tap(find.byTooltip('更多'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('失败记录'));
+    // 底部工具胶囊会被确认/熄灭后的浮动 SnackBar 短暂盖住，等它退场再点。
+    if (find.byType(SnackBar).evaluate().isNotEmpty) {
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    await tester.tap(
+      find.byKey(const ValueKey('national-focus-failures-entry')),
+    );
     await tester.pumpAndSettle();
   }
 
@@ -1076,11 +1114,9 @@ void main() {
       ),
     );
     await pumpNationalFocusUi(tester);
-    await tester.tap(find.byTooltip('更多'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('失败记录'));
-    // MenuItemButton 在下一帧才回调 onPressed（先把焦点还给触发按钮）。
-    await tester.pump();
+    await tester.tap(
+      find.byKey(const ValueKey('national-focus-failures-entry')),
+    );
     await pumpNationalFocusUi(tester);
 
     expect(find.text('国策失败记录'), findsOneWidget);
@@ -1835,7 +1871,7 @@ void main() {
       find.byKey(const ValueKey('national-focus-library-entry')),
       findsOneWidget,
     );
-    expect(find.byTooltip('更多'), findsOneWidget);
+    expect(find.byTooltip('失败记录'), findsOneWidget);
     await tester.ensureVisible(find.byTooltip('适应屏幕'));
     await tester.pump();
     final canvas = find.byKey(const ValueKey('national-focus-canvas'));
@@ -2196,8 +2232,13 @@ void main() {
       final dock = tester.getRect(
         find.byKey(const ValueKey('national-focus-tool-dock')),
       );
-      expect(dock.right, closeTo(size.width - gutter, 0.01));
-      expect(dock.center.dy, closeTo(pageRect.center.dy, 1));
+      if (size.width >= PactaSpacing.navigationRailBreakpoint) {
+        expect(dock.right, closeTo(size.width - gutter, 0.01));
+        expect(dock.center.dy, closeTo(pageRect.center.dy, 1));
+      } else {
+        expect(dock.center.dx, closeTo(pageRect.center.dx, 1));
+        expect(dock.bottom, closeTo(size.height - PactaSpacing.md, 0.5));
+      }
       expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(const SizedBox.shrink());

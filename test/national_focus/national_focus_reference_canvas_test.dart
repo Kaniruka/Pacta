@@ -77,6 +77,9 @@ void main() {
       findsNothing,
     );
     expect(find.text('今日已确认'), findsNothing);
+    // 确认成功的浮动 SnackBar 会短暂盖住底部工具胶囊，等它退场再操作。
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(milliseconds: 300));
 
     // 次级入口：卡片库入口可达，库卡可进入「选择位置」状态。
     final libraryEntry = find.byKey(

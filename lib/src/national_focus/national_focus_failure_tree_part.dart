@@ -367,7 +367,7 @@ class _FailureTreeInfoButtonState extends State<_FailureTreeInfoButton> {
   );
 }
 
-/// 全幅画布二级页的悬浮圆钮：48dp 视觉直径与命中区。
+/// 全幅画布二级页的悬浮圆钮：与全站二级页返回键共用同一套圆形表面。
 class _FailureTreeCircleButton extends StatelessWidget {
   const _FailureTreeCircleButton({
     super.key,
@@ -381,24 +381,8 @@ class _FailureTreeCircleButton extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final button = IconButton(
-      tooltip: tooltip,
-      constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-      padding: EdgeInsets.zero,
-      onPressed: onPressed,
-      icon: Icon(icon, size: PactaIconSizes.md, color: colors.onSurface),
-    );
-    return Material(
-      color: colors.surfaceContainerHigh,
-      elevation: 2,
-      shadowColor: colors.shadow,
-      shape: CircleBorder(side: BorderSide(color: colors.outlineVariant)),
-      clipBehavior: Clip.antiAlias,
-      child: button,
-    );
-  }
+  Widget build(BuildContext context) =>
+      PactaCircleIconButton(tooltip: tooltip, icon: icon, onPressed: onPressed);
 }
 
 /// 顶栏悬浮标题胶囊：在无 AppBar 的只读画布上仍能一眼读到页面身份。

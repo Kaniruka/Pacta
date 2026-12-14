@@ -8,6 +8,7 @@ import 'package:pacta/src/national_focus/national_focus_strengthening_page.dart'
 import 'package:pacta/src/theme/pacta_surfaces.dart';
 import 'package:pacta/src/ui/pacta_callouts.dart';
 import 'package:pacta/src/ui/pacta_check_circle.dart';
+import 'package:pacta/src/ui/pacta_circle_icon_button.dart';
 
 void main() {
   testWidgets('读取强化要求期间保留 AppBar 并可返回上一页', (tester) async {
@@ -48,9 +49,9 @@ void main() {
     // 读取态同样是完整页面：标题可见、返回入口在，不是没有出口的空白页。
     expect(find.widgetWithText(AppBar, '国策强化要求'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    expect(find.byType(BackButton), findsOneWidget);
+    expect(find.byType(PactaBackButton), findsOneWidget);
 
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byType(PactaBackButton));
     await tester.pumpAndSettle();
     expect(find.text('打开强化要求'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);
@@ -197,13 +198,18 @@ void main() {
       reason: '左侧 3.5dp 主色竖条标识当前生效项',
     );
     expect(
-      find.descendant(
-        of: firstLevel,
-        matching: find.byKey(
-          const ValueKey('national-focus-strengthening-active-bar'),
-        ),
-      ),
-      findsNothing,
+      tester
+          .getSize(
+            find.descendant(
+              of: firstLevel,
+              matching: find.byKey(
+                const ValueKey('national-focus-strengthening-active-bar'),
+              ),
+            ),
+          )
+          .width,
+      moreOrLessEquals(0, epsilon: 0.01),
+      reason: '强调条只属于当前生效项，其余档位宽度为 0',
     );
 
     // 每条强化等级仍保留自己的 48×48dp 编辑动作。

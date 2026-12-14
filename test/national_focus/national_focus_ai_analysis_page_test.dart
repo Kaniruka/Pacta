@@ -1079,7 +1079,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('国策树更多菜单进入同一个开放能力页', (tester) async {
+  testWidgets('国策树不再提供开放能力入口，只保留我的页唯一入口', (tester) async {
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
@@ -1108,15 +1108,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('practice-switcher-tree')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('更多'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('开放能力').last);
-    await tester.pumpAndSettle();
 
-    expect(
-      find.byKey(const ValueKey('national-focus-ai-analysis-page')),
-      findsOneWidget,
-    );
+    expect(find.byTooltip('更多'), findsNothing);
+    expect(find.text('开放能力'), findsNothing, reason: '画布工具坞不再提供开放能力入口');
   });
 
   testWidgets('320 窄屏、20:9 全面屏与深色主题下顶对齐且无溢出', (tester) async {
@@ -1220,6 +1214,38 @@ void main() {
     await tester.pumpAndSettle();
     expect(grants.listCalls, greaterThanOrEqualTo(2));
     expect(find.text('Antigravity'), findsOneWidget);
+  });
+
+  testWidgets('下拉后反向向上拖回不松手：列表锁定在顶部且松手不触发刷新', (tester) async {
+    final grants = _FakeNationalFocusAiGrantRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: pactaTheme(Brightness.light),
+        home: NationalFocusAiAnalysisPage(mcpUrl: mcpUrl, repository: grants),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final loadsBefore = grants.listCalls;
+
+    final page = find.byKey(const ValueKey('national-focus-ai-analysis-page'));
+    final controller = tester.widget<ListView>(page).controller!;
+    expect(controller.offset, 0);
+
+    final gesture = await tester.startGesture(tester.getCenter(page));
+    await gesture.moveBy(const Offset(0, 80));
+    await tester.pump();
+    expect(controller.offset, 0, reason: '下拉只累积指示器，不移动列表');
+    expect(grants.listCalls, loadsBefore, reason: '未松手不刷新');
+
+    await gesture.moveBy(const Offset(0, -80));
+    await tester.pump();
+    expect(controller.offset, 0, reason: '反向回拉只收回指示器，列表保持顶部');
+    expect(grants.listCalls, loadsBefore);
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(controller.offset, 0);
+    expect(grants.listCalls, loadsBefore, reason: '回拉到阈值以下松手不触发刷新');
   });
 }
 

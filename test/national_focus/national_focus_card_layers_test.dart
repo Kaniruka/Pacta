@@ -664,14 +664,18 @@ void main() {
       moreOrLessEquals(3.5, epsilon: 0.01),
     );
     expect(
-      find.descendant(
-        of: inactiveRow,
-        matching: find.byKey(
-          const ValueKey('national-focus-strengthening-active-bar'),
-        ),
-      ),
-      findsNothing,
-      reason: '强调条只属于当前生效项',
+      tester
+          .getSize(
+            find.descendant(
+              of: inactiveRow,
+              matching: find.byKey(
+                const ValueKey('national-focus-strengthening-active-bar'),
+              ),
+            ),
+          )
+          .width,
+      moreOrLessEquals(0, epsilon: 0.01),
+      reason: '强调条只属于当前生效项，其余档位宽度为 0',
     );
     final activeCheck = tester.widget<PactaCheckCircle>(
       find.descendant(of: activeRow, matching: find.byType(PactaCheckCircle)),

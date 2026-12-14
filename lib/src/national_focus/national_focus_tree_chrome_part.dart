@@ -9,7 +9,7 @@ const double _canvasControlMinSize = 48;
 
 /// 悬浮胶囊表面：高不透明、发丝描边、轻投影。
 class _CanvasPillSurface extends StatelessWidget {
-  const _CanvasPillSurface({required this.child, this.padding});
+  const _CanvasPillSurface({super.key, required this.child, this.padding});
 
   final Widget child;
   final EdgeInsetsGeometry? padding;
@@ -67,10 +67,12 @@ class _CanvasConfirmPill extends StatelessWidget {
   }
 }
 
-/// 右侧垂直工具坞：简洁/详细、新建、卡片库、适应屏幕、更多（失败记录）、
-/// 沉浸画布。沉浸切换内嵌在坞内，画布左下角不再出现任何游离胶囊。
+/// 右侧垂直工具坞（桌面）或底部横排工具胶囊（移动端）：简洁/详细、新建、
+/// 卡片库、适应屏幕、失败记录、沉浸画布。移动端的 `+` 菜单向上展开，
+/// 不遮挡同排按钮。
 class _CanvasToolDock extends StatelessWidget {
   const _CanvasToolDock({
+    required this.mobile,
     required this.detailed,
     required this.viewEnabled,
     required this.createEnabled,
@@ -81,10 +83,10 @@ class _CanvasToolDock extends StatelessWidget {
     required this.onLibrary,
     required this.onFit,
     required this.onOpenFailureRecords,
-    required this.onOpenAiAnalysis,
     required this.onImmersive,
   });
 
+  final bool mobile;
   final bool detailed;
   final bool viewEnabled;
   final bool createEnabled;
@@ -95,124 +97,110 @@ class _CanvasToolDock extends StatelessWidget {
   final VoidCallback? onLibrary;
   final VoidCallback onFit;
   final VoidCallback onOpenFailureRecords;
-  final VoidCallback? onOpenAiAnalysis;
   final VoidCallback onImmersive;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final iconColor = colors.onSurface;
-    return _CanvasPillSurface(
-      padding: const EdgeInsets.symmetric(vertical: PactaSpacing.xs),
-      child: Column(
-        key: const ValueKey('national-focus-tool-dock'),
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IconButton(
-            key: const ValueKey('national-focus-view-toggle'),
-            tooltip: detailed ? '切到简洁视图' : '切到详细视图',
-            constraints: const BoxConstraints(
+    Widget action({
+      required Key key,
+      required String tooltip,
+      required IconData icon,
+      required VoidCallback? onPressed,
+    }) => IconButton(
+      key: key,
+      tooltip: tooltip,
+      constraints: mobile
+          ? const BoxConstraints.tightFor(width: 44, height: 44)
+          : const BoxConstraints(
               minWidth: _canvasControlMinSize,
               minHeight: _canvasControlMinSize,
             ),
-            icon: Icon(
-              detailed ? Icons.view_agenda : Icons.view_agenda_outlined,
-              size: PactaIconSizes.md,
-              color: iconColor,
-            ),
-            onPressed: viewEnabled ? () => onToggleView(!detailed) : null,
-          ),
-          PactaPopupMenuButton<String>(
-            key: const ValueKey('national-focus-create-menu'),
-            enabled: createEnabled,
-            tooltip: '新建',
-            icon: Icon(Icons.add, size: PactaIconSizes.md, color: iconColor),
-            onSelected: (value) {
-              if (value == 'card') onCreateCard();
-              if (value == 'group') onCreateGroup();
-            },
-            items: [
-              PactaMenuItem(
-                key: const ValueKey('national-focus-create-card-option'),
-                value: 'card',
-                label: '新建卡片',
-                enabled: createEnabled,
-              ),
-              PactaMenuItem(
-                key: const ValueKey('national-focus-create-group-option'),
-                value: 'group',
-                label: '新建国策组',
-                enabled: createEnabled,
-              ),
-            ],
-          ),
-          IconButton(
-            key: const ValueKey('national-focus-library-entry'),
-            tooltip: '卡片库',
-            constraints: const BoxConstraints(
-              minWidth: _canvasControlMinSize,
-              minHeight: _canvasControlMinSize,
-            ),
-            icon: Icon(
-              Icons.library_books_outlined,
-              size: PactaIconSizes.md,
-              color: iconColor,
-            ),
-            onPressed: onLibrary,
-          ),
-          IconButton(
-            key: const ValueKey('national-focus-dock-fit'),
-            tooltip: '适应屏幕',
-            constraints: const BoxConstraints(
-              minWidth: _canvasControlMinSize,
-              minHeight: _canvasControlMinSize,
-            ),
-            icon: Icon(
-              Icons.fit_screen,
-              size: PactaIconSizes.md,
-              color: iconColor,
-            ),
-            onPressed: onFit,
-          ),
-          PactaPopupMenuButton<String>(
-            key: const ValueKey('national-focus-more-menu'),
-            tooltip: '更多',
-            icon: Icon(
-              Icons.more_vert,
-              size: PactaIconSizes.md,
-              color: iconColor,
-            ),
-            onSelected: (value) {
-              if (value == 'records') onOpenFailureRecords();
-              if (value == 'ai') onOpenAiAnalysis?.call();
-            },
-            items: [
-              const PactaMenuItem(value: 'records', label: '失败记录'),
-              if (onOpenAiAnalysis != null)
-                const PactaMenuItem(value: 'ai', label: '开放能力'),
-            ],
-          ),
-          IconButton(
-            key: const ValueKey('national-focus-immersive-toggle'),
-            tooltip: '沉浸画布',
-            constraints: const BoxConstraints(
-              minWidth: _canvasControlMinSize,
-              minHeight: _canvasControlMinSize,
-            ),
-            icon: Icon(
-              Icons.visibility_off_outlined,
-              size: PactaIconSizes.md,
-              color: iconColor,
-            ),
-            onPressed: immersiveEnabled ? onImmersive : null,
-          ),
-        ],
+      padding: mobile ? EdgeInsets.zero : null,
+      icon: Icon(icon, size: PactaIconSizes.md, color: iconColor),
+      onPressed: onPressed,
+    );
+
+    final controls = <Widget>[
+      action(
+        key: const ValueKey('national-focus-view-toggle'),
+        tooltip: detailed ? '切到简洁视图' : '切到详细视图',
+        icon: detailed ? Icons.view_agenda : Icons.view_agenda_outlined,
+        onPressed: viewEnabled ? () => onToggleView(!detailed) : null,
       ),
+      SizedBox(
+        width: mobile ? 44 : null,
+        height: mobile ? 44 : null,
+        child: PactaPopupMenuButton<String>(
+          key: const ValueKey('national-focus-create-menu'),
+          enabled: createEnabled,
+          tooltip: '新建',
+          dense: mobile,
+          preferAbove: mobile,
+          icon: Icon(Icons.add, size: PactaIconSizes.md, color: iconColor),
+          onSelected: (value) {
+            if (value == 'card') onCreateCard();
+            if (value == 'group') onCreateGroup();
+          },
+          items: [
+            PactaMenuItem(
+              key: const ValueKey('national-focus-create-card-option'),
+              value: 'card',
+              label: '新建卡片',
+              enabled: createEnabled,
+            ),
+            PactaMenuItem(
+              key: const ValueKey('national-focus-create-group-option'),
+              value: 'group',
+              label: '新建国策组',
+              enabled: createEnabled,
+            ),
+          ],
+        ),
+      ),
+      action(
+        key: const ValueKey('national-focus-library-entry'),
+        tooltip: '卡片库',
+        icon: Icons.library_books_outlined,
+        onPressed: onLibrary,
+      ),
+      action(
+        key: const ValueKey('national-focus-dock-fit'),
+        tooltip: '适应屏幕',
+        icon: Icons.fit_screen,
+        onPressed: onFit,
+      ),
+      action(
+        key: const ValueKey('national-focus-failures-entry'),
+        tooltip: '失败记录',
+        icon: LucideIcons.history,
+        onPressed: onOpenFailureRecords,
+      ),
+      action(
+        key: const ValueKey('national-focus-immersive-toggle'),
+        tooltip: '沉浸画布',
+        icon: Icons.visibility_off_outlined,
+        onPressed: immersiveEnabled ? onImmersive : null,
+      ),
+    ];
+
+    if (mobile) {
+      return _CanvasPillSurface(
+        key: const ValueKey('national-focus-tool-dock'),
+        padding: const EdgeInsets.all(4),
+        child: Row(mainAxisSize: MainAxisSize.min, children: controls),
+      );
+    }
+    return _CanvasPillSurface(
+      key: const ValueKey('national-focus-tool-dock'),
+      padding: const EdgeInsets.symmetric(vertical: PactaSpacing.xs),
+      child: Column(mainAxisSize: MainAxisSize.min, children: controls),
     );
   }
 }
 
-/// 沉浸画布唯一保留的恢复入口：停在与工具坞相同的右缘中部。
+/// 独立树页的沉浸恢复入口；嵌入外壳时由外壳在右下角绘制。
 class _CanvasImmersiveRestore extends StatelessWidget {
   const _CanvasImmersiveRestore({required this.onRestore});
 
@@ -223,7 +211,7 @@ class _CanvasImmersiveRestore extends StatelessWidget {
     padding: EdgeInsets.zero,
     child: IconButton(
       key: const ValueKey('national-focus-immersive-restore'),
-      tooltip: '显示画布控件',
+      tooltip: '恢复控件',
       constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
       icon: Icon(
         Icons.visibility_outlined,
