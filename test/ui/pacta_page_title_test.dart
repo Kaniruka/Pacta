@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/src/app/pacta_locales.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
+import 'package:pacta/src/ui/pacta_circle_icon_button.dart';
 import 'package:pacta/src/ui/pacta_page_header.dart';
 
 Widget _host({required Widget child}) => MaterialApp(
@@ -37,16 +38,60 @@ void main() {
     expect(headerText.style?.fontWeight, FontWeight.w600);
   });
 
-  testWidgets('AppBar 返回图标到标题的间隙与页边距同为 16dp', (tester) async {
-    await tester.pumpWidget(_host(child: const SizedBox.shrink()));
+  testWidgets('AppBar 返回圆钮左缘对齐页边距、到标题留 16dp', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('zh', 'CN'),
+        localizationsDelegates: pactaLocalizationsDelegates,
+        supportedLocales: pactaSupportedLocales,
+        theme: pactaTheme(Brightness.light),
+        builder: (context, child) => Theme(
+          data: applyPactaPageTitle(Theme.of(context)),
+          child: child ?? const SizedBox.shrink(),
+        ),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const Scaffold(
+                      appBar: _BackTitleBar(),
+                      body: SizedBox.shrink(),
+                    ),
+                  ),
+                ),
+                child: const Text('打开二级页'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开二级页'));
     await tester.pumpAndSettle();
 
-    final backIcon = find.descendant(
-      of: find.byType(BackButton),
-      matching: find.byType(Icon),
+    final circle = tester.getRect(
+      find
+          .descendant(
+            of: find.byType(PactaCircleIconButton),
+            matching: find.byType(Material),
+          )
+          .first,
     );
-    final iconRect = tester.getRect(backIcon);
     final titleRect = tester.getRect(find.text('页面标题'));
-    expect(titleRect.left - iconRect.right, closeTo(16, 0.5));
+    expect(circle.left, closeTo(PactaSpacing.compactGutter, 0.5));
+    expect(titleRect.left - circle.right, closeTo(16, 0.5));
   });
+}
+
+class _BackTitleBar extends StatelessWidget implements PreferredSizeWidget {
+  const _BackTitleBar();
+
+  @override
+  Widget build(BuildContext context) =>
+      AppBar(leading: const PactaBackButton(), title: const Text('页面标题'));
+
+  @override
+  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
 }

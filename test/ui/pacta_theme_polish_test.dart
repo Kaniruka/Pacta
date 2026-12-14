@@ -179,6 +179,99 @@ void main() {
       expect(find.byType(PactaCircleIconButton), findsNothing);
     });
   });
+
+  group('返回键扁平 Tonal 圆钮', () {
+    Future<void> pumpBackBar(
+      WidgetTester tester,
+      Brightness brightness, {
+      Size size = const Size(360, 800),
+    }) async {
+      tester.view.devicePixelRatio = 2;
+      tester.view.physicalSize = size * 2;
+      addTearDown(tester.view.reset);
+      // 同一用例内多次量不同视口时先卸载，避免 Navigator 保留上一轮的二级页。
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: pactaTheme(brightness),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: FilledButton(
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const Scaffold(
+                        appBar: _BackBar(),
+                        body: SizedBox.shrink(),
+                      ),
+                    ),
+                  ),
+                  child: const Text('打开二级页'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('打开二级页'));
+      await tester.pumpAndSettle();
+    }
+
+    Finder circleMaterial() => find
+        .descendant(
+          of: find.byType(PactaCircleIconButton),
+          matching: find.byType(Material),
+        )
+        .first;
+
+    testWidgets('亮色取 surfaceContainer、零投影零描边，圆面保持 40dp', (tester) async {
+      await pumpBackBar(tester, Brightness.light);
+      final colors = pactaTheme(Brightness.light).colorScheme;
+      final material = tester.widget<Material>(circleMaterial());
+      expect(tester.getSize(circleMaterial()), const Size(40, 40));
+      expect(material.color, colors.surfaceContainer);
+      expect(material.elevation, 0);
+      expect((material.shape! as CircleBorder).side, BorderSide.none);
+    });
+
+    testWidgets('暗色同样取 surfaceContainer、零投影零描边', (tester) async {
+      await pumpBackBar(tester, Brightness.dark);
+      final colors = pactaTheme(Brightness.dark).colorScheme;
+      final material = tester.widget<Material>(circleMaterial());
+      expect(tester.getSize(circleMaterial()), const Size(40, 40));
+      expect(material.color, colors.surfaceContainer);
+      expect(material.elevation, 0);
+      expect((material.shape! as CircleBorder).side, BorderSide.none);
+    });
+
+    testWidgets('360/393dp 下圆钮左缘对齐页边距，标题留 16dp 且垂直居中', (tester) async {
+      for (final size in const <Size>[Size(360, 800), Size(393, 873)]) {
+        await pumpBackBar(tester, Brightness.light, size: size);
+        final circle = tester.getRect(circleMaterial());
+        final title = tester.getRect(find.text('二级页'));
+        final gutter = PactaSpacing.gutterFor(size.width);
+        expect(circle.width, 40, reason: '$size：圆面保持 40dp');
+        expect(circle.left, closeTo(gutter, 0.5), reason: '$size：圆左缘与页面边距同线');
+        expect(circle.right, closeTo(gutter + 40, 0.5));
+        expect(
+          title.left - circle.right,
+          closeTo(PactaSpacing.lg, 0.5),
+          reason: '$size：圆钮到标题保持 16dp',
+        );
+        expect(
+          circle.center.dy,
+          closeTo(title.center.dy, 0.5),
+          reason: '$size：圆钮与标题垂直居中',
+        );
+        expect(
+          tester.getSize(find.byType(PactaCircleIconButton)),
+          const Size(48, 48),
+          reason: '$size：命中区保持 48dp',
+        );
+      }
+    });
+  });
 }
 
 class _BackBar extends StatelessWidget implements PreferredSizeWidget {

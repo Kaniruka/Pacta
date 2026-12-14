@@ -5,20 +5,25 @@ import '../theme/pacta_surfaces.dart';
 
 /// 全站统一的圆形浮钮：48dp 命中区居中包裹 40dp 圆形表面。
 ///
-/// 亮色取纯白表面与单层柔和近影、无硬边框；暗色取 `surfaceContainerHigh`
-/// 表面与 1dp `outlineVariant` 极细边框。二级页 AppBar 返回键与全幅画布上
-/// 的悬浮图标操作都从这里取同一套外观。
+/// 默认外观供全幅画布上的悬浮工具使用：亮色纯白表面与单层柔和近影、
+/// 无硬边框；暗色 `surfaceContainerHigh` 配 1dp 极细边框。返回键传
+/// [tonal]：亮暗都取比页面深一档的 `surfaceContainer` 纯色填充，零投影
+/// 零描边，顶栏只留一个安静的圆形底。
 class PactaCircleIconButton extends StatelessWidget {
   const PactaCircleIconButton({
     super.key,
     required this.icon,
     required this.onPressed,
     this.tooltip,
+    this.tonal = false,
   });
 
   final IconData icon;
   final VoidCallback onPressed;
   final String? tooltip;
+
+  /// 扁平 Tonal 填充：用于返回键，去除纯白浮层与投影。
+  final bool tonal;
 
   @override
   Widget build(BuildContext context) {
@@ -35,24 +40,32 @@ class PactaCircleIconButton extends StatelessWidget {
         padding: const WidgetStatePropertyAll(EdgeInsets.zero),
         tapTargetSize: MaterialTapTargetSize.padded,
         backgroundColor: WidgetStatePropertyAll(
-          dark ? colors.surfaceContainerHigh : Colors.white,
+          tonal
+              ? colors.surfaceContainer
+              : (dark ? colors.surfaceContainerHigh : Colors.white),
         ),
         foregroundColor: WidgetStatePropertyAll(colors.onSurface),
-        elevation: WidgetStatePropertyAll(dark ? 0.0 : 2),
+        elevation: WidgetStatePropertyAll(tonal || dark ? 0.0 : 2),
         shadowColor: const WidgetStatePropertyAll(
           PactaSurfaces.glassShadowFarLight,
         ),
         surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
         shape: const WidgetStatePropertyAll(CircleBorder()),
         side: WidgetStatePropertyAll(
-          dark ? BorderSide(color: colors.outlineVariant) : BorderSide.none,
+          tonal || !dark
+              ? BorderSide.none
+              : BorderSide(color: colors.outlineVariant),
         ),
       ),
     );
   }
 }
 
-/// 二级页 AppBar 的统一返回键：与 [PactaCircleIconButton] 同一外观。
+/// 二级页 AppBar 的统一返回键：40dp 扁平 Tonal 圆钮。
+///
+/// `Center` 是必需的：AppBar 会给 leading 一整个槽位的紧约束，直接交给
+/// `IconButton` 会把 40dp 的 Material 拉满槽宽，圆形因此贴边并挤压标题。
+/// 松开约束后圆钮保持 40dp，48dp 命中区在槽位内居中。
 ///
 /// 不能返回时（页面本身是栈底）不渲染，避免出现点了没反应的返回按钮。
 class PactaBackButton extends StatelessWidget {
@@ -64,10 +77,13 @@ class PactaBackButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!Navigator.of(context).canPop()) return const SizedBox.shrink();
-    return PactaCircleIconButton(
-      icon: Icons.arrow_back,
-      tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-      onPressed: onPressed ?? () => Navigator.of(context).maybePop(),
+    return Center(
+      child: PactaCircleIconButton(
+        icon: Icons.arrow_back,
+        tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+        tonal: true,
+        onPressed: onPressed ?? () => Navigator.of(context).maybePop(),
+      ),
     );
   }
 }

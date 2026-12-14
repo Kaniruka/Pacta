@@ -171,9 +171,11 @@ ThemeData pactaTheme(Brightness brightness) {
       scrolledUnderElevation: 0,
       // 页标题字阶由应用入口的 builder 在本地化后补齐（见
       // [applyPactaPageTitle]）；这里不写死 titleTextStyle，否则会拿到
-      // 本地化前、没有字号的 textTheme。titleSpacing 归零后返回图标到
-      // 标题的实际间隙为 16dp，与页边距一致。
+      // 本地化前、没有字号的 textTheme。leadingWidth 固定为
+      // 「16dp 页边距 + 40dp 返回圆钮 + 16dp 标题间距」，与 titleSpacing: 0
+      // 一起保证圆钮左缘对齐页面卡片、标题留出标准呼吸距。
       titleSpacing: 0,
+      leadingWidth: PactaSpacing.appBarLeadingWidth,
     ),
     // 气泡跟随表面语言：深色不再用默认亮白块；统一向上弹出并贴近目标，
     // 避免压住下方画布或卡片顶边。

@@ -308,6 +308,15 @@ void main() {
     expect(backRect.width, inInclusiveRange(44, 48));
     expect(backRect.height, inInclusiveRange(44, 48));
     expect(backRect.left, lessThan(24));
+    final backMaterial = tester.widget<Material>(
+      find.descendant(of: back, matching: find.byType(Material)).first,
+    );
+    expect(
+      backMaterial.color,
+      pactaTheme(Brightness.light).colorScheme.surfaceContainer,
+      reason: '冻结树返回键沿用二级页返回键的扁平 Tonal 填充',
+    );
+    expect(backMaterial.elevation, 0);
 
     await tester.tap(back);
     await tester.pumpAndSettle();

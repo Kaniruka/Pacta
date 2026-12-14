@@ -39,6 +39,12 @@ abstract final class PactaSpacing {
   /// 文本输入框与下拉菜单的统一圆角。
   static const double inputRadius = 16;
 
+  /// AppBar 返回键槽位：16dp 页边距 + 40dp 圆钮 + 16dp 标题间距。
+  ///
+  /// 圆钮左缘因此与窄屏卡片的 16dp 页边距同线；宽屏顶栏保持同一槽位，
+  /// 正文自己居中。
+  static const double appBarLeadingWidth = 72;
+
   /// 底部抽屉的水平外边距：顶栏标题、正文与底栏动作共用一条基准线。
   static const double modalSheetHorizontalPadding = 20;
 

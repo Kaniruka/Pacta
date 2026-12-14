@@ -109,6 +109,7 @@ class NationalFocusFailureTreePage extends StatelessWidget {
                 key: const ValueKey('national-focus-failure-tree-back'),
                 tooltip: '返回',
                 icon: Icons.arrow_back,
+                tonal: true,
                 onPressed: () => Navigator.of(context).maybePop(),
               ),
             ),
@@ -367,22 +368,29 @@ class _FailureTreeInfoButtonState extends State<_FailureTreeInfoButton> {
   );
 }
 
-/// 全幅画布二级页的悬浮圆钮：与全站二级页返回键共用同一套圆形表面。
+/// 全幅画布二级页的悬浮圆钮：返回键与二级页顶栏共用扁平 Tonal 圆钮，
+/// 说明键沿用画布上的白色浮钮。
 class _FailureTreeCircleButton extends StatelessWidget {
   const _FailureTreeCircleButton({
     super.key,
     required this.tooltip,
     required this.icon,
     required this.onPressed,
+    this.tonal = false,
   });
 
   final String? tooltip;
   final IconData icon;
   final VoidCallback onPressed;
+  final bool tonal;
 
   @override
-  Widget build(BuildContext context) =>
-      PactaCircleIconButton(tooltip: tooltip, icon: icon, onPressed: onPressed);
+  Widget build(BuildContext context) => PactaCircleIconButton(
+    tooltip: tooltip,
+    icon: icon,
+    onPressed: onPressed,
+    tonal: tonal,
+  );
 }
 
 /// 顶栏悬浮标题胶囊：在无 AppBar 的只读画布上仍能一眼读到页面身份。
