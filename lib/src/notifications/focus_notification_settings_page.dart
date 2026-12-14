@@ -7,6 +7,7 @@ import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
 import '../time/account_time_zone.dart';
+import '../ui/pacta_circle_icon_button.dart';
 import '../ui/pacta_grouped_list.dart';
 import '../ui/pacta_time_picker.dart';
 import 'device_permission_gateway.dart';
@@ -539,11 +540,9 @@ class _FocusNotificationSettingsPageState
         .push<void>(MaterialPageRoute<void>(builder: builder));
   }
 
-  String _formatTime(int minutesAfterMidnight) {
-    final hour = (minutesAfterMidnight ~/ 60).toString().padLeft(2, '0');
-    final minute = (minutesAfterMidnight % 60).toString().padLeft(2, '0');
-    return '$hour:$minute';
-  }
+  String _formatTime(int minutesAfterMidnight) =>
+      '${(minutesAfterMidnight ~/ 60).toString().padLeft(2, '0')}:'
+      '${(minutesAfterMidnight % 60).toString().padLeft(2, '0')}';
 
   @override
   Widget build(BuildContext context) {
@@ -552,7 +551,10 @@ class _FocusNotificationSettingsPageState
     return PactaSurfaces.wrapIfMissing(
       context,
       Scaffold(
-        appBar: AppBar(title: const Text('通知与设备权限')),
+        appBar: AppBar(
+          leading: const PactaBackButton(),
+          title: const Text('通知与设备权限'),
+        ),
         body: _loading || preferences == null
             ? const Center(child: CircularProgressIndicator())
             : SafeArea(
@@ -611,8 +613,7 @@ class _FocusNotificationSettingsPageState
 
   /// 第一组：系统通知、精确闹钟、后台运行白名单与系统日历只读导入。
   ///
-  /// 每项都是一整行入口：状态放在右侧胶囊里，需要去系统设置的动作由点击整行
-  /// 触发，不在副标题里再塞一行按钮。
+  /// 每项都是一整行入口：状态放在右侧胶囊，去系统设置的动作由点击整行触发。
   Widget _buildPermissionGroup() => PactaGroupedList(
     children: [
       PactaSettingsTile(
@@ -631,8 +632,7 @@ class _FocusNotificationSettingsPageState
         ),
         onTap: _updating ? null : _openSystemNotificationSettings,
       ),
-      // 通知权限开着但渠道被降级：弹窗与锁屏提醒会被系统静默抑制，必须在这里
-      // 给出直达渠道设置的入口，否则用户只会觉得"通知没响"。
+      // 通知权限开着但渠道被降级：弹窗与锁屏提醒会被系统静默抑制，必须给出直达入口。
       if (_showChannelHealthRow)
         PactaSettingsTile(
           tileKey: const Key('open-notification-channel-health'),
@@ -708,7 +708,7 @@ class _FocusNotificationSettingsPageState
   Widget _buildFocusGroup(FocusDevicePreferences preferences) =>
       PactaGroupedList(
         children: [
-          SwitchListTile.adaptive(
+          SwitchListTile(
             value: preferences.backgroundRunningEnabled,
             onChanged: _updating ? null : _setBackgroundEnabled,
             title: const Text('显示后台倒计时'),
@@ -718,7 +718,7 @@ class _FocusNotificationSettingsPageState
                   : '在通知栏显示预约或专注状态，点按可返回会话。',
             ),
           ),
-          SwitchListTile.adaptive(
+          SwitchListTile(
             value: preferences.notificationsEnabled,
             onChanged: _updating ? null : _setNotificationsEnabled,
             title: const Text('专注流程通知'),
@@ -759,14 +759,14 @@ class _FocusNotificationSettingsPageState
   Widget _buildReminderGroup(FocusDevicePreferences preferences) =>
       PactaGroupedList(
         children: [
-          SwitchListTile.adaptive(
+          SwitchListTile(
             key: const Key('schedule-reminders-enabled'),
             value: preferences.scheduleRemindersEnabled,
             onChanged: _updating ? null : _setScheduleRemindersEnabled,
             title: const Text('日程提醒'),
             subtitle: const Text('按日程中设置的提醒时间通知；不受专注流程通知开关影响。'),
           ),
-          SwitchListTile.adaptive(
+          SwitchListTile(
             key: const Key('national-focus-reminder-enabled'),
             value: preferences.nationalFocusReminderEnabled,
             onChanged: _updating ? null : _setNationalFocusReminderEnabled,
@@ -787,7 +787,7 @@ class _FocusNotificationSettingsPageState
             ),
             onTap: _updating ? null : _setNationalFocusReminderTime,
           ),
-          SwitchListTile.adaptive(
+          SwitchListTile(
             key: const Key('daily-open-reminder-enabled'),
             value: preferences.dailyOpenReminderEnabled,
             onChanged: _updating ? null : _setDailyOpenReminderEnabled,

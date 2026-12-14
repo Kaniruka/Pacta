@@ -4,6 +4,7 @@ import 'package:timezone/timezone.dart' as timezone;
 import '../focus/focus_metrics_projection.dart';
 import '../focus/focus_models.dart';
 import '../theme/pacta_icon_sizes.dart';
+import '../theme/pacta_motion.dart';
 import '../theme/pacta_spacing.dart';
 import '../time/account_time_zone.dart';
 import '../time/pacta_time_zones.dart';
@@ -267,23 +268,30 @@ class _RangeButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return Material(
-      color: selected ? scheme.primaryContainer : scheme.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(PactaSpacing.pillRadius),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: PactaSpacing.sm,
-            vertical: PactaSpacing.xs,
-          ),
-          child: Text(
-            label,
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: selected
-                  ? scheme.onPrimaryContainer
-                  : scheme.onSurfaceVariant,
+    return AnimatedContainer(
+      duration: PactaMotion.selectionDuration,
+      curve: PactaMotion.curve,
+      decoration: BoxDecoration(
+        color: selected ? scheme.primaryContainer : scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(PactaSpacing.pillRadius),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(PactaSpacing.pillRadius),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: PactaSpacing.sm,
+              vertical: PactaSpacing.xs,
+            ),
+            child: Text(
+              label,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: selected
+                    ? scheme.onPrimaryContainer
+                    : scheme.onSurfaceVariant,
+              ),
             ),
           ),
         ),

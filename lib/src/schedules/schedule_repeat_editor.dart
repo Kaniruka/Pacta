@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme/pacta_motion.dart';
+import '../theme/pacta_spacing.dart';
 import 'schedule_repeat.dart';
 
 /// 用户在一次编辑里选好的重复设置，含"不重复"这一档。
@@ -301,35 +303,70 @@ class ScheduleRepeatScopeSelector extends StatelessWidget {
           padding: const EdgeInsets.only(bottom: 4),
           child: Text('修改范围', style: theme.textTheme.titleSmall),
         ),
-        _tile(
-          scope: ScheduleRepeatScope.onlyThis,
-          title: '仅本次',
-          subtitle: '只改这一个实例，其他实例保持原样',
-        ),
-        _tile(
-          scope: ScheduleRepeatScope.thisAndFuture,
-          title: '本次及以后',
-          subtitle: '从这次起改用新规则，已过去的不变',
+        RadioGroup<ScheduleRepeatScope>(
+          groupValue: value,
+          onChanged: enabled
+              ? (next) {
+                  if (next != null) onChanged(next);
+                }
+              : (_) {},
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _tile(
+                context,
+                scope: ScheduleRepeatScope.onlyThis,
+                title: '仅本次',
+                subtitle: '只改这一个实例，其他实例保持原样',
+              ),
+              _tile(
+                context,
+                scope: ScheduleRepeatScope.thisAndFuture,
+                title: '本次及以后',
+                subtitle: '从这次起改用新规则，已过去的不变',
+              ),
+            ],
+          ),
         ),
       ],
     );
   }
 
-  Widget _tile({
+  Widget _tile(
+    BuildContext context, {
     required ScheduleRepeatScope scope,
     required String title,
     required String subtitle,
   }) {
     final selected = value == scope;
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      selected: selected,
-      leading: Icon(
-        selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    return AnimatedContainer(
+      duration: PactaMotion.selectionDuration,
+      curve: PactaMotion.curve,
+      // 选中背景与全站单选同一套浅主色过渡，不再靠切换 radio 图标硬切。
+      decoration: BoxDecoration(
+        color: selected
+            ? colors.primary.withValues(alpha: dark ? 0.22 : 0.10)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(PactaSpacing.menuItemRadius),
       ),
-      title: Text(title),
-      subtitle: Text(subtitle),
-      onTap: enabled ? () => onChanged(scope) : null,
+      // ListTile 的水波纹必须画在最近的 Material 上：透明 Material 紧贴
+      // ListTile 放在动画底色之上，选中背景与水波纹才能同时可见。
+      child: Material(
+        type: MaterialType.transparency,
+        child: ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: PactaSpacing.sm,
+          ),
+          leading: Radio<ScheduleRepeatScope>(value: scope, enabled: enabled),
+          title: Text(title),
+          subtitle: Text(subtitle),
+          onTap: enabled ? () => onChanged(scope) : null,
+        ),
+      ),
     );
   }
 }

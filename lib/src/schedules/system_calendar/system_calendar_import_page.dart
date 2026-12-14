@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../notifications/device_permission_gateway.dart';
 import '../../theme/pacta_spacing.dart';
+import '../../ui/pacta_circle_icon_button.dart';
 import '../schedule_repository.dart';
 import 'manual_system_calendar_import.dart';
 import 'system_calendar_models.dart';
@@ -115,7 +116,10 @@ class _SystemCalendarImportPageState extends State<SystemCalendarImportPage> {
   Widget build(BuildContext context) {
     final state = _state;
     return Scaffold(
-      appBar: AppBar(title: const Text('系统日历导入')),
+      appBar: AppBar(
+        leading: const PactaBackButton(),
+        title: const Text('系统日历导入'),
+      ),
       body: SafeArea(
         child: Align(
           alignment: Alignment.topCenter,
