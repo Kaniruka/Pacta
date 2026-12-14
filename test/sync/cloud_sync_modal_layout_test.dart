@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -174,6 +176,136 @@ void main() {
       await fixture.dispose();
     }
   });
+  testWidgets('360dp 窄屏下三张卡片、双向按钮与分区标题仍共用 20/16dp 基准线', (tester) async {
+    const width = 360.0;
+    final fixture = await _pumpModal(
+      tester,
+      brightness: Brightness.light,
+      size: const Size(width, 800),
+    );
+    try {
+      final titleRect = tester.getRect(find.text('云端与本机'));
+      final closeRect = tester.getRect(find.byIcon(Icons.keyboard_arrow_down));
+      expect(titleRect.left, moreOrLessEquals(20, epsilon: 0.01));
+      expect(closeRect.right, moreOrLessEquals(width - 20, epsilon: 0.01));
+
+      final statusRect = tester.getRect(find.byKey(_statusCardKey));
+      for (final key in [_statusCardKey, _switchesCardKey, _historyCardKey]) {
+        final rect = tester.getRect(find.byKey(key));
+        expect(rect.left, moreOrLessEquals(20, epsilon: 0.01));
+        expect(rect.right, moreOrLessEquals(width - 20, epsilon: 0.01));
+      }
+      expect(
+        tester.getRect(find.text('自动上传')).left,
+        moreOrLessEquals(statusRect.left, epsilon: 0.01),
+      );
+      expect(
+        tester.getRect(find.text('计划、日程与随手记变动')).left,
+        moreOrLessEquals(statusRect.left + 16, epsilon: 0.01),
+      );
+
+      final uploadRect = tester.getRect(
+        find.widgetWithText(OutlinedButton, '上传'),
+      );
+      final downloadRect = tester.getRect(
+        find.widgetWithText(OutlinedButton, '下载'),
+      );
+      expect(
+        uploadRect.width,
+        moreOrLessEquals(downloadRect.width, epsilon: 0.5),
+      );
+      expect(uploadRect.top, moreOrLessEquals(downloadRect.top, epsilon: 0.5));
+      expect(
+        downloadRect.right,
+        moreOrLessEquals(statusRect.right - 16, epsilon: 0.01),
+      );
+      expect(tester.takeException(), isNull);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await fixture.dispose();
+    }
+  });
+
+  testWidgets('加载中状态收在顶部卡片内并对齐 20/16dp 基准线', (tester) async {
+    final fixture = await _pumpModal(
+      tester,
+      brightness: Brightness.light,
+      remote: _PendingInspectRemote(),
+      initialReady: false,
+      settleOnOpen: false,
+    );
+    try {
+      const loadingText = '正在读取云端与本机状态…';
+      expect(find.text(loadingText), findsOneWidget);
+      final statusRect = tester.getRect(find.byKey(_statusCardKey));
+      expect(statusRect.left, moreOrLessEquals(20, epsilon: 0.01));
+      expect(statusRect.right, moreOrLessEquals(393 - 20, epsilon: 0.01));
+      expect(
+        tester.getRect(find.text(loadingText)).left,
+        moreOrLessEquals(statusRect.left + 16, epsilon: 0.01),
+      );
+      expect(
+        tester.getRect(find.byKey(_switchesCardKey)).left,
+        moreOrLessEquals(statusRect.left, epsilon: 0.01),
+      );
+      expect(
+        tester.getRect(find.byKey(_historyCardKey)).left,
+        moreOrLessEquals(statusRect.left, epsilon: 0.01),
+      );
+      expect(tester.takeException(), isNull);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await fixture.dispose();
+    }
+  });
+
+  testWidgets('读取失败状态收在顶部卡片内并保留重试入口', (tester) async {
+    final fixture = await _pumpModal(
+      tester,
+      brightness: Brightness.light,
+      remote: _FailingInspectRemote(),
+      initialReady: false,
+    );
+    try {
+      final failureText = find.textContaining('同步未完成：');
+      expect(failureText, findsOneWidget);
+      expect(find.text('重试'), findsOneWidget);
+      final statusRect = tester.getRect(find.byKey(_statusCardKey));
+      expect(statusRect.left, moreOrLessEquals(20, epsilon: 0.01));
+      expect(statusRect.right, moreOrLessEquals(393 - 20, epsilon: 0.01));
+      expect(
+        tester.getRect(failureText).left,
+        moreOrLessEquals(statusRect.left + 16, epsilon: 0.01),
+      );
+      expect(
+        tester.getRect(find.widgetWithText(TextButton, '重试')).left,
+        moreOrLessEquals(statusRect.left + 16, epsilon: 0.01),
+      );
+      expect(tester.takeException(), isNull);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await fixture.dispose();
+    }
+  });
+}
+
+class _PendingInspectRemote extends InMemoryCloudSnapshotRemote {
+  final Completer<CloudSnapshotMetadata?> _inspect =
+      Completer<CloudSnapshotMetadata?>();
+
+  @override
+  Future<CloudSnapshotMetadata?> inspect({required String userId}) =>
+      _inspect.future;
+}
+
+class _FailingInspectRemote extends InMemoryCloudSnapshotRemote {
+  @override
+  Future<CloudSnapshotMetadata?> inspect({required String userId}) async {
+    throw StateError('offline');
+  }
 }
 
 class _ModalFixture {
@@ -191,16 +323,20 @@ class _ModalFixture {
 Future<_ModalFixture> _pumpModal(
   WidgetTester tester, {
   required Brightness brightness,
+  Size size = const Size(393, 873),
+  InMemoryCloudSnapshotRemote? remote,
+  bool initialReady = true,
+  bool settleOnOpen = true,
 }) async {
   SharedPreferences.setMockInitialValues({});
-  tester.view.physicalSize = const Size(393, 873);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
 
   final database = PactaDatabase(NativeDatabase.memory());
   final repository = CloudSnapshotRepository(
     database: database,
-    remote: InMemoryCloudSnapshotRemote(),
+    remote: remote ?? InMemoryCloudSnapshotRemote(),
     userId: 'layout-user',
     deviceId: 'phone-a',
     deviceName: '我的手机（Android）',
@@ -247,7 +383,7 @@ Future<_ModalFixture> _pumpModal(
                     resultError: null,
                     initialLocal: local,
                     initialCloud: cloud,
-                    initialReady: true,
+                    initialReady: initialReady,
                   ),
                 );
               },
@@ -259,6 +395,8 @@ Future<_ModalFixture> _pumpModal(
     ),
   );
   await tester.tap(find.text('打开'));
-  await tester.pumpAndSettle();
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
+  if (settleOnOpen) await tester.pumpAndSettle();
   return _ModalFixture(database: database, coordinator: coordinator);
 }

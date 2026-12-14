@@ -10,9 +10,6 @@ const double pactaModalSheetMaxWidth = 480;
 /// 达到该逻辑宽度后，底部抽屉居中限宽；窄屏保持整屏宽。
 const double pactaModalSheetWideBreakpoint = 600;
 
-/// 底部抽屉统一的水平外边距：顶栏标题、正文与底栏动作共用同一条基准线。
-const double pactaModalSheetHorizontalPadding = 20;
-
 /// 宽屏居中限宽、窄屏整屏宽的底部抽屉约束。
 BoxConstraints? pactaModalSheetConstraints(BuildContext context) {
   if (MediaQuery.sizeOf(context).width < pactaModalSheetWideBreakpoint) {
@@ -77,15 +74,15 @@ class PactaModalSheet extends StatelessWidget {
     this.maxHeightFactor = 0.85,
     this.fixedHeightFactor,
     this.contentPadding = const EdgeInsets.fromLTRB(
-      pactaModalSheetHorizontalPadding,
+      PactaSpacing.modalSheetHorizontalPadding,
       0,
-      pactaModalSheetHorizontalPadding,
+      PactaSpacing.modalSheetHorizontalPadding,
       20,
     ),
     this.footerPadding = const EdgeInsets.fromLTRB(
-      pactaModalSheetHorizontalPadding,
+      PactaSpacing.modalSheetHorizontalPadding,
       8,
-      pactaModalSheetHorizontalPadding,
+      PactaSpacing.modalSheetHorizontalPadding,
       20,
     ),
     required this.child,
@@ -128,7 +125,7 @@ class PactaModalSheet extends StatelessWidget {
           );
     final headerEndPadding = (showCloseButton || headerActions.isNotEmpty)
         ? 8.0
-        : pactaModalSheetHorizontalPadding;
+        : PactaSpacing.modalSheetHorizontalPadding;
     final resolvedTitle =
         titleWidget ?? Text(title!, style: pactaPageTitleStyle(context));
 
@@ -173,7 +170,7 @@ class PactaModalSheet extends StatelessWidget {
               children: [
                 Padding(
                   padding: EdgeInsets.fromLTRB(
-                    pactaModalSheetHorizontalPadding,
+                    PactaSpacing.modalSheetHorizontalPadding,
                     0,
                     headerEndPadding,
                     12,

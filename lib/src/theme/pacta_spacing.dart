@@ -39,6 +39,9 @@ abstract final class PactaSpacing {
   /// 文本输入框与下拉菜单的统一圆角。
   static const double inputRadius = 16;
 
+  /// 底部抽屉的水平外边距：顶栏标题、正文与底栏动作共用一条基准线。
+  static const double modalSheetHorizontalPadding = 20;
+
   /// 外壳悬浮底栏占用的底部留白（胶囊高度 + 距底间距 + 系统安全区）。
   ///
   /// 外壳用 `Scaffold.extendBody` 让正文铺到胶囊下面，Scaffold 因此把底栏

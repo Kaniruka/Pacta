@@ -6,6 +6,7 @@ import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
 import '../ui/pacta_date_format.dart';
 import '../ui/pacta_grouped_list.dart';
+import '../ui/pacta_modal_sheet.dart';
 import 'cloud_auto_upload.dart';
 import 'cloud_auto_upload_signal.dart';
 import 'cloud_snapshot_failure_text.dart';
@@ -350,15 +351,32 @@ class CloudSyncOperationsModalState extends State<CloudSyncOperationsModal> {
       ),
   ];
 
+  Widget _directionButton({
+    required IconData icon,
+    required String label,
+    required bool filled,
+    required VoidCallback? onPressed,
+  }) {
+    if (filled) {
+      return FilledButton.icon(
+        onPressed: onPressed,
+        icon: Icon(icon),
+        label: Text(label),
+      );
+    }
+    return OutlinedButton.icon(
+      onPressed: onPressed,
+      icon: Icon(icon),
+      label: Text(label),
+    );
+  }
+
   Widget _content(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final cloud = _cloud;
     final errorStyle = theme.textTheme.bodyMedium?.copyWith(
       color: colors.error,
-    );
-    final helperStyle = theme.textTheme.bodySmall?.copyWith(
-      color: colors.onSurfaceVariant,
     );
     final canDownload = cloud != null && !_hasUnfinishedFlow;
     final showDownloadNote = cloud != null && _hasUnfinishedFlow;
@@ -384,7 +402,7 @@ class CloudSyncOperationsModalState extends State<CloudSyncOperationsModal> {
                         child: Center(child: LinearProgressIndicator()),
                       ),
                       const SizedBox(height: PactaSpacing.sm),
-                      Text('正在读取云端与本机状态…', style: helperStyle),
+                      const PactaSheetHelperText('正在读取云端与本机状态…'),
                     ],
                   ),
                 ),
@@ -422,15 +440,21 @@ class CloudSyncOperationsModalState extends State<CloudSyncOperationsModal> {
                 ),
                 if (widget.autoUpload?.blockedReason case final reason?)
                   Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: PactaSpacing.lg,
+                    padding: const EdgeInsets.fromLTRB(
+                      PactaSpacing.lg,
+                      PactaSpacing.sm,
+                      PactaSpacing.lg,
+                      0,
                     ),
                     child: Text('自动上传已停止：$reason', style: errorStyle),
                   ),
                 if (widget.resultError case final error?)
                   Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: PactaSpacing.lg,
+                    padding: const EdgeInsets.fromLTRB(
+                      PactaSpacing.lg,
+                      PactaSpacing.sm,
+                      PactaSpacing.lg,
+                      0,
                     ),
                     child: Text(error, style: errorStyle),
                   ),
@@ -446,33 +470,21 @@ class CloudSyncOperationsModalState extends State<CloudSyncOperationsModal> {
                   child: Row(
                     children: [
                       Expanded(
-                        child: cloud == null
-                            ? FilledButton.icon(
-                                onPressed: () => _select(true),
-                                icon: const Icon(Icons.cloud_upload_outlined),
-                                label: const Text('上传'),
-                              )
-                            : OutlinedButton.icon(
-                                onPressed: () => _select(true),
-                                icon: const Icon(Icons.cloud_upload_outlined),
-                                label: const Text('上传'),
-                              ),
+                        child: _directionButton(
+                          icon: Icons.cloud_upload_outlined,
+                          label: '上传',
+                          filled: cloud == null,
+                          onPressed: () => _select(true),
+                        ),
                       ),
                       const SizedBox(width: PactaSpacing.sm),
                       Expanded(
-                        child: cloud == null
-                            ? FilledButton.icon(
-                                onPressed: null,
-                                icon: const Icon(Icons.cloud_download_outlined),
-                                label: const Text('下载'),
-                              )
-                            : OutlinedButton.icon(
-                                onPressed: canDownload
-                                    ? () => _select(false)
-                                    : null,
-                                icon: const Icon(Icons.cloud_download_outlined),
-                                label: const Text('下载'),
-                              ),
+                        child: _directionButton(
+                          icon: Icons.cloud_download_outlined,
+                          label: '下载',
+                          filled: cloud == null,
+                          onPressed: canDownload ? () => _select(false) : null,
+                        ),
                       ),
                     ],
                   ),
@@ -485,7 +497,7 @@ class CloudSyncOperationsModalState extends State<CloudSyncOperationsModal> {
                       PactaSpacing.lg,
                       PactaSpacing.lg,
                     ),
-                    child: Text('本机有未结束的专注或预约，请先处理后再下载。', style: helperStyle),
+                    child: const PactaSheetHelperText('本机有未结束的专注或预约，请先处理后再下载。'),
                   ),
               ],
             ],

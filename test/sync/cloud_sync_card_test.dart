@@ -194,7 +194,7 @@ void main() {
     expect(find.text('手动云同步'), findsNothing);
     await tester.tap(find.byTooltip('查看云同步'));
     await tester.pumpAndSettle();
-    // 自动同步偏好与手动动作在同一张卡片的同一表面，不另起标题。
+    // 自动上传偏好与手动动作同处一个抽屉表面，使用独立分组卡片。
     expect(find.text('自动上传'), findsOneWidget);
     expect(find.text('计划、日程与随手记变动'), findsOneWidget);
     expect(find.text('专注与预约结算完成'), findsOneWidget);
