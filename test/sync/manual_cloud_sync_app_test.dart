@@ -507,7 +507,9 @@ void main() {
             expect(find.text('本机有未结束的专注或预约，请先处理后再下载。'), findsOneWidget);
             expect(
               tester
-                  .widget<FilledButton>(find.widgetWithText(FilledButton, '下载'))
+                  .widget<OutlinedButton>(
+                    find.widgetWithText(OutlinedButton, '下载'),
+                  )
                   .onPressed,
               isNull,
             );

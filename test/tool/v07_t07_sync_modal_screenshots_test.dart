@@ -102,7 +102,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('计划、日程与随手记变动'), findsOneWidget);
-    expect(find.text('专注 / 预约结算完成'), findsOneWidget);
+    expect(find.text('专注与预约结算完成'), findsOneWidget);
     expect(find.text('国策变动'), findsOneWidget);
 
     final boundary =

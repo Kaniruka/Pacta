@@ -1,0 +1,264 @@
+import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pacta/src/sync/cloud_auto_upload.dart';
+import 'package:pacta/src/sync/cloud_auto_upload_preference.dart';
+import 'package:pacta/src/sync/cloud_auto_upload_queue.dart';
+import 'package:pacta/src/sync/cloud_snapshot_repository.dart';
+import 'package:pacta/src/sync/cloud_sync_operations_modal.dart';
+import 'package:pacta/src/tasks/task_database.dart';
+import 'package:pacta/src/theme/pacta_theme.dart';
+import 'package:pacta/src/ui/pacta_grouped_list.dart';
+import 'package:pacta/src/ui/pacta_modal_sheet.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+const _statusCardKey = ValueKey('cloud-sync-status-card');
+const _switchesCardKey = ValueKey('cloud-sync-auto-upload-card');
+const _historyCardKey = ValueKey('cloud-sync-history-card');
+
+void main() {
+  testWidgets('云端与本机抽屉：三张主题底色卡片对齐 20dp 外基准线与 16dp 内边距', (tester) async {
+    final fixture = await _pumpModal(tester, brightness: Brightness.light);
+    try {
+      final theme = Theme.of(tester.element(find.text('云端与本机')));
+      final surfaces = PactaSurfaces.of(
+        tester.element(find.byKey(_statusCardKey)),
+      );
+
+      // 顶栏标题与关闭图标共用 20dp 外基准线。
+      final titleRect = tester.getRect(find.text('云端与本机'));
+      final closeRect = tester.getRect(find.byIcon(Icons.keyboard_arrow_down));
+      expect(titleRect.left, moreOrLessEquals(20, epsilon: 0.01));
+      expect(closeRect.right, moreOrLessEquals(393 - 20, epsilon: 0.01));
+
+      // 三张卡片外缘与顶栏同一条外边距，并各自使用主题画布底色。
+      final statusRect = tester.getRect(find.byKey(_statusCardKey));
+      final switchesRect = tester.getRect(find.byKey(_switchesCardKey));
+      final historyRect = tester.getRect(find.byKey(_historyCardKey));
+      for (final rect in [statusRect, switchesRect, historyRect]) {
+        expect(rect.left, moreOrLessEquals(20, epsilon: 0.01));
+        expect(rect.right, moreOrLessEquals(393 - 20, epsilon: 0.01));
+      }
+      expect(statusRect.bottom, lessThan(switchesRect.top));
+      expect(switchesRect.bottom, lessThan(historyRect.top));
+      for (final key in [_statusCardKey, _switchesCardKey, _historyCardKey]) {
+        final material = tester.widget<Material>(
+          find
+              .descendant(of: find.byKey(key), matching: find.byType(Material))
+              .first,
+        );
+        expect(material.color, surfaces.page);
+      }
+      expect(surfaces.page, isNot(surfaces.card));
+
+      // 顶部卡片：云端状态与上传/下载收进同一张卡片，双方向同为描边按钮。
+      final cloudIcon = tester.getRect(find.byIcon(Icons.cloud_outlined));
+      final sourceText = tester.getRect(find.textContaining('云端来源：'));
+      expect(
+        cloudIcon.left,
+        moreOrLessEquals(statusRect.left + 16, epsilon: 0.01),
+      );
+      expect(
+        sourceText.left,
+        moreOrLessEquals(cloudIcon.right + 16, epsilon: 0.01),
+      );
+      final upload = find.widgetWithText(OutlinedButton, '上传');
+      final download = find.widgetWithText(OutlinedButton, '下载');
+      expect(upload, findsOneWidget);
+      expect(download, findsOneWidget);
+      final uploadRect = tester.getRect(upload);
+      final downloadRect = tester.getRect(download);
+      expect(
+        uploadRect.left,
+        moreOrLessEquals(statusRect.left + 16, epsilon: 0.01),
+      );
+      expect(
+        downloadRect.right,
+        moreOrLessEquals(statusRect.right - 16, epsilon: 0.01),
+      );
+      expect(
+        uploadRect.width,
+        moreOrLessEquals(downloadRect.width, epsilon: 0.5),
+      );
+      expect(uploadRect.top, moreOrLessEquals(downloadRect.top, epsilon: 0.5));
+      expect(uploadRect.right, lessThan(downloadRect.left));
+      expect(
+        find.descendant(
+          of: find.byKey(_statusCardKey),
+          matching: find.byType(FilledButton),
+        ),
+        findsNothing,
+        reason: '有云端数据时两个方向都以描边次级按钮呈现',
+      );
+
+      // 自动上传：主题色分区标题贴齐卡片左缘，卡片内开关行用发丝分割线。
+      expect(find.byType(PactaSectionHeader), findsOneWidget);
+      final sectionLabel = tester.widget<Text>(find.text('自动上传'));
+      expect(sectionLabel.style?.color, theme.colorScheme.primary);
+      expect(sectionLabel.style?.fontWeight, PactaFonts.medium);
+      expect(
+        sectionLabel.style?.fontSize,
+        theme.textTheme.titleSmall?.fontSize,
+      );
+      expect(
+        tester.getRect(find.text('自动上传')).left,
+        moreOrLessEquals(statusRect.left, epsilon: 0.01),
+      );
+      expect(find.text('专注与预约结算完成'), findsOneWidget);
+      expect(find.text('专注 / 预约结算完成'), findsNothing);
+      final switchTitle = tester.getRect(find.text('计划、日程与随手记变动'));
+      expect(
+        switchTitle.left,
+        moreOrLessEquals(switchesRect.left + 16, epsilon: 0.01),
+      );
+      final dividers = tester
+          .widgetList<Divider>(
+            find.descendant(
+              of: find.byKey(_switchesCardKey),
+              matching: find.byType(Divider),
+            ),
+          )
+          .toList();
+      expect(dividers, hasLength(2));
+      for (final divider in dividers) {
+        expect(divider.height, 1);
+        expect(divider.thickness, 1);
+        expect(divider.indent, 16);
+        expect(divider.endIndent, 16);
+        expect(divider.color, surfaces.hairline);
+      }
+
+      // 历史备份：独立卡片，图标、文案与箭头共用 16dp 内边距。
+      final historyIcon = tester.getRect(find.byIcon(Icons.history));
+      final historyText = tester.getRect(find.text('历史备份'));
+      final historyChevron = tester.getRect(find.byIcon(Icons.chevron_right));
+      expect(
+        historyIcon.left,
+        moreOrLessEquals(historyRect.left + 16, epsilon: 0.01),
+      );
+      expect(
+        historyText.left,
+        moreOrLessEquals(historyIcon.right + 16, epsilon: 0.01),
+      );
+      expect(
+        historyChevron.right,
+        moreOrLessEquals(historyRect.right - 16, epsilon: 0.01),
+      );
+      expect(tester.takeException(), isNull);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await fixture.dispose();
+    }
+  });
+
+  testWidgets('暗色主题下三张卡片仍以主题画布底色与抽屉表面分层', (tester) async {
+    final fixture = await _pumpModal(tester, brightness: Brightness.dark);
+    try {
+      final surfaces = PactaSurfaces.of(
+        tester.element(find.byKey(_statusCardKey)),
+      );
+      expect(surfaces.page, isNot(surfaces.card));
+      for (final key in [_statusCardKey, _switchesCardKey, _historyCardKey]) {
+        final material = tester.widget<Material>(
+          find
+              .descendant(of: find.byKey(key), matching: find.byType(Material))
+              .first,
+        );
+        expect(material.color, surfaces.page);
+      }
+      expect(tester.takeException(), isNull);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await fixture.dispose();
+    }
+  });
+}
+
+class _ModalFixture {
+  const _ModalFixture({required this.database, required this.coordinator});
+
+  final PactaDatabase database;
+  final CloudAutoUploadCoordinator coordinator;
+
+  Future<void> dispose() async {
+    coordinator.dispose();
+    await database.close();
+  }
+}
+
+Future<_ModalFixture> _pumpModal(
+  WidgetTester tester, {
+  required Brightness brightness,
+}) async {
+  SharedPreferences.setMockInitialValues({});
+  tester.view.physicalSize = const Size(393, 873);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+
+  final database = PactaDatabase(NativeDatabase.memory());
+  final repository = CloudSnapshotRepository(
+    database: database,
+    remote: InMemoryCloudSnapshotRemote(),
+    userId: 'layout-user',
+    deviceId: 'phone-a',
+    deviceName: '我的手机（Android）',
+  );
+  final coordinator = CloudAutoUploadCoordinator(
+    userId: 'layout-user',
+    repository: repository,
+    preference: const CloudAutoUploadPreference(),
+    queueStore: InMemoryCloudAutoUploadQueueStore(),
+    canAccess: () async => true,
+    isAccessible: () async => true,
+  );
+  await coordinator.load();
+  final local = CloudSnapshotLocalState(
+    fingerprint: 'v2:layout',
+    payload: const <String, dynamic>{},
+    rowCount: 3,
+    dataUpdatedAt: DateTime.utc(2026, 12, 14, 9),
+    hasUnfinishedFlow: false,
+  );
+  final cloud = CloudSnapshotMetadata(
+    revision: 1,
+    deviceId: 'desktop-a',
+    deviceName: '家里的电脑（Windows）',
+    dataUpdatedAt: DateTime.utc(2026, 12, 14, 8),
+    uploadedAt: DateTime.utc(2026, 12, 14, 8),
+    rowCount: 5,
+  );
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: pactaTheme(brightness),
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => Center(
+            child: FilledButton(
+              onPressed: () {
+                showPactaModalSheet<void>(
+                  context: context,
+                  builder: (_) => CloudSyncOperationsModal(
+                    sheet: true,
+                    repository: repository,
+                    versionCheck: null,
+                    autoUpload: coordinator,
+                    resultError: null,
+                    initialLocal: local,
+                    initialCloud: cloud,
+                    initialReady: true,
+                  ),
+                );
+              },
+              child: const Text('打开'),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('打开'));
+  await tester.pumpAndSettle();
+  return _ModalFixture(database: database, coordinator: coordinator);
+}

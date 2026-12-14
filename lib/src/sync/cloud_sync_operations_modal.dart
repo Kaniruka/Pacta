@@ -6,7 +6,6 @@ import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
 import '../ui/pacta_date_format.dart';
 import '../ui/pacta_grouped_list.dart';
-import '../ui/pacta_modal_sheet.dart';
 import 'cloud_auto_upload.dart';
 import 'cloud_auto_upload_signal.dart';
 import 'cloud_snapshot_failure_text.dart';
@@ -29,7 +28,7 @@ class _AutoUploadSwitchesState extends State<_AutoUploadSwitches> {
 
   static const _labels = {
     CloudAutoUploadScope.planScheduleNotes: '计划、日程与随手记变动',
-    CloudAutoUploadScope.focusAppointmentSettlement: '专注 / 预约结算完成',
+    CloudAutoUploadScope.focusAppointmentSettlement: '专注与预约结算完成',
     CloudAutoUploadScope.nationalFocus: '国策变动',
   };
 
@@ -63,20 +62,53 @@ class _AutoUploadSwitchesState extends State<_AutoUploadSwitches> {
 
   @override
   Widget build(BuildContext context) {
-    return PactaGroupedList(
-      children: [
-        for (final scope in CloudAutoUploadScope.values)
-          SwitchListTile(
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: PactaSpacing.lg,
+    final surfaces = PactaSurfaces.of(context);
+    final scopes = CloudAutoUploadScope.values;
+    return _SyncCard(
+      key: const ValueKey('cloud-sync-auto-upload-card'),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var index = 0; index < scopes.length; index++) ...[
+            if (index > 0)
+              Divider(
+                height: 1,
+                thickness: 1,
+                indent: PactaSpacing.lg,
+                endIndent: PactaSpacing.lg,
+                color: surfaces.hairline,
+              ),
+            SwitchListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: PactaSpacing.lg,
+              ),
+              title: Text(_labels[scopes[index]]!),
+              value: widget.coordinator.isEnabled(scopes[index]),
+              onChanged: _loaded && !_working
+                  ? (value) => _toggle(scopes[index], value)
+                  : null,
             ),
-            title: Text(_labels[scope]!),
-            value: widget.coordinator.isEnabled(scope),
-            onChanged: _loaded && !_working
-                ? (value) => _toggle(scope, value)
-                : null,
-          ),
-      ],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 抽屉内的主题画布底色圆角卡片：白色抽屉表面上靠底色差划出功能分区。
+class _SyncCard extends StatelessWidget {
+  const _SyncCard({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: PactaSurfaces.of(context).page,
+      borderRadius: BorderRadius.circular(PactaSpacing.cardRadius),
+      clipBehavior: Clip.antiAlias,
+      child: child,
     );
   }
 }
@@ -328,98 +360,156 @@ class CloudSyncOperationsModalState extends State<CloudSyncOperationsModal> {
     final helperStyle = theme.textTheme.bodySmall?.copyWith(
       color: colors.onSurfaceVariant,
     );
+    final canDownload = cloud != null && !_hasUnfinishedFlow;
+    final showDownloadNote = cloud != null && _hasUnfinishedFlow;
     return Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 加载态保留稳定占位：先云端、后轻量预检，面板高度不来回跳。
-        if (_loading) ...[
-          const SizedBox(
-            height: 64,
-            child: Center(child: LinearProgressIndicator()),
-          ),
-          Text('正在读取云端与本机状态…', style: helperStyle),
-        ],
-        if (_failure case final failure?) ...[
-          Text('同步未完成：${cloudSnapshotFailureText(failure)}', style: errorStyle),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(onPressed: _retry, child: const Text('重试')),
-          ),
-        ],
-        if (_ready) ...[
-          PactaGroupedList(
+        _SyncCard(
+          key: const ValueKey('cloud-sync-status-card'),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              PactaSettingsTile(
-                leadingIcon: Icons.cloud_outlined,
-                title: cloud == null
-                    ? '云端暂无数据，可首次上传。'
-                    : '云端来源：${cloud.deviceName}',
-                subtitle: cloud == null
-                    ? null
-                    : formatPactaRelativePast(cloud.dataUpdatedAt),
-                showChevron: false,
-              ),
-            ],
-          ),
-          if (widget.autoUpload?.blockedReason case final reason?) ...[
-            const SizedBox(height: PactaSpacing.sm),
-            Text('自动上传已停止：$reason', style: errorStyle),
-          ],
-          if (widget.resultError case final error?) ...[
-            const SizedBox(height: PactaSpacing.sm),
-            Text(error, style: errorStyle),
-          ],
-          const SizedBox(height: PactaSpacing.md),
-          // 同一行等宽并排：空云端时上传升为主操作；下载始终占住等宽位置。
-          Row(
-            children: [
-              Expanded(
-                child: cloud == null
-                    ? FilledButton.icon(
-                        onPressed: () => _select(true),
-                        icon: const Icon(Icons.cloud_upload_outlined),
-                        label: const Text('上传'),
-                      )
-                    : OutlinedButton.icon(
-                        onPressed: () => _select(true),
-                        icon: const Icon(Icons.cloud_upload_outlined),
-                        label: const Text('上传'),
+              if (_loading)
+                Padding(
+                  padding: const EdgeInsets.all(PactaSpacing.lg),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SizedBox(
+                        height: 40,
+                        child: Center(child: LinearProgressIndicator()),
                       ),
-              ),
-              const SizedBox(width: PactaSpacing.sm),
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: cloud == null || _hasUnfinishedFlow
-                      ? null
-                      : () => _select(false),
-                  icon: const Icon(Icons.cloud_download_outlined),
-                  label: const Text('下载'),
+                      const SizedBox(height: PactaSpacing.sm),
+                      Text('正在读取云端与本机状态…', style: helperStyle),
+                    ],
+                  ),
                 ),
-              ),
+              if (_failure case final failure?)
+                Padding(
+                  padding: const EdgeInsets.all(PactaSpacing.lg),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        '同步未完成：${cloudSnapshotFailureText(failure)}',
+                        style: errorStyle,
+                      ),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton(
+                          onPressed: _retry,
+                          child: const Text('重试'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              if (_ready) ...[
+                PactaSettingsTile(
+                  leadingIcon: Icons.cloud_outlined,
+                  title: cloud == null
+                      ? '云端暂无数据，可首次上传。'
+                      : '云端来源：${cloud.deviceName}',
+                  subtitle: cloud == null
+                      ? null
+                      : formatPactaRelativePast(cloud.dataUpdatedAt),
+                  showChevron: false,
+                ),
+                if (widget.autoUpload?.blockedReason case final reason?)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: PactaSpacing.lg,
+                    ),
+                    child: Text('自动上传已停止：$reason', style: errorStyle),
+                  ),
+                if (widget.resultError case final error?)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: PactaSpacing.lg,
+                    ),
+                    child: Text(error, style: errorStyle),
+                  ),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    PactaSpacing.lg,
+                    PactaSpacing.sm,
+                    PactaSpacing.lg,
+                    showDownloadNote ? PactaSpacing.sm : PactaSpacing.lg,
+                  ),
+                  // 同一行等宽并排：有云端数据时双向同为描边按钮，避免视觉偏向覆盖本机；
+                  // 空云端时上传升为主操作，下载禁用占位不跳动。
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: cloud == null
+                            ? FilledButton.icon(
+                                onPressed: () => _select(true),
+                                icon: const Icon(Icons.cloud_upload_outlined),
+                                label: const Text('上传'),
+                              )
+                            : OutlinedButton.icon(
+                                onPressed: () => _select(true),
+                                icon: const Icon(Icons.cloud_upload_outlined),
+                                label: const Text('上传'),
+                              ),
+                      ),
+                      const SizedBox(width: PactaSpacing.sm),
+                      Expanded(
+                        child: cloud == null
+                            ? FilledButton.icon(
+                                onPressed: null,
+                                icon: const Icon(Icons.cloud_download_outlined),
+                                label: const Text('下载'),
+                              )
+                            : OutlinedButton.icon(
+                                onPressed: canDownload
+                                    ? () => _select(false)
+                                    : null,
+                                icon: const Icon(Icons.cloud_download_outlined),
+                                label: const Text('下载'),
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (showDownloadNote)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      PactaSpacing.lg,
+                      0,
+                      PactaSpacing.lg,
+                      PactaSpacing.lg,
+                    ),
+                    child: Text('本机有未结束的专注或预约，请先处理后再下载。', style: helperStyle),
+                  ),
+              ],
             ],
           ),
-          if (cloud != null && _hasUnfinishedFlow) ...[
-            const SizedBox(height: PactaSpacing.sm),
-            Text('本机有未结束的专注或预约，请先处理后再下载。', style: helperStyle),
-          ],
-        ],
+        ),
         if (widget.autoUpload case final coordinator?) ...[
-          const SizedBox(height: PactaSpacing.lg),
-          const PactaSheetSectionLabel('自动上传'),
-          const SizedBox(height: PactaSpacing.sm),
+          const PactaSectionHeader(
+            title: '自动上传',
+            padding: EdgeInsets.only(
+              top: PactaSpacing.lg,
+              bottom: PactaSpacing.sm,
+            ),
+          ),
           _AutoUploadSwitches(coordinator: coordinator),
         ],
         const SizedBox(height: PactaSpacing.lg),
-        PactaGroupedList(
-          children: [
-            PactaSettingsTile(
-              tileKey: const ValueKey('cloud-sync-history-entry'),
-              leadingIcon: Icons.history,
-              title: '历史备份',
-              onTap: _openHistory,
-            ),
-          ],
+        _SyncCard(
+          key: const ValueKey('cloud-sync-history-card'),
+          child: PactaSettingsTile(
+            tileKey: const ValueKey('cloud-sync-history-entry'),
+            leadingIcon: Icons.history,
+            title: '历史备份',
+            onTap: _openHistory,
+          ),
         ),
       ],
     );

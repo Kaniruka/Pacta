@@ -10,6 +10,9 @@ const double pactaModalSheetMaxWidth = 480;
 /// 达到该逻辑宽度后，底部抽屉居中限宽；窄屏保持整屏宽。
 const double pactaModalSheetWideBreakpoint = 600;
 
+/// 底部抽屉统一的水平外边距：顶栏标题、正文与底栏动作共用同一条基准线。
+const double pactaModalSheetHorizontalPadding = 20;
+
 /// 宽屏居中限宽、窄屏整屏宽的底部抽屉约束。
 BoxConstraints? pactaModalSheetConstraints(BuildContext context) {
   if (MediaQuery.sizeOf(context).width < pactaModalSheetWideBreakpoint) {
@@ -73,8 +76,18 @@ class PactaModalSheet extends StatelessWidget {
     this.scrollableHeader = false,
     this.maxHeightFactor = 0.85,
     this.fixedHeightFactor,
-    this.contentPadding = const EdgeInsets.fromLTRB(20, 0, 20, 20),
-    this.footerPadding = const EdgeInsets.fromLTRB(20, 8, 20, 20),
+    this.contentPadding = const EdgeInsets.fromLTRB(
+      pactaModalSheetHorizontalPadding,
+      0,
+      pactaModalSheetHorizontalPadding,
+      20,
+    ),
+    this.footerPadding = const EdgeInsets.fromLTRB(
+      pactaModalSheetHorizontalPadding,
+      8,
+      pactaModalSheetHorizontalPadding,
+      20,
+    ),
     required this.child,
   }) : assert(title != null || titleWidget != null);
 
@@ -115,7 +128,7 @@ class PactaModalSheet extends StatelessWidget {
           );
     final headerEndPadding = (showCloseButton || headerActions.isNotEmpty)
         ? 8.0
-        : 20.0;
+        : pactaModalSheetHorizontalPadding;
     final resolvedTitle =
         titleWidget ?? Text(title!, style: pactaPageTitleStyle(context));
 
@@ -159,7 +172,12 @@ class PactaModalSheet extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Padding(
-                  padding: EdgeInsets.fromLTRB(20, 0, headerEndPadding, 12),
+                  padding: EdgeInsets.fromLTRB(
+                    pactaModalSheetHorizontalPadding,
+                    0,
+                    headerEndPadding,
+                    12,
+                  ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [

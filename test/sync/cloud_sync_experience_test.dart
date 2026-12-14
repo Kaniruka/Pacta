@@ -13,9 +13,9 @@ import 'package:pacta/src/tasks/task_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 云同步体验的需求测试：卡片保留可识别的同步标题与图标，但常驻状态摘要只
-/// 报最近一次成功同步时间；打开卡片后的首要动作是用云端数据更新本机，
-/// 上传保留为次要入口。同步契约（显式覆盖确认、数据丢失告知、活动流程禁
-/// 下载、预览过期检查、失败目的端保留）不在本文件放宽。
+/// 报最近一次成功同步时间；打开卡片后上传与下载并排等宽、同为描边按钮，
+/// 避免视觉权重偏向覆盖本机。同步契约（显式覆盖确认、数据丢失告知、活动
+/// 流程禁下载、预览过期检查、失败目的端保留）不在本文件放宽。
 final _desktopUploadedAt = DateTime.utc(2026, 11, 12, 10);
 final _localDataUpdatedAt = DateTime.utc(2026, 11, 13, 2);
 
@@ -305,7 +305,7 @@ void main() {
     }
   });
 
-  testWidgets('主操作层级：打开卡片即可用云端数据更新本机，上传保留为次要入口', (tester) async {
+  testWidgets('双方向同权：上传与下载并排等宽且同为描边按钮', (tester) async {
     final harness = await _SyncHarness.create();
     try {
       await _pumpCard(tester, harness);
@@ -314,26 +314,21 @@ void main() {
 
       // 不再先摆一个「选择同步方式」的分叉让用户自己判断方向。
       expect(find.text('选择同步方式'), findsNothing);
-      // 主操作直接是云 -> 本机，且是唯一的强调按钮。
-      expect(find.widgetWithText(FilledButton, '下载'), findsOneWidget);
-      final filledUpload = find.byWidgetPredicate(
-        (widget) => widget is FilledButton,
+      // 两个互逆的覆盖动作同权呈现，不用实心主按钮把视线拉向覆盖本机。
+      expect(find.widgetWithText(OutlinedButton, '上传'), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, '下载'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, '上传'), findsNothing);
+      expect(find.widgetWithText(FilledButton, '下载'), findsNothing);
+      final uploadRect = tester.getRect(_uploadAction()!);
+      final downloadRect = tester.getRect(_downloadAction()!);
+      expect(uploadRect.top, moreOrLessEquals(downloadRect.top, epsilon: 0.5));
+      expect(
+        uploadRect.width,
+        moreOrLessEquals(downloadRect.width, epsilon: 0.5),
       );
-      for (final button in tester.widgetList<FilledButton>(filledUpload)) {
-        final labels = tester
-            .widgetList<Text>(
-              find.descendant(
-                of: find.byWidget(button),
-                matching: find.byType(Text),
-              ),
-            )
-            .map((text) => text.data ?? '');
-        expect(labels.join('|'), isNot(contains('上传')));
-      }
       // 面板只保留来源；覆盖后果在执行前确认内。
       expect(find.textContaining('丢弃'), findsNothing);
       expect(find.textContaining('家里的电脑'), findsWidgets);
-      // 上传保留为次要入口。
       expect(_uploadAction(), isNotNull);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());

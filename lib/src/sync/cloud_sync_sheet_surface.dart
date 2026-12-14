@@ -16,15 +16,15 @@ Widget cloudSyncSheetSurface(
     onClose: onClose,
     scrollable: dialog.content is! ScrollView,
     contentPadding: const EdgeInsets.fromLTRB(
-      PactaSpacing.xl,
+      pactaModalSheetHorizontalPadding,
       0,
-      PactaSpacing.xl,
+      pactaModalSheetHorizontalPadding,
       PactaSpacing.md,
     ),
     footerPadding: const EdgeInsets.fromLTRB(
-      PactaSpacing.xl,
+      pactaModalSheetHorizontalPadding,
       PactaSpacing.xs,
-      PactaSpacing.xl,
+      pactaModalSheetHorizontalPadding,
       PactaSpacing.xl,
     ),
     footer: actions.isEmpty

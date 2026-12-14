@@ -7,7 +7,7 @@ enum CloudAutoUploadScope {
   /// 计划、日程与随手记变动。
   planScheduleNotes,
 
-  /// 专注 / 预约结算完成。
+  /// 专注与预约结算完成。
   focusAppointmentSettlement,
 
   /// 国策变动：每日确认、卡片/国策组结构编辑与失败回顾。

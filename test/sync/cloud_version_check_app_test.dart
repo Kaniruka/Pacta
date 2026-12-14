@@ -222,21 +222,14 @@ void main() {
         await tester.pumpAndSettle();
         expect(
           tester
-              .widget<FilledButton>(find.widgetWithText(FilledButton, '下载'))
+              .widget<OutlinedButton>(find.widgetWithText(OutlinedButton, '下载'))
               .onPressed,
           isNull,
         );
-        // 活动流程期间上传仍可用，但已降为次要入口。
+        // 活动流程期间上传仍可用；两个方向同为描边按钮。
         expect(
           tester
-              .widget<ButtonStyleButton>(
-                find.ancestor(
-                  of: find.text('上传'),
-                  matching: find.byWidgetPredicate(
-                    (widget) => widget is ButtonStyleButton,
-                  ),
-                ),
-              )
+              .widget<OutlinedButton>(find.widgetWithText(OutlinedButton, '上传'))
               .onPressed,
           isNotNull,
         );

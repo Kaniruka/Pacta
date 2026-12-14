@@ -197,7 +197,7 @@ void main() {
     // 自动同步偏好与手动动作在同一张卡片的同一表面，不另起标题。
     expect(find.text('自动上传'), findsOneWidget);
     expect(find.text('计划、日程与随手记变动'), findsOneWidget);
-    expect(find.text('专注 / 预约结算完成'), findsOneWidget);
+    expect(find.text('专注与预约结算完成'), findsOneWidget);
     expect(find.text('国策变动'), findsOneWidget);
     await tester.tap(find.byTooltip('收起'));
     await tester.pumpAndSettle();
@@ -215,11 +215,11 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.textContaining('家里的电脑'), findsWidgets);
-      expect(find.widgetWithText(FilledButton, '下载'), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, '下载'), findsOneWidget);
       expect(find.widgetWithText(OutlinedButton, '上传'), findsOneWidget);
       expect(find.text('自动上传'), findsOneWidget);
       expect(find.text('计划、日程与随手记变动'), findsOneWidget);
-      expect(find.text('专注 / 预约结算完成'), findsOneWidget);
+      expect(find.text('专注与预约结算完成'), findsOneWidget);
       expect(find.text('国策变动'), findsOneWidget);
       expect(find.text('历史备份'), findsOneWidget);
       expect(find.byTooltip('收起'), findsOneWidget);
@@ -614,7 +614,7 @@ void main() {
 
       expect(find.byType(LinearProgressIndicator), findsNothing);
       expect(find.textContaining('家里的电脑'), findsWidgets);
-      expect(find.widgetWithText(FilledButton, '下载'), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, '下载'), findsOneWidget);
       await tester.tap(find.text('上传'));
       await settleAfterRealAsync(tester);
       expect(find.text('上传并覆盖云端？'), findsOneWidget);
@@ -655,7 +655,7 @@ void main() {
 
       expect(find.textContaining('同步未完成'), findsNothing);
       expect(find.textContaining('家里的电脑'), findsWidgets);
-      expect(find.widgetWithText(FilledButton, '下载'), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, '下载'), findsOneWidget);
       await tester.tap(find.byTooltip('收起'));
       await tester.pumpAndSettle();
       expect(find.text('云端与本机'), findsNothing);
