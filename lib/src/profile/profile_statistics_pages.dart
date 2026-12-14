@@ -8,6 +8,7 @@ import '../national_focus/national_focus_shared_widgets.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
+import '../ui/pacta_circle_icon_button.dart';
 import '../ui/pacta_grouped_list.dart';
 import 'profile_overview.dart';
 
@@ -27,7 +28,10 @@ class NationalFocusStatisticsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('国策统计明细')),
+    appBar: AppBar(
+      leading: const PactaBackButton(),
+      title: const Text('国策统计明细'),
+    ),
     body: StreamBuilder<List<NationalFocusCard>>(
       stream: overview.watchCards(),
       builder: (context, snapshot) {
@@ -72,7 +76,6 @@ class NationalFocusStatisticsPage extends StatelessWidget {
                         _CardTile(card: card, internalized: false),
                     ],
                   ),
-                const SizedBox(height: PactaSpacing.lg),
                 PactaSectionHeader(
                   title: '已内化',
                   trailing: _SectionNote(
@@ -348,7 +351,10 @@ class _NationalFocusCardReadOnlyPage extends StatelessWidget {
     final theme = Theme.of(context);
     final exceptionNotes = card.exceptionNotes?.trim() ?? '';
     return Scaffold(
-      appBar: AppBar(title: const Text('国策卡详情')),
+      appBar: AppBar(
+        leading: const PactaBackButton(),
+        title: const Text('国策卡详情'),
+      ),
       body: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(

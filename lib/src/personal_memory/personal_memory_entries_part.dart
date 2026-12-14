@@ -168,6 +168,7 @@ class _EntryEditorPageState extends State<_EntryEditorPage> {
       context,
       Scaffold(
         appBar: AppBar(
+          leading: const PactaBackButton(),
           title: Text(editing ? '编辑记忆条目' : '新建记忆条目'),
           actions: [
             if (editing && widget.onDelete != null)
@@ -207,6 +208,7 @@ class _EntryEditorPageState extends State<_EntryEditorPage> {
                 Text('类型', style: theme.textTheme.labelLarge),
                 const SizedBox(height: PactaSpacing.xs),
                 SegmentedButton<PersonalMemoryKind>(
+                  showSelectedIcon: false,
                   segments: [
                     for (final kind in PersonalMemoryKind.values)
                       ButtonSegment<PersonalMemoryKind>(

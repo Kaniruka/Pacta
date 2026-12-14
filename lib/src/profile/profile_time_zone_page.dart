@@ -5,6 +5,7 @@ import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
 import '../time/account_time_zone.dart';
+import '../ui/pacta_circle_icon_button.dart';
 import '../ui/pacta_grouped_list.dart';
 
 /// 打开账号显示时区的选择页。
@@ -64,13 +65,16 @@ class _ProfileTimeZonePageState extends State<ProfileTimeZonePage> {
       child: PactaSurfaces.wrapIfMissing(
         context,
         Scaffold(
-          appBar: AppBar(title: const Text('显示时区')),
+          appBar: AppBar(
+            leading: const PactaBackButton(),
+            title: const Text('显示时区'),
+          ),
           body: Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 640),
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+                padding: PactaSpacing.pageInsets(context),
                 children: [
                   Text(
                     '时区属于账号资料：各设备显示同一时区，城市按夏令时规则换算。'
@@ -81,16 +85,8 @@ class _ProfileTimeZonePageState extends State<ProfileTimeZonePage> {
                   ),
                   const SizedBox(height: PactaSpacing.md),
                   PactaGroupedList(children: [_checkpointComparison(context)]),
-                  for (final (index, group) in _timeZoneGroups().indexed) ...[
-                    PactaSectionHeader(
-                      title: group.label,
-                      padding: EdgeInsets.fromLTRB(
-                        4,
-                        index == 0 ? PactaSpacing.lg : PactaSpacing.md,
-                        4,
-                        8,
-                      ),
-                    ),
+                  for (final group in _timeZoneGroups()) ...[
+                    PactaSectionHeader(title: group.label),
                     _timeZoneGrid(group.cities),
                   ],
                 ],

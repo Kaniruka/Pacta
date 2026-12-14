@@ -91,7 +91,10 @@ class _CoreSummaryEditorPageState extends State<_CoreSummaryEditorPage> {
     return PactaSurfaces.wrapIfMissing(
       context,
       Scaffold(
-        appBar: AppBar(title: const Text('编辑核心摘要')),
+        appBar: AppBar(
+          leading: const PactaBackButton(),
+          title: const Text('编辑核心摘要'),
+        ),
         body: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(

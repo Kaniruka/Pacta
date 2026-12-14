@@ -12,6 +12,7 @@ import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
 import '../time/account_time_zone.dart';
+import '../ui/pacta_circle_icon_button.dart';
 import '../ui/pacta_error_text.dart';
 import '../ui/pacta_grouped_list.dart';
 import '../ui/pacta_modal_sheet.dart';
@@ -42,11 +43,19 @@ class AccountPreferencesPage extends StatefulWidget {
     this.onCancelPendingUpload,
     this.onRecordsReset,
     this.onStartupDestinationChanged,
+    this.initialStartupDestination,
+    this.initialDisplayTimeZoneId,
     this.deviceOffsetOverride,
   });
 
   final ProfileRepository repository;
   final StartupDestinationPreference startupDestinationPreference;
+
+  /// 宿主已知的当前启动页：首帧即以正确选中项渲染，避免转场中跳变。
+  final PactaDestination? initialStartupDestination;
+
+  /// 宿主资料流中的当前显示时区：首帧即显示正确值，转场后再静默校正。
+  final String? initialDisplayTimeZoneId;
 
   /// 账号自助动作的依赖。未注入时（隔离组件测试、无 Supabase 环境）不渲染
   /// 「账号安全」分组：修改密码必须有可用的登录会话。
@@ -73,23 +82,60 @@ class AccountPreferencesPage extends StatefulWidget {
 
 class _AccountPreferencesPageState extends State<AccountPreferencesPage> {
   ProfileAccount? _profile;
-  PactaDestination _startupDestination = PactaDestination.plan;
+  late PactaDestination _startupDestination;
+  String? _displayTimeZoneId;
   bool _loading = true;
+  bool _loadStarted = false;
+  bool _startupEdited = false;
   bool _timeZoneSaving = false;
   bool _signingOut = false;
   bool _resetting = false;
   bool _hasUnfinishedFlow = false;
   String? _error;
+  Animation<double>? _routeAnimation;
 
   @override
   void initState() {
     super.initState();
+    _startupDestination =
+        widget.initialStartupDestination ?? PactaDestination.plan;
+    _displayTimeZoneId = widget.initialDisplayTimeZoneId;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final animation = ModalRoute.of(context)?.animation;
+    if (!identical(animation, _routeAnimation)) {
+      _routeAnimation?.removeStatusListener(_onRouteAnimationChanged);
+      _routeAnimation = animation;
+      _routeAnimation?.addStatusListener(_onRouteAnimationChanged);
+    }
+    _onRouteAnimationChanged();
+  }
+
+  /// 非关键读取等入场动画结束后再开始：转场期间不再读取资料行（含头像
+  /// BLOB）与启动页偏好，也不会在动画中途插入两次 setState 跳变。
+  void _onRouteAnimationChanged([AnimationStatus? _]) {
+    if (_loadStarted) return;
+    final animation = _routeAnimation;
+    if (animation != null && animation.status != AnimationStatus.completed) {
+      return;
+    }
+    _loadStarted = true;
+    _routeAnimation?.removeStatusListener(_onRouteAnimationChanged);
     unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    _routeAnimation?.removeStatusListener(_onRouteAnimationChanged);
+    super.dispose();
   }
 
   Future<void> _load() async {
     ProfileAccount? profile;
-    PactaDestination startup = PactaDestination.plan;
+    var startup = _startupDestination;
     String? error;
     try {
       profile = await widget.repository.getProfile();
@@ -99,12 +145,15 @@ class _AccountPreferencesPageState extends State<AccountPreferencesPage> {
     try {
       startup = await widget.startupDestinationPreference.load();
     } catch (_) {
-      // 读取失败保持默认 `计划`。
+      // 读取失败保持当前值（宿主预传或默认 `计划`）。
     }
     if (!mounted) return;
     setState(() {
-      _profile = profile;
-      _startupDestination = startup;
+      if (profile != null) {
+        _profile = profile;
+        _displayTimeZoneId = profile.displayTimeZoneId;
+      }
+      if (!_startupEdited) _startupDestination = startup;
       _error = error;
       _loading = false;
     });
@@ -113,25 +162,42 @@ class _AccountPreferencesPageState extends State<AccountPreferencesPage> {
 
   /// 载入时预检本机是否有未结束的专注或预约。
   ///
-  /// 有进行中的流程时「重置所有记录」从一开始就禁用，用户不必先点一次才看到
-  /// 拒绝；点击时的 [CloudSnapshotRepository.captureLocalState] 仍保留为安全网。
+  /// 只查两处 `LIMIT 1` 的轻量预检，不生成整库快照；有进行中的流程时
+  /// 「重置所有记录」从一开始就禁用，用户不必先点一次才看到拒绝。
   Future<void> _preflightUnfinishedFlow() async {
     final repository = widget.cloudSnapshotRepository;
     if (repository == null) return;
     try {
-      final state = await repository.captureLocalState();
+      final unfinished = await repository.hasUnfinishedFlow();
       if (!mounted) return;
-      setState(() => _hasUnfinishedFlow = state.hasUnfinishedFlow);
+      setState(() => _hasUnfinishedFlow = unfinished);
     } on Object {
       // 保持入口可用；真正的安全检查在点击时仍会执行。
     }
   }
 
   Future<void> _openTimeZonePicker() async {
-    if (_loading || _timeZoneSaving) return;
+    if (_timeZoneSaving) return;
+    var profile = _profile;
+    if (profile == null) {
+      try {
+        profile = await widget.repository.getProfile();
+      } on Object catch (failure) {
+        if (!mounted) return;
+        setState(
+          () => _error = formatUserError(failure, fallback: '资料暂时无法读取，请稍后重试。'),
+        );
+        return;
+      }
+      if (!mounted) return;
+      setState(() {
+        _profile = profile;
+        _displayTimeZoneId = profile!.displayTimeZoneId;
+      });
+    }
     final picked = await showProfileTimeZonePage(
       context,
-      initialTimeZoneId: _profile?.displayTimeZoneId,
+      initialTimeZoneId: profile.displayTimeZoneId,
     );
     // 选择页返回当前选择（含直接返回）：未改动时不发起保存，用户只是查看
     // 一遍时区不会产生一次多余的账号写入。
@@ -155,7 +221,10 @@ class _AccountPreferencesPageState extends State<AccountPreferencesPage> {
         timeZoneId: timeZoneId,
       );
       if (!mounted) return;
-      setState(() => _profile = saved);
+      setState(() {
+        _profile = saved;
+        _displayTimeZoneId = saved.displayTimeZoneId;
+      });
       final replaced =
           saved.syncError == null && saved.displayTimeZoneId != timeZoneId;
       final effective = AccountTimeZones.effectiveId(saved.displayTimeZoneId);
@@ -180,6 +249,7 @@ class _AccountPreferencesPageState extends State<AccountPreferencesPage> {
   Future<void> _selectStartupDestination(PactaDestination destination) async {
     if (destination == _startupDestination) return;
     final previous = _startupDestination;
+    _startupEdited = true;
     setState(() {
       _startupDestination = destination;
       _error = null;
@@ -289,11 +359,13 @@ class _AccountPreferencesPageState extends State<AccountPreferencesPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final profile = _profile;
     return PactaSurfaces.wrapIfMissing(
       context,
       Scaffold(
-        appBar: AppBar(title: const Text('账号与偏好')),
+        appBar: AppBar(
+          leading: const PactaBackButton(),
+          title: const Text('账号与偏好'),
+        ),
         body: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
@@ -308,8 +380,8 @@ class _AccountPreferencesPageState extends State<AccountPreferencesPage> {
                 ),
                 PactaGroupedList(children: [_startupDestinationTile(context)]),
                 ProfileTimeZoneSection(
-                  selectedTimeZoneId: profile?.displayTimeZoneId,
-                  enabled: !_loading && !_timeZoneSaving,
+                  selectedTimeZoneId: _displayTimeZoneId,
+                  enabled: !_timeZoneSaving,
                   onPick: _openTimeZonePicker,
                   deviceOffsetOverride: widget.deviceOffsetOverride,
                   saving: _timeZoneSaving,
@@ -437,6 +509,8 @@ Future<void> showAccountPreferencesPage(
   Future<void> Function()? onCancelPendingUpload,
   Future<void> Function()? onRecordsReset,
   ValueChanged<PactaDestination>? onStartupDestinationChanged,
+  PactaDestination? initialStartupDestination,
+  String? initialDisplayTimeZoneId,
   Duration? deviceOffsetOverride,
 }) {
   return Navigator.of(context).push<void>(
@@ -451,6 +525,8 @@ Future<void> showAccountPreferencesPage(
         onCancelPendingUpload: onCancelPendingUpload,
         onRecordsReset: onRecordsReset,
         onStartupDestinationChanged: onStartupDestinationChanged,
+        initialStartupDestination: initialStartupDestination,
+        initialDisplayTimeZoneId: initialDisplayTimeZoneId,
         deviceOffsetOverride: deviceOffsetOverride,
       ),
     ),

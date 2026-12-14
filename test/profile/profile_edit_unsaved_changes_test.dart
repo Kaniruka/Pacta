@@ -8,6 +8,7 @@ import 'package:pacta/src/profile/profile_edit_page.dart';
 import 'package:pacta/src/profile/profile_models.dart';
 import 'package:pacta/src/profile/profile_repository.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
+import 'package:pacta/src/ui/pacta_circle_icon_button.dart';
 
 /// 编辑页的退出保护：有未保存改动时先问「放弃 / 保存 / 取消」。
 ///
@@ -109,7 +110,7 @@ Future<void> _openEditor(WidgetTester tester, ProfileRepository repo) async {
 
 Future<void> _leave(WidgetTester tester) async {
   // 走左上角返回：与系统返回键共用同一条判定。
-  await tester.tap(find.byType(BackButton));
+  await tester.tap(find.byType(PactaBackButton));
   await tester.pumpAndSettle();
 }
 

@@ -22,6 +22,7 @@ import '../ui/pacta_page_header.dart';
 import 'about_pacta_page.dart';
 import 'account_preferences_page.dart';
 import 'profile_card.dart';
+import 'profile_models.dart';
 
 /// 「我的」：纯身份卡 + 三个分组（数据与同步 / AI 与扩展 / 设备与账号）。
 ///
@@ -46,166 +47,189 @@ class MyPage extends ConsumerWidget {
     final repository = ref.watch(authRepositoryProvider);
     final calendarRepository = ref.watch(calendarRepositoryProvider);
     final scheduleRepository = ref.watch(scheduleRepositoryProvider);
-    return ListView(
-      key: const ValueKey('my-page'),
-      // 悬浮底栏叠在页面底部：列表补一档底部留白，最后一行能滚到胶囊上方。
-      // 这一档只来自外壳 `extendBody` 注入的底部内边距（胶囊高度加安全区），
-      // 页面不再叠加固定常量。桌面侧栏布局下它等于系统安全区。
-      padding: PactaSpacing.pageInsets(
-        context,
-        bottom: PactaSpacing.xl + PactaSpacing.bottomBarInset(context),
-      ),
-      children: [
-        const PactaPageHeader(title: '我的'),
-        MyProfileCard(
-          repository: ref.watch(profileRepositoryProvider),
-          avatarPicker: ref.watch(avatarPickerProvider),
-          accountIdentifier: repository.currentUserIdentifier,
-        ),
-        const PactaSectionHeader(title: '数据与同步'),
-        _CloudSyncTile(
-          repository: ref.watch(cloudSnapshotRepositoryProvider),
-          versionCheck: ref.watch(cloudVersionCheckProvider),
-          autoUpload: ref.watch(cloudAutoUploadCoordinatorProvider),
-          focusRepository: ref.watch(focusRepositoryProvider),
-          now: ref.watch(displayClockProvider),
-          // 强制更新锁定期冻结手动云端上传与下载。
-          canSync: () =>
-              ref.read(updateControllerProvider)?.allowsCloudSync ?? true,
-          // 每次同步前重新读取云端兼容性策略，避免离线期间缓存的放行判定
-          // 让一次已经该被拦下的同步继续执行。
-          refreshPolicy: () async =>
-              ref.read(updateControllerProvider)?.refreshCloudPolicy() ??
-              Future<void>.value(),
-          // 摘要里的相对时间按账号显示时区呈现，与常驻同步卡片一致。
-          accountTimeZoneIdLoader: () async =>
-              (await ref.read(profileRepositoryProvider).getProfile())
-                  .displayTimeZoneId,
-          onDownloaded: () => invalidateAfterCloudDownload(ref),
-        ),
-        const PactaSectionHeader(title: 'AI 与扩展'),
-        PactaGroupedList(
+    final profileRepository = ref.watch(profileRepositoryProvider);
+    return StreamBuilder<ProfileAccount>(
+      stream: profileRepository.watchProfile(),
+      builder: (context, profileSnapshot) {
+        final displayTimeZoneId = profileSnapshot.data?.displayTimeZoneId;
+        return ListView(
+          key: const ValueKey('my-page'),
+          // 悬浮底栏叠在页面底部：列表补一档底部留白，最后一行能滚到胶囊上方。
+          // 这一档只来自外壳 `extendBody` 注入的底部内边距（胶囊高度加安全区），
+          // 页面不再叠加固定常量。桌面侧栏布局下它等于系统安全区。
+          padding: PactaSpacing.pageInsets(
+            context,
+            bottom: PactaSpacing.xl + PactaSpacing.bottomBarInset(context),
+          ),
           children: [
-            PactaSettingsTile(
-              tileKey: const ValueKey('national-focus-ai-entry'),
-              leadingIcon: Icons.auto_awesome_outlined,
-              title: '开放能力',
-              subtitle: '连接外部 AI 工具与服务，管理访问权限与记录',
-              onTap: () => Navigator.of(context).push<void>(
-                MaterialPageRoute<void>(
-                  builder: (_) => NationalFocusAiAnalysisPage(
-                    mcpUrl: ref.read(nationalFocusMcpUrlProvider),
-                    repository: ref.read(
-                      nationalFocusAiGrantRepositoryProvider,
+            const PactaPageHeader(title: '我的'),
+            MyProfileCard(
+              repository: profileRepository,
+              avatarPicker: ref.watch(avatarPickerProvider),
+              accountIdentifier: repository.currentUserIdentifier,
+            ),
+            const PactaSectionHeader(title: '数据与同步'),
+            _CloudSyncTile(
+              repository: ref.watch(cloudSnapshotRepositoryProvider),
+              versionCheck: ref.watch(cloudVersionCheckProvider),
+              autoUpload: ref.watch(cloudAutoUploadCoordinatorProvider),
+              focusRepository: ref.watch(focusRepositoryProvider),
+              now: ref.watch(displayClockProvider),
+              // 强制更新锁定期冻结手动云端上传与下载。
+              canSync: () =>
+                  ref.read(updateControllerProvider)?.allowsCloudSync ?? true,
+              // 每次同步前重新读取云端兼容性策略，避免离线期间缓存的放行判定
+              // 让一次已经该被拦下的同步继续执行。
+              refreshPolicy: () async =>
+                  ref.read(updateControllerProvider)?.refreshCloudPolicy() ??
+                  Future<void>.value(),
+              // 摘要里的相对时间按账号显示时区呈现，与常驻同步卡片一致。
+              accountTimeZoneIdLoader: () async =>
+                  (await ref.read(profileRepositoryProvider).getProfile())
+                      .displayTimeZoneId,
+              onDownloaded: () => invalidateAfterCloudDownload(ref),
+            ),
+            const PactaSectionHeader(title: 'AI 与扩展'),
+            PactaGroupedList(
+              children: [
+                PactaSettingsTile(
+                  tileKey: const ValueKey('national-focus-ai-entry'),
+                  leadingIcon: Icons.auto_awesome_outlined,
+                  title: '开放能力',
+                  subtitle: '连接外部 AI 工具与服务，管理访问权限与记录',
+                  onTap: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute<void>(
+                      builder: (_) => NationalFocusAiAnalysisPage(
+                        mcpUrl: ref.read(nationalFocusMcpUrlProvider),
+                        repository: ref.read(
+                          nationalFocusAiGrantRepositoryProvider,
+                        ),
+                        cloudSyncRepository: ref.read(
+                          cloudSnapshotRepositoryProvider,
+                        ),
+                        cloudSyncVersionCheck: ref.read(
+                          cloudVersionCheckProvider,
+                        ),
+                        cloudSyncAutoUpload: ref.read(
+                          cloudAutoUploadCoordinatorProvider,
+                        ),
+                        cloudSyncFocusRepository: ref.read(
+                          focusRepositoryProvider,
+                        ),
+                        cloudSyncOnDownloaded: () =>
+                            invalidateAfterCloudDownload(ref),
+                        cloudSyncCanSync: () =>
+                            ref
+                                .read(updateControllerProvider)
+                                ?.allowsCloudSync ??
+                            true,
+                        cloudSyncRefreshPolicy: () async =>
+                            ref
+                                .read(updateControllerProvider)
+                                ?.refreshCloudPolicy() ??
+                            Future<void>.value(),
+                        personalMemoryRepository: ref.read(
+                          personalMemoryRepositoryProvider,
+                        ),
+                        accountTimeZoneIdLoader: () async =>
+                            (await ref
+                                    .read(profileRepositoryProvider)
+                                    .getProfile())
+                                .displayTimeZoneId,
+                      ),
                     ),
-                    cloudSyncRepository: ref.read(
+                  ),
+                ),
+                PactaSettingsTile(
+                  tileKey: const ValueKey('personal-memory-entry'),
+                  leadingIcon: Icons.psychology_outlined,
+                  title: '个人记忆',
+                  subtitle: '核心摘要与主题记忆，按连接授权给外部 AI',
+                  onTap: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute<void>(
+                      builder: (_) => PersonalMemoryPage(
+                        repository: ref.read(personalMemoryRepositoryProvider),
+                        accountTimeZoneIdLoader: () async =>
+                            (await ref
+                                    .read(profileRepositoryProvider)
+                                    .getProfile())
+                                .displayTimeZoneId,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const PactaSectionHeader(title: '设备与账号'),
+            PactaGroupedList(
+              children: [
+                PactaSettingsTile(
+                  leadingIcon: Icons.tune_outlined,
+                  title: '通知与设备权限',
+                  // 16 字版本（「后台运行、通知与系统日历只读导入」）在 360dp 下
+                  // 仍会把末字「入」折成孤行，按票据约定退回 14 字版本。
+                  subtitle: isAndroid ? '后台运行、通知与日历只读导入' : '通知提醒与系统日历只读导入',
+                  onTap: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute<void>(
+                      builder: (_) => FocusNotificationSettingsPage(
+                        service: ref.read(focusNotificationServiceProvider),
+                        // 提醒时间与结算点说明保留账号原始可空时区：未配置时按
+                        // 默认国策时区（Asia/Shanghai）展示对照，不写死北京时间。
+                        accountTimeZoneIdLoader: () async =>
+                            (await ref
+                                    .read(profileRepositoryProvider)
+                                    .getProfile())
+                                .displayTimeZoneId,
+                        calendarSourcesBuilder: (_) => SystemCalendarImportPage(
+                          repository: calendarRepository,
+                          isAndroid: isAndroid,
+                          scheduleRepository: scheduleRepository,
+                          displayTimeZoneIdLoader: () =>
+                              resolveAccountDisplayTimeZoneId(
+                                ref.read(profileRepositoryProvider),
+                              ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                PactaSettingsTile(
+                  tileKey: const ValueKey('my-account-preferences-entry'),
+                  leadingIcon: Icons.shield_outlined,
+                  title: '账号与偏好',
+                  subtitle: '默认启动页、显示时区、密码、登出与重置',
+                  onTap: () => showAccountPreferencesPage(
+                    context,
+                    repository: ref.read(profileRepositoryProvider),
+                    startupDestinationPreference: ref.read(
+                      startupDestinationPreferenceProvider,
+                    ),
+                    authRepository: repository,
+                    lifecycleRepository: ref.read(
+                      userLifecycleStatusRepositoryProvider,
+                    ),
+                    notificationService: ref.read(
+                      focusNotificationServiceProvider,
+                    ),
+                    cloudSnapshotRepository: ref.read(
                       cloudSnapshotRepositoryProvider,
                     ),
-                    cloudSyncVersionCheck: ref.read(cloudVersionCheckProvider),
-                    cloudSyncAutoUpload: ref.read(
-                      cloudAutoUploadCoordinatorProvider,
-                    ),
-                    cloudSyncFocusRepository: ref.read(focusRepositoryProvider),
-                    cloudSyncOnDownloaded: () =>
-                        invalidateAfterCloudDownload(ref),
-                    cloudSyncCanSync: () =>
-                        ref.read(updateControllerProvider)?.allowsCloudSync ??
-                        true,
-                    cloudSyncRefreshPolicy: () async =>
-                        ref
-                            .read(updateControllerProvider)
-                            ?.refreshCloudPolicy() ??
-                        Future<void>.value(),
-                    personalMemoryRepository: ref.read(
-                      personalMemoryRepositoryProvider,
-                    ),
-                    accountTimeZoneIdLoader: () async =>
-                        (await ref.read(profileRepositoryProvider).getProfile())
-                            .displayTimeZoneId,
+                    onCancelPendingUpload: ref
+                        .read(cloudAutoUploadCoordinatorProvider)
+                        ?.cancelPending,
+                    onRecordsReset: () => _afterRecordsReset(ref),
+                    onStartupDestinationChanged: onStartupDestinationChanged,
+                    initialStartupDestination: startupDestination,
+                    initialDisplayTimeZoneId: displayTimeZoneId,
                   ),
                 ),
-              ),
+                _aboutTile(context, ref),
+              ],
             ),
-            PactaSettingsTile(
-              tileKey: const ValueKey('personal-memory-entry'),
-              leadingIcon: Icons.psychology_outlined,
-              title: '个人记忆',
-              subtitle: '核心摘要与主题记忆，按连接授权给外部 AI',
-              onTap: () => Navigator.of(context).push<void>(
-                MaterialPageRoute<void>(
-                  builder: (_) => PersonalMemoryPage(
-                    repository: ref.read(personalMemoryRepositoryProvider),
-                    accountTimeZoneIdLoader: () async =>
-                        (await ref.read(profileRepositoryProvider).getProfile())
-                            .displayTimeZoneId,
-                  ),
-                ),
-              ),
-            ),
+            const SizedBox(height: PactaSpacing.xl),
           ],
-        ),
-        const PactaSectionHeader(title: '设备与账号'),
-        PactaGroupedList(
-          children: [
-            PactaSettingsTile(
-              leadingIcon: Icons.tune_outlined,
-              title: '通知与设备权限',
-              // 16 字版本（「后台运行、通知与系统日历只读导入」）在 360dp 下
-              // 仍会把末字「入」折成孤行，按票据约定退回 14 字版本。
-              subtitle: isAndroid ? '后台运行、通知与日历只读导入' : '通知提醒与系统日历只读导入',
-              onTap: () => Navigator.of(context).push<void>(
-                MaterialPageRoute<void>(
-                  builder: (_) => FocusNotificationSettingsPage(
-                    service: ref.read(focusNotificationServiceProvider),
-                    // 提醒时间与结算点说明保留账号原始可空时区：未配置时按
-                    // 默认国策时区（Asia/Shanghai）展示对照，不写死北京时间。
-                    accountTimeZoneIdLoader: () async =>
-                        (await ref.read(profileRepositoryProvider).getProfile())
-                            .displayTimeZoneId,
-                    calendarSourcesBuilder: (_) => SystemCalendarImportPage(
-                      repository: calendarRepository,
-                      isAndroid: isAndroid,
-                      scheduleRepository: scheduleRepository,
-                      displayTimeZoneIdLoader: () =>
-                          resolveAccountDisplayTimeZoneId(
-                            ref.read(profileRepositoryProvider),
-                          ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            PactaSettingsTile(
-              tileKey: const ValueKey('my-account-preferences-entry'),
-              leadingIcon: Icons.shield_outlined,
-              title: '账号与偏好',
-              subtitle: '默认启动页、显示时区、密码、登出与重置',
-              onTap: () => showAccountPreferencesPage(
-                context,
-                repository: ref.read(profileRepositoryProvider),
-                startupDestinationPreference: ref.read(
-                  startupDestinationPreferenceProvider,
-                ),
-                authRepository: repository,
-                lifecycleRepository: ref.read(
-                  userLifecycleStatusRepositoryProvider,
-                ),
-                notificationService: ref.read(focusNotificationServiceProvider),
-                cloudSnapshotRepository: ref.read(
-                  cloudSnapshotRepositoryProvider,
-                ),
-                onCancelPendingUpload: ref
-                    .read(cloudAutoUploadCoordinatorProvider)
-                    ?.cancelPending,
-                onRecordsReset: () => _afterRecordsReset(ref),
-                onStartupDestinationChanged: onStartupDestinationChanged,
-              ),
-            ),
-            _aboutTile(context, ref),
-          ],
-        ),
-        const SizedBox(height: PactaSpacing.xl),
-      ],
+        );
+      },
     );
   }
 
@@ -339,22 +363,19 @@ class _CloudSyncTileState extends State<_CloudSyncTile> {
   @override
   void didUpdateWidget(covariant _CloudSyncTile oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.repository != widget.repository ||
-        oldWidget.versionCheck != widget.versionCheck ||
-        oldWidget.autoUpload != widget.autoUpload ||
-        oldWidget.focusRepository != widget.focusRepository) {
+    if (oldWidget.repository != widget.repository) {
       final previous = _flow;
       _flow = _createFlow();
       previous.removeListener(_flowChanged);
       previous.dispose();
-    } else {
-      // 回调每次重建都是新闭包：就地更新，避免把进行中的传输拆掉。
-      _flow.updateDependencies(
-        onDownloaded: widget.onDownloaded,
-        accountTimeZoneIdLoader: widget.accountTimeZoneIdLoader,
-        refreshPolicyBeforeSync: widget.refreshPolicy,
-      );
+      return;
     }
+    // 仓储身份不变时只换依赖：收尾中的传输与待弹的完成提示不能被拆掉。
+    _flow.updateDependencies(
+      onDownloaded: widget.onDownloaded,
+      accountTimeZoneIdLoader: widget.accountTimeZoneIdLoader,
+      refreshPolicyBeforeSync: widget.refreshPolicy,
+    );
   }
 
   @override

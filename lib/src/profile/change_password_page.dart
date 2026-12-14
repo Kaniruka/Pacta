@@ -6,6 +6,7 @@ import '../auth/user_lifecycle.dart';
 import '../auth/user_lifecycle_models.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
+import '../ui/pacta_circle_icon_button.dart';
 import '../ui/pacta_error_text.dart';
 import '../ui/pacta_form_controls.dart';
 
@@ -163,7 +164,10 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('修改密码')),
+      appBar: AppBar(
+        leading: const PactaBackButton(),
+        title: const Text('修改密码'),
+      ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),

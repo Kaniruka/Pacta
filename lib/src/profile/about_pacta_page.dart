@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../theme/pacta_fonts.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
+import '../ui/pacta_circle_icon_button.dart';
 import '../ui/pacta_grouped_list.dart';
 import '../update/update_controller.dart';
 import '../update/update_sheets.dart';
@@ -151,12 +152,16 @@ class AboutPactaPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('关于 Pacta')),
-      body: Center(
+      appBar: AppBar(
+        leading: const PactaBackButton(),
+        title: const Text('关于 Pacta'),
+      ),
+      body: Align(
+        alignment: Alignment.topCenter,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),
           child: ListView(
-            padding: PactaSpacing.pageInsets(context, top: PactaSpacing.sm),
+            padding: PactaSpacing.pageInsets(context, top: PactaSpacing.lg),
             children: [
               _brandCard(context),
               ..._updateSection(context),

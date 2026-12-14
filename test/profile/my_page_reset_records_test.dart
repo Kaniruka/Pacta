@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/disabled_notifications.dart';
 import '../support/fake_auth_repository.dart';
+import '../support/real_async.dart';
 import '../support/test_database.dart';
 
 const _userId = 'my-page-user';
@@ -81,11 +82,11 @@ void main() {
     await tester.ensureVisible(entry);
     await tester.pumpAndSettle();
     await tester.tap(entry);
-    await tester.pumpAndSettle();
+    await settleAfterRealAsync(tester);
     await tester.tap(
       find.byKey(const ValueKey('profile-reset-records-confirm')),
     );
-    await tester.pumpAndSettle();
+    await settleAfterRealAsync(tester);
 
     expect(find.text('已重置所有记录；卡片、规则与任务已保留。'), findsOneWidget);
     expect(await _count(database, 'focus_sessions'), 0);

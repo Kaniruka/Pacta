@@ -861,4 +861,30 @@ void main() {
     historyGate.complete();
     await tester.pumpAndSettle();
   });
+
+  testWidgets('下拉后反向向上拖回不松手：列表锁定在顶部且松手不触发刷新', (tester) async {
+    final repository = _FakePersonalMemoryRepository(initial: _populated());
+    await pumpPage(tester, repository);
+    final loadsBefore = repository.loadCalls;
+
+    final page = find.byKey(const ValueKey('personal-memory-page'));
+    final controller = tester.widget<ListView>(page).controller!;
+    expect(controller.offset, 0);
+
+    final gesture = await tester.startGesture(tester.getCenter(page));
+    await gesture.moveBy(const Offset(0, 80));
+    await tester.pump();
+    expect(controller.offset, 0, reason: '下拉只累积指示器，不移动列表');
+    expect(repository.loadCalls, loadsBefore, reason: '未松手不刷新');
+
+    await gesture.moveBy(const Offset(0, -80));
+    await tester.pump();
+    expect(controller.offset, 0, reason: '反向回拉只收回指示器，列表保持顶部');
+    expect(repository.loadCalls, loadsBefore);
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(controller.offset, 0);
+    expect(repository.loadCalls, loadsBefore, reason: '回拉到阈值以下松手不触发刷新');
+  });
 }

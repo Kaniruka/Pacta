@@ -9,6 +9,7 @@ extension _PersonalMemoryPageView on _PersonalMemoryPageState {
       context,
       Scaffold(
         appBar: AppBar(
+          leading: const PactaBackButton(),
           title: const Text('个人记忆'),
           actions: [
             IconButton(
@@ -51,10 +52,7 @@ extension _PersonalMemoryPageView on _PersonalMemoryPageState {
                 _buildEmptyState(context, colors)
               else
                 _buildPopulatedState(context, colors, snapshot),
-              if (!snapshot.memory.isEmpty) ...[
-                const SizedBox(height: PactaSpacing.xl),
-                _buildDangerZone(context, colors),
-              ],
+              if (!snapshot.memory.isEmpty) _buildDangerZone(context, colors),
             ],
           ],
         ),
@@ -274,6 +272,27 @@ extension _PersonalMemoryPageView on _PersonalMemoryPageState {
           PactaInfoCallout(message: _actionMessage!),
           const SizedBox(height: PactaSpacing.md),
         ],
+        PactaSectionHeader(
+          title: '核心摘要',
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '${memory.coreSummary.trim().length} 字',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              const SizedBox(width: PactaSpacing.xs),
+              Icon(
+                Icons.chevron_right,
+                size: PactaIconSizes.compact,
+                color: colors.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
         Card(
           child: InkWell(
             key: const ValueKey('personal-memory-core-summary'),
@@ -281,46 +300,13 @@ extension _PersonalMemoryPageView on _PersonalMemoryPageState {
             onTap: _working ? null : _openCoreSummaryEditor,
             child: Padding(
               padding: PactaSpacing.cardInsets,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '核心摘要',
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            color: colors.primary,
-                            fontWeight: PactaFonts.medium,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        '${memory.coreSummary.trim().length} 字',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                      const SizedBox(width: PactaSpacing.xs),
-                      Icon(
-                        Icons.chevron_right,
-                        size: PactaIconSizes.compact,
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: PactaSpacing.sm),
-                  Text(
-                    memory.coreSummary.trim().isEmpty
-                        ? '尚未填写核心摘要'
-                        : memory.coreSummary,
-                    maxLines: 4,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyLarge,
-                  ),
-                ],
+              child: Text(
+                memory.coreSummary.trim().isEmpty
+                    ? '尚未填写核心摘要'
+                    : memory.coreSummary,
+                maxLines: 4,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyLarge,
               ),
             ),
           ),
@@ -336,6 +322,14 @@ extension _PersonalMemoryPageView on _PersonalMemoryPageState {
                 )
               : TextButton.icon(
                   key: const ValueKey('personal-memory-add-entry'),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 40),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: PactaSpacing.sm,
+                    ),
+                    visualDensity: VisualDensity.compact,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
                   onPressed: _working ? null : () => _openEntryEditor(),
                   icon: const Icon(Icons.add, size: PactaIconSizes.sm),
                   label: const Text('新建条目'),

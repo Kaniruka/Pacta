@@ -17,6 +17,7 @@ import 'package:pacta/src/profile/profile_time_zone_page.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
+import 'package:pacta/src/ui/pacta_circle_icon_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fake_auth_repository.dart';
@@ -313,7 +314,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(ProfileTimeZonePage),
-        matching: find.byType(BackButton),
+        matching: find.byType(PactaBackButton),
       ),
     );
     await pumpBoard(tester);
@@ -331,7 +332,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(AccountPreferencesPage),
-        matching: find.byType(BackButton),
+        matching: find.byType(PactaBackButton),
       ),
     );
     await pumpBoard(tester);

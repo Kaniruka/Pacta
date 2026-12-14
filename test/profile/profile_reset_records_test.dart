@@ -14,6 +14,8 @@ import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../support/real_async.dart';
+
 /// 「重置所有记录」的入口与确认流程（账号与偏好页的危险操作区）。
 void main() {
   late PactaDatabase database;
@@ -141,7 +143,7 @@ void main() {
     await tester.tap(
       find.byKey(const ValueKey('profile-reset-records-confirm')),
     );
-    await tester.pumpAndSettle();
+    await settleAfterRealAsync(tester);
 
     expect(calls, ['cancel', 'reset'], reason: '取消待传队列必须早于清空');
     expect(sessionsWhenNotified, 0);
@@ -275,7 +277,7 @@ void main() {
     await tester.tap(
       find.byKey(const ValueKey('profile-reset-records-confirm')),
     );
-    await tester.pumpAndSettle();
+    await settleAfterRealAsync(tester);
 
     expect(find.text('本机数据在确认期间发生变化，请重新检查后再重置。'), findsOneWidget);
     expect(await _count(database, 'focus_sessions'), 1);
@@ -299,7 +301,7 @@ Future<void> tapResetEntry(WidgetTester tester) async {
   await tester.ensureVisible(entry);
   await tester.pumpAndSettle();
   await tester.tap(entry);
-  await tester.pumpAndSettle();
+  await settleAfterRealAsync(tester);
 }
 
 Future<int> _count(PactaDatabase database, String table) async {

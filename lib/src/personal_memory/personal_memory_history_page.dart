@@ -7,6 +7,7 @@ import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
 import '../ui/pacta_callouts.dart';
+import '../ui/pacta_circle_icon_button.dart';
 import '../ui/pacta_date_format.dart';
 import '../ui/pacta_error_text.dart';
 import '../ui/pacta_grouped_list.dart';
@@ -146,6 +147,7 @@ class _PersonalMemoryHistoryPageState extends State<PersonalMemoryHistoryPage> {
       context,
       Scaffold(
         appBar: AppBar(
+          leading: const PactaBackButton(),
           title: const Text('历史版本'),
           actions: [
             Tooltip(
@@ -179,6 +181,7 @@ class _PersonalMemoryHistoryPageState extends State<PersonalMemoryHistoryPage> {
             else ...[
               PactaSectionHeader(
                 title: '版本记录',
+                padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
                 trailing: Text(
                   '${_versions.length} / $personalMemoryHistoryLimit',
                   style: theme.textTheme.bodySmall?.copyWith(

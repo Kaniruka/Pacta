@@ -211,7 +211,10 @@ class _PersonalMemoryHistoryPreviewPageState
     return PactaSurfaces.wrapIfMissing(
       context,
       Scaffold(
-        appBar: AppBar(title: Text('版本 ${widget.revision}')),
+        appBar: AppBar(
+          leading: const PactaBackButton(),
+          title: Text('版本 ${widget.revision}'),
+        ),
         body: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(

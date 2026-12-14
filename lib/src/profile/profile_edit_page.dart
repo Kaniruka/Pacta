@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
+import '../ui/pacta_circle_icon_button.dart';
 import '../ui/pacta_error_text.dart';
 import '../ui/pacta_form_controls.dart';
 import '../ui/pacta_hold_action_reorder.dart';
@@ -298,7 +299,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
           appBar: AppBar(
             title: const Text('编辑资料'),
             // 左上角返回与系统返回键走同一条判定，否则两条退出路径行为不一致。
-            leading: BackButton(
+            leading: PactaBackButton(
               onPressed: () async {
                 if (!_hasUnsavedChanges) {
                   Navigator.of(context).pop();
