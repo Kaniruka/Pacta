@@ -15,6 +15,7 @@ import 'update_http_client.dart';
 import 'update_installer.dart';
 import 'update_integrity.dart';
 import 'update_mirror.dart';
+import 'update_mirror_speed.dart';
 import 'update_preferences.dart';
 
 part 'update_controller_download_part.dart';
@@ -47,6 +48,7 @@ class UpdateController extends ChangeNotifier {
     this._notifier = const NoopUpdateNotifier(),
     this._installer = const UnsupportedUpdateInstaller(),
     this._downloader,
+    this.mirrorSpeedTester,
     this._now = DateTime.now,
     this._automaticInterval = const Duration(hours: 6),
     this._bundled = BundledChangelog.current,
@@ -66,6 +68,7 @@ class UpdateController extends ChangeNotifier {
   final IUpdateNotifier _notifier;
   final IUpdateInstaller _installer;
   final UpdateDownloadService? _downloader;
+  final UpdateMirrorSpeedTester? mirrorSpeedTester;
   final DateTime Function() _now;
   final Duration _automaticInterval;
   final BundledChangelog _bundled;
@@ -383,6 +386,17 @@ class UpdateController extends ChangeNotifier {
 
   /// 当前下载源；设置面板读取。
   Future<UpdateMirror> readMirror() => preferences.readMirror();
+
+  /// 测一次下载源往返耗时；只供设置面板展示，不影响保存与回退顺序。
+  Future<UpdateMirrorProbeResult> probeMirror(UpdateMirror mirror) {
+    final tester =
+        mirrorSpeedTester ??
+        (client == null ? null : UpdateMirrorSpeedTester(http: client!.http));
+    if (tester == null) {
+      return Future.value(const UpdateMirrorProbeResult.unavailable());
+    }
+    return tester.probe(mirror);
+  }
 
   /// 保存下载源；立即生效于下一次下载。
   Future<void> saveMirror(UpdateMirror mirror) async {

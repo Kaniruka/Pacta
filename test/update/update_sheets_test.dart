@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/main.dart';
 import 'package:pacta/src/profile/about_pacta_page.dart';
+import 'package:pacta/src/ui/pacta_grouped_list.dart';
 import 'package:pacta/src/update/app_version.dart';
 import 'package:pacta/src/update/compatibility_policy.dart';
 import 'package:pacta/src/update/update_controller.dart';
@@ -12,6 +13,7 @@ import 'package:pacta/src/update/update_forced_overlay.dart';
 import 'package:pacta/src/update/update_http_client.dart';
 import 'package:pacta/src/update/update_installer.dart';
 import 'package:pacta/src/update/update_mirror.dart';
+import 'package:pacta/src/update/update_mirror_speed.dart';
 import 'package:pacta/src/update/update_sheets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -54,14 +56,26 @@ Map<String, Object?> _release({
       : const <Object?>[],
 };
 
+class _FakeSpeedTester extends UpdateMirrorSpeedTester {
+  _FakeSpeedTester(this.results) : super(http: _StaticHttp(''));
+
+  final Map<String, UpdateMirrorProbeResult> results;
+
+  @override
+  Future<UpdateMirrorProbeResult> probe(UpdateMirror mirror) async =>
+      results[mirror.storageKey] ?? const UpdateMirrorProbeResult.unavailable();
+}
+
 UpdateController _controller({
   String version = '0.6.1+8',
   bool withManifest = true,
   UpdateHttpClient? http,
+  UpdateMirrorSpeedTester? speedTester,
 }) => UpdateController(
   currentVersion: version,
   platformKey: 'android-arm64',
   localSnapshotSchemaVersion: 7,
+  mirrorSpeedTester: speedTester,
   client: GitHubReleaseClient(
     http:
         http ??
@@ -268,6 +282,79 @@ void main() {
     await tester.runAsync(() async {
       expect(await controller.readMirror(), UpdateMirror.builtin.first);
     });
+  });
+
+  testWidgets('下载源测速显示毫秒胶囊且切自定义不误填内置地址', (tester) async {
+    final speedTester = _FakeSpeedTester({
+      UpdateMirror.direct.storageKey: UpdateMirrorProbeResult.success(120),
+      UpdateMirror.builtin[0].storageKey: UpdateMirrorProbeResult.success(800),
+      UpdateMirror.builtin[1].storageKey: UpdateMirrorProbeResult.success(2200),
+      UpdateMirror.builtin[2].storageKey:
+          const UpdateMirrorProbeResult.timeout(),
+    });
+    final controller = _controller(speedTester: speedTester);
+    await tester.runAsync(
+      () => controller.saveMirror(UpdateMirror.builtin.first),
+    );
+    await _pumpHost(
+      tester,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () => showUpdateMirrorSheet(context, controller),
+          child: const Text('打开'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('github.com'), findsOneWidget);
+    expect(find.text('ghfast.top'), findsOneWidget);
+    // 已保存的是内置镜像；切到自定义时输入框必须保持为空。
+    await tester.ensureVisible(find.text('自定义镜像'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('自定义镜像'));
+    await tester.pumpAndSettle();
+    final prefixField = tester.widget<TextField>(
+      find.byKey(const ValueKey('update-mirror-custom-prefix')),
+    );
+    expect(prefixField.controller!.text, isEmpty);
+
+    await tester.tap(find.byKey(const ValueKey('update-mirror-speed-test')));
+    await tester.pumpAndSettle();
+
+    PactaStatusBadge badgeFor(String key) => tester.widget<PactaStatusBadge>(
+      find.byKey(ValueKey('update-mirror-speed-badge-$key')),
+    );
+    expect(find.text('120 ms'), findsOneWidget);
+    expect(
+      badgeFor(UpdateMirror.direct.storageKey).tone,
+      PactaStatusBadgeTone.success,
+    );
+    expect(find.text('800 ms'), findsOneWidget);
+    expect(
+      badgeFor(UpdateMirror.builtin[0].storageKey).tone,
+      PactaStatusBadgeTone.warning,
+    );
+    expect(find.text('2200 ms'), findsOneWidget);
+    expect(
+      badgeFor(UpdateMirror.builtin[1].storageKey).tone,
+      PactaStatusBadgeTone.error,
+    );
+    expect(find.text('超时'), findsOneWidget);
+    expect(
+      find.byKey(
+        ValueKey(
+          'update-mirror-speed-badge-${UpdateMirror.builtin[2].storageKey}',
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('update-mirror-speed-badge-custom')),
+      findsNothing,
+      reason: '空自定义源不参与测速',
+    );
   });
 
   testWidgets('关于页常驻检查更新与更新日志，有新版时展示摘要', (tester) async {

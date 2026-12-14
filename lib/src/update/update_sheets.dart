@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../ui/pacta_form_controls.dart';
+import '../ui/pacta_grouped_list.dart';
 import '../ui/pacta_modal_sheet.dart';
 import 'update_controller.dart';
 import 'update_mirror.dart';
+import 'update_mirror_speed.dart';
 
 /// 升级前提示：发现新版本时展示该版更新内容。
 ///
@@ -292,6 +295,9 @@ class _MirrorSheet extends StatefulWidget {
 class _MirrorSheetState extends State<_MirrorSheet> {
   UpdateMirror? _selected;
   late final TextEditingController _customPrefix;
+  final Map<String, UpdateMirrorProbeResult> _speedResults = {};
+  final Set<String> _probingKeys = {};
+  bool _probing = false;
 
   @override
   void initState() {
@@ -299,8 +305,14 @@ class _MirrorSheetState extends State<_MirrorSheet> {
     _customPrefix = TextEditingController();
     widget.controller.readMirror().then((mirror) {
       if (!mounted) return;
-      setState(() => _selected = mirror);
-      _customPrefix.text = mirror.prefix;
+      setState(() {
+        _selected = mirror;
+        // 只有自定义源才把已保存前缀回填到输入框；切到自定义时不能误填
+        // 内置镜像的地址。
+        if (mirror.kind == UpdateMirrorKind.custom) {
+          _customPrefix.text = mirror.prefix;
+        }
+      });
     });
   }
 
@@ -310,12 +322,133 @@ class _MirrorSheetState extends State<_MirrorSheet> {
     super.dispose();
   }
 
+  UpdateMirror get _customMirror => UpdateMirror(
+    kind: UpdateMirrorKind.custom,
+    label: '自定义镜像',
+    prefix: _customPrefix.text,
+  );
+
+  List<UpdateMirror> get _options => <UpdateMirror>[
+    UpdateMirror.direct,
+    ...UpdateMirror.builtin,
+    _customMirror,
+  ];
+
+  void _select(UpdateMirror mirror) => setState(() => _selected = mirror);
+
+  String _domainOf(UpdateMirror mirror) {
+    if (mirror.kind == UpdateMirrorKind.direct) return 'github.com';
+    final host = Uri.tryParse(mirror.effectivePrefix)?.host;
+    return host == null || host.isEmpty ? '填写镜像前缀' : host;
+  }
+
+  Widget? _speedBadge(String storageKey) {
+    if (_probingKeys.contains(storageKey)) {
+      return PactaStatusBadge(
+        key: ValueKey('update-mirror-speed-badge-$storageKey'),
+        label: '测速中',
+      );
+    }
+    final result = _speedResults[storageKey];
+    if (result == null) return null;
+    final key = ValueKey('update-mirror-speed-badge-$storageKey');
+    return switch (result.status) {
+      UpdateMirrorProbeStatus.timeout => PactaStatusBadge(
+        key: key,
+        label: '超时',
+        tone: PactaStatusBadgeTone.error,
+      ),
+      UpdateMirrorProbeStatus.unavailable => PactaStatusBadge(
+        key: key,
+        label: '不可用',
+      ),
+      UpdateMirrorProbeStatus.success => PactaStatusBadge(
+        key: key,
+        label: '${result.milliseconds} ms',
+        tone: switch (result.milliseconds ?? 0) {
+          final ms when ms < 500 => PactaStatusBadgeTone.success,
+          final ms when ms <= 1500 => PactaStatusBadgeTone.warning,
+          _ => PactaStatusBadgeTone.error,
+        },
+      ),
+    };
+  }
+
+  Future<void> _runSpeedTest() async {
+    if (_probing) return;
+    final targets = _options
+        .where(
+          (mirror) =>
+              mirror.kind != UpdateMirrorKind.custom ||
+              mirror.effectivePrefix.isNotEmpty,
+        )
+        .toList(growable: false);
+    setState(() {
+      _probing = true;
+      _probingKeys
+        ..clear()
+        ..addAll(targets.map((mirror) => mirror.storageKey));
+      _speedResults.removeWhere((key, _) => !_probingKeys.contains(key));
+    });
+    try {
+      await Future.wait([
+        for (final mirror in targets)
+          widget.controller.probeMirror(mirror).then((result) {
+            if (!mounted) return;
+            setState(() {
+              _speedResults[mirror.storageKey] = result;
+              _probingKeys.remove(mirror.storageKey);
+            });
+          }),
+      ]);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _probing = false;
+          _probingKeys.clear();
+        });
+      }
+    }
+  }
+
+  Future<void> _save() async {
+    final selected = _selected;
+    if (selected == null) return;
+    final mirror = selected.kind == UpdateMirrorKind.custom
+        ? _customMirror
+        : selected;
+    await widget.controller.saveMirror(mirror);
+    if (mounted) Navigator.of(context).pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     final selected = _selected;
     return PactaModalSheet(
       title: '下载源',
       subtitle: '网络访问 GitHub 不畅时，可以换一个下载源。',
+      footer: Row(
+        children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              key: const ValueKey('update-mirror-speed-test'),
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+              onPressed: _probing ? null : _runSpeedTest,
+              icon: const Icon(Icons.speed, size: PactaIconSizes.sm),
+              label: Text(_probing ? '测速中' : '测速'),
+            ),
+          ),
+          const SizedBox(width: PactaSpacing.md),
+          Expanded(
+            child: FilledButton(
+              key: const ValueKey('update-mirror-save'),
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+              onPressed: selected == null ? null : _save,
+              child: const Text('保存'),
+            ),
+          ),
+        ],
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -323,51 +456,35 @@ class _MirrorSheetState extends State<_MirrorSheet> {
           RadioGroup<String>(
             groupValue: selected?.storageKey,
             onChanged: (value) {
-              if (value == null || selected == null) return;
-              if (value == 'custom') {
-                setState(
-                  () => _selected = UpdateMirror(
-                    kind: UpdateMirrorKind.custom,
-                    label: '自定义镜像',
-                    prefix: _customPrefix.text,
-                  ),
-                );
-                return;
-              }
-              for (final mirror in <UpdateMirror>[
-                UpdateMirror.direct,
-                ...UpdateMirror.builtin,
-              ]) {
+              if (value == null) return;
+              for (final mirror in _options) {
                 if (mirror.storageKey == value) {
-                  setState(() => _selected = mirror);
+                  _select(mirror);
                   return;
                 }
               }
             },
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+            child: PactaGroupedList(
               children: [
-                for (final mirror in <UpdateMirror>[
-                  UpdateMirror.direct,
-                  ...UpdateMirror.builtin,
-                ])
-                  RadioListTile<String>(
-                    value: mirror.storageKey,
+                for (final mirror in _options)
+                  ListTile(
+                    key: ValueKey('update-mirror-option-${mirror.storageKey}'),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: PactaSpacing.md,
+                    ),
+                    leading: Radio<String>(value: mirror.storageKey),
                     title: Text(mirror.label),
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
+                    subtitle: Text(_domainOf(mirror)),
+                    trailing: _speedBadge(mirror.storageKey),
+                    onTap: () => _select(mirror),
                   ),
-                const RadioListTile<String>(
-                  value: 'custom',
-                  title: Text('自定义镜像'),
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                ),
               ],
             ),
           ),
           if (selected?.kind == UpdateMirrorKind.custom) ...[
+            const SizedBox(height: PactaSpacing.md),
             TextField(
+              key: const ValueKey('update-mirror-custom-prefix'),
               controller: _customPrefix,
               decoration: pactaCardInputDecoration(
                 context,
@@ -382,21 +499,7 @@ class _MirrorSheetState extends State<_MirrorSheet> {
                 ),
               ),
             ),
-            const SizedBox(height: PactaSpacing.xs),
           ],
-          const SizedBox(height: PactaSpacing.lg),
-          Align(
-            alignment: Alignment.centerRight,
-            child: FilledButton(
-              onPressed: selected == null
-                  ? null
-                  : () async {
-                      await widget.controller.saveMirror(selected);
-                      if (context.mounted) Navigator.of(context).pop();
-                    },
-              child: const Text('保存'),
-            ),
-          ),
         ],
       ),
     );
