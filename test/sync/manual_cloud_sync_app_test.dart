@@ -26,6 +26,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fake_auth_repository.dart';
 import '../support/plan_navigation.dart';
+import '../support/real_async.dart';
 
 const _userId = 'manual-cloud-device-user';
 
@@ -105,9 +106,9 @@ void main() {
           await tester.pumpAndSettle();
           await tester.ensureVisible(find.text('上传'));
           await tester.tap(find.text('上传'));
-          await tester.pumpAndSettle();
+          await settleAfterRealAsync(tester);
           await tester.tap(find.text('确认上传'));
-          await tester.pumpAndSettle();
+          await settleAfterRealAsync(tester);
           expect(find.text('上传完成，已覆盖云端数据。'), findsOneWidget);
           resultStore.release();
           await tester.pumpAndSettle();
@@ -146,7 +147,7 @@ void main() {
           // 基线与覆盖后果只出现在所选方向的确认里。
           await tester.ensureVisible(find.text('下载'));
           await tester.tap(find.text('下载'));
-          await tester.pumpAndSettle();
+          await settleAfterRealAsync(tester);
           expect(find.text('本机有尚未同步的修改，覆盖后无法恢复。'), findsOneWidget);
           await tester.tap(find.text('取消'));
           await tester.pumpAndSettle();
@@ -157,9 +158,9 @@ void main() {
           await tester.pumpAndSettle();
           await tester.ensureVisible(find.text('上传'));
           await tester.tap(find.text('上传'));
-          await tester.pumpAndSettle();
+          await settleAfterRealAsync(tester);
           await tester.tap(find.text('覆盖云端'));
-          await tester.pumpAndSettle();
+          await settleAfterRealAsync(tester);
           expect(find.text('上传完成，已覆盖云端数据。'), findsOneWidget);
           for (var i = 0; i < 2; i++) {
             if (find.byType(NationalFocusAiAnalysisPage).evaluate().isEmpty) {
@@ -176,7 +177,7 @@ void main() {
           await tester.pumpAndSettle();
           await tester.ensureVisible(find.text('下载'));
           await tester.tap(find.text('下载'));
-          await tester.pumpAndSettle();
+          await settleAfterRealAsync(tester);
           expect(find.text('本机自上次成功同步后没有修改；云端快照较新，可安全更新。'), findsOneWidget);
           expect(find.textContaining('本机有尚未同步的修改'), findsNothing);
           await tester.tap(find.text('取消'));
@@ -241,9 +242,9 @@ void main() {
         await tester.pumpAndSettle();
         await tester.ensureVisible(find.text('上传'));
         await tester.tap(find.text('上传'));
-        await tester.pumpAndSettle();
+        await settleAfterRealAsync(tester);
         await tester.tap(find.text('确认上传'));
-        await tester.pumpAndSettle();
+        await settleAfterRealAsync(tester);
         // 进行中的同步不再占用常驻摘要；摘要保持上一次成功结果或尚未同步。
         expect(find.text('处理中…'), findsNothing);
         expect(find.text('尚未同步'), findsOneWidget);
@@ -390,7 +391,7 @@ void main() {
 
             await tester.ensureVisible(find.text('上传'));
             await tester.tap(find.text('上传'));
-            await tester.pumpAndSettle();
+            await settleAfterRealAsync(tester);
             expect(find.text('上传并覆盖云端？'), findsOneWidget);
             expect(
               find.descendant(
@@ -401,7 +402,7 @@ void main() {
             );
             expect(find.text('本机数据将作为首份云端快照。'), findsOneWidget);
             await tester.tap(find.text('确认上传'));
-            await tester.pumpAndSettle();
+            await settleAfterRealAsync(tester);
             expect(cloudRemote.uploadCalls, 1);
             expect(find.text('上传完成，已覆盖云端数据。'), findsOneWidget);
             expect(find.text('2 小时前'), findsOneWidget);
@@ -431,7 +432,7 @@ void main() {
             );
             await tester.ensureVisible(find.text('下载'));
             await tester.tap(find.text('下载'));
-            await tester.pumpAndSettle();
+            await settleAfterRealAsync(tester);
             expect(find.text('下载并覆盖本机？'), findsOneWidget);
             expect(find.text('本机有尚未同步的修改，覆盖后无法恢复。'), findsOneWidget);
             final failResultSave =
@@ -439,7 +440,7 @@ void main() {
                 brightness == Brightness.dark;
             resultStore.failSave = failResultSave;
             await tester.tap(find.text('覆盖本机'));
-            await tester.pumpAndSettle();
+            await settleAfterRealAsync(tester);
             expect(cloudRemote.downloadCalls, 1);
             if (failResultSave) {
               expect(find.textContaining('数据已下载，但本机同步记录未保存'), findsWidgets);
@@ -512,7 +513,7 @@ void main() {
             );
             await tester.ensureVisible(find.text('上传'));
             await tester.tap(find.text('上传'));
-            await tester.pumpAndSettle();
+            await settleAfterRealAsync(tester);
             expect(find.text('上传并覆盖云端？'), findsOneWidget);
             await tester.tap(find.text('取消'));
             await tester.pumpAndSettle();
@@ -521,14 +522,14 @@ void main() {
             await tester.pumpAndSettle();
             await tester.ensureVisible(find.text('上传'));
             await tester.tap(find.text('上传'));
-            await tester.pumpAndSettle();
+            await settleAfterRealAsync(tester);
             await (database.update(
               database.localGoals,
             )..where((row) => row.userId.equals(_userId))).write(
               const LocalGoalsCompanion(title: Value('Changed after preview')),
             );
             await tester.tap(find.text('覆盖云端'));
-            await tester.pumpAndSettle();
+            await settleAfterRealAsync(tester);
             expect(find.textContaining('请重新查看云端数据后再选择方向'), findsOneWidget);
             await tester.tap(
               platform == TargetPlatform.android
@@ -667,9 +668,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('上传'));
       await tester.tap(find.text('上传'));
-      await tester.pumpAndSettle();
+      await settleAfterRealAsync(tester);
       await tester.tap(find.text('确认上传'));
-      await tester.pumpAndSettle();
+      await settleAfterRealAsync(tester);
       expect(find.text('上传完成，已覆盖云端数据。'), findsOneWidget);
       await closeApp();
 
@@ -687,9 +688,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('下载'));
       await tester.tap(find.text('下载'));
-      await tester.pumpAndSettle();
+      await settleAfterRealAsync(tester);
       await tester.tap(find.text('覆盖本机'));
-      await tester.pumpAndSettle();
+      await settleAfterRealAsync(tester);
       expect(find.text('下载完成，已覆盖本机数据。'), findsOneWidget);
 
       // B 机上真正的往返结果：规则分区、例外与截断后的实例。

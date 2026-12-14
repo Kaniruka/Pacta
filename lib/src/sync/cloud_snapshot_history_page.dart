@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
+import '../ui/pacta_circle_icon_button.dart';
 import '../ui/pacta_date_format.dart';
 import '../ui/pacta_error_text.dart';
 import '../ui/pacta_grouped_list.dart';
@@ -240,6 +241,7 @@ class _CloudSnapshotHistoryPageState extends State<CloudSnapshotHistoryPage> {
       context,
       Scaffold(
         appBar: AppBar(
+          leading: const PactaBackButton(),
           title: const Text('历史备份'),
           actions: [
             Padding(

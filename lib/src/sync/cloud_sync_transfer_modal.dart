@@ -45,12 +45,33 @@ class CloudSyncTransferModal extends StatefulWidget {
 
 class CloudSyncTransferModalState extends State<CloudSyncTransferModal> {
   bool _popped = false;
+  ModalRoute<dynamic>? _route;
 
   @override
   void initState() {
     super.initState();
     widget.session.attachModal();
     widget.session.addListener(_onSessionChanged);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (!identical(route, _route)) {
+      _route = route;
+      // 拖关 / 点遮罩 / 返回键都会先完成 route.popped，然后才播放退场动画；
+      // 在这里立刻转入后台，不再等 dispose()。
+      unawaited(route?.popped.then((_) => _handleRoutePopped()));
+    }
+  }
+
+  /// 路由一开始退场就标记已关闭：会话随后成功 / 取消时不会再 pop 一次，
+  /// 也就不会把正在关闭的弹层下面的页面误 pop 掉。
+  void _handleRoutePopped() {
+    if (_popped) return;
+    _popped = true;
+    widget.session.detachModal();
   }
 
   @override
@@ -87,7 +108,7 @@ class CloudSyncTransferModalState extends State<CloudSyncTransferModal> {
         : session.running
         ? _buildProgressDialog(context)
         : _buildErrorDialog(context);
-    return widget.sheet
+    final content = widget.sheet
         ? cloudSyncSheetSurface(
             context,
             dialog,
@@ -97,6 +118,14 @@ class CloudSyncTransferModalState extends State<CloudSyncTransferModal> {
                 : null,
           )
         : dialog;
+    return PopScope<Object?>(
+      // 显式接入返回判定：系统返回 / 预测性返回一旦放行，就与拖关、点遮罩
+      // 走同一条「立即转后台」路径。
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) _handleRoutePopped();
+      },
+      child: content,
+    );
   }
 
   AlertDialog _buildConfirmDialog(BuildContext context) {

@@ -2,6 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../theme/pacta_spacing.dart';
+import '../theme/pacta_surfaces.dart';
+import '../ui/pacta_date_format.dart';
+import '../ui/pacta_grouped_list.dart';
+import '../ui/pacta_modal_sheet.dart';
 import 'cloud_auto_upload.dart';
 import 'cloud_auto_upload_signal.dart';
 import 'cloud_snapshot_failure_text.dart';
@@ -58,15 +63,13 @@ class _AutoUploadSwitchesState extends State<_AutoUploadSwitches> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return PactaGroupedList(
       children: [
-        const SizedBox(height: 8),
-        Text('自动上传', style: theme.textTheme.titleSmall),
         for (final scope in CloudAutoUploadScope.values)
           SwitchListTile(
-            contentPadding: EdgeInsets.zero,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: PactaSpacing.lg,
+            ),
             title: Text(_labels[scope]!),
             value: widget.coordinator.isEnabled(scope),
             onChanged: _loaded && !_working
@@ -80,17 +83,18 @@ class _AutoUploadSwitchesState extends State<_AutoUploadSwitches> {
 
 typedef CloudSyncSelection = ({
   bool upload,
-  CloudSnapshotLocalState local,
+  CloudSnapshotLocalState? local,
   CloudSnapshotMetadata? cloud,
+  bool openHistory,
 });
 
 /// 同步操作面板：先弹出、后读取。
 ///
 /// 手动点击「数据同步」时弹层首帧就出现；[CloudSnapshotRepository.inspectCloud]
-/// 与 [CloudSnapshotRepository.captureLocalState] 在面板内部并行执行。读取完成
-/// 前只呈现本地即可用的自动上传开关、历史备份与关闭，绝不把上一次读到的结果
-/// 当成当前状态；读取失败时整个面板保留，可原地重试。选定方向时把
-/// (direction, local, cloud) 交回外层继续确认与执行。
+/// 与轻量的 [CloudSnapshotRepository.hasUnfinishedFlow] 在面板内部并发执行，
+/// 不生成整库快照。云端元数据一到就显示「云端来源」；只有用户真正选定
+/// 上传 / 下载后，外层才会在确认阶段扫描本机并计算指纹。读取失败时整个面板
+/// 保留，可原地重试。
 class CloudSyncOperationsModal extends StatefulWidget {
   const CloudSyncOperationsModal({
     super.key,
@@ -99,10 +103,10 @@ class CloudSyncOperationsModal extends StatefulWidget {
     required this.versionCheck,
     required this.autoUpload,
     required this.resultError,
-    required this.onOpenHistory,
     this.initialLocal,
     this.initialCloud,
     this.initialReady = false,
+    this.cloudAlreadyRead = false,
   });
 
   /// Android 底部弹层排版；桌面直接用 [AlertDialog]。
@@ -113,12 +117,14 @@ class CloudSyncOperationsModal extends StatefulWidget {
 
   /// 同步记录读取失败时的提示：属于本地状态，随面板一起展示。
   final String? resultError;
-  final Future<void> Function() onOpenHistory;
 
   /// 自动提示路径已经读好的状态：首帧即就绪，不再重复读取。
   final CloudSnapshotLocalState? initialLocal;
   final CloudSnapshotMetadata? initialCloud;
   final bool initialReady;
+
+  /// 调用方刚完成一次云端检查：即使 [initialCloud] 为空也不再重查。
+  final bool cloudAlreadyRead;
 
   @override
   State<CloudSyncOperationsModal> createState() =>
@@ -128,6 +134,7 @@ class CloudSyncOperationsModal extends StatefulWidget {
 class CloudSyncOperationsModalState extends State<CloudSyncOperationsModal> {
   CloudSnapshotLocalState? _local;
   CloudSnapshotMetadata? _cloud;
+  bool _hasUnfinishedFlow = false;
   Object? _failure;
   bool _loading = false;
   int _request = 0;
@@ -143,6 +150,7 @@ class CloudSyncOperationsModalState extends State<CloudSyncOperationsModal> {
     if (widget.initialReady && readyLocal != null) {
       _local = readyLocal;
       _cloud = widget.initialCloud;
+      _hasUnfinishedFlow = readyLocal.hasUnfinishedFlow;
     } else {
       _loading = true;
       unawaited(_load());
@@ -160,24 +168,23 @@ class CloudSyncOperationsModalState extends State<CloudSyncOperationsModal> {
     if (mounted) setState(() {});
   }
 
-  bool get _ready => !_loading && _failure == null && _local != null;
+  bool get _ready => !_loading && _failure == null;
 
-  /// 并行读取云端与本机状态；任何一路失败都留在面板内，可原地重试。
-  /// 先云端、后本机：弹层首帧立即探测云端，本机全表快照等入场动画结束。
-  ///
-  /// 手动点「数据同步」时弹层在 0ms 就出现；若同一帧再跑一次整库扫描与
-  /// 指纹计算，转场动画会被主线程上的 SQLite 读取拖住，看起来像"点一下
-  /// 卡住"。云端探测是网络调用，不占主线程，可以马上发；本机扫描留到
-  /// 路由动画完成后。任何一路失败都留在面板内，可原地重试。
+  /// 并发读取云端元数据与轻量未完成流程；整库扫描留到用户选定方向之后。
   Future<void> _load() async {
     final repository = widget.repository;
     final request = ++_request;
-    // 云端探测在首帧立即发出；它的失败也要在这个 async 调用里被吞掉，
-    // 否则会变成未捕获异常，并在入场等待期间挂起整个弹层。
+    // 同步抛错也要落进下面的 catch：远端实现可能不是 async 方法，
+    // 读取失败不能被当成未捕获异常。调用方刚读过的云端元数据不再重查。
+    final cloudFuture = widget.cloudAlreadyRead
+        ? Future<CloudSnapshotMetadata?>.value(widget.initialCloud)
+        : Future<CloudSnapshotMetadata?>.sync(repository.inspectCloud);
+    final unfinishedFuture = Future<bool>.sync(repository.hasUnfinishedFlow);
+
     CloudSnapshotMetadata? cloud;
     Object? cloudFailure;
     try {
-      cloud = await repository.inspectCloud();
+      cloud = await cloudFuture;
     } catch (error) {
       cloudFailure = error;
     }
@@ -185,33 +192,26 @@ class CloudSyncOperationsModalState extends State<CloudSyncOperationsModal> {
     if (!mounted || request != _request || widget.repository != repository) {
       return;
     }
-    if (cloudFailure != null) {
-      setState(() {
-        _failure = cloudFailure;
-        _loading = false;
-      });
+    if (cloudFailure == null) {
+      // 云端元数据一到就显示来源，不等待任何本机扫描。
+      setState(() => _cloud = cloud);
+    }
+
+    bool unfinished = false;
+    try {
+      unfinished = await unfinishedFuture;
+    } catch (_) {
+      // 预检失败不拦下载；用户点击时外层还会再执行完整安全检查。
+    }
+    if (!mounted || request != _request || widget.repository != repository) {
       return;
     }
-    try {
-      final local = await repository.captureLocalState();
-      if (!mounted || request != _request || widget.repository != repository) {
-        return;
-      }
-      setState(() {
-        _cloud = cloud;
-        _local = local;
-        _failure = null;
-        _loading = false;
-      });
-    } catch (error) {
-      if (!mounted || request != _request || widget.repository != repository) {
-        return;
-      }
-      setState(() {
-        _failure = error;
-        _loading = false;
-      });
-    }
+    setState(() {
+      _cloud = cloudFailure == null ? cloud : null;
+      _hasUnfinishedFlow = unfinished;
+      _failure = cloudFailure;
+      _loading = false;
+    });
   }
 
   /// 等这一帧画完，再按路由动画状态决定何时读本机库。
@@ -258,12 +258,21 @@ class CloudSyncOperationsModalState extends State<CloudSyncOperationsModal> {
   }
 
   void _select(bool upload) {
-    final local = _local;
-    if (local == null) return;
+    if (!_ready) return;
     Navigator.pop<CloudSyncSelection>(context, (
       upload: upload,
-      local: local,
+      local: _local,
       cloud: _cloud,
+      openHistory: false,
+    ));
+  }
+
+  void _openHistory() {
+    Navigator.pop<CloudSyncSelection>(context, (
+      upload: false,
+      local: _local,
+      cloud: _cloud,
+      openHistory: true,
     ));
   }
 
@@ -291,7 +300,10 @@ class CloudSyncOperationsModalState extends State<CloudSyncOperationsModal> {
       content: SingleChildScrollView(child: _content(context)),
       actions: _actions(context),
     );
-    return widget.sheet ? cloudSyncSheetSurface(context, dialog) : dialog;
+    return PactaSurfaces.wrapIfMissing(
+      context,
+      widget.sheet ? cloudSyncSheetSurface(context, dialog) : dialog,
+    );
   }
 
   List<Widget> _actions(BuildContext context) => [
@@ -308,19 +320,25 @@ class CloudSyncOperationsModalState extends State<CloudSyncOperationsModal> {
 
   Widget _content(BuildContext context) {
     final theme = Theme.of(context);
-    final local = _local;
+    final colors = theme.colorScheme;
     final cloud = _cloud;
     final errorStyle = theme.textTheme.bodyMedium?.copyWith(
-      color: theme.colorScheme.error,
+      color: colors.error,
+    );
+    final helperStyle = theme.textTheme.bodySmall?.copyWith(
+      color: colors.onSurfaceVariant,
     );
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // 加载态保留稳定占位：先云端、后轻量预检，面板高度不来回跳。
         if (_loading) ...[
-          const LinearProgressIndicator(),
-          const SizedBox(height: 12),
-          const Text('正在读取云端与本机状态…'),
+          const SizedBox(
+            height: 64,
+            child: Center(child: LinearProgressIndicator()),
+          ),
+          Text('正在读取云端与本机状态…', style: helperStyle),
         ],
         if (_failure case final failure?) ...[
           Text('同步未完成：${cloudSnapshotFailureText(failure)}', style: errorStyle),
@@ -329,56 +347,79 @@ class CloudSyncOperationsModalState extends State<CloudSyncOperationsModal> {
             child: TextButton(onPressed: _retry, child: const Text('重试')),
           ),
         ],
-        if (_ready && local != null) ...[
-          Text(cloud == null ? '云端暂无数据，可首次上传。' : '云端来源：${cloud.deviceName}'),
+        if (_ready) ...[
+          PactaGroupedList(
+            children: [
+              PactaSettingsTile(
+                leadingIcon: Icons.cloud_outlined,
+                title: cloud == null
+                    ? '云端暂无数据，可首次上传。'
+                    : '云端来源：${cloud.deviceName}',
+                subtitle: cloud == null
+                    ? null
+                    : formatPactaRelativePast(cloud.dataUpdatedAt),
+                showChevron: false,
+              ),
+            ],
+          ),
           if (widget.autoUpload?.blockedReason case final reason?) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: PactaSpacing.sm),
             Text('自动上传已停止：$reason', style: errorStyle),
           ],
           if (widget.resultError case final error?) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: PactaSpacing.sm),
             Text(error, style: errorStyle),
           ],
-          if (cloud != null) ...[
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: local.hasUnfinishedFlow
-                    ? null
-                    : () => _select(false),
-                icon: const Icon(Icons.cloud_download_outlined),
-                label: const Text('下载'),
+          const SizedBox(height: PactaSpacing.md),
+          // 同一行等宽并排：空云端时上传升为主操作；下载始终占住等宽位置。
+          Row(
+            children: [
+              Expanded(
+                child: cloud == null
+                    ? FilledButton.icon(
+                        onPressed: () => _select(true),
+                        icon: const Icon(Icons.cloud_upload_outlined),
+                        label: const Text('上传'),
+                      )
+                    : OutlinedButton.icon(
+                        onPressed: () => _select(true),
+                        icon: const Icon(Icons.cloud_upload_outlined),
+                        label: const Text('上传'),
+                      ),
               ),
-            ),
-            if (local.hasUnfinishedFlow) ...[
-              const SizedBox(height: 8),
-              const Text('本机有未结束的专注或预约，请先处理后再下载。'),
+              const SizedBox(width: PactaSpacing.sm),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: cloud == null || _hasUnfinishedFlow
+                      ? null
+                      : () => _select(false),
+                  icon: const Icon(Icons.cloud_download_outlined),
+                  label: const Text('下载'),
+                ),
+              ),
             ],
-          ],
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: () => _select(true),
-              icon: const Icon(Icons.cloud_upload_outlined),
-              label: const Text('上传'),
-            ),
           ),
+          if (cloud != null && _hasUnfinishedFlow) ...[
+            const SizedBox(height: PactaSpacing.sm),
+            Text('本机有未结束的专注或预约，请先处理后再下载。', style: helperStyle),
+          ],
         ],
         if (widget.autoUpload case final coordinator?) ...[
-          const SizedBox(height: 4),
+          const SizedBox(height: PactaSpacing.lg),
+          const PactaSheetSectionLabel('自动上传'),
+          const SizedBox(height: PactaSpacing.sm),
           _AutoUploadSwitches(coordinator: coordinator),
         ],
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.history),
-          title: const Text('历史备份'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () {
-            Navigator.pop(context);
-            unawaited(widget.onOpenHistory());
-          },
+        const SizedBox(height: PactaSpacing.lg),
+        PactaGroupedList(
+          children: [
+            PactaSettingsTile(
+              tileKey: const ValueKey('cloud-sync-history-entry'),
+              leadingIcon: Icons.history,
+              title: '历史备份',
+              onTap: _openHistory,
+            ),
+          ],
         ),
       ],
     );

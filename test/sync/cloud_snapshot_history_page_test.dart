@@ -11,6 +11,8 @@ import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/ui/pacta_grouped_list.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../support/real_async.dart';
+
 void main() {
   late PactaDatabase database;
   late InMemoryCloudSnapshotRemote remote;
@@ -162,7 +164,7 @@ void main() {
     await tester.tap(find.text('恢复').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('确认恢复'));
-    await tester.pumpAndSettle();
+    await settleAfterRealAsync(tester);
 
     expect(await _goalTitles(database), ['First']);
     expect(refreshed, isTrue);
@@ -255,7 +257,7 @@ void main() {
     await tester.tap(find.text('找回'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('确认找回'));
-    await tester.pumpAndSettle();
+    await settleAfterRealAsync(tester);
 
     expect(cancelled, 1);
     expect(await _goalTitles(database), ['First']);
@@ -317,7 +319,7 @@ void main() {
     await tester.tap(find.text('恢复').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('确认恢复'));
-    await tester.pumpAndSettle();
+    await settleAfterRealAsync(tester);
 
     expect(cancelled, 1);
     expect(await _goalTitles(database), ['First']);

@@ -144,7 +144,7 @@ void main() {
     await pumpCard(tester);
     await tester.ensureVisible(find.text('下载'));
     await tester.tap(find.text('下载'));
-    await tester.pumpAndSettle();
+    await settleAsync(tester);
     await tester.tap(find.text('覆盖本机'));
     await settleAsync(tester);
     await settleAsync(tester);

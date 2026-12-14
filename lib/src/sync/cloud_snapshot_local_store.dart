@@ -36,6 +36,10 @@ class CloudSnapshotLocalStore {
   Future<CloudSnapshotLocalState> captureLocalState() =>
       database.transaction(_captureLocalState);
 
+  /// 轻量预检：只查未结束的预约与专注（各一条 `LIMIT 1`），
+  /// 不扫 22 张业务表、不做 JSON 编解码或指纹计算。
+  Future<bool> hasUnfinishedFlow() => database.transaction(_hasUnfinishedFlow);
+
   void _throwIfCancelled(bool Function()? isCancelled) {
     if (isCancelled?.call() == true) throw const CloudRestoreCancelled();
   }

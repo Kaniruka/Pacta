@@ -151,6 +151,9 @@ class CloudSnapshotRepository {
   Future<CloudSnapshotLocalState> captureLocalState() =>
       _store.captureLocalState();
 
+  /// 轻量预检：只查未结束的预约与专注，不生成整库快照。
+  Future<bool> hasUnfinishedFlow() => _store.hasUnfinishedFlow();
+
   /// [requestId] 让同一次上传请求可以安全重试：服务端对同一用户同一
   /// requestId 只写入一份历史备份。未提供时至多上传一次，不重试。
   ///

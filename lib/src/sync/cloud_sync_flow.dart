@@ -61,6 +61,7 @@ class CloudSyncFlow extends ChangeNotifier {
   Future<void> Function()? refreshPolicyBeforeSync;
 
   bool _busy = false;
+  bool _opening = false;
   bool _disposed = false;
   ModalRoute<dynamic>? _modalRoute;
   BuildContext? _hostContext;
@@ -68,7 +69,7 @@ class CloudSyncFlow extends ChangeNotifier {
   String? _displayTimeZoneId;
 
   CloudSnapshotRepository? get repository => controller.repository;
-  bool get busy => _busy;
+  bool get busy => _busy || _opening;
 
   bool get backgroundRunning {
     final transfer = controller.activeTransfer;
@@ -151,11 +152,14 @@ class CloudSyncFlow extends ChangeNotifier {
   }
 
   /// 每次同步前刷新一次云端策略，再读取门禁；刷新失败沿用已有判定。
+  ///
+  /// 弱网下策略 RPC 可能几十秒不返回：最多等 3 秒，之后直接按已有缓存
+  /// 判定，按钮不会因此像"点了没反应"。
   Future<bool> _syncAllowed() async {
     final refresh = refreshPolicyBeforeSync;
     if (refresh != null) {
       try {
-        await refresh();
+        await refresh().timeout(const Duration(seconds: 3));
       } catch (_) {
         // 云端暂时不可达时，不让旧策略挡住本机已有的同步决定。
       }
@@ -163,27 +167,53 @@ class CloudSyncFlow extends ChangeNotifier {
     return canSync();
   }
 
-  /// 用户点击同步入口：后台传输 → 打开进度；检查失败 → 重试；否则开面板。
+  /// 用户点击同步入口：后台传输 → 打开进度；检查失败 → 重查后继续；否则开面板。
   Future<void> open(BuildContext context) async {
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    if (messenger != null) attachMessenger(messenger);
-    if (!await _syncAllowed()) {
-      _announce('需要更新 Pacta 后才能继续同步。');
-      return;
+    // 重入防护必须在任何网络调用之前：策略刷新可能等上几秒，期间重复点击
+    // 不得再开一份弹层。
+    if (_opening || _busy) return;
+    _opening = true;
+    notifyListeners();
+    try {
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      if (messenger != null) attachMessenger(messenger);
+      if (!await _syncAllowed()) {
+        _announce('需要更新 Pacta 后才能继续同步。');
+        return;
+      }
+      if (!context.mounted) return;
+      final transfer = controller.activeTransfer;
+      if (transfer != null && transfer.running && !transfer.foregrounded) {
+        await _presentTransferModal(context, transfer);
+        return;
+      }
+      if (controller.repository == null) return;
+      if (failed) {
+        // 检查失败时点按不是"只重查"：重查成功后继续打开操作面板。
+        final check = controller.versionCheck;
+        final completedBefore = check?.completedChecks ?? 0;
+        await check?.check(force: true);
+        if (_disposed || !context.mounted) return;
+        if (check == null || check.completedChecks == completedBefore) {
+          // 重查被挂起的访问挡下或仍然失败：保留失败/禁用提示，不打开面板。
+          if (failed) _announce('云端检查未完成，请稍后重试。');
+          return;
+        }
+        // 刚重查过，面板直接复用这份云端元数据，不再多打一次网络。
+        await _inspect(
+          context,
+          fromOpen: true,
+          initialCloud: check.metadata,
+          cloudAlreadyRead: true,
+        );
+        return;
+      }
+      if (!context.mounted) return;
+      await _inspect(context, fromOpen: true);
+    } finally {
+      _opening = false;
+      if (!_disposed) notifyListeners();
     }
-    if (!context.mounted) return;
-    final transfer = controller.activeTransfer;
-    if (transfer != null && transfer.running && !transfer.foregrounded) {
-      await _presentTransferModal(context, transfer);
-      return;
-    }
-    if (controller.repository == null) return;
-    if (failed) {
-      await controller.versionCheck?.check(force: true);
-      return;
-    }
-    if (!context.mounted) return;
-    await _inspect(context);
   }
 
   /// 弹层统一入口：Android 用底部弹层，桌面用对话框。
@@ -229,9 +259,9 @@ class CloudSyncFlow extends ChangeNotifier {
   }
 
   Future<void> _maybeAutomatic() async {
-    if (_busy || backgroundRunning || !await _syncAllowed()) return;
+    if (_busy || _opening || backgroundRunning || !await _syncAllowed()) return;
     final offer = await controller.evaluateAutomatic();
-    if (_disposed || offer == null) return;
+    if (_disposed || _busy || _opening || offer == null) return;
     if (offer.deferred) {
       _announce('云端有待处理更新，流程结束后可选择同步。');
       return;
@@ -250,11 +280,18 @@ class CloudSyncFlow extends ChangeNotifier {
   Future<void> _inspect(
     BuildContext context, {
     bool automatic = false,
+    bool fromOpen = false,
+    bool cloudAlreadyRead = false,
     CloudSnapshotLocalState? initialLocal,
     CloudSnapshotMetadata? initialCloud,
   }) async {
     final repository = controller.repository;
-    if (repository == null || _busy || backgroundRunning) return;
+    if (repository == null ||
+        _busy ||
+        backgroundRunning ||
+        (_opening && !fromOpen)) {
+      return;
+    }
     _busy = true;
     notifyListeners();
     final messenger = ScaffoldMessenger.maybeOf(context);
@@ -265,7 +302,7 @@ class CloudSyncFlow extends ChangeNotifier {
       var readyLocal = initialLocal;
       final readyCloud = automatic
           ? (initialCloud ?? controller.versionCheck?.metadata)
-          : null;
+          : initialCloud;
       if (automatic) {
         readyLocal ??= await repository.captureLocalState();
         if (_disposed ||
@@ -285,10 +322,10 @@ class CloudSyncFlow extends ChangeNotifier {
           versionCheck: controller.versionCheck,
           autoUpload: controller.autoUpload,
           resultError: controller.resultError,
-          onOpenHistory: () => _openHistory(modalContext),
           initialLocal: readyLocal,
           initialCloud: readyCloud,
           initialReady: automatic,
+          cloudAlreadyRead: cloudAlreadyRead,
         ),
       );
       if (selection == null ||
@@ -297,9 +334,27 @@ class CloudSyncFlow extends ChangeNotifier {
           !context.mounted) {
         return;
       }
+      // 弹层已完全关闭：历史页在宿主 context 上推入，绝不使用正在退场的
+      // modalContext。
+      if (selection.openHistory) {
+        await _openHistory(context);
+        return;
+      }
       final direction = selection.upload;
-      final local = selection.local;
       final cloud = selection.cloud;
+      var local = selection.local;
+      if (local == null) {
+        // 只有用户真正选定上传/下载才扫描全库并计算指纹；打开面板与
+        // 轻量预检都不触发整库快照。
+        local = await repository.captureLocalState();
+        if (_disposed || controller.repository != repository) return;
+        if (!direction && local.hasUnfinishedFlow) {
+          if (context.mounted) {
+            _announce('本机有未结束的专注或预约，请先处理后再下载。');
+          }
+          return;
+        }
+      }
 
       if (direction &&
           await repository.isSyncedWithCloud(local: local, cloud: cloud)) {
@@ -315,8 +370,9 @@ class CloudSyncFlow extends ChangeNotifier {
         cloud: cloud,
       );
       if (transfer == null) return;
-      handedOffToTransfer = true;
+      // 只在真正接管弹层时标记 handedOff；否则 finally 必须把 _busy 清掉。
       if (!context.mounted) return;
+      handedOffToTransfer = true;
       await _presentTransferModal(context, transfer);
     } finally {
       if (!handedOffToTransfer && !_disposed) {

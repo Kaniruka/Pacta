@@ -24,6 +24,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../support/disabled_notifications.dart';
 import '../support/fake_auth_repository.dart';
 import '../support/plan_navigation.dart';
+import '../support/real_async.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -473,14 +474,14 @@ void main() {
         final before = await repository.captureLocalState();
         await tester.ensureVisible(find.text(action));
         await tester.tap(find.text(action));
-        await tester.pumpAndSettle();
+        await settleAfterRealAsync(tester);
         if (action == '上传') {
           focusNow = focusNow.add(const Duration(seconds: 3));
           focusElapsed += const Duration(seconds: 3);
           await focus.settleDueSessions();
           await tester.pumpAndSettle();
           await tester.tap(find.text('覆盖云端'));
-          await tester.pumpAndSettle();
+          await settleAfterRealAsync(tester);
           expect(find.textContaining('同步未完成：'), findsNothing);
           expect(await repository.loadSyncResult(), isNotNull);
         } else {
@@ -531,12 +532,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('下载'));
       await tester.tap(find.text('下载'));
-      await tester.pumpAndSettle();
+      await settleAfterRealAsync(tester);
       expect(find.text('将用云端快照完整替换本机数据；未上传到云端的修改无法恢复。'), findsOneWidget);
       expect(find.textContaining('独有的'), findsNothing);
       expect(find.textContaining('条记录会丢弃'), findsNothing);
       await tester.tap(find.text('覆盖本机'));
-      await tester.pumpAndSettle();
+      await settleAfterRealAsync(tester);
       expect((await repository.loadSyncResult())!.cloudRevision, 3);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
@@ -584,7 +585,7 @@ void main() {
       // 基线判断只属于下载确认：不知道基线时明说，而不是假称本机没有修改。
       await tester.ensureVisible(find.text('下载'));
       await tester.tap(find.text('下载'));
-      await tester.pumpAndSettle();
+      await settleAfterRealAsync(tester);
       expect(find.text('无法确认本机是否有未同步修改，请谨慎覆盖。'), findsOneWidget);
       expect(find.text('本机有尚未同步的修改，覆盖后无法恢复。'), findsNothing);
       await tester.tap(find.text('取消'));
@@ -845,9 +846,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('上传'));
       await tester.tap(find.text('上传'));
-      await tester.pumpAndSettle();
+      await settleAfterRealAsync(tester);
       await tester.tap(find.text('覆盖云端'));
-      await tester.pumpAndSettle();
+      await settleAfterRealAsync(tester);
       expect((await repository.loadSyncResult())!.cloudRevision, 2);
       remote.gate.complete();
       await tester.pumpAndSettle();

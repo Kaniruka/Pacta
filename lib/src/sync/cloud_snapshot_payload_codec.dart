@@ -3,6 +3,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:drift/drift.dart' as drift;
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../tasks/task_database.dart';
 import '../tasks/task_models.dart';
@@ -435,10 +436,21 @@ class CloudSnapshotPayloadCodec {
 
   String quoteIdentifier(String identifier) => identifier.replaceAll('"', '""');
 
+  /// 测试替换点：widget 测试的假时钟无法等待真实 isolate 返回，测试配置
+  /// 可改为同步实现；生产运行期保持 null，始终走 [Isolate.run]。
+  @visibleForTesting
+  static Future<String> Function(Map<String, dynamic> normalized)?
+  fingerprintRunnerOverride;
+
+  /// 与后台 isolate 相同的同步摘要，供测试配置复用。
+  @visibleForTesting
+  static String fingerprintDigestForTest(Map<String, dynamic> normalized) =>
+      _fingerprintDigest(normalized);
+
   /// Captures the exportable payload and its fingerprint in one pass.
   ///
-  /// The fingerprint is normalized on the main isolate; only large stores move
-  /// jsonEncode + UTF-8 + FNV-1a to a background isolate.
+  /// 重度的归一化 + JSON 编码 + FNV-1a 始终放到后台 isolate：只有在用户
+  /// 主动上传 / 下载时才会调用本方法，主线程不承担整库指纹计算。
   Future<
     ({
       Map<String, dynamic> payload,
@@ -453,9 +465,10 @@ class CloudSnapshotPayloadCodec {
         .cast<List<dynamic>>()
         .fold<int>(0, (total, rows) => total + rows.length);
     final normalized = normalizeFingerprintPayload(payload);
-    final fingerprint = rowCount >= _isolateFingerprintRowThreshold
+    final runner = fingerprintRunnerOverride;
+    final fingerprint = runner == null
         ? await Isolate.run(() => _fingerprintDigest(normalized))
-        : _fingerprintDigest(normalized);
+        : await runner(normalized);
     return (
       payload: payload,
       rowCount: rowCount,
@@ -464,15 +477,6 @@ class CloudSnapshotPayloadCodec {
     );
   }
 }
-
-/// 超过这个行数才把指纹序列化移到后台 isolate。
-///
-/// 小快照（绝大多数用户，含 201 行的历史页夹具）在单帧内同步算完；只有真正
-/// 的大库才需要把 jsonEncode + UTF-8 + FNV-1a 挪出主线程。阈值取 2000 是
-/// 为了不让 testWidgets 的 FakeAsync 等待真实 OS isolate（200 行阈值会让
-/// 201 行夹具在 pumpAndSettle 里永久挂起），同时保留对长年积累大库的优化。
-/// 两条路径共用同一个 [_fingerprintDigest]，摘要字节完全一致。
-const int _isolateFingerprintRowThreshold = 2000;
 
 /// FNV-1a 变更指纹；只在本地做变更检测，从不当完整性边界。
 ///

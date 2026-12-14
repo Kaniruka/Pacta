@@ -91,7 +91,6 @@ void main() {
                 versionCheck: null,
                 autoUpload: coordinator,
                 resultError: null,
-                onOpenHistory: () async {},
                 initialLocal: initialLocal,
                 initialCloud: null,
                 initialReady: true,
