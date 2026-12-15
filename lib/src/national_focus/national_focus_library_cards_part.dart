@@ -152,7 +152,7 @@ class _LibraryCardShell extends StatelessWidget {
                   height: 1.45,
                 ),
               ),
-              const SizedBox(height: PactaSpacing.md),
+              const SizedBox(height: PactaSpacing.cardInfoActionGap),
               // 左右平衡底栏：左侧进度摘要吃满余宽，右侧只留一颗主操作。
               // 窄于 300dp 时只把动作换成紧凑版，不拆成上下两行。
               LayoutBuilder(

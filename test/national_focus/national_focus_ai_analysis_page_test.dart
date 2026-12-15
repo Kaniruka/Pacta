@@ -127,7 +127,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.textContaining('到期，'), findsOneWidget);
+    expect(find.textContaining('到期'), findsOneWidget);
     expect(find.text('尚未使用'), findsOneWidget);
     expect(find.byType(NationalFocusClientIcon), findsOneWidget);
     expect(
@@ -662,7 +662,7 @@ void main() {
     expect(find.text('设为根节点「起身离场」'), findsOneWidget);
   });
 
-  testWidgets('连接行元数据位于图标与右侧操作之间的独立列，不随标题行下沉', (tester) async {
+  testWidgets('连接行到期与最近调用固定两行：行高一致且与右侧箭头留出安全间距', (tester) async {
     tester.view.physicalSize = const Size(411, 891);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -677,7 +677,17 @@ void main() {
           scope: NationalFocusAiScope.readWrite,
           tokenPrefix: 'pacta_mcp_l1...',
           createdAt: now.subtract(const Duration(days: 1)),
-          expiresAt: now.add(const Duration(days: 19, hours: 6)),
+          expiresAt: now.add(const Duration(days: 11, hours: 6)),
+        ),
+        NationalFocusAiGrant(
+          id: 'layout-2',
+          label: 'Gemini',
+          agentPreset: 'genericHttp',
+          scope: NationalFocusAiScope.readWrite,
+          tokenPrefix: 'pacta_mcp_l2...',
+          createdAt: now.subtract(const Duration(days: 2)),
+          expiresAt: now.add(const Duration(days: 22, hours: 15)),
+          lastUsedAt: now.subtract(const Duration(days: 5)),
         ),
       ]);
 
@@ -691,38 +701,65 @@ void main() {
     await tester.pumpAndSettle();
     await _openMyAiPage(tester);
 
-    final row = find.byKey(const ValueKey('national-focus-ai-grant-layout-1'));
+    final firstRow = find.byKey(
+      const ValueKey('national-focus-ai-grant-layout-1'),
+    );
+    final secondRow = find.byKey(
+      const ValueKey('national-focus-ai-grant-layout-2'),
+    );
     final iconRect = tester.getRect(
-      find.descendant(of: row, matching: find.byType(NationalFocusClientIcon)),
+      find.descendant(
+        of: firstRow,
+        matching: find.byType(NationalFocusClientIcon),
+      ),
     );
     final titleRect = tester.getRect(
-      find.descendant(of: row, matching: find.text('Antigravity')),
+      find.descendant(of: firstRow, matching: find.text('Antigravity')),
     );
     final metaRect = tester.getRect(
-      find.descendant(of: row, matching: find.textContaining('到期，')),
+      find.descendant(of: firstRow, matching: find.textContaining('到期')),
     );
     final chevronRect = tester.getRect(
-      find.descendant(of: row, matching: find.byIcon(Icons.chevron_right)),
+      find.descendant(of: firstRow, matching: find.byIcon(Icons.chevron_right)),
     );
 
     // 两列结构：图标 | 标题/元数据列 | 进入设置的箭头。
     expect(titleRect.left, greaterThan(iconRect.right));
     expect(metaRect.left, titleRect.left);
     expect(metaRect.top, greaterThan(titleRect.bottom));
-    expect(chevronRect.left, greaterThanOrEqualTo(metaRect.right));
+    expect(chevronRect.left, greaterThanOrEqualTo(metaRect.right + 8));
     // 箭头居中于整行（与 36dp 图标同心），不随标题行下沉。
     expect((chevronRect.center.dy - iconRect.center.dy).abs(), lessThan(2));
-    // 元数据仍完整保留到期与最近调用，不被截断。
+    // 到期与最近调用固定两行：同类连接行高度一致。
+    expect(tester.getSize(firstRow).height, tester.getSize(secondRow).height);
     expect(
-      find.text('19 天 6 小时后到期，最近调用 15 小时前'),
-      findsNothing,
-      reason: '夹具未记录调用时间时只显示到期部分',
+      find.descendant(of: firstRow, matching: find.textContaining('到期')),
+      findsOneWidget,
     );
-    expect(find.textContaining('到期，'), findsOneWidget);
-    expect(find.text('尚未使用'), findsOneWidget);
+    expect(
+      find.descendant(of: firstRow, matching: find.text('尚未使用')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: secondRow, matching: find.text('最近调用 5 天前')),
+      findsOneWidget,
+    );
+    final secondMetaRect = tester.getRect(
+      find.descendant(of: secondRow, matching: find.textContaining('到期')),
+    );
+    final secondChevronRect = tester.getRect(
+      find.descendant(
+        of: secondRow,
+        matching: find.byIcon(Icons.chevron_right),
+      ),
+    );
+    expect(
+      secondChevronRect.left,
+      greaterThanOrEqualTo(secondMetaRect.right + 8),
+    );
   });
 
-  testWidgets('元数据按逗号语义分段折行，不会把「到期」拆成两行', (tester) async {
+  testWidgets('到期与最近调用固定两行展示，文字不拆行也不贴住箭头', (tester) async {
     tester.view.physicalSize = const Size(360, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -732,12 +769,12 @@ void main() {
       ..grants.addAll([
         NationalFocusAiGrant(
           id: 'wrap-1',
-          label: 'Antigravity',
-          agentPreset: 'antigravity',
+          label: 'Gemini',
+          agentPreset: 'genericHttp',
           scope: NationalFocusAiScope.readWrite,
           tokenPrefix: 'pacta_mcp_w1...',
           createdAt: now.subtract(const Duration(days: 1)),
-          expiresAt: now.add(const Duration(days: 20, hours: 6)),
+          expiresAt: now.add(const Duration(days: 22, hours: 15)),
           lastUsedAt: now.subtract(const Duration(days: 5)),
           memoryAccess: GrantMemoryAccess.readWrite,
         ),
@@ -753,31 +790,29 @@ void main() {
     await tester.pumpAndSettle();
     await _openMyAiPage(tester);
 
-    final metaFinder = find.descendant(
-      of: find.byKey(const ValueKey('national-focus-ai-grant-wrap-1')),
-      matching: find.textContaining('到期，'),
+    final row = find.byKey(const ValueKey('national-focus-ai-grant-wrap-1'));
+    final timeFinder = find.descendant(
+      of: row,
+      matching: find.textContaining('到期'),
     );
-    final metadata = find.descendant(
-      of: find.byKey(const ValueKey('national-focus-ai-grant-wrap-1')),
-      matching: find.byType(Wrap),
+    final lastUsedFinder = find.descendant(
+      of: row,
+      matching: find.textContaining('最近调用'),
     );
-    final wrapChildren = (tester.widget<Wrap>(metadata.last).children);
-    expect(wrapChildren, hasLength(2));
-    // 两段都在同一行或整段换行，不出现段内拆字。
-    for (final child in wrapChildren) {
-      expect((child as Text).softWrap, isFalse);
-    }
-    final unavailable = find.text('尚未使用');
-    expect(unavailable, findsNothing);
-    final metaText = tester.widget<Text>(metaFinder.first);
-    expect(metaText.data, endsWith('到期，'));
-    // 到期短语自身不折行：放不下时整段换行，不在「到期」中间拆字。
-    expect(metaText.softWrap, isFalse);
-    final paragraph = tester.renderObject<RenderParagraph>(metaFinder.first);
-    final fullBoxes = paragraph.getBoxesForSelection(
-      TextSelection(baseOffset: 0, extentOffset: metaText.data!.length),
+    expect(timeFinder, findsOneWidget);
+    expect(lastUsedFinder, findsOneWidget);
+    expect(find.descendant(of: row, matching: find.text('尚未使用')), findsNothing);
+    final timeRect = tester.getRect(timeFinder);
+    final lastUsedRect = tester.getRect(lastUsedFinder);
+    expect(lastUsedRect.left, timeRect.left);
+    expect(lastUsedRect.top, greaterThan(timeRect.bottom));
+    expect(tester.widget<Text>(timeFinder).maxLines, 1);
+    expect(tester.widget<Text>(lastUsedFinder).maxLines, 1);
+    final chevronRect = tester.getRect(
+      find.descendant(of: row, matching: find.byIcon(Icons.chevron_right)),
     );
-    expect(fullBoxes, isNotEmpty);
+    expect(chevronRect.left, greaterThanOrEqualTo(timeRect.right + 8));
+    expect(chevronRect.left, greaterThanOrEqualTo(lastUsedRect.right + 8));
   });
 
   testWidgets('展开 12 条明细不再显示序号前缀且全部可见', (tester) async {
@@ -1249,6 +1284,94 @@ void main() {
     expect(controller.offset, 0);
     expect(grants.listCalls, loadsBefore, reason: '回拉到阈值以下松手不触发刷新');
   });
+
+  testWidgets('外部工具接入顶卡：标题与内置技能同排，副标题独占宽度且按钮间距紧凑', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final now = DateTime.now().toUtc();
+    final grants = _FakeNationalFocusAiGrantRepository()
+      ..grants.addAll([
+        NationalFocusAiGrant(
+          id: 'hero-1',
+          label: 'Gemini',
+          agentPreset: 'genericHttp',
+          scope: NationalFocusAiScope.readWrite,
+          tokenPrefix: 'pacta_mcp_h1...',
+          createdAt: now.subtract(const Duration(days: 2)),
+          expiresAt: now.add(const Duration(days: 22, hours: 15)),
+          lastUsedAt: now.subtract(const Duration(days: 5)),
+        ),
+        NationalFocusAiGrant(
+          id: 'hero-2',
+          label: 'Antigravity',
+          agentPreset: 'antigravity',
+          scope: NationalFocusAiScope.readWrite,
+          tokenPrefix: 'pacta_mcp_h2...',
+          createdAt: now.subtract(const Duration(days: 1)),
+          expiresAt: now.add(const Duration(days: 11, hours: 6)),
+          lastUsedAt: now.subtract(const Duration(days: 7)),
+        ),
+      ]);
+
+    await tester.pumpWidget(
+      PactaApp(
+        authRepository: FakeAuthRepository()..signedInUser = 'user@example.com',
+        nationalFocusMcpUrl: mcpUrl,
+        nationalFocusAiGrantRepositoryFactory: (_) => grants,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _openMyAiPage(tester);
+
+    final hero = find.byKey(const ValueKey('national-focus-ai-hero-card'));
+    final titleRect = tester.getRect(
+      find.descendant(of: hero, matching: find.text('外部工具接入')),
+    );
+    final builtinRect = tester.getRect(
+      find.byKey(const ValueKey('national-focus-ai-builtin-skills')),
+    );
+    final statusFinder = find.descendant(
+      of: hero,
+      matching: find.text('已有 2 个连接生效，支持只读分析与受限编辑'),
+    );
+    final statusRect = tester.getRect(statusFinder.first);
+    final createRect = tester.getRect(
+      find.byKey(const ValueKey('national-focus-ai-create')),
+    );
+
+    expect((titleRect.center.dy - builtinRect.center.dy).abs(), lessThan(1));
+    expect(
+      statusRect.left,
+      moreOrLessEquals(tester.getRect(hero).left + 16, epsilon: 0.01),
+    );
+    expect(
+      _lineCount(tester, statusFinder.first),
+      1,
+      reason: '副标题独占卡片全宽，不出现两字孤行',
+    );
+    expect(
+      createRect.top - statusRect.bottom,
+      moreOrLessEquals(PactaSpacing.cardInfoActionGap, epsilon: 0.01),
+      reason: '副标题到主操作按钮保持紧凑卡内间距',
+    );
+  });
+}
+
+int _lineCount(WidgetTester tester, Finder finder) {
+  final paragraph = tester.renderObject<RenderParagraph>(finder);
+  final painter = TextPainter(
+    text: paragraph.text,
+    textDirection: paragraph.textDirection,
+    textScaler: paragraph.textScaler,
+    maxLines: paragraph.maxLines,
+    locale: paragraph.locale,
+    textAlign: paragraph.textAlign,
+  )..layout(maxWidth: paragraph.size.width);
+  final count = painter.computeLineMetrics().length;
+  painter.dispose();
+  return count;
 }
 
 class _CreatedArgs {

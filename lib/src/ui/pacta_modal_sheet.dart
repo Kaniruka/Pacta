@@ -113,32 +113,25 @@ class PactaModalSheet extends StatelessWidget {
             0.0,
             safeHeight * fixedHeightFactor! - kMinInteractiveDimension,
           );
-    final headerEndPadding = (showCloseButton || headerActions.isNotEmpty)
-        ? 8.0
+    final hasHeaderActions = showCloseButton || headerActions.isNotEmpty;
+    final headerEndPadding = hasHeaderActions
+        ? PactaSpacing.modalSheetHeaderEndPadding
         : PactaSpacing.modalSheetHorizontalPadding;
     final resolvedTitle =
         titleWidget ?? Text(title!, style: pactaPageTitleStyle(context));
-
-    final headerColumn = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        DefaultTextStyle.merge(
-          style: pactaPageTitleStyle(context),
-          child: resolvedTitle,
-        ),
-        if (subtitle != null && subtitle!.trim().isNotEmpty) ...[
-          const SizedBox(height: PactaSpacing.modalSubtitleGap),
-          Text(
+    final titleContent = DefaultTextStyle.merge(
+      style: pactaPageTitleStyle(context),
+      child: resolvedTitle,
+    );
+    final subtitleWidget = subtitle == null || subtitle!.trim().isEmpty
+        ? null
+        : Text(
             subtitle!,
             style: theme.textTheme.bodySmall?.copyWith(
               color: colors.onSurfaceVariant,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
-          ),
-        ],
-      ],
-    );
+          );
 
     return SafeArea(
       key: sheetKey,
@@ -162,56 +155,73 @@ class PactaModalSheet extends StatelessWidget {
                   padding: EdgeInsets.fromLTRB(
                     PactaSpacing.modalSheetHorizontalPadding,
                     0,
-                    headerEndPadding,
+                    hasHeaderActions
+                        ? headerEndPadding
+                        : PactaSpacing.modalSheetHorizontalPadding,
                     PactaSpacing.modalHeaderContentGap,
                   ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Expanded(
-                        child: Padding(
-                          padding: EdgeInsets.only(
-                            top: (showCloseButton || headerActions.isNotEmpty)
-                                ? 6
-                                : 0,
-                          ),
-                          child: scrollableHeader
-                              ? ConstrainedBox(
-                                  constraints: BoxConstraints(
-                                    maxHeight: math.max(
-                                      0.0,
-                                      math.min(
-                                        maxHeight - 12,
-                                        math.max(
-                                          kMinInteractiveDimension,
-                                          maxHeight * 0.42,
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minHeight: PactaSpacing.modalSheetHeaderMinHeight,
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Expanded(
+                              child: scrollableHeader
+                                  ? ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        maxHeight: math.max(
+                                          0.0,
+                                          math.min(
+                                            maxHeight - 12,
+                                            math.max(
+                                              kMinInteractiveDimension,
+                                              maxHeight * 0.42,
+                                            ),
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                  ),
-                                  child: SingleChildScrollView(
-                                    child: headerColumn,
-                                  ),
-                                )
-                              : headerColumn,
+                                      child: SingleChildScrollView(
+                                        child: titleContent,
+                                      ),
+                                    )
+                                  : titleContent,
+                            ),
+                            ...headerActions,
+                            if (showCloseButton)
+                              IconButton(
+                                key: closeButtonKey,
+                                tooltip: '收起',
+                                constraints: const BoxConstraints(
+                                  minWidth: 48,
+                                  minHeight: 48,
+                                ),
+                                onPressed:
+                                    onClose ??
+                                    () => Navigator.of(context).maybePop(),
+                                icon: Icon(
+                                  Icons.keyboard_arrow_down,
+                                  size: PactaIconSizes.md,
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                          ],
                         ),
                       ),
-                      ...headerActions,
-                      if (showCloseButton)
-                        IconButton(
-                          key: closeButtonKey,
-                          tooltip: '收起',
-                          constraints: const BoxConstraints(
-                            minWidth: 48,
-                            minHeight: 48,
+                      if (subtitleWidget != null)
+                        Padding(
+                          padding: EdgeInsets.only(
+                            top: PactaSpacing.modalSubtitleGap,
+                            right: hasHeaderActions
+                                ? PactaSpacing.sheetHeaderActionVisualInset
+                                : 0,
                           ),
-                          onPressed:
-                              onClose ?? () => Navigator.of(context).maybePop(),
-                          icon: Icon(
-                            Icons.keyboard_arrow_down,
-                            size: PactaIconSizes.md,
-                            color: colors.onSurfaceVariant,
-                          ),
+                          child: subtitleWidget,
                         ),
                     ],
                   ),

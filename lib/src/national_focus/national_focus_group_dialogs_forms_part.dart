@@ -215,26 +215,28 @@ Future<NationalFocusGroupAddMemberResult?> showNationalFocusAddMemberDialog(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         for (final card in candidates)
-                          CheckboxListTile(
-                            key: ValueKey(
+                          PactaSheetOptionTile(
+                            tileKey: ValueKey(
                               'national-focus-group-add-member-${card.id}',
                             ),
-                            value: selected.contains(card.id),
-                            contentPadding: EdgeInsets.zero,
-                            controlAffinity: ListTileControlAffinity.leading,
-                            title: Text(
-                              card.name,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
+                            selected: selected.contains(card.id),
+                            leading: PactaSheetCheckbox(
+                              value: selected.contains(card.id),
+                              onChanged: (checked) => setState(() {
+                                if (checked ?? false) {
+                                  selected.add(card.id);
+                                } else {
+                                  selected.remove(card.id);
+                                }
+                              }),
                             ),
-                            subtitle: Text(
-                              card.isInLibrary ? '来自卡片库' : '来自国策树',
-                            ),
-                            onChanged: (checked) => setState(() {
-                              if (checked ?? false) {
-                                selected.add(card.id);
-                              } else {
+                            title: card.name,
+                            subtitle: card.isInLibrary ? '来自卡片库' : '来自国策树',
+                            onTap: () => setState(() {
+                              if (selected.contains(card.id)) {
                                 selected.remove(card.id);
+                              } else {
+                                selected.add(card.id);
                               }
                             }),
                           ),
@@ -494,19 +496,22 @@ class NationalFocusGroupLitChoice extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        RadioListTile<bool>(
-          key: ValueKey('$keyPrefix-light-now'),
-          value: true,
-          contentPadding: EdgeInsets.zero,
-          title: const Text('加入并立即点亮'),
-          subtitle: const Text('上级节点可点亮时，成员加入后立刻算作已点亮。'),
+        PactaSheetOptionTile(
+          tileKey: ValueKey('$keyPrefix-light-now'),
+          selected: lightImmediately,
+          leading: const PactaSheetRadio<bool>(value: true),
+          title: '加入并立即点亮',
+          subtitle: '上级节点可点亮时，成员加入后立刻算作已点亮。',
+          onTap: () => onChanged(true),
         ),
-        RadioListTile<bool>(
-          key: ValueKey('$keyPrefix-keep-unlit'),
-          value: false,
-          contentPadding: EdgeInsets.zero,
-          title: const Text('加入但暂不点亮'),
-          subtitle: const Text('保留熄灭态加入；若因此超出容错，会再确认一次。'),
+        const SizedBox(height: PactaSpacing.sheetOptionGap),
+        PactaSheetOptionTile(
+          tileKey: ValueKey('$keyPrefix-keep-unlit'),
+          selected: !lightImmediately,
+          leading: const PactaSheetRadio<bool>(value: false),
+          title: '加入但暂不点亮',
+          subtitle: '保留熄灭态加入；若因此超出容错，会再确认一次。',
+          onTap: () => onChanged(false),
         ),
       ],
     ),

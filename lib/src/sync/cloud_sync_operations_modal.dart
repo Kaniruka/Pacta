@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
 import '../ui/pacta_date_format.dart';
@@ -416,13 +417,47 @@ class CloudSyncOperationsModalState extends State<CloudSyncOperationsModal> {
                   ),
                 ),
               if (_ready) ...[
-                PactaSettingsTile(
-                  leadingIcon: Icons.cloud_outlined,
-                  title: cloud == null ? '云端暂无数据，可首次上传。' : cloud.deviceName,
-                  subtitle: cloud == null
-                      ? null
-                      : formatPactaRelativePast(cloud.dataUpdatedAt),
-                  showChevron: false,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    PactaSpacing.lg,
+                    PactaSpacing.lg,
+                    PactaSpacing.lg,
+                    0,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.cloud_outlined,
+                        size: PactaIconSizes.md,
+                        color: colors.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: PactaSpacing.lg),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              cloud == null
+                                  ? '云端暂无数据，可首次上传。'
+                                  : cloud.deviceName,
+                              style: theme.textTheme.bodyLarge,
+                            ),
+                            if (cloud != null) ...[
+                              const SizedBox(height: PactaSpacing.xxs),
+                              Text(
+                                formatPactaRelativePast(cloud.dataUpdatedAt),
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 if (widget.autoUpload?.blockedReason case final reason?)
                   Padding(
@@ -447,7 +482,7 @@ class CloudSyncOperationsModalState extends State<CloudSyncOperationsModal> {
                 Padding(
                   padding: EdgeInsets.fromLTRB(
                     PactaSpacing.lg,
-                    PactaSpacing.sm,
+                    PactaSpacing.cardInfoActionGap,
                     PactaSpacing.lg,
                     showDownloadNote ? PactaSpacing.sm : PactaSpacing.lg,
                   ),
@@ -499,7 +534,7 @@ class CloudSyncOperationsModalState extends State<CloudSyncOperationsModal> {
           ),
           _AutoUploadSwitches(coordinator: coordinator),
         ],
-        const SizedBox(height: PactaSpacing.lg),
+        const SizedBox(height: PactaSpacing.standaloneCardGroupGap),
         _SyncCard(
           key: const ValueKey('cloud-sync-history-card'),
           child: PactaSettingsTile(

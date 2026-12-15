@@ -5,8 +5,9 @@ import '../theme/pacta_spacing.dart';
 
 /// 底部抽屉中的单选/复选/图标列表行。
 ///
-/// 抽屉正文已经提供 20dp 水平基准线；本组件不再叠加 `ListTile` 默认内边距，
-/// 左侧控制或图标视觉左缘、右侧状态胶囊/图标视觉右缘都与抽屉标题同线。
+/// 抽屉正文已经提供 20dp 水平基准线；高亮底块外缘与这条基准线同线，内部
+/// 再留 [PactaSpacing.sheetOptionHorizontalPadding] 的对称水平内边距。选中与
+/// 未选中行复用同一内边距，切换选项时单选框、文案与右侧状态胶囊不会横移。
 /// 标题与副标题使用 `Expanded` + 行数上限，右侧胶囊不会把文案挤成孤字。
 class PactaSheetOptionTile extends StatelessWidget {
   const PactaSheetOptionTile({
@@ -50,6 +51,51 @@ class PactaSheetOptionTile extends StatelessWidget {
         : colors.onSurfaceVariant;
     final radius = BorderRadius.circular(PactaSpacing.menuItemRadius);
     final trailingWidget = trailing;
+
+    Widget buildRow({double? trailingMaxWidth}) => Row(
+      children: [
+        if (leading != null) ...[
+          leading!,
+          const SizedBox(width: PactaSpacing.sheetOptionLeadingGap),
+        ],
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                maxLines: titleMaxLines,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  color: foreground,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                ),
+              ),
+              if (subtitle != null && subtitle!.isNotEmpty) ...[
+                const SizedBox(height: PactaSpacing.xxs),
+                Text(
+                  subtitle!,
+                  maxLines: subtitleMaxLines,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(color: secondary),
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (trailingWidget != null) ...[
+          const SizedBox(width: PactaSpacing.sm),
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: trailingMaxWidth ?? double.infinity,
+            ),
+            child: trailingWidget,
+          ),
+        ],
+      ],
+    );
+
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
@@ -73,57 +119,16 @@ class PactaSheetOptionTile extends StatelessWidget {
             ),
             child: Padding(
               padding: const EdgeInsets.symmetric(
+                horizontal: PactaSpacing.sheetOptionHorizontalPadding,
                 vertical: PactaSpacing.sheetOptionVerticalPadding,
               ),
-              child: LayoutBuilder(
-                builder: (context, constraints) => Row(
-                  children: [
-                    if (leading != null) ...[
-                      leading!,
-                      const SizedBox(width: PactaSpacing.sheetOptionLeadingGap),
-                    ],
-                    Expanded(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            maxLines: titleMaxLines,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyLarge?.copyWith(
-                              color: foreground,
-                              fontWeight: selected
-                                  ? FontWeight.w600
-                                  : FontWeight.w400,
-                            ),
-                          ),
-                          if (subtitle != null && subtitle!.isNotEmpty) ...[
-                            const SizedBox(height: PactaSpacing.xxs),
-                            Text(
-                              subtitle!,
-                              maxLines: subtitleMaxLines,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: secondary,
-                              ),
-                            ),
-                          ],
-                        ],
+              child: trailingWidget == null
+                  ? buildRow()
+                  : LayoutBuilder(
+                      builder: (context, constraints) => buildRow(
+                        trailingMaxWidth: constraints.maxWidth * 0.45,
                       ),
                     ),
-                    if (trailingWidget != null) ...[
-                      const SizedBox(width: PactaSpacing.sm),
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: constraints.maxWidth * 0.45,
-                        ),
-                        child: trailingWidget,
-                      ),
-                    ],
-                  ],
-                ),
-              ),
             ),
           ),
         ),

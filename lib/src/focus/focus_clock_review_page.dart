@@ -156,7 +156,7 @@ class _FocusClockReviewPageState extends State<FocusClockReviewPage> {
                   ? '跳变期间缺少连续计时证据，这段时间暂不计入。'
                   : '跳变期间连续计时约 ${formatExactEffectiveDuration(uncertainSeconds)}；原始时间仍待核对。',
             ),
-            const SizedBox(height: PactaSpacing.md),
+            const SizedBox(height: PactaSpacing.cardInfoActionGap),
             if (busy) const LinearProgressIndicator(),
             if (!busy)
               Wrap(

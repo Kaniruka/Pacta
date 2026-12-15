@@ -96,6 +96,9 @@ abstract final class PactaSpacing {
   static const double sheetOptionMinHeight = 56;
   static const double sheetOptionVerticalPadding = sm;
 
+  /// 高亮底块内部的对称水平内边距：选中与未选中态复用同一值，切换不横移。
+  static const double sheetOptionHorizontalPadding = md;
+
   /// 列表选项左侧控制/图标与文案之间的横向间距。
   static const double sheetOptionLeadingGap = sm;
 
@@ -105,8 +108,24 @@ abstract final class PactaSpacing {
   /// 顶层模块与无标题独立入口卡片之间的垂直间距。
   static const double moduleGap = lg;
 
+  /// 无标题独立入口卡与上方开关/列表组的跨组间距。
+  static const double standaloneCardGroupGap = xl;
+
+  /// 复合卡片内「信息区」与「底部操作按钮行」之间的紧凑间距。
+  static const double cardInfoActionGap = md;
+
   /// 底部抽屉的水平外边距：顶栏标题、正文、列表项与底栏动作共用一条基准线。
   static const double modalSheetHorizontalPadding = 20;
+
+  /// 抽屉头部右侧 48×48dp 动作内 24dp 图标的视觉内缩。
+  static const double sheetHeaderActionVisualInset = md;
+
+  /// 抽屉头部右侧外边距：图标视觉右缘与抽屉 20dp 外基准线同线。
+  static const double modalSheetHeaderEndPadding =
+      modalSheetHorizontalPadding - sheetHeaderActionVisualInset;
+
+  /// 抽屉标题行与右侧动作的最小行高，保证标题和收回按钮垂直居中。
+  static const double modalSheetHeaderMinHeight = 48;
 
   /// 底部抽屉内容区底部与底栏上方的留白。
   static const double modalSheetBottomPadding = 20;
@@ -118,8 +137,8 @@ abstract final class PactaSpacing {
   /// 抽屉头部标题到副标题的间距。
   static const double modalSubtitleGap = xs;
 
-  /// 抽屉头部（含副标题）到首条内容的固定间距。
-  static const double modalHeaderContentGap = topBarContentGap;
+  /// 抽屉头部底缘到首条内容的固定紧凑间距；有无副标题都取同一档。
+  static const double modalHeaderContentGap = md;
 
   /// 抽屉内容区默认内边距：左右 20、顶部 0（头部已给间隔）、底部 20。
   static const EdgeInsets modalSheetContentInsets = EdgeInsets.fromLTRB(

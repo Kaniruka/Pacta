@@ -81,128 +81,100 @@ extension _NationalFocusAiHero on _NationalFocusAiAnalysisPageState {
         ? '支持 Antigravity、Claude Code、Codex、DSH、Cursor 等客户端'
         : '已有 $activeCount 个连接生效，支持只读分析与受限编辑';
 
+    final builtinButton = OutlinedButton(
+      key: const ValueKey('national-focus-ai-builtin-skills'),
+      onPressed: () => _showBuiltInSkillsDialog(context),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: colors.primary,
+        side: BorderSide(color: colors.outlineVariant),
+        padding: const EdgeInsets.symmetric(
+          horizontal: PactaSpacing.sm,
+          vertical: PactaSpacing.xs,
+        ),
+        minimumSize: const Size(48, 34),
+        tapTargetSize: MaterialTapTargetSize.padded,
+        visualDensity: VisualDensity.compact,
+        shape: const StadiumBorder(),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.auto_awesome_outlined,
+            size: PactaIconSizes.micro,
+            color: colors.primary,
+          ),
+          const SizedBox(width: PactaSpacing.xs),
+          Text(
+            '内置技能',
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: colors.primary,
+              fontWeight: PactaFonts.medium,
+            ),
+          ),
+          const SizedBox(width: PactaSpacing.xxs),
+          Icon(
+            Icons.chevron_right,
+            size: PactaIconSizes.micro,
+            color: colors.primary,
+          ),
+        ],
+      ),
+    );
+
     return Card(
+      key: const ValueKey('national-focus-ai-hero-card'),
       child: Padding(
         padding: PactaSpacing.cardInsets,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final header = Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: colors.primaryContainer,
-                        borderRadius: BorderRadius.circular(
-                          PactaSpacing.menuItemRadius,
-                        ),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(PactaSpacing.sm),
-                        child: Icon(
-                          Icons.hub_outlined,
-                          size: PactaIconSizes.md,
-                          color: colors.onPrimaryContainer,
-                        ),
-                      ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.primaryContainer,
+                    borderRadius: BorderRadius.circular(
+                      PactaSpacing.menuItemRadius,
                     ),
-                    const SizedBox(width: PactaSpacing.md),
-                    Expanded(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '外部工具接入',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: PactaFonts.semibold,
-                            ),
-                          ),
-                          const SizedBox(height: PactaSpacing.xxs),
-                          Text(
-                            statusText,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                );
-                final builtinButton = OutlinedButton(
-                  key: const ValueKey('national-focus-ai-builtin-skills'),
-                  onPressed: () => _showBuiltInSkillsDialog(context),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: colors.primary,
-                    side: BorderSide(color: colors.outlineVariant),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: PactaSpacing.sm,
-                      vertical: PactaSpacing.xs,
-                    ),
-                    minimumSize: const Size(48, 34),
-                    tapTargetSize: MaterialTapTargetSize.padded,
-                    visualDensity: VisualDensity.compact,
-                    shape: const StadiumBorder(),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.auto_awesome_outlined,
-                        size: PactaIconSizes.micro,
-                        color: colors.primary,
-                      ),
-                      const SizedBox(width: PactaSpacing.xs),
-                      Text(
-                        '内置技能',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: colors.primary,
-                          fontWeight: PactaFonts.medium,
-                        ),
-                      ),
-                      const SizedBox(width: PactaSpacing.xxs),
-                      Icon(
-                        Icons.chevron_right,
-                        size: PactaIconSizes.micro,
-                        color: colors.primary,
-                      ),
-                    ],
+                  child: Padding(
+                    padding: const EdgeInsets.all(PactaSpacing.sm),
+                    child: Icon(
+                      Icons.hub_outlined,
+                      size: PactaIconSizes.md,
+                      color: colors.onPrimaryContainer,
+                    ),
                   ),
-                );
-                final stackHeader =
-                    constraints.maxWidth < 320 ||
-                    MediaQuery.textScalerOf(context).scale(16) > 24;
-                if (stackHeader) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      header,
-                      const SizedBox(height: PactaSpacing.sm),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: builtinButton,
-                      ),
-                    ],
-                  );
-                }
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(child: header),
-                    const SizedBox(width: PactaSpacing.sm),
-                    builtinButton,
-                  ],
-                );
-              },
+                ),
+                const SizedBox(width: PactaSpacing.md),
+                Expanded(
+                  child: Text(
+                    '外部工具接入',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: PactaFonts.semibold,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: PactaSpacing.sm),
+                builtinButton,
+              ],
+            ),
+            const SizedBox(height: PactaSpacing.sm),
+            Text(
+              statusText,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
             ),
             if (!canManage) ...[
-              const SizedBox(height: PactaSpacing.md),
+              const SizedBox(height: PactaSpacing.cardInfoActionGap),
               const PactaInfoCallout(message: '服务地址或登录会话尚未配置，请联系应用维护者。'),
             ],
-            const SizedBox(height: PactaSpacing.lg),
+            const SizedBox(height: PactaSpacing.cardInfoActionGap),
             LayoutBuilder(
               builder: (context, constraints) {
                 final createButton = FilledButton.icon(

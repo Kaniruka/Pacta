@@ -37,7 +37,7 @@ extension _NationalFocusAiGrants on _NationalFocusAiAnalysisPageState {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               PactaInlineError(_loadError!),
-              const SizedBox(height: PactaSpacing.md),
+              const SizedBox(height: PactaSpacing.cardInfoActionGap),
               OutlinedButton.icon(
                 onPressed: _loadData,
                 icon: const Icon(Icons.refresh, size: PactaIconSizes.sm),
@@ -160,8 +160,6 @@ extension _NationalFocusAiGrants on _NationalFocusAiAnalysisPageState {
     final lastUsedText = grant.lastUsedAt == null
         ? '尚未使用'
         : '最近调用 ${formatPactaRelativePast(grant.lastUsedAt!, now: now, timeZoneId: _displayTimeZoneId)}';
-    final metaSegments = <String>['$timeMetaText，', lastUsedText];
-    final metaText = metaSegments.join();
     final metaStyle = theme.textTheme.bodySmall?.copyWith(
       color: colors.onSurfaceVariant,
       fontFeatures: const [FontFeature.tabularFigures()],
@@ -270,21 +268,33 @@ extension _NationalFocusAiGrants on _NationalFocusAiAnalysisPageState {
                 ),
                 const SizedBox(height: PactaSpacing.xxs),
                 Semantics(
-                  label: metaText,
+                  label: '$timeMetaText，$lastUsedText',
                   excludeSemantics: true,
-                  child: Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.start,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // 每段自身不折行：放不下时整段换到下一行，
-                      // 而不是在「到期」中间拆字。
-                      for (final segment in metaSegments)
-                        Text(segment, softWrap: false, style: metaStyle),
+                      // 到期与最近调用固定两行展示：同类连接卡高度一致，
+                      // 360dp 下也不会把状态元信息挤成一行贴住右侧箭头。
+                      Text(
+                        timeMetaText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: metaStyle,
+                      ),
+                      const SizedBox(height: PactaSpacing.xxs),
+                      Text(
+                        lastUsedText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: metaStyle,
+                      ),
                     ],
                   ),
                 ),
               ],
             ),
           ),
+          const SizedBox(width: PactaSpacing.sm),
           trailingAction,
         ],
       ),

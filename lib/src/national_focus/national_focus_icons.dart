@@ -155,30 +155,41 @@ class _NationalFocusIconPickerDialog extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(
             PactaSpacing.modalSheetHorizontalPadding,
             PactaSpacing.md,
-            PactaSpacing.sm,
-            PactaSpacing.xs,
+            PactaSpacing.modalSheetHeaderEndPadding,
+            PactaSpacing.modalHeaderContentGap,
           ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text('选择图标', style: pactaPageTitleStyle(context)),
-              ),
-              TextButton(
-                key: const ValueKey('national-focus-icon-reset'),
-                onPressed: () =>
-                    Navigator.of(context).pop(nationalFocusIconResetSelection),
-                child: const Text('恢复默认'),
-              ),
-              IconButton(
-                tooltip: '关闭',
-                onPressed: () => Navigator.of(context).pop(),
-                icon: Icon(
-                  Icons.close,
-                  size: PactaIconSizes.md,
-                  color: colors.onSurfaceVariant,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: PactaSpacing.modalSheetHeaderMinHeight,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Text('选择图标', style: pactaPageTitleStyle(context)),
                 ),
-              ),
-            ],
+                TextButton(
+                  key: const ValueKey('national-focus-icon-reset'),
+                  onPressed: () =>
+                      Navigator.of(context)
+                          .pop(nationalFocusIconResetSelection),
+                  child: const Text('恢复默认'),
+                ),
+                IconButton(
+                  tooltip: '关闭',
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: Icon(
+                    Icons.close,
+                    size: PactaIconSizes.md,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
         Expanded(child: _NationalFocusIconPickerTabs(selectedKey: selectedKey)),

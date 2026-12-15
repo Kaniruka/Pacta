@@ -83,7 +83,7 @@ extension _PersonalMemoryPageView on _PersonalMemoryPageState {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           PactaInlineError(_loadError!),
-          const SizedBox(height: PactaSpacing.md),
+          const SizedBox(height: PactaSpacing.cardInfoActionGap),
           OutlinedButton.icon(
             onPressed: _reload,
             icon: const Icon(Icons.refresh, size: PactaIconSizes.sm),

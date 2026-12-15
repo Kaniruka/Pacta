@@ -28,11 +28,16 @@ void main() {
         tester.element(find.byKey(_statusCardKey)),
       );
 
-      // 顶栏标题与关闭图标共用 20dp 外基准线。
+      // 顶栏标题与关闭图标共用 20dp 外基准线，并在同一行严格垂直居中。
       final titleRect = tester.getRect(find.text('云端与本机'));
       final closeRect = tester.getRect(find.byIcon(Icons.keyboard_arrow_down));
       expect(titleRect.left, moreOrLessEquals(20, epsilon: 0.01));
       expect(closeRect.right, moreOrLessEquals(393 - 20, epsilon: 0.01));
+      expect(
+        (titleRect.center.dy - closeRect.center.dy).abs(),
+        lessThan(1),
+        reason: '无副标题态标题与收回按钮垂直居中，不出现按钮下沉',
+      );
 
       // 三张卡片外缘与顶栏同一条外边距，并各自使用主题画布底色。
       final statusRect = tester.getRect(find.byKey(_statusCardKey));
@@ -44,6 +49,11 @@ void main() {
       }
       expect(statusRect.bottom, lessThan(switchesRect.top));
       expect(switchesRect.bottom, lessThan(historyRect.top));
+      expect(
+        historyRect.top - switchesRect.bottom,
+        moreOrLessEquals(24, epsilon: 0.01),
+        reason: '无标题「历史备份」独立入口卡使用跨组大间距，不黏连开关组',
+      );
       for (final key in [_statusCardKey, _switchesCardKey, _historyCardKey]) {
         final material = tester.widget<Material>(
           find
@@ -89,6 +99,22 @@ void main() {
       );
       expect(uploadRect.top, moreOrLessEquals(downloadRect.top, epsilon: 0.5));
       expect(uploadRect.right, lessThan(downloadRect.left));
+      final statusTexts = tester
+          .widgetList<Text>(
+            find.descendant(
+              of: find.byKey(_statusCardKey),
+              matching: find.byType(Text),
+            ),
+          )
+          .where(
+            (text) => !const {'家里的电脑（Windows）', '上传', '下载'}.contains(text.data),
+          );
+      final updatedText = statusTexts.single;
+      expect(
+        uploadRect.top - tester.getRect(find.byWidget(updatedText)).bottom,
+        moreOrLessEquals(12, epsilon: 0.01),
+        reason: '设备更新时间到操作按钮行使用 12dp 紧凑卡内节奏',
+      );
       expect(
         find.descendant(
           of: find.byKey(_statusCardKey),
