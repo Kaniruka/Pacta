@@ -113,14 +113,17 @@ class _StreakPill extends StatelessWidget {
             borderRadius: BorderRadius.circular(999),
           ),
           child: Padding(
-            padding: compact
-                ? const EdgeInsets.fromLTRB(5, 1, 6, 1)
-                : const EdgeInsets.fromLTRB(6, 1, 8, 1),
+            padding: EdgeInsets.fromLTRB(
+              PactaSpacing.xs,
+              1,
+              compact ? PactaSpacing.xs : PactaSpacing.sm,
+              1,
+            ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(icon, size: PactaIconSizes.micro, color: foreground),
-                SizedBox(width: compact ? 2 : 3),
+                SizedBox(width: compact ? PactaSpacing.xxs : PactaSpacing.xs),
                 Text(label, style: textStyle),
               ],
             ),
@@ -148,7 +151,7 @@ class NationalFocusTreeMessage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(PactaSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -158,15 +161,18 @@ class NationalFocusTreeMessage extends StatelessWidget {
             size: PactaIconSizes.hero,
             color: Theme.of(context).colorScheme.primary,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: PactaSpacing.md),
           Text(
             title,
             style: Theme.of(context).textTheme.titleMedium,
             textAlign: TextAlign.center,
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: PactaSpacing.sm),
           Text(message, textAlign: TextAlign.center),
-          if (action != null) ...[const SizedBox(height: 16), action!],
+          if (action != null) ...[
+            const SizedBox(height: PactaSpacing.lg),
+            action!,
+          ],
         ],
       ),
     ),

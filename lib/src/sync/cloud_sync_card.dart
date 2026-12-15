@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../focus/focus_repository.dart';
 import '../theme/pacta_icon_sizes.dart';
+import '../theme/pacta_spacing.dart';
 import 'cloud_auto_upload.dart';
 import 'cloud_snapshot_repository.dart';
 import 'cloud_sync_flow.dart';
@@ -116,7 +117,7 @@ class _CloudSyncCardState extends State<CloudSyncCard> {
               ? null
               : () => unawaited(_flow.open(context)),
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: PactaSpacing.cardInsets,
             child: LayoutBuilder(
               builder: (context, constraints) {
                 // 窄屏（< 400dp）把时间放到标题下一行时，两者必须在同一个
@@ -138,8 +139,11 @@ class _CloudSyncCardState extends State<CloudSyncCard> {
                 return Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    const Icon(Icons.cloud_sync_outlined),
-                    const SizedBox(width: 12),
+                    const Icon(
+                      Icons.cloud_sync_outlined,
+                      size: PactaIconSizes.md,
+                    ),
+                    const SizedBox(width: PactaSpacing.md),
                     Expanded(
                       child: compact
                           ? Column(
@@ -147,7 +151,7 @@ class _CloudSyncCardState extends State<CloudSyncCard> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 heading,
-                                const SizedBox(height: 4),
+                                const SizedBox(height: PactaSpacing.xs),
                                 status,
                               ],
                             )
@@ -155,7 +159,7 @@ class _CloudSyncCardState extends State<CloudSyncCard> {
                               crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
                                 Expanded(child: heading),
-                                const SizedBox(width: 12),
+                                const SizedBox(width: PactaSpacing.md),
                                 // 非 flex 子项按内容取宽并夹紧上限：状态贴着
                                 // 箭头右对齐，只有真放不下才省略。
                                 ConstrainedBox(
@@ -167,7 +171,7 @@ class _CloudSyncCardState extends State<CloudSyncCard> {
                               ],
                             ),
                     ),
-                    const SizedBox(width: 4),
+                    const SizedBox(width: PactaSpacing.xs),
                     if (backgroundRunning && transfer != null)
                       SizedBox(
                         width: PactaIconSizes.compact,
@@ -178,7 +182,10 @@ class _CloudSyncCardState extends State<CloudSyncCard> {
                         ),
                       )
                     else
-                      Icon(failed ? Icons.refresh : Icons.chevron_right),
+                      Icon(
+                        failed ? Icons.refresh : Icons.chevron_right,
+                        size: PactaIconSizes.compact,
+                      ),
                   ],
                 );
               },

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../national_focus/national_focus_models.dart';
 import '../theme/pacta_icon_sizes.dart';
+import '../theme/pacta_spacing.dart';
 import '../time/account_time_zone.dart';
 import '../ui/pacta_date_format.dart';
 import '../ui/pacta_grouped_list.dart';
@@ -98,8 +99,8 @@ class BoardNationalFocusStatusCard extends StatelessWidget {
       } else {
         body.add(
           Wrap(
-            spacing: 6,
-            runSpacing: 6,
+            spacing: PactaSpacing.sm,
+            runSpacing: PactaSpacing.sm,
             children: [
               PactaStatusBadge(
                 label: '点亮 ${counts.litCount}',
@@ -118,7 +119,7 @@ class BoardNationalFocusStatusCard extends StatelessWidget {
         );
       }
       if (showCheckpointDiff && !calendar.cardsFailed && counts != null) {
-        body.add(const SizedBox(height: 6));
+        body.add(const SizedBox(height: PactaSpacing.xs));
         body.add(_checkpointComparisonLine(context, checkpointComparison));
       }
       body.addAll(
@@ -132,7 +133,7 @@ class BoardNationalFocusStatusCard extends StatelessWidget {
     } else if (isFuture) {
       body.add(Text('尚未到达结算时间', style: theme.textTheme.bodyMedium));
       if (showCheckpointDiff) {
-        body.add(const SizedBox(height: 6));
+        body.add(const SizedBox(height: PactaSpacing.xs));
         body.add(_checkpointComparisonLine(context, checkpointComparison));
       }
     } else {
@@ -168,7 +169,7 @@ class BoardNationalFocusStatusCard extends StatelessWidget {
         );
       }
       if (showCheckpointDiff) {
-        body.add(const SizedBox(height: 6));
+        body.add(const SizedBox(height: PactaSpacing.xs));
         body.add(_checkpointComparisonLine(context, checkpointComparison));
       }
     }
@@ -188,7 +189,7 @@ class BoardNationalFocusStatusCard extends StatelessWidget {
           child: Padding(
             // 上下内边距对称；高度由内容自然收紧，失败条目展开时由
             // AnimatedSize 平滑过渡，不再用固定最小高度撑出底部死白。
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            padding: PactaSpacing.cardInsetsCompact,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -207,9 +208,9 @@ class BoardNationalFocusStatusCard extends StatelessWidget {
                     ?badge,
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: PactaSpacing.sm),
                 ...body,
-                const SizedBox(height: 8),
+                const SizedBox(height: PactaSpacing.sm),
                 boardStatusFooter(
                   context,
                   failureCount: failures.length,
@@ -268,7 +269,7 @@ class BoardNationalFocusStatusCard extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Flexible(child: text),
-            const SizedBox(width: 4),
+            const SizedBox(width: PactaSpacing.xs),
             Icon(
               Icons.info_outline,
               size: PactaIconSizes.micro,

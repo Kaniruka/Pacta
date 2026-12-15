@@ -323,7 +323,10 @@ class _HistoricalFocusNode extends StatelessWidget {
           onTap: onOpen,
           borderRadius: BorderRadius.circular(PactaSpacing.cardRadius),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            padding: const EdgeInsets.symmetric(
+              horizontal: PactaSpacing.sm,
+              vertical: PactaSpacing.xs,
+            ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -341,7 +344,7 @@ class _HistoricalFocusNode extends StatelessWidget {
                     color: iconColor,
                   ),
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: PactaSpacing.xxs),
                 Text(
                   card.name,
                   textAlign: TextAlign.center,
@@ -349,7 +352,7 @@ class _HistoricalFocusNode extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: PactaSpacing.xxs),
                 Text(
                   '${_historyStateLabel(card.state)}，连续 ${card.currentConsecutiveDays} 天',
                   textAlign: TextAlign.center,
@@ -357,7 +360,6 @@ class _HistoricalFocusNode extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(height: 2),
                 Text(
                   card.effectiveAction,
                   textAlign: TextAlign.center,
@@ -366,7 +368,7 @@ class _HistoricalFocusNode extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
                 if (isIndependentFailure || isCascaded) ...[
-                  const SizedBox(height: 4),
+                  const SizedBox(height: PactaSpacing.xs),
                   PactaStatusBadge(
                     label: isIndependentFailure ? '独立失败' : '连带熄灭',
                     tone: isIndependentFailure
@@ -392,7 +394,6 @@ class _HistoricalLibrarySection extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Card(
     child: PactaDisclosureSection(
-      tilePadding: const EdgeInsets.symmetric(horizontal: 16),
       title: Text('当时在卡片库（${cards.length}）'),
       subtitle: const Text('这些节点在检查点不在树中，按当时快照只读展示。'),
       children: [

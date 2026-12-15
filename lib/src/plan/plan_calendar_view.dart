@@ -251,7 +251,6 @@ class _ScheduleTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final tile = ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       titleAlignment: ListTileTitleAlignment.top,
       leading: PactaCheckCircle(
         value: schedule.isCompleted,

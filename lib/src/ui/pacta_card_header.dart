@@ -41,15 +41,22 @@ class PactaCardHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = titleStyle ?? Theme.of(context).textTheme.titleMedium;
+    final resolvedPadding =
+        padding ??
+        EdgeInsets.fromLTRB(
+          PactaSpacing.lg,
+          PactaSpacing.lg,
+          trailing == null ? PactaSpacing.lg : PactaSpacing.xs,
+          PactaSpacing.lg,
+        );
     return Padding(
-      padding: padding ?? const EdgeInsets.fromLTRB(16, 8, 12, 16),
+      padding: resolvedPadding,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 48),
         child: Row(
           // 居中而不是顶部对齐：没有 subtitle 时，图标井、标题与右侧操作
           // 共享一条水平中线；有 subtitle 时，图标与右侧操作居中于「标题 +
-          // 副标题」整块。此前用 start + 只给标题加 top 内边距，于是图标和
-          // 右侧按钮停在这行顶部、标题却向下偏移 8dp，三者看着高低不齐。
+          // 副标题」整块。
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             if (leading != null) ...[
@@ -57,20 +64,16 @@ class PactaCardHeader extends StatelessWidget {
               const SizedBox(width: PactaSpacing.sm),
             ],
             Expanded(
-              child: Padding(
-                // 标题多行时仍与图标垂直居中；这里不再额外下推。
-                padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(title, style: style),
-                    if (subtitle != null) ...[
-                      const SizedBox(height: PactaSpacing.xs),
-                      subtitle!,
-                    ],
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(title, style: style),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: PactaSpacing.xs),
+                    subtitle!,
                   ],
-                ),
+                ],
               ),
             ),
             ?trailing,

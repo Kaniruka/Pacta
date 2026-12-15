@@ -17,7 +17,7 @@ import 'start_task_focus.dart';
 import 'task_dialogs.dart';
 
 /// 未完成任务行的圆角：拖拽代理、按住水波纹与空态起手行共用同一个 12dp。
-const double _taskRowRadius = 12;
+const double _taskRowRadius = PactaSpacing.menuItemRadius;
 
 /// 任务行拖拽代理的实底：与卡片自身底色同值，且强制完全不透明。
 ///
@@ -189,15 +189,17 @@ class GoalCardState extends State<GoalCard> {
           onTap: () => setState(() => _tasksExpanded = !_tasksExpanded),
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48),
-            // 头部内边距本身承担全部节奏：收起态 16/16 严格对称；展开态底边
-            // 收到 12dp，这 12dp 就是头部末行到首条任务的全部间隔，不随
-            // "有无描述"或标题行数变化。
+            // 头部内边距本身承担全部节奏：左右 16dp 与卡片基准线对齐；
+            // 收起态上下 16dp 严格对称；展开态底边收到 12dp，这 12dp 就是
+            // 头部末行到首条任务的全部间隔，不随标题行数变化。
             child: Padding(
               padding: EdgeInsets.fromLTRB(
-                16,
-                16,
-                12,
-                (_tasksExpanded && hasExpandedContent) ? 12 : 16,
+                PactaSpacing.lg,
+                PactaSpacing.lg,
+                PactaSpacing.lg,
+                (_tasksExpanded && hasExpandedContent)
+                    ? PactaSpacing.md
+                    : PactaSpacing.lg,
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
@@ -213,8 +215,8 @@ class GoalCardState extends State<GoalCard> {
                             if (goal.isPinned)
                               Padding(
                                 padding: const EdgeInsets.only(
-                                  top: 3,
-                                  right: 4,
+                                  top: PactaSpacing.xxs,
+                                  right: PactaSpacing.xs,
                                 ),
                                 child: Icon(
                                   Icons.push_pin,
@@ -248,7 +250,7 @@ class GoalCardState extends State<GoalCard> {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: PactaSpacing.md),
                   // 唯一常驻的头部动作：展开/折叠。管理动作全部收进长按菜单，
                   // 窄屏不再出现两排图标把标题挤成两行。图标本体只有 24dp，
                   // 必然矮于右侧两行文字块，不会反向撑高头部。
@@ -288,7 +290,12 @@ class GoalCardState extends State<GoalCard> {
                 // 头部底边已经是精确的 12dp，展开区不再补顶距：首条任务
                 // 顶边到头部末行文字底边因此恒为 PactaSpacing.md。
                 ? Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    padding: const EdgeInsets.fromLTRB(
+                      PactaSpacing.lg,
+                      0,
+                      PactaSpacing.lg,
+                      PactaSpacing.md,
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -410,8 +417,8 @@ class TaskTile extends ConsumerWidget {
               children: [
                 if (hasMeta)
                   Wrap(
-                    spacing: 8,
-                    runSpacing: 2,
+                    spacing: PactaSpacing.sm,
+                    runSpacing: PactaSpacing.xxs,
                     children: [
                       if (task.estimatedMinutes != null)
                         Text('${task.estimatedMinutes} 分钟'),

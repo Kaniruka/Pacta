@@ -54,15 +54,9 @@ class MyPage extends ConsumerWidget {
         final displayTimeZoneId = profileSnapshot.data?.displayTimeZoneId;
         return ListView(
           key: const ValueKey('my-page'),
-          // 悬浮底栏叠在页面底部：列表补一档底部留白，最后一行能滚到胶囊上方。
-          // 这一档只来自外壳 `extendBody` 注入的底部内边距（胶囊高度加安全区），
-          // 页面不再叠加固定常量。桌面侧栏布局下它等于系统安全区。
-          padding: PactaSpacing.pageInsets(
-            context,
-            bottom:
-                PactaSpacing.bottomBarClearance +
-                PactaSpacing.bottomBarInset(context),
-          ),
+          // 悬浮底栏叠在页面底部：列表底部留白由 pageInsets 统一补
+          // bottomBarClearance + 外壳 extendBody 注入的底部安全区。
+          padding: PactaSpacing.pageInsets(context),
           children: [
             const PactaPageHeader(title: '我的'),
             MyProfileCard(

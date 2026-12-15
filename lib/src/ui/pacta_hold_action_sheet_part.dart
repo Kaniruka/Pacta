@@ -21,26 +21,22 @@ class _PactaActionSheetContent extends StatelessWidget {
       title: title,
       subtitle: subtitle,
       maxHeightFactor: pactaActionSheetMaxHeightFactor,
-      contentPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final action in actions)
-            ListTile(
-              key: ValueKey('pacta-action-${action.id}'),
+            PactaSheetOptionTile(
+              tileKey: ValueKey('pacta-action-${action.id}'),
               leading: action.icon == null
                   ? null
                   : Icon(
                       action.icon,
+                      size: PactaIconSizes.md,
                       color: action.destructive ? colors.error : null,
                     ),
-              title: Text(
-                action.label,
-                style: action.destructive
-                    ? TextStyle(color: colors.error)
-                    : null,
-              ),
+              title: action.label,
+              destructive: action.destructive,
               onTap: () {
                 Navigator.of(context).pop();
                 action.onTap();

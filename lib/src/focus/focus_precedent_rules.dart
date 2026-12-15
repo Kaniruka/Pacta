@@ -42,27 +42,22 @@ class _PrecedentRulesPageState extends State<PrecedentRulesPage> {
         appBar: AppBar(
           leading: const PactaBackButton(),
           title: const Text('下必为例'),
+          actionsPadding: PactaSpacing.appBarActionsPadding(context),
           actions: [
-            Padding(
-              padding: const EdgeInsets.only(right: PactaSpacing.sm),
-              // 只有一层 Tooltip：IconButton 不再自带第二个命名气泡；
-              // Semantics 保留可读名称，读屏仍知道这是说明按钮。
-              child: Semantics(
-                label: '下必为例说明',
-                button: true,
-                child: Tooltip(
-                  key: _infoTooltipKey,
-                  triggerMode: TooltipTriggerMode.tap,
-                  message: '专注中断时可直接选择或新建；规则含义由你自己判断。',
-                  child: IconButton(
-                    key: const ValueKey('precedent-rules-info'),
-                    onPressed: () =>
-                        _infoTooltipKey.currentState?.ensureTooltipVisible(),
-                    icon: const Icon(
-                      Icons.info_outline,
-                      size: PactaIconSizes.md,
-                    ),
-                  ),
+            // 只有一层 Tooltip：IconButton 不再自带第二个命名气泡；
+            // Semantics 保留可读名称，读屏仍知道这是说明按钮。
+            Semantics(
+              label: '下必为例说明',
+              button: true,
+              child: Tooltip(
+                key: _infoTooltipKey,
+                triggerMode: TooltipTriggerMode.tap,
+                message: '专注中断时可直接选择或新建；规则含义由你自己判断。',
+                child: IconButton(
+                  key: const ValueKey('precedent-rules-info'),
+                  onPressed: () =>
+                      _infoTooltipKey.currentState?.ensureTooltipVisible(),
+                  icon: const Icon(Icons.info_outline, size: PactaIconSizes.md),
                 ),
               ),
             ),
@@ -78,8 +73,7 @@ class _PrecedentRulesPageState extends State<PrecedentRulesPage> {
             child: ListView(
               padding: PactaSpacing.pageInsets(
                 context,
-                top: PactaSpacing.sm,
-                bottom: 100,
+                bottom: PactaSpacing.fabScrollBottomPadding(context),
               ),
               // 页面本身已有 AppBar 标题「下必为例」，卡片改称「共享规则」。
               children: [
@@ -240,7 +234,7 @@ class PrecedentRulesCardState extends ConsumerState<PrecedentRulesCard> {
       children: [
         PactaSectionHeader(
           title: widget.showTitle ? '下必为例' : '共享规则',
-          padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+          isFirst: true,
           trailing: Text(
             '${_rules.length} 条',
             style: theme.textTheme.bodySmall?.copyWith(

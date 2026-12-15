@@ -5,6 +5,7 @@ import '../theme/pacta_spacing.dart';
 import '../ui/pacta_form_controls.dart';
 import '../ui/pacta_grouped_list.dart';
 import '../ui/pacta_modal_sheet.dart';
+import '../ui/pacta_sheet_option_tile.dart';
 import 'update_controller.dart';
 import 'update_mirror.dart';
 import 'update_mirror_speed.dart';
@@ -113,7 +114,11 @@ class _UpdatePromptSheet extends StatelessWidget {
       return _readyActions(context);
     }
     return [
-      Row(
+      Wrap(
+        alignment: WrapAlignment.end,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: PactaSpacing.sm,
+        runSpacing: PactaSpacing.sm,
         children: [
           TextButton(
             key: const ValueKey('update-later'),
@@ -131,7 +136,6 @@ class _UpdatePromptSheet extends StatelessWidget {
             },
             child: const Text('忽略此版本'),
           ),
-          const Spacer(),
           FilledButton(
             key: const ValueKey('update-download'),
             onPressed: controller.canDownload
@@ -438,7 +442,7 @@ class _MirrorSheetState extends State<_MirrorSheet> {
               label: Text(_probing ? '测速中' : '测速'),
             ),
           ),
-          const SizedBox(width: PactaSpacing.md),
+          const SizedBox(width: PactaSpacing.sm),
           Expanded(
             child: FilledButton(
               key: const ValueKey('update-mirror-save'),
@@ -464,20 +468,24 @@ class _MirrorSheetState extends State<_MirrorSheet> {
                 }
               }
             },
-            child: PactaGroupedList(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final mirror in _options)
-                  ListTile(
-                    key: ValueKey('update-mirror-option-${mirror.storageKey}'),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: PactaSpacing.md,
+                for (final (index, mirror) in _options.indexed) ...[
+                  if (index > 0)
+                    const SizedBox(height: PactaSpacing.sheetOptionGap),
+                  PactaSheetOptionTile(
+                    tileKey: ValueKey(
+                      'update-mirror-option-${mirror.storageKey}',
                     ),
-                    leading: Radio<String>(value: mirror.storageKey),
-                    title: Text(mirror.label),
-                    subtitle: Text(_domainOf(mirror)),
+                    selected: selected?.storageKey == mirror.storageKey,
+                    leading: PactaSheetRadio<String>(value: mirror.storageKey),
+                    title: mirror.label,
+                    subtitle: _domainOf(mirror),
                     trailing: _speedBadge(mirror.storageKey),
                     onTap: () => _select(mirror),
                   ),
+                ],
               ],
             ),
           ),

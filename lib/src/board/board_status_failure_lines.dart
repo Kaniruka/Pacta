@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../national_focus/national_focus_models.dart';
 import '../theme/pacta_icon_sizes.dart';
+import '../theme/pacta_spacing.dart';
 
 /// 失败节点明细：1–2 条直接展示；≥ 3 条先给前两条，再就地展开其余。
 ///
@@ -17,7 +18,7 @@ List<Widget> boardFailureLines(
   final theme = Theme.of(context);
   final visible = expanded ? failures : failures.take(2);
   Widget line(NationalFocusFailure failure) => Padding(
-    padding: const EdgeInsets.only(top: 4),
+    padding: const EdgeInsets.only(top: PactaSpacing.xs),
     child: Text(
       '${boardFailureCardName(failure)}'
       '（${boardFailureCauseLabel(failure.cause, isToday: isToday)}）',
@@ -44,10 +45,13 @@ Widget boardFailureToggle(
     label: expanded ? '收起失败明细' : '展开其余 ${total - 2} 条失败明细',
     child: InkWell(
       key: const ValueKey('board-failure-details-toggle'),
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(PactaSpacing.sm),
       onTap: onToggle,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+        padding: const EdgeInsets.symmetric(
+          horizontal: PactaSpacing.xs,
+          vertical: PactaSpacing.xxs,
+        ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

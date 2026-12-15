@@ -45,8 +45,100 @@ abstract final class PactaSpacing {
   /// 正文自己居中。
   static const double appBarLeadingWidth = 72;
 
-  /// 底部抽屉的水平外边距：顶栏标题、正文与底栏动作共用一条基准线。
+  /// 顶部抽屉/页头标题栏到首个内容区块的统一垂直间距。
+  static const double topBarContentGap = lg;
+
+  /// 页面分区标题的上下节奏：上方明显大于下方，标题与所属内容强关联。
+  static const double sectionHeaderTop = lg;
+  static const double sectionHeaderBottom = sm;
+  static const double sectionHeaderHorizontal = 0;
+
+  /// 非首屏分区标题的默认内边距；水平 0 表示与卡片外缘共用页面基准线。
+  static const EdgeInsets sectionHeaderInsets = EdgeInsets.fromLTRB(
+    sectionHeaderHorizontal,
+    sectionHeaderTop,
+    sectionHeaderHorizontal,
+    sectionHeaderBottom,
+  );
+
+  /// 首屏首个分区标题：顶部归零，避免与页头留白叠加成 32dp 双倍顶距。
+  static const EdgeInsets firstSectionHeaderInsets = EdgeInsets.fromLTRB(
+    sectionHeaderHorizontal,
+    0,
+    sectionHeaderHorizontal,
+    sectionHeaderBottom,
+  );
+
+  /// 弹窗与表单内灰色分组标签的上下间距。
+  static const double sheetSectionLabelTop = lg;
+  static const double sheetSectionLabelBottom = xs;
+  static const EdgeInsets sheetSectionLabelInsets = EdgeInsets.only(
+    top: sheetSectionLabelTop,
+    bottom: sheetSectionLabelBottom,
+  );
+
+  /// 抽屉首条灰色分组标签：顶部归零，避免与头部留白叠加成双倍顶距。
+  static const EdgeInsets firstSheetSectionLabelInsets = EdgeInsets.only(
+    top: 0,
+    bottom: sheetSectionLabelBottom,
+  );
+
+  /// 同组连续项 / 聚合卡片的段间透明间隙。
+  static const double groupedItemGap = xxs;
+
+  /// 分组卡片相邻段交界处的内圆角。
+  static const double groupedInnerRadius = xs;
+
+  /// 裸列表选项（无卡片容器）之间的垂直间距。
+  static const double sheetOptionGap = xs;
+
+  /// 裸列表选项单行最小高度与上下内边距。
+  static const double sheetOptionMinHeight = 56;
+  static const double sheetOptionVerticalPadding = sm;
+
+  /// 列表选项左侧控制/图标与文案之间的横向间距。
+  static const double sheetOptionLeadingGap = sm;
+
+  /// 同级独立模块卡片之间的垂直间距。
+  static const double cardStackGap = md;
+
+  /// 顶层模块与无标题独立入口卡片之间的垂直间距。
+  static const double moduleGap = lg;
+
+  /// 底部抽屉的水平外边距：顶栏标题、正文、列表项与底栏动作共用一条基准线。
   static const double modalSheetHorizontalPadding = 20;
+
+  /// 底部抽屉内容区底部与底栏上方的留白。
+  static const double modalSheetBottomPadding = 20;
+  static const double modalSheetFooterTopGap = sm;
+
+  /// 抽屉内容与底栏之间的分隔留白（内容底 + 底栏顶）。
+  static const double modalSheetFooterContentGap = sm;
+
+  /// 抽屉头部标题到副标题的间距。
+  static const double modalSubtitleGap = xs;
+
+  /// 抽屉头部（含副标题）到首条内容的固定间距。
+  static const double modalHeaderContentGap = topBarContentGap;
+
+  /// 抽屉内容区默认内边距：左右 20、顶部 0（头部已给间隔）、底部 20。
+  static const EdgeInsets modalSheetContentInsets = EdgeInsets.fromLTRB(
+    modalSheetHorizontalPadding,
+    0,
+    modalSheetHorizontalPadding,
+    modalSheetBottomPadding,
+  );
+
+  /// 抽屉底栏默认内边距：左右 20、顶部 8、底部 20（系统安全区另由 SafeArea 兜底）。
+  static const EdgeInsets modalSheetFooterInsets = EdgeInsets.fromLTRB(
+    modalSheetHorizontalPadding,
+    modalSheetFooterTopGap,
+    modalSheetHorizontalPadding,
+    modalSheetBottomPadding,
+  );
+
+  /// 带右下角 FAB 的滚动页底部留白：FAB 高度 56 + 上下呼吸 16 + 底部基准 24。
+  static const double fabClearance = 96;
 
   /// 可滚动页面在悬浮底栏占位之外额外保留的底部滚动留白。
   ///
@@ -62,24 +154,56 @@ abstract final class PactaSpacing {
   static double bottomBarInset(BuildContext context) =>
       MediaQuery.paddingOf(context).bottom;
 
+  /// 所有滚动页统一的底部缓冲：底栏基准 + 系统底部安全区。
+  static double scrollBottomPadding(BuildContext context) =>
+      bottomBarClearance + bottomBarInset(context);
+
+  /// 带右下角 FAB 的滚动页底部缓冲：FAB 避让 + 系统底部安全区。
+  static double fabScrollBottomPadding(BuildContext context) =>
+      fabClearance + bottomBarInset(context);
+
   /// 弹出菜单项圆角：外层容器保持 20dp，菜单项在内缘留 4dp 后取 12dp。
   static const double menuItemRadius = 12;
 
-  /// 分区卡片的内边距：详情页里并列的规则区／记录区共用同一个 16dp 内缘。
+  /// 卡片标准内边距：四边 16dp。
   static const EdgeInsets cardInsets = EdgeInsets.all(lg);
+
+  /// 首屏摘要/行动卡片的紧凑内边距：水平 16dp、垂直 12dp。
+  static const EdgeInsets cardInsetsCompact = EdgeInsets.symmetric(
+    horizontal: lg,
+    vertical: md,
+  );
+
+  /// 卡片头部默认内边距：四边 16dp；带 48dp 行内操作时由组件自行扣出图标视觉内缩。
+  static const EdgeInsets cardHeaderInsets = EdgeInsets.all(lg);
+
+  /// AppBar 右侧操作图标（48dp 按钮内 24dp 图标）距按钮右缘的视觉内缩。
+  static const double appBarActionVisualInset = md;
+
+  /// AppBar `actionsPadding`：让 24dp 图标的视觉右缘落在页面 gutter 基准线上。
+  static EdgeInsets appBarActionsPadding(BuildContext context) {
+    final right =
+        gutterFor(MediaQuery.sizeOf(context).width) - appBarActionVisualInset;
+    return EdgeInsets.only(right: right < 0 ? 0 : right);
+  }
 
   static bool isWide(double width) => width >= wideBreakpoint;
 
   static double gutterFor(double width) =>
       isWide(width) ? wideGutter : compactGutter;
 
-  /// 页面左右边距：窄屏 16、宽屏 24。
+  /// 页面左右边距：窄屏 16、宽屏 24；底部默认叠加底栏避让与系统安全区。
   static EdgeInsets pageInsets(
     BuildContext context, {
     double top = lg,
-    double bottom = xl,
+    double? bottom,
   }) {
     final gutter = gutterFor(MediaQuery.sizeOf(context).width);
-    return EdgeInsets.fromLTRB(gutter, top, gutter, bottom);
+    return EdgeInsets.fromLTRB(
+      gutter,
+      top,
+      gutter,
+      bottom ?? scrollBottomPadding(context),
+    );
   }
 }

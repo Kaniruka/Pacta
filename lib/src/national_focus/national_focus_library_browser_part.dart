@@ -185,6 +185,7 @@ class _NationalFocusCardLibraryPageState
     appBar: AppBar(
       leading: const PactaBackButton(),
       title: const Text('国策卡片库'),
+      actionsPadding: PactaSpacing.appBarActionsPadding(context),
       // 新建入口放在 AppBar，不再用浮层 FAB：卡片的主操作也在右下角，
       // 悬浮按钮会在滚动中途把它盖住。
       actions: _settledIndex == 0
@@ -281,15 +282,10 @@ class _LibraryCardList extends StatelessWidget {
       }
       final cards = snapshot.data!;
       if (cards.isEmpty) {
-        return const Center(
-          child: Padding(
-            padding: EdgeInsets.all(24),
-            child: NationalFocusTreeMessage(
-              icon: Icons.library_books_outlined,
-              title: '卡片库还是空的',
-              message: '新建国策卡，再放入国策树。',
-            ),
-          ),
+        return const NationalFocusTreeMessage(
+          icon: Icons.library_books_outlined,
+          title: '卡片库还是空的',
+          message: '新建国策卡，再放入国策树。',
         );
       }
       return Center(
@@ -298,12 +294,10 @@ class _LibraryCardList extends StatelessWidget {
           child: ListView.separated(
             // 新建入口已在 AppBar：列表只需普通页底距 + 手势条安全区，
             // 不再为浮层 FAB 预留一截空白。
-            padding: PactaSpacing.pageInsets(
-              context,
-              bottom: PactaSpacing.xl + MediaQuery.paddingOf(context).bottom,
-            ),
+            padding: PactaSpacing.pageInsets(context),
             itemCount: cards.length,
-            separatorBuilder: (_, _) => const SizedBox(height: PactaSpacing.md),
+            separatorBuilder: (_, _) =>
+                const SizedBox(height: PactaSpacing.cardStackGap),
             itemBuilder: (context, index) => _LibraryCard(
               card: cards[index],
               onDetails: () => Navigator.of(context).push(
@@ -354,15 +348,10 @@ class _DeletedNationalFocusCardList extends StatelessWidget {
       }
       final cards = snapshot.data!;
       if (cards.isEmpty) {
-        return const Center(
-          child: Padding(
-            padding: EdgeInsets.all(24),
-            child: NationalFocusTreeMessage(
-              icon: Icons.delete_outline,
-              title: '没有可恢复的卡片',
-              message: '有失败历史快照引用的卡片会保留在这里，可恢复到卡片库。',
-            ),
-          ),
+        return const NationalFocusTreeMessage(
+          icon: Icons.delete_outline,
+          title: '没有可恢复的卡片',
+          message: '有失败历史快照引用的卡片会保留在这里，可恢复到卡片库。',
         );
       }
       final theme = Theme.of(context);
@@ -396,14 +385,10 @@ class _DeletedNationalFocusCardList extends StatelessWidget {
                   // 已删除页没有新建入口，列表底距使用普通页底距；手势条
                   // 安全区仍计入，最后一张卡可以完整滚进视口。顶部页内距由
                   // 上方固定说明承担，列表从说明下方直接开始。
-                  padding: insets.copyWith(
-                    top: 0,
-                    bottom:
-                        insets.bottom + MediaQuery.paddingOf(context).bottom,
-                  ),
+                  padding: insets.copyWith(top: 0),
                   itemCount: cards.length,
                   separatorBuilder: (_, _) =>
-                      const SizedBox(height: PactaSpacing.md),
+                      const SizedBox(height: PactaSpacing.cardStackGap),
                   itemBuilder: (context, index) => _DeletedLibraryCard(
                     card: cards[index],
                     onRestore: () => onRestore(cards[index]),

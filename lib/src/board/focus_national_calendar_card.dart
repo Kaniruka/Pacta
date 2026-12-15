@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 
 import '../theme/pacta_icon_sizes.dart';
+import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
 import '../ui/pacta_focus_heat_legend.dart';
 import 'board_calendar_controller.dart';
@@ -153,12 +154,22 @@ class _FocusNationalCalendarCardState extends State<FocusNationalCalendarCard> {
           // 年月只在热力月历的切换器里出现一次：卡片头不再重复一枚月份
           // 按钮，也不再提供独立的「完整月历」二级页。
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+            padding: const EdgeInsets.fromLTRB(
+              PactaSpacing.lg,
+              PactaSpacing.lg,
+              PactaSpacing.lg,
+              PactaSpacing.md,
+            ),
             child: Text('专注与国策', style: theme.textTheme.titleMedium),
           ),
           if (calendar.accountFailed)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              padding: const EdgeInsets.fromLTRB(
+                PactaSpacing.lg,
+                0,
+                PactaSpacing.lg,
+                PactaSpacing.md,
+              ),
               child: Row(
                 children: [
                   Icon(
@@ -166,7 +177,7 @@ class _FocusNationalCalendarCardState extends State<FocusNationalCalendarCard> {
                     size: PactaIconSizes.sm,
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: PactaSpacing.sm),
                   const Expanded(child: Text('暂时不能确认账号时区，以下按 UTC 显示。')),
                 ],
               ),
@@ -175,7 +186,7 @@ class _FocusNationalCalendarCardState extends State<FocusNationalCalendarCard> {
           // 切换栏。置顶目标因此不再压出一个独立超高区块，热力月历仍在上
           // 面一屏可见。左右 16dp，与标题同一版心。
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: PactaSpacing.lg),
             child: BoardTopSlotPanel(
               calendar: calendar,
               daySelectionTaps: _daySelectionTaps,
@@ -189,7 +200,7 @@ class _FocusNationalCalendarCardState extends State<FocusNationalCalendarCard> {
               onOpenPlan: widget.onOpenPlan,
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: PactaSpacing.lg),
           // 热力月历：标题行 16dp、七列网格只留 8dp。360dp 手机下卡片
           // 内宽 = 360 - 32(list) - 16 = 312dp，每列 44.5dp，第 7 列
           // 100% 落在卡片内，没有内部横向滚动条。
@@ -199,19 +210,24 @@ class _FocusNationalCalendarCardState extends State<FocusNationalCalendarCard> {
             onRetryProjection: widget.onRetryProjection,
             onSelectDay: _handleDaySelected,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: PactaSpacing.md),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: PactaSpacing.lg),
             child: const PactaFocusHeatLegend(),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: PactaSpacing.lg),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: PactaSpacing.lg),
             child: Divider(height: 1, thickness: 1, color: surfaces.hairline),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: PactaSpacing.lg),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            padding: const EdgeInsets.fromLTRB(
+              PactaSpacing.lg,
+              0,
+              PactaSpacing.lg,
+              PactaSpacing.lg,
+            ),
             child: BoardDayDetailView(
               calendar: calendar,
               anchorKey: _dayDetailKey,

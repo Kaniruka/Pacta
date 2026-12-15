@@ -413,8 +413,8 @@ void main() {
         );
         expect(
           headerRect.left,
-          moreOrLessEquals(cardRect.left + 4, epsilon: 0.5),
-          reason: '分区标题保持全站 4dp 文本内缩，与卡片左缘同一视觉线',
+          moreOrLessEquals(cardRect.left, epsilon: 0.5),
+          reason: '分区标题水平归零，与卡片外缘同一视觉线',
         );
         tester.platformDispatcher.textScaleFactorTestValue = 2;
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);

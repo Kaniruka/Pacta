@@ -7,7 +7,6 @@ class _PactaEditorSheetFrame extends StatelessWidget {
     required this.scrollController,
     required this.content,
     required this.actions,
-    required this.topInset,
   });
 
   final Key sheetKey;
@@ -15,7 +14,6 @@ class _PactaEditorSheetFrame extends StatelessWidget {
   final ScrollController scrollController;
   final Widget content;
   final Widget actions;
-  final double topInset;
 
   @override
   Widget build(BuildContext context) {
@@ -25,18 +23,6 @@ class _PactaEditorSheetFrame extends StatelessWidget {
         title: title,
         scrollController: scrollController,
         maxHeightFactor: 0.9,
-        contentPadding: EdgeInsets.fromLTRB(
-          PactaSpacing.xl,
-          topInset,
-          PactaSpacing.xl,
-          PactaSpacing.sm,
-        ),
-        footerPadding: const EdgeInsets.fromLTRB(
-          PactaSpacing.xl,
-          PactaSpacing.xs,
-          PactaSpacing.xl,
-          PactaSpacing.md,
-        ),
         footer: actions,
         child: content,
       ),
@@ -275,7 +261,6 @@ class _RescheduleSheetState extends State<_RescheduleSheet> {
       sheetKey: const ValueKey('reschedule-sheet'),
       title: '改期',
       scrollController: _scrollController,
-      topInset: 0,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -286,7 +271,7 @@ class _RescheduleSheetState extends State<_RescheduleSheet> {
             icon: const Icon(Icons.event),
             label: Text('开始 ${_civilDateText(_day)}'),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: PactaSpacing.sm),
           OutlinedButton.icon(
             key: const ValueKey('reschedule-end-day'),
             onPressed: _pickEndDay,
@@ -298,7 +283,7 @@ class _RescheduleSheetState extends State<_RescheduleSheet> {
             ),
           ),
           if (!_allDay) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: PactaSpacing.md),
             Row(
               children: [
                 Expanded(
@@ -308,7 +293,7 @@ class _RescheduleSheetState extends State<_RescheduleSheet> {
                     child: Text('开始 ${pactaClockLabel(_start)}'),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: PactaSpacing.sm),
                 Expanded(
                   child: OutlinedButton(
                     key: const ValueKey('reschedule-end-time'),
@@ -321,7 +306,7 @@ class _RescheduleSheetState extends State<_RescheduleSheet> {
           ],
           if (_rangeError != null)
             Padding(
-              padding: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.only(top: PactaSpacing.sm),
               child: Text(
                 _rangeError!,
                 key: const ValueKey('reschedule-range-error'),
@@ -341,7 +326,7 @@ class _RescheduleSheetState extends State<_RescheduleSheet> {
               child: const Text('取消'),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: PactaSpacing.sm),
           Expanded(
             child: FilledButton(
               key: const ValueKey('reschedule-save'),

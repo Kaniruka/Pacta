@@ -35,8 +35,8 @@ class PactaFloatingNavBar extends StatelessWidget {
   /// 胶囊高度：`Scaffold.extendBody` 按它加安全区注入底部内边距。
   static const double height = 60;
 
-  /// 胶囊左右边距：与页面卡片 gutter 对齐，避免滚动卡片从两侧露边。
-  static const double horizontalMargin = PactaSpacing.lg;
+  /// 胶囊左右边距：窄屏与页面 16dp gutter 对齐；720–839dp 跟随页面 24dp gutter。
+  static const double horizontalMargin = PactaSpacing.compactGutter;
 
   /// 胶囊距安全区底部的间距；与 [height] 相加保持原底栏总占位 72dp。
   static const double bottomMargin = PactaSpacing.md;
@@ -58,8 +58,11 @@ class PactaFloatingNavBar extends StatelessWidget {
     final edge = dark
         ? PactaSurfaces.glassBarEdgeDark
         : PactaSurfaces.glassBarEdgeLight;
+    final horizontalMargin = PactaSpacing.gutterFor(
+      MediaQuery.sizeOf(context).width,
+    );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
+      padding: EdgeInsets.fromLTRB(
         horizontalMargin,
         0,
         horizontalMargin,

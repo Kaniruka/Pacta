@@ -175,28 +175,26 @@ class _NationalFocusStrengtheningPageState
       appBar: AppBar(
         leading: const PactaBackButton(),
         title: const Text('国策强化要求'),
+        actionsPadding: PactaSpacing.appBarActionsPadding(context),
         actions: [
           // 规则说明收进顶栏 48×48dp 的问号：页面正文不再用一段免责文字
           // 抢占首屏，也不再和选中行重复抄写同一条要求。
-          Padding(
-            padding: const EdgeInsets.only(right: PactaSpacing.sm),
-            // 只有一个 Tooltip：触屏点按（triggerMode.tap）与桌面悬停都只弹
-            // 那句规则说明；IconButton 不再自带上具名的第二层 tooltip，
-            // 避免点按后冒出「强化要求说明」的冲突气泡。Semantics 保留可读
-            // 名称，读屏仍能识别这是说明按钮。
-            child: Semantics(
-              label: '强化要求说明',
-              button: true,
-              child: Tooltip(
-                key: _infoTooltipKey,
-                triggerMode: TooltipTriggerMode.tap,
-                message: infoMessage,
-                child: IconButton(
-                  key: const ValueKey('national-focus-strengthening-info'),
-                  onPressed: () =>
-                      _infoTooltipKey.currentState?.ensureTooltipVisible(),
-                  icon: const Icon(Icons.info_outline, size: PactaIconSizes.md),
-                ),
+          // 只有一个 Tooltip：触屏点按（triggerMode.tap）与桌面悬停都只弹
+          // 那句规则说明；IconButton 不再自带上具名的第二层 tooltip，
+          // 避免点按后冒出「强化要求说明」的冲突气泡。Semantics 保留可读
+          // 名称，读屏仍能识别这是说明按钮。
+          Semantics(
+            label: '强化要求说明',
+            button: true,
+            child: Tooltip(
+              key: _infoTooltipKey,
+              triggerMode: TooltipTriggerMode.tap,
+              message: infoMessage,
+              child: IconButton(
+                key: const ValueKey('national-focus-strengthening-info'),
+                onPressed: () =>
+                    _infoTooltipKey.currentState?.ensureTooltipVisible(),
+                icon: const Icon(Icons.info_outline, size: PactaIconSizes.md),
               ),
             ),
           ),
@@ -222,7 +220,7 @@ class _NationalFocusStrengtheningPageState
                 ],
                 PactaSectionHeader(
                   title: '可用要求',
-                  padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+                  isFirst: true,
                   trailing: Text(
                     '$levelCount / $maxNationalFocusStrengtheningLevels 级',
                     style: theme.textTheme.bodySmall?.copyWith(
@@ -383,7 +381,10 @@ class _AvailableRequirementRow extends StatelessWidget {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+              padding: const EdgeInsets.symmetric(
+                horizontal: PactaSpacing.lg,
+                vertical: PactaSpacing.md,
+              ),
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final selection = _selection(context);
@@ -400,7 +401,7 @@ class _AvailableRequirementRow extends StatelessWidget {
                             ?edit,
                           ],
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: PactaSpacing.sm),
                         ruleText,
                       ],
                     );

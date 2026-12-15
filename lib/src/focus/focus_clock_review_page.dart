@@ -140,14 +140,14 @@ class _FocusClockReviewPageState extends State<FocusClockReviewPage> {
                 if (reviewCase.isDeferred) const Chip(label: Text('已暂缓')),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: PactaSpacing.sm),
             Text('专注记录：${reviewCase.sessionId}'),
-            const SizedBox(height: 4),
+            const SizedBox(height: PactaSpacing.xs),
             Text(
               '原始设备时间：${_formatDateTime(interval.observedStartedAt ?? interval.startedAt, widget.displayTimeZoneId)}'
               ' → ${_formatDateTime(interval.observedEndedAt ?? interval.endedAt, widget.displayTimeZoneId)}',
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: PactaSpacing.xs),
             Text(
               '跳变前已确认 ${formatExactEffectiveDuration(reviewCase.reliableSeconds)}',
             ),
@@ -156,12 +156,12 @@ class _FocusClockReviewPageState extends State<FocusClockReviewPage> {
                   ? '跳变期间缺少连续计时证据，这段时间暂不计入。'
                   : '跳变期间连续计时约 ${formatExactEffectiveDuration(uncertainSeconds)}；原始时间仍待核对。',
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: PactaSpacing.md),
             if (busy) const LinearProgressIndicator(),
             if (!busy)
               Wrap(
-                spacing: 8,
-                runSpacing: 4,
+                spacing: PactaSpacing.sm,
+                runSpacing: PactaSpacing.xs,
                 children: [
                   TextButton.icon(
                     onPressed: () => _defer(reviewCase),

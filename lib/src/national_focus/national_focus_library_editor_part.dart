@@ -263,10 +263,7 @@ class _NationalFocusCardEditorPageState
               child: ListView(
                 padding: PactaSpacing.pageInsets(context),
                 children: [
-                  const PactaSectionHeader(
-                    title: '基础内容',
-                    padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
-                  ),
+                  const PactaSectionHeader(title: '基础内容', isFirst: true),
                   Card(
                     key: const ValueKey('national-focus-editor-base-card'),
                     child: Padding(
@@ -367,7 +364,7 @@ class _NationalFocusCardEditorPageState
                           PactaSpacing.lg,
                           0,
                           PactaSpacing.lg,
-                          PactaSpacing.lg,
+                          PactaSpacing.sm,
                         ),
                         title: const Text('例外与判例'),
                         // 只订阅输入框的值刷新副标题：展开状态与焦点都不受影响。

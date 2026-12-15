@@ -20,8 +20,8 @@ class PactaPageHeader extends StatelessWidget {
   /// 标题行最小高度，与 Material 最小触控尺寸一致。
   static const double minRowHeight = 48;
 
-  /// 页头与页面内容之间的固定间距。
-  static const double bottomGap = PactaSpacing.sm;
+  /// 页头与页面内容之间的固定间距：与二级页、弹窗共用顶栏到首内容基准。
+  static const double bottomGap = PactaSpacing.topBarContentGap;
 
   final String title;
   final Widget? trailing;

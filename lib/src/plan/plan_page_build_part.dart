@@ -121,16 +121,12 @@ extension _PlanPageBuild on _PlanPageState {
                                             displayTimeZoneId,
                                           ),
                                           builder: (context, metrics) => ListView(
-                                            // 列表可滚到悬浮胶囊上方：底部
-                                            // 留白来自外壳注入的底栏内边距。
-                                            padding: EdgeInsets.fromLTRB(
-                                              gutter,
-                                              PactaSpacing.md,
-                                              gutter,
-                                              PactaSpacing.bottomBarClearance +
-                                                  PactaSpacing.bottomBarInset(
-                                                    context,
-                                                  ),
+                                            // 列表可滚到悬浮胶囊上方：顶部间距
+                                            // 由 PactaPageHeader.bottomGap 承担，
+                                            // 底部留白由 pageInsets 统一兜底。
+                                            padding: PactaSpacing.pageInsets(
+                                              context,
+                                              top: 0,
                                             ),
                                             children: _buildGoals(
                                               context,
@@ -157,15 +153,15 @@ extension _PlanPageBuild on _PlanPageState {
                                         ),
                                         child: ListView(
                                           // 日历同样补一档底栏留白，最后一行
-                                          // 日期详情不被胶囊遮住。
+                                          // 日期详情不被胶囊遮住；顶部由页头
+                                          // bottomGap 承担。
                                           padding: EdgeInsets.fromLTRB(
                                             calendarGutter,
-                                            PactaSpacing.md,
+                                            0,
                                             calendarGutter,
-                                            PactaSpacing.bottomBarClearance +
-                                                PactaSpacing.bottomBarInset(
-                                                  context,
-                                                ),
+                                            PactaSpacing.scrollBottomPadding(
+                                              context,
+                                            ),
                                           ),
                                           children: [
                                             if (widget.startupAlerts != null)

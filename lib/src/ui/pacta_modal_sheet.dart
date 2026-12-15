@@ -73,18 +73,8 @@ class PactaModalSheet extends StatelessWidget {
     this.scrollableHeader = false,
     this.maxHeightFactor = 0.85,
     this.fixedHeightFactor,
-    this.contentPadding = const EdgeInsets.fromLTRB(
-      PactaSpacing.modalSheetHorizontalPadding,
-      0,
-      PactaSpacing.modalSheetHorizontalPadding,
-      20,
-    ),
-    this.footerPadding = const EdgeInsets.fromLTRB(
-      PactaSpacing.modalSheetHorizontalPadding,
-      8,
-      PactaSpacing.modalSheetHorizontalPadding,
-      20,
-    ),
+    this.contentPadding = PactaSpacing.modalSheetContentInsets,
+    this.footerPadding = PactaSpacing.modalSheetFooterInsets,
     required this.child,
   }) : assert(title != null || titleWidget != null);
 
@@ -138,7 +128,7 @@ class PactaModalSheet extends StatelessWidget {
           child: resolvedTitle,
         ),
         if (subtitle != null && subtitle!.trim().isNotEmpty) ...[
-          const SizedBox(height: PactaSpacing.xs),
+          const SizedBox(height: PactaSpacing.modalSubtitleGap),
           Text(
             subtitle!,
             style: theme.textTheme.bodySmall?.copyWith(
@@ -173,7 +163,7 @@ class PactaModalSheet extends StatelessWidget {
                     PactaSpacing.modalSheetHorizontalPadding,
                     0,
                     headerEndPadding,
-                    12,
+                    PactaSpacing.modalHeaderContentGap,
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -236,7 +226,7 @@ class PactaModalSheet extends StatelessWidget {
                               contentPadding.left,
                               contentPadding.top,
                               contentPadding.right,
-                              PactaSpacing.sm,
+                              PactaSpacing.modalSheetFooterContentGap,
                             ),
                       child: child,
                     ),
@@ -250,7 +240,7 @@ class PactaModalSheet extends StatelessWidget {
                               contentPadding.left,
                               contentPadding.top,
                               contentPadding.right,
-                              PactaSpacing.sm,
+                              PactaSpacing.modalSheetFooterContentGap,
                             ),
                       child: child,
                     ),
@@ -267,18 +257,35 @@ class PactaModalSheet extends StatelessWidget {
 }
 
 /// 抽屉与表单中非输入框控件组上方的统一分区标题。
+///
+/// 默认上 16dp / 下 4dp；首个标签传 [isFirst] 把顶部归零。调用方不再在前后
+/// 额外塞 `SizedBox`。
 class PactaSheetSectionLabel extends StatelessWidget {
-  const PactaSheetSectionLabel(this.text, {super.key});
+  const PactaSheetSectionLabel(
+    this.text, {
+    super.key,
+    this.isFirst = false,
+    EdgeInsetsGeometry? padding,
+  }) : padding =
+           padding ??
+           (isFirst
+               ? PactaSpacing.firstSheetSectionLabelInsets
+               : PactaSpacing.sheetSectionLabelInsets);
 
   final String text;
+  final bool isFirst;
+  final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Text(
-      text,
-      style: theme.textTheme.labelLarge?.copyWith(
-        color: theme.colorScheme.onSurfaceVariant,
+    return Padding(
+      padding: padding,
+      child: Text(
+        text,
+        style: theme.textTheme.labelLarge?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
       ),
     );
   }

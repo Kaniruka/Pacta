@@ -71,7 +71,6 @@ class BoardDayDetailView extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _buildDayDetailHeader(context),
-          const SizedBox(height: PactaSpacing.xs),
           Row(
             children: [
               Icon(
@@ -79,9 +78,9 @@ class BoardDayDetailView extends StatelessWidget {
                 size: PactaIconSizes.compact,
                 color: scheme.error,
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: PactaSpacing.sm),
               const Expanded(child: Text('暂时不能读取这一天的专注记录。')),
-              const SizedBox(width: 8),
+              const SizedBox(width: PactaSpacing.sm),
               OutlinedButton(
                 key: const ValueKey('board-focus-day-detail-retry'),
                 onPressed: onRetryProjection,
@@ -97,7 +96,6 @@ class BoardDayDetailView extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _buildDayDetailHeader(context),
-          const SizedBox(height: PactaSpacing.xs),
           Text(
             '正在读取专注投影…',
             style: theme.textTheme.bodyMedium?.copyWith(

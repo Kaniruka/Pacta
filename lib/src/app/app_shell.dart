@@ -489,8 +489,10 @@ class _AppShellState extends ConsumerState<AppShell>
               Material(
                 color: Theme.of(context).colorScheme.errorContainer,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: PactaSpacing.lg,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: PactaSpacing.gutterFor(
+                      MediaQuery.sizeOf(context).width,
+                    ),
                     vertical: PactaSpacing.md,
                   ),
                   child: Row(

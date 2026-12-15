@@ -444,7 +444,7 @@ void main() {
               .getRect(find.byKey(const ValueKey('board-today-national-focus')))
               .right -
           tester.getRect(find.text('查看国策树 →')).right,
-      closeTo(14, 0.5),
+      closeTo(16, 0.5),
       reason: '无失败时底行树入口同样贴内容右缘',
     );
     // 今日选中时数字只在顶部出现一次：日期详情既不重复胶囊，也不重复
@@ -1290,12 +1290,12 @@ void main() {
     final linkRect = tester.getRect(link);
     expect(
       toggleRect.left,
-      closeTo(cardRect.left + 14, 0.5),
+      closeTo(cardRect.left + 16, 0.5),
       reason: '收起入口贴着底行左缘',
     );
     expect(
       cardRect.right - linkRect.right,
-      closeTo(14, 0.5),
+      closeTo(16, 0.5),
       reason: '查看国策树 → 贴着内容右缘',
     );
     expect(
@@ -1329,7 +1329,7 @@ void main() {
     );
     expect(
       expandedCard.right - tester.getRect(link).right,
-      closeTo(14, 0.5),
+      closeTo(16, 0.5),
       reason: '展开后树入口仍贴右缘',
     );
     await _unmount(tester);

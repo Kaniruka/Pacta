@@ -180,19 +180,18 @@ void main() {
         tester.getRect(pinnedTitle).left,
         closeTo(
           tester
-                  .getRect(
-                    find
-                        .ancestor(
-                          of: find.text(_shortTitle),
-                          matching: find.byType(Card),
-                        )
-                        .first,
-                  )
-                  .left +
-              4,
+              .getRect(
+                find
+                    .ancestor(
+                      of: find.text(_shortTitle),
+                      matching: find.byType(Card),
+                    )
+                    .first,
+              )
+              .left,
           0.5,
         ),
-        reason: '分区标题保持全站 4dp 文本内缩，与卡片左缘同一视觉线',
+        reason: '分区标题水平归零，与卡片外缘同一视觉线',
       );
       final headerRect = tester.getRect(
         find.byKey(ValueKey('goal-header-${goal.id}')),

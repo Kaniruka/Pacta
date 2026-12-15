@@ -202,9 +202,7 @@ class _NationalFocusAiConnectionSettingsSheetState
               ),
             ],
           ),
-          const SizedBox(height: PactaSpacing.md),
           const PactaSheetSectionLabel('延长有效期'),
-          const SizedBox(height: PactaSpacing.xs),
           Wrap(
             spacing: PactaSpacing.sm,
             runSpacing: PactaSpacing.xs,
@@ -219,9 +217,7 @@ class _NationalFocusAiConnectionSettingsSheetState
                 ),
             ],
           ),
-          const SizedBox(height: PactaSpacing.md),
           const PactaSheetSectionLabel('个人记忆权限'),
-          const SizedBox(height: PactaSpacing.xs),
           SegmentedButton<GrantMemoryAccess>(
             key: const ValueKey('national-focus-ai-connection-settings-memory'),
             showSelectedIcon: false,
@@ -244,9 +240,7 @@ class _NationalFocusAiConnectionSettingsSheetState
                 ? null
                 : (selection) => _setMemory(selection.first),
           ),
-          const SizedBox(height: PactaSpacing.md),
           const PactaSheetSectionLabel('日程权限'),
-          const SizedBox(height: PactaSpacing.xs),
           SegmentedButton<GrantScheduleAccess>(
             key: const ValueKey(
               'national-focus-ai-connection-settings-schedule',

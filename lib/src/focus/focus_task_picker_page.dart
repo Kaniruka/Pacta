@@ -124,7 +124,7 @@ class _FocusTaskPickerPageState extends ConsumerState<FocusTaskPickerPage> {
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(
                     gutter,
-                    PactaSpacing.sm,
+                    PactaSpacing.topBarContentGap,
                     gutter,
                     PactaSpacing.sm,
                   ),
@@ -260,12 +260,17 @@ class _FocusTaskPickerPageState extends ConsumerState<FocusTaskPickerPage> {
     return ListView.separated(
       // 每页独立保存滚动位置：从精锐滑回全部不会跳回顶部。
       key: PageStorageKey<String>('focus-task-picker-list-$index'),
-      padding: EdgeInsets.fromLTRB(gutter, 0, gutter, PactaSpacing.xl),
+      padding: EdgeInsets.fromLTRB(
+        gutter,
+        0,
+        gutter,
+        PactaSpacing.scrollBottomPadding(context),
+      ),
       itemCount: rows.length,
       // 主题把 Card 的外边距设为 0，连续卡片会紧贴；
-      // 任务卡之间补一档 8dp，滚动时仍能区分相邻任务。
+      // 任务卡之间统一按模块卡片间距留白。
       separatorBuilder: (context, index) =>
-          SizedBox(height: grouped ? PactaSpacing.md : PactaSpacing.sm),
+          const SizedBox(height: PactaSpacing.cardStackGap),
       itemBuilder: (context, index) => rows[index],
     );
   }
@@ -322,7 +327,7 @@ class _FocusTaskPickerPageState extends ConsumerState<FocusTaskPickerPage> {
                 constraints: const BoxConstraints(minHeight: 48),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: PactaSpacing.sm,
+                    horizontal: PactaSpacing.lg,
                     vertical: PactaSpacing.sm,
                   ),
                   child: Row(
@@ -376,7 +381,9 @@ class _FocusTaskPickerPageState extends ConsumerState<FocusTaskPickerPage> {
       ListTile(
         key: ValueKey('focus-task-card-${task.id}'),
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(12)),
+          borderRadius: BorderRadius.all(
+            Radius.circular(PactaSpacing.menuItemRadius),
+          ),
         ),
         leading: TaskTypeWell(classification: task.classification),
         title: Text(task.title),
@@ -568,8 +575,8 @@ class TaskTypeWell extends StatelessWidget {
       ),
     };
     return Container(
-      width: 36,
-      height: 36,
+      width: PactaSpacing.xxl + PactaSpacing.xs,
+      height: PactaSpacing.xxl + PactaSpacing.xs,
       decoration: BoxDecoration(color: background, shape: BoxShape.circle),
       child: Icon(icon, size: PactaIconSizes.compact, color: foreground),
     );

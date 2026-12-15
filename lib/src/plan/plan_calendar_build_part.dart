@@ -11,9 +11,8 @@ extension _PlanCalendarBuild on _PlanCalendarViewState {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _buildHeader(context),
-        const SizedBox(height: 8),
+        const SizedBox(height: PactaSpacing.sm),
         _buildMonthGrid(context, schedules),
-        const SizedBox(height: 16),
         _buildDaySection(context, schedules),
       ],
     );
@@ -89,7 +88,9 @@ extension _PlanCalendarBuild on _PlanCalendarViewState {
                   previous,
                   Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: PactaSpacing.sm,
+                      ),
                       child: Align(
                         alignment: Alignment.center,
                         child: monthLabel,
@@ -99,10 +100,13 @@ extension _PlanCalendarBuild on _PlanCalendarViewState {
                   next,
                 ],
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: PactaSpacing.xs),
               Row(
                 children: [
-                  if (import != null) import else const SizedBox(width: 8),
+                  if (import != null)
+                    import
+                  else
+                    const SizedBox(width: PactaSpacing.sm),
                   const Spacer(),
                   create,
                 ],
@@ -117,7 +121,7 @@ extension _PlanCalendarBuild on _PlanCalendarViewState {
             next,
             const Spacer(),
             ?import,
-            const SizedBox(width: 8),
+            const SizedBox(width: PactaSpacing.sm),
             create,
           ],
         );
@@ -446,11 +450,11 @@ extension _PlanCalendarBuild on _PlanCalendarViewState {
     final scheme = Theme.of(context).colorScheme;
     return Container(
       key: const ValueKey('plan-schedules-error'),
-      margin: const EdgeInsets.only(top: 8),
-      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.only(top: PactaSpacing.sm),
+      padding: const EdgeInsets.all(PactaSpacing.lg),
       decoration: BoxDecoration(
         color: scheme.errorContainer,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(PactaSpacing.lg),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -462,7 +466,7 @@ extension _PlanCalendarBuild on _PlanCalendarViewState {
                 color: scheme.onErrorContainer,
                 size: PactaIconSizes.md,
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: PactaSpacing.sm),
               Expanded(
                 child: Text(
                   '暂时不能读取安排。',
@@ -472,13 +476,13 @@ extension _PlanCalendarBuild on _PlanCalendarViewState {
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: PactaSpacing.sm),
           Text(
             '安排本身没有被删除；重试只重新读取，不会改动任何安排。',
             style: Theme.of(context).textTheme.bodySmall
                 ?.copyWith(color: scheme.onErrorContainer),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: PactaSpacing.md),
           Align(
             alignment: Alignment.centerLeft,
             child: FilledButton.tonalIcon(
@@ -496,12 +500,12 @@ extension _PlanCalendarBuild on _PlanCalendarViewState {
   /// 新源首个事件到达前：明确在读取，不显示上一源的行。
   Widget _buildSchedulesLoading(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 16),
+      padding: const EdgeInsets.symmetric(vertical: PactaSpacing.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const LinearProgressIndicator(minHeight: 2),
-          const SizedBox(height: 12),
+          const SizedBox(height: PactaSpacing.md),
           Text(
             '正在读取安排…',
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(

@@ -243,29 +243,24 @@ class _CloudSnapshotHistoryPageState extends State<CloudSnapshotHistoryPage> {
         appBar: AppBar(
           leading: const PactaBackButton(),
           title: const Text('历史备份'),
+          actionsPadding: PactaSpacing.appBarActionsPadding(context),
           actions: [
-            Padding(
-              padding: const EdgeInsets.only(right: PactaSpacing.sm),
-              // 说明只有一层 Tooltip：IconButton 不再挂第二个命名气泡，
-              // 读屏仍通过 Semantics 得到「历史备份说明」。
-              child: Semantics(
-                label: '历史备份说明',
-                button: true,
-                child: Tooltip(
-                  key: _infoTooltipKey,
-                  triggerMode: TooltipTriggerMode.tap,
-                  message:
-                      '云端保留最近 $cloudSnapshotHistoryLimit 份成功上传，'
-                      '恢复不会上传或覆盖云端；每次恢复前自动保存可离线找回的本机恢复点。',
-                  child: IconButton(
-                    key: const ValueKey('cloud-history-info'),
-                    onPressed: () =>
-                        _infoTooltipKey.currentState?.ensureTooltipVisible(),
-                    icon: const Icon(
-                      Icons.info_outline,
-                      size: PactaIconSizes.md,
-                    ),
-                  ),
+            // 说明只有一层 Tooltip：IconButton 不再挂第二个命名气泡，
+            // 读屏仍通过 Semantics 得到「历史备份说明」。
+            Semantics(
+              label: '历史备份说明',
+              button: true,
+              child: Tooltip(
+                key: _infoTooltipKey,
+                triggerMode: TooltipTriggerMode.tap,
+                message:
+                    '云端保留最近 $cloudSnapshotHistoryLimit 份成功上传，'
+                    '恢复不会上传或覆盖云端；每次恢复前自动保存可离线找回的本机恢复点。',
+                child: IconButton(
+                  key: const ValueKey('cloud-history-info'),
+                  onPressed: () =>
+                      _infoTooltipKey.currentState?.ensureTooltipVisible(),
+                  icon: const Icon(Icons.info_outline, size: PactaIconSizes.md),
                 ),
               ),
             ),
@@ -283,10 +278,10 @@ class _CloudSnapshotHistoryPageState extends State<CloudSnapshotHistoryPage> {
                   _section(
                     context,
                     title: '云端备份',
+                    isFirst: true,
                     trailing: '${_cloud.length} / $cloudSnapshotHistoryLimit',
                     children: _cloudSection(context),
                   ),
-                  const SizedBox(height: PactaSpacing.lg),
                   _section(
                     context,
                     title: '本机恢复点',
@@ -307,6 +302,7 @@ class _CloudSnapshotHistoryPageState extends State<CloudSnapshotHistoryPage> {
     required String title,
     required String trailing,
     required List<Widget> children,
+    bool isFirst = false,
   }) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -315,6 +311,7 @@ class _CloudSnapshotHistoryPageState extends State<CloudSnapshotHistoryPage> {
       children: [
         PactaSectionHeader(
           title: title,
+          isFirst: isFirst,
           trailing: Text(
             trailing,
             style: theme.textTheme.bodySmall?.copyWith(
@@ -470,7 +467,10 @@ class _HistoryTile extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+      padding: const EdgeInsets.symmetric(
+        horizontal: PactaSpacing.lg,
+        vertical: PactaSpacing.md,
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -489,10 +489,10 @@ class _HistoryTile extends StatelessWidget {
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: PactaSpacing.xs),
                 Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
+                  spacing: PactaSpacing.xs,
+                  runSpacing: PactaSpacing.xs,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
@@ -507,10 +507,13 @@ class _HistoryTile extends StatelessWidget {
               ],
             ),
           ),
-          TextButton(
-            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-            onPressed: onPressed,
-            child: Text(action),
+          Transform.translate(
+            offset: const Offset(PactaSpacing.md, 0),
+            child: TextButton(
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: onPressed,
+              child: Text(action),
+            ),
           ),
         ],
       ),

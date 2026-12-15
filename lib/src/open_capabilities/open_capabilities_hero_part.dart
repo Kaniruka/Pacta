@@ -14,6 +14,7 @@ extension _NationalFocusAiHero on _NationalFocusAiAnalysisPageState {
         appBar: AppBar(
           leading: const PactaBackButton(),
           title: const Text('开放能力'),
+          actionsPadding: PactaSpacing.appBarActionsPadding(context),
           actions: [
             Tooltip(
               key: _infoTooltipKey,
@@ -45,18 +46,10 @@ extension _NationalFocusAiHero on _NationalFocusAiAnalysisPageState {
             PactaSectionHeader(
               title: '已授权连接',
               trailing: activeGrants.length > 1
-                  ? TextButton(
-                      key: const ValueKey('national-focus-ai-revoke-all'),
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(0, 40),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: PactaSpacing.sm,
-                        ),
-                        visualDensity: VisualDensity.compact,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
+                  ? PactaSectionAction(
+                      label: '全部撤销',
+                      buttonKey: const ValueKey('national-focus-ai-revoke-all'),
                       onPressed: _working ? null : _revokeAllGrants,
-                      child: const Text('全部撤销'),
                     )
                   : null,
             ),
@@ -94,55 +87,60 @@ extension _NationalFocusAiHero on _NationalFocusAiAnalysisPageState {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: colors.primaryContainer,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(PactaSpacing.sm),
-                    child: Icon(
-                      Icons.hub_outlined,
-                      size: PactaIconSizes.md,
-                      color: colors.onPrimaryContainer,
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final header = Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colors.primaryContainer,
+                        borderRadius: BorderRadius.circular(
+                          PactaSpacing.menuItemRadius,
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(PactaSpacing.sm),
+                        child: Icon(
+                          Icons.hub_outlined,
+                          size: PactaIconSizes.md,
+                          color: colors.onPrimaryContainer,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-                const SizedBox(width: PactaSpacing.md),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '外部工具接入',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: PactaFonts.semibold,
-                        ),
+                    const SizedBox(width: PactaSpacing.md),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '外部工具接入',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: PactaFonts.semibold,
+                            ),
+                          ),
+                          const SizedBox(height: PactaSpacing.xxs),
+                          Text(
+                            statusText,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: PactaSpacing.xxs),
-                      Text(
-                        statusText,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: PactaSpacing.sm),
-                OutlinedButton(
+                    ),
+                  ],
+                );
+                final builtinButton = OutlinedButton(
                   key: const ValueKey('national-focus-ai-builtin-skills'),
                   onPressed: () => _showBuiltInSkillsDialog(context),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: colors.primary,
                     side: BorderSide(color: colors.outlineVariant),
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
+                      horizontal: PactaSpacing.sm,
+                      vertical: PactaSpacing.xs,
                     ),
                     minimumSize: const Size(48, 34),
                     tapTargetSize: MaterialTapTargetSize.padded,
@@ -173,8 +171,32 @@ extension _NationalFocusAiHero on _NationalFocusAiAnalysisPageState {
                       ),
                     ],
                   ),
-                ),
-              ],
+                );
+                final stackHeader =
+                    constraints.maxWidth < 320 ||
+                    MediaQuery.textScalerOf(context).scale(16) > 24;
+                if (stackHeader) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      header,
+                      const SizedBox(height: PactaSpacing.sm),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: builtinButton,
+                      ),
+                    ],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(child: header),
+                    const SizedBox(width: PactaSpacing.sm),
+                    builtinButton,
+                  ],
+                );
+              },
             ),
             if (!canManage) ...[
               const SizedBox(height: PactaSpacing.md),

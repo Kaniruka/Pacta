@@ -321,12 +321,12 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 640),
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+          padding: PactaSpacing.pageInsets(context),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _avatarSection(context),
-              const SizedBox(height: 20),
+              const SizedBox(height: PactaSpacing.lg),
               TextField(
                 key: const ValueKey('profile-nickname-field'),
                 controller: _nameController,
@@ -339,7 +339,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                   enabled: !_busy,
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: PactaSpacing.sm),
               TextField(
                 key: const ValueKey('profile-signature-field'),
                 controller: _signatureController,
@@ -358,7 +358,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                 textInputAction: TextInputAction.done,
               ),
               if (_error != null) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: PactaSpacing.sm),
                 Text(
                   _error!,
                   style: Theme.of(context).textTheme.bodyMedium
@@ -374,7 +374,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                     ),
                   ),
               ],
-              const SizedBox(height: 16),
+              const SizedBox(height: PactaSpacing.lg),
               SizedBox(
                 height: 48,
                 child: FilledButton(
@@ -383,7 +383,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                 ),
               ),
               if (_busy) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: PactaSpacing.md),
                 const LinearProgressIndicator(),
               ],
             ],

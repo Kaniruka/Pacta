@@ -149,6 +149,7 @@ class _PersonalMemoryHistoryPageState extends State<PersonalMemoryHistoryPage> {
         appBar: AppBar(
           leading: const PactaBackButton(),
           title: const Text('历史版本'),
+          actionsPadding: PactaSpacing.appBarActionsPadding(context),
           actions: [
             Tooltip(
               key: _infoTooltipKey,
@@ -181,7 +182,7 @@ class _PersonalMemoryHistoryPageState extends State<PersonalMemoryHistoryPage> {
             else ...[
               PactaSectionHeader(
                 title: '版本记录',
-                padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+                isFirst: _actionMessage == null,
                 trailing: Text(
                   '${_versions.length} / $personalMemoryHistoryLimit',
                   style: theme.textTheme.bodySmall?.copyWith(
@@ -288,8 +289,8 @@ class _HistoryVersionTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
+                    spacing: PactaSpacing.xs,
+                    runSpacing: PactaSpacing.xxs,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(
@@ -309,7 +310,7 @@ class _HistoryVersionTile extends StatelessWidget {
                     ],
                   ),
                   if (version.changeSummary.isNotEmpty) ...[
-                    const SizedBox(height: 4),
+                    const SizedBox(height: PactaSpacing.xs),
                     Text(
                       version.changeSummary,
                       maxLines: 2,
@@ -320,7 +321,7 @@ class _HistoryVersionTile extends StatelessWidget {
                     ),
                   ],
                   if (createdAt != null) ...[
-                    const SizedBox(height: 4),
+                    const SizedBox(height: PactaSpacing.xs),
                     Text(
                       '写入于 ${formatPactaDateTimeInZone(createdAt, timeZoneId: timeZoneId)}',
                       style: theme.textTheme.bodySmall?.copyWith(

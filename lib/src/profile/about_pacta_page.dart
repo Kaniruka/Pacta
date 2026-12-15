@@ -249,7 +249,6 @@ class AboutPactaPage extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: PactaSpacing.xl),
             ],
           ),
         ),

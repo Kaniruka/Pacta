@@ -13,6 +13,7 @@ import '../tasks/task_repository.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../time/account_time_zone.dart';
+import '../ui/pacta_grouped_list.dart';
 import '../ui/pacta_hold_action_reorder.dart';
 import '../ui/pacta_page_header.dart';
 import 'board_calendar_controller.dart';
@@ -28,7 +29,7 @@ class BoardPage extends ConsumerStatefulWidget {
     this.onOpenPlanDay,
     this.embedded = false,
     this.readOnly = false,
-    this.bottomPadding = PactaSpacing.xl + PactaSpacing.xs,
+    this.bottomPadding,
   });
 
   final VoidCallback onOpenNationalFocus;
@@ -50,8 +51,8 @@ class BoardPage extends ConsumerStatefulWidget {
   /// 本身仍然只读，这里收掉的是会写 `local_goals.sort_order` 的交互。
   final bool readOnly;
 
-  /// 可滚动正文的底部留白：移动端由外壳补上悬浮胶囊的高度。
-  final double bottomPadding;
+  /// 可滚动正文的底部留白；为空时按 pageInsets 统一叠加底栏与安全区。
+  final double? bottomPadding;
 
   @override
   ConsumerState<BoardPage> createState() => _BoardPageState();
@@ -161,7 +162,7 @@ class _BoardContent extends StatelessWidget {
   final VoidCallback onRetryProjection;
   final bool embedded;
   final bool readOnly;
-  final double bottomPadding;
+  final double? bottomPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -174,7 +175,6 @@ class _BoardContent extends StatelessWidget {
         ? state.checkpointTimeZoneId ??
               AccountTimeZones.defaultNationalFocusTimeZoneId
         : AccountTimeZones.defaultNationalFocusTimeZoneId;
-    final gutter = PactaSpacing.gutterFor(MediaQuery.sizeOf(context).width);
     // 嵌入 `数据` 时沿用同一块投影，但不重复看板的行动入口与提示卡：
     // 标题换成「数据」，尾部不再挂「打开计划」，回顾提示归启动目的地。
     final header = PactaPageHeader(
@@ -245,12 +245,7 @@ class _BoardContent extends StatelessWidget {
           onOpenPlanDay: onOpenPlanDay,
         );
         return ListView(
-          padding: EdgeInsets.fromLTRB(
-            gutter,
-            PactaSpacing.lg,
-            gutter,
-            bottomPadding,
-          ),
+          padding: PactaSpacing.pageInsets(context, bottom: bottomPadding),
           children: [
             // 页头横跨整个目的地宽度：宽屏两栏时尾部操作仍在页面右缘，
             // 与计划/专注链/国策/我的保持同一条标题行。
@@ -269,13 +264,13 @@ class _BoardContent extends StatelessWidget {
                             children: [
                               pinnedSection!,
                               // 卡片外边距为零：置顶摘要与回顾提示之间补一档
-                              // 8dp，两张卡片不再上下贴边。
-                              const SizedBox(height: PactaSpacing.sm),
+                              // 模块间距，两张卡片不再上下贴边。
+                              const SizedBox(height: PactaSpacing.cardStackGap),
                               prompts,
                             ],
                           ),
                         ),
-                        const SizedBox(width: 24),
+                        const SizedBox(width: PactaSpacing.xl),
                         // 420dp 让桌面七列月历更舒展；320dp 会把第七列
                         // 压到 43dp 以下，选中描边挤在一起。
                         SizedBox(
@@ -374,12 +369,12 @@ class _PinnedGoalSummarySection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(child: Text('置顶目标', style: theme.textTheme.titleMedium)),
-            if (onOpenPlan case final open?)
-              TextButton(onPressed: open, child: const Text('管理')),
-          ],
+        PactaSectionHeader(
+          title: '置顶目标',
+          isFirst: true,
+          trailing: onOpenPlan == null
+              ? null
+              : PactaSectionAction(label: '管理', onPressed: onOpenPlan),
         ),
         if (failed)
           // 读取失败必须可见：绝不能让失败静默成“没有置顶目标”。
@@ -391,11 +386,12 @@ class _PinnedGoalSummarySection extends StatelessWidget {
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
+          const SizedBox(height: PactaSpacing.sm),
           PactaHoldReorderList(
             itemCount: goals.length,
             // 间距交给列表：拖拽代理的高亮描边只包卡片本体，与 20dp 圆角
             // 严丝合缝，不会把顶部间距一起框进高亮里。
-            itemSpacing: 8,
+            itemSpacing: PactaSpacing.cardStackGap,
             proxyBorderRadius: PactaSpacing.cardRadius,
             onReorder: (oldIndex, newIndex) =>
                 unawaited(_reorder(context, oldIndex, newIndex)),
@@ -442,13 +438,13 @@ class _BoardReadFailure extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: PactaSpacing.sm),
       child: Row(
         children: [
           const Icon(Icons.error_outline, size: PactaIconSizes.compact),
-          const SizedBox(width: 10),
+          const SizedBox(width: PactaSpacing.sm),
           Expanded(child: Text(message)),
-          const SizedBox(width: 8),
+          const SizedBox(width: PactaSpacing.sm),
           OutlinedButton(onPressed: onRetry, child: const Text('重试')),
         ],
       ),

@@ -148,8 +148,8 @@ void main() {
         );
         expect(
           tester.getTopLeft(secondCard).dy - tester.getBottomLeft(firstCard).dy,
-          8,
-          reason: '置顶目标之间是 itemSpacing 的 8dp，不是卡片 margin',
+          PactaSpacing.cardStackGap,
+          reason: '置顶目标之间是 itemSpacing 的 12dp，不是卡片 margin',
         );
         expect(tester.widget<Card>(firstCard).margin, EdgeInsets.zero);
 

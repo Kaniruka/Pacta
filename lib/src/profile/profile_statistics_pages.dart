@@ -47,7 +47,7 @@ class NationalFocusStatisticsPage extends StatelessWidget {
         final empty = lit.isEmpty && internalized.isEmpty;
         return _ReadableWidth(
           child: ListView(
-            padding: PactaSpacing.pageInsets(context, top: PactaSpacing.sm),
+            padding: PactaSpacing.pageInsets(context),
             children: [
               _OverviewMetrics(
                 litCount: lit.length,
@@ -95,7 +95,6 @@ class NationalFocusStatisticsPage extends StatelessWidget {
                     ],
                   ),
               ],
-              const SizedBox(height: PactaSpacing.xl),
             ],
           ),
         );
@@ -137,10 +136,7 @@ class _OverviewMetrics extends StatelessWidget {
     return Card(
       key: const ValueKey('national-focus-statistics-overview'),
       child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: PactaSpacing.lg,
-          vertical: PactaSpacing.lg,
-        ),
+        padding: PactaSpacing.cardInsets,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -223,14 +219,20 @@ class _Metric extends StatelessWidget {
           ],
         ),
         const SizedBox(height: PactaSpacing.sm),
-        Text(
-          '$value',
-          style: theme.textTheme.headlineMedium?.copyWith(
-            fontFeatures: const [ui.FontFeature.tabularFigures()],
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            '$value',
+            style: theme.textTheme.headlineMedium?.copyWith(
+              fontFeatures: const [ui.FontFeature.tabularFigures()],
+            ),
           ),
         ),
         Text(
           unit,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: theme.textTheme.bodySmall?.copyWith(
             color: colors.onSurfaceVariant,
           ),

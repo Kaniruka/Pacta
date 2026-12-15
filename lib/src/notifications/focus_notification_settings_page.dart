@@ -563,12 +563,12 @@ class _FocusNotificationSettingsPageState
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 800),
                     child: ListView(
-                      padding: PactaSpacing.pageInsets(
-                        context,
-                        top: PactaSpacing.xs,
-                      ),
+                      padding: PactaSpacing.pageInsets(context),
                       children: [
-                        const PactaSectionHeader(title: '后台运行与系统权限'),
+                        const PactaSectionHeader(
+                          title: '后台运行与系统权限',
+                          isFirst: true,
+                        ),
                         _buildPermissionGroup(),
                         const PactaSectionHeader(title: '后台倒计时与专注通知'),
                         _buildFocusGroup(preferences),
@@ -588,27 +588,24 @@ class _FocusNotificationSettingsPageState
   }
 
   /// 提示只用一行轻量说明，不再把页面变成第二张告警卡片。
-  Widget _buildMessage(ThemeData theme) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: PactaSpacing.xs),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(
-          Icons.info_outline,
-          size: PactaIconSizes.sm,
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
-        const SizedBox(width: PactaSpacing.sm),
-        Expanded(
-          child: Text(
-            _message!,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+  Widget _buildMessage(ThemeData theme) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Icon(
+        Icons.info_outline,
+        size: PactaIconSizes.sm,
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+      const SizedBox(width: PactaSpacing.sm),
+      Expanded(
+        child: Text(
+          _message!,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
-      ],
-    ),
+      ),
+    ],
   );
 
   /// 第一组：系统通知、精确闹钟、后台运行白名单与系统日历只读导入。

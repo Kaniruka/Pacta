@@ -47,9 +47,6 @@ class _ScheduleEditorSheetState extends State<_ScheduleEditorSheet> {
   final ScrollController _scrollController = ScrollController();
   double _lastViewInsetBottom = 0;
 
-  /// 浮动标签画在字段上沿之外，内容顶部至少留一行标签的高度。
-  static const double _sheetContentTopInset = 12;
-
   /// 新建安排的默认跨度：一小时。
   static const Duration _defaultDuration = Duration(hours: 1);
 

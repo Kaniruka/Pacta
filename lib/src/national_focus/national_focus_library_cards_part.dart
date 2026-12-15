@@ -123,12 +123,6 @@ class _LibraryCardShell extends StatelessWidget {
           titleStyle: theme.textTheme.titleMedium?.copyWith(
             fontWeight: PactaFonts.semibold,
           ),
-          padding: EdgeInsets.fromLTRB(
-            16,
-            8,
-            trailing == null ? 16 : 8,
-            PactaSpacing.sm,
-          ),
           trailing: trailing,
           // 元数据胶囊跟标题同属一个视觉块：只有「含判例」时也不会独占
           // 一整行把卡片拉高；没有元数据时整个副标题槽不占位，标题保持
@@ -138,9 +132,12 @@ class _LibraryCardShell extends StatelessWidget {
               : null,
         ),
         Padding(
-          // 与正文和操作行之间的 md 同值：按钮上下各一档 12dp，
-          // 卡片底缘不再比按钮上方多出 2dp 的视觉偏移。
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, PactaSpacing.md),
+          padding: const EdgeInsets.fromLTRB(
+            PactaSpacing.lg,
+            0,
+            PactaSpacing.lg,
+            PactaSpacing.lg,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -212,8 +209,8 @@ class _LibraryCardMeta extends StatelessWidget {
     // （标题与胶囊之间 xs），这里不再自己补 bottom，否则会与下方正文之间
     // 空两截。
     return Wrap(
-      spacing: 6,
-      runSpacing: 4,
+      spacing: PactaSpacing.xs,
+      runSpacing: PactaSpacing.xxs,
       children: [
         if (strengtheningLevel != null)
           PactaStatusBadge(
@@ -256,7 +253,7 @@ class _LibraryCardProgress extends StatelessWidget {
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: PactaSpacing.xs),
         NationalFocusInternalizationBar(card: card, height: 4),
       ],
     );

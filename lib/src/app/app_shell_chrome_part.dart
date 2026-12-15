@@ -9,28 +9,33 @@ extension _AppShellChrome on _AppShellState {
   }) => Row(
     children: [
       if (wide) ...[
-        NavigationRail(
-          selectedIndex: _destination.index,
-          labelType: NavigationRailLabelType.all,
-          // 四个目的地垂直居中：桌面首屏不再在左上角挤成一列。
-          groupAlignment: 0.0,
-          onDestinationSelected: (value) =>
-              _selectDestination(pactaDestinations[value]),
-          destinations: [
-            for (final item in pactaDestinations)
-              NavigationRailDestination(
-                icon: item == PactaDestination.my
-                    ? PactaNavAvatar(
-                        bytes: _profileAvatarBytes,
-                        selected: false,
-                      )
-                    : Icon(item.icon),
-                selectedIcon: item == PactaDestination.my
-                    ? PactaNavAvatar(bytes: _profileAvatarBytes, selected: true)
-                    : Icon(item.selectedIcon),
-                label: Text(item.label),
-              ),
-          ],
+        SafeArea(
+          child: NavigationRail(
+            selectedIndex: _destination.index,
+            labelType: NavigationRailLabelType.all,
+            // 四个目的地垂直居中：桌面首屏不再在左上角挤成一列。
+            groupAlignment: 0.0,
+            onDestinationSelected: (value) =>
+                _selectDestination(pactaDestinations[value]),
+            destinations: [
+              for (final item in pactaDestinations)
+                NavigationRailDestination(
+                  icon: item == PactaDestination.my
+                      ? PactaNavAvatar(
+                          bytes: _profileAvatarBytes,
+                          selected: false,
+                        )
+                      : Icon(item.icon),
+                  selectedIcon: item == PactaDestination.my
+                      ? PactaNavAvatar(
+                          bytes: _profileAvatarBytes,
+                          selected: true,
+                        )
+                      : Icon(item.selectedIcon),
+                  label: Text(item.label),
+                ),
+            ],
+          ),
         ),
         const VerticalDivider(width: 1),
       ],

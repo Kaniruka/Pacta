@@ -141,7 +141,36 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    expect(_maxScrollExtent(tester), 0, reason: '360×800 常见手机高度应一屏容纳');
+    // 所有信息块都完整落在首屏视口内；底部新增的统一滚动缓冲只留空白，
+    // 滚动量不得超过缓冲，不能隐藏任何信息块。
+    final listRect = tester.getRect(find.byKey(chainList));
+    for (final key in [
+      taskPickerEntry,
+      chainTable,
+      signalsSurface,
+      focusChainNoteKey,
+      historyEntry,
+      allowanceEntry,
+    ]) {
+      final rect = tester.getRect(find.byKey(key));
+      expect(
+        rect.top,
+        greaterThanOrEqualTo(listRect.top - 0.5),
+        reason: '360×800 $key 在首屏视口内',
+      );
+      expect(
+        rect.bottom,
+        lessThanOrEqualTo(listRect.bottom + 0.5),
+        reason: '360×800 $key 完整落在首屏视口内',
+      );
+    }
+    expect(
+      _maxScrollExtent(tester),
+      lessThanOrEqualTo(
+        PactaSpacing.scrollBottomPadding(tester.element(find.byKey(chainList))),
+      ),
+      reason: '超出首屏的滚动量只来自底部滚动缓冲',
+    );
     expect(tester.takeException(), isNull);
     _printBounds(tester, '360x800');
     await _disposeWidget(tester);

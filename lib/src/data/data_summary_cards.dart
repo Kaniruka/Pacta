@@ -203,7 +203,7 @@ class _KpiCard extends StatelessWidget {
     final surfaces = PactaSurfaces.of(context);
     final radius = BorderRadius.circular(PactaSpacing.cardRadius);
     final content = Padding(
-      padding: const EdgeInsets.all(PactaSpacing.md),
+      padding: PactaSpacing.cardInsetsCompact,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,

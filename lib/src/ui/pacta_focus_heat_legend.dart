@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/pacta_calendar_colors.dart';
+import '../theme/pacta_spacing.dart';
 import 'pacta_calendar_micro_dot.dart';
 
 /// 专注热力五档图例与格底标记说明。
@@ -62,13 +63,13 @@ class PactaFocusHeatLegend extends StatelessWidget {
           Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 12,
-            runSpacing: 4,
+            spacing: PactaSpacing.md,
+            runSpacing: PactaSpacing.xs,
             children: [
               Text(label, style: captionStyle),
               Wrap(
-                spacing: 6,
-                runSpacing: 4,
+                spacing: PactaSpacing.sm,
+                runSpacing: PactaSpacing.xs,
                 crossAxisAlignment: WrapCrossAlignment.start,
                 children: [
                   for (var level = 0; level <= 4; level++)
@@ -94,7 +95,7 @@ class PactaFocusHeatLegend extends StatelessWidget {
                               ),
                             ),
                           ),
-                          const SizedBox(height: 2),
+                          const SizedBox(height: PactaSpacing.xxs),
                           Text(
                             tickLabels[level],
                             key: ValueKey('pacta-heat-legend-tick-$level'),
@@ -109,19 +110,19 @@ class PactaFocusHeatLegend extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: PactaSpacing.xs),
           // 第二行与第一行同构：左侧「日期标记」与「专注时长」同缘，右侧
           // 标记说明与五档色块组同缘，窄屏或大字号下整体折行而不横向溢出。
           Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 12,
-            runSpacing: 4,
+            spacing: PactaSpacing.md,
+            runSpacing: PactaSpacing.xs,
             children: [
               Text('日期标记', style: captionStyle),
               Wrap(
-                spacing: 12,
-                runSpacing: 4,
+                spacing: PactaSpacing.md,
+                runSpacing: PactaSpacing.xs,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Row(
@@ -132,7 +133,7 @@ class PactaFocusHeatLegend extends StatelessWidget {
                         style: PactaCalendarMicroDotStyle.lighting,
                         color: colors.lightingDotColor,
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: PactaSpacing.sm),
                       Text('新点亮国策', style: captionStyle),
                     ],
                   ),
@@ -144,7 +145,7 @@ class PactaFocusHeatLegend extends StatelessWidget {
                         style: PactaCalendarMicroDotStyle.failure,
                         color: colors.failureDotColor,
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: PactaSpacing.sm),
                       Text('国策失败', style: captionStyle),
                     ],
                   ),

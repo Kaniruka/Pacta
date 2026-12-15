@@ -23,23 +23,23 @@ class _NodeActionsSheet extends StatelessWidget {
     final blockReason = card.state == NationalFocusCardState.lit
         ? null
         : ancestorBlockReason;
-    Widget action(_NodeAction kind, IconData icon, String title) => ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: Icon(
-        icon,
-        size: PactaIconSizes.md,
-        color: colors.onSurfaceVariant,
-      ),
-      title: Text(title),
-      onTap: () => onAction(kind),
-    );
+    Widget action(_NodeAction kind, IconData icon, String title) =>
+        PactaSheetOptionTile(
+          leading: Icon(
+            icon,
+            size: PactaIconSizes.md,
+            color: colors.onSurfaceVariant,
+          ),
+          title: title,
+          onTap: () => onAction(kind),
+        );
     return PactaModalSheet(
       scrollableHeader: true,
       // 名称与连续点亮胶囊同排：短名称时胶囊紧跟右侧，长名称自动换行。
       titleWidget: Wrap(
         crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 8,
-        runSpacing: 6,
+        spacing: PactaSpacing.sm,
+        runSpacing: PactaSpacing.xs,
         children: [
           Text(card.name),
           NationalFocusStreakTags(
@@ -48,7 +48,6 @@ class _NodeActionsSheet extends StatelessWidget {
           ),
         ],
       ),
-      contentPadding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -74,10 +73,10 @@ class _NodeActionsSheet extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: PactaSpacing.md),
           ],
           Text(card.effectiveAction, style: theme.textTheme.bodyLarge),
-          const SizedBox(height: 16),
+          const SizedBox(height: PactaSpacing.lg),
           Row(
             children: [
               Expanded(
@@ -111,7 +110,7 @@ class _NodeActionsSheet extends StatelessWidget {
               ),
               if (card.state ==
                   NationalFocusCardState.pendingTodayConfirmation) ...[
-                const SizedBox(width: 12),
+                const SizedBox(width: PactaSpacing.md),
                 Expanded(
                   child: OutlinedButton.icon(
                     key: const ValueKey(
@@ -131,7 +130,7 @@ class _NodeActionsSheet extends StatelessWidget {
               ],
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: PactaSpacing.sm),
           action(_NodeAction.details, Icons.article_outlined, '查看详情'),
           if (isMember) ...[
             action(_NodeAction.openGroup, Icons.workspaces_outline, '查看所属国策组'),

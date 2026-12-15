@@ -38,7 +38,12 @@ class ForcedUpdateOverlay extends StatelessWidget {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 520),
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(PactaSpacing.xl),
+                  padding: EdgeInsets.fromLTRB(
+                    PactaSpacing.gutterFor(MediaQuery.sizeOf(context).width),
+                    PactaSpacing.xl,
+                    PactaSpacing.gutterFor(MediaQuery.sizeOf(context).width),
+                    PactaSpacing.xl,
+                  ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -189,8 +194,8 @@ class DeferredUpdateBanner extends StatelessWidget {
       key: const ValueKey('deferred-update-banner'),
       color: theme.colorScheme.tertiaryContainer,
       child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: PactaSpacing.lg,
+        padding: EdgeInsets.symmetric(
+          horizontal: PactaSpacing.gutterFor(MediaQuery.sizeOf(context).width),
           vertical: PactaSpacing.md,
         ),
         child: Row(

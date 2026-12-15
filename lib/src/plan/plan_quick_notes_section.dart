@@ -201,10 +201,7 @@ class _PlanQuickNoteSectionState extends State<PlanQuickNoteSection> {
         onTap: _startCreate,
         borderRadius: radius,
         child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: PactaSpacing.md,
-            vertical: PactaSpacing.md,
-          ),
+          padding: PactaSpacing.cardInsetsCompact,
           child: Row(
             children: [
               Icon(
@@ -333,11 +330,9 @@ class _NoteRow extends StatelessWidget {
     final scheme = theme.colorScheme;
     return Container(
       key: ValueKey('plan-quick-note-item-${note.id}'),
-      padding: const EdgeInsets.fromLTRB(
-        PactaSpacing.md,
-        PactaSpacing.xs,
-        PactaSpacing.xs,
-        PactaSpacing.xs,
+      padding: const EdgeInsets.symmetric(
+        horizontal: PactaSpacing.md,
+        vertical: PactaSpacing.xs,
       ),
       decoration: BoxDecoration(
         color: scheme.surfaceContainerLow,

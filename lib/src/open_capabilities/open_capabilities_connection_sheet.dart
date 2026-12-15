@@ -149,8 +149,7 @@ class _NationalFocusAiCreateConnectionSheetState
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const PactaSheetSectionLabel('客户端预设'),
-          const SizedBox(height: PactaSpacing.xs),
+          const PactaSheetSectionLabel('客户端预设', isFirst: true),
           Wrap(
             spacing: PactaSpacing.sm,
             runSpacing: PactaSpacing.xs,
@@ -185,9 +184,7 @@ class _NationalFocusAiCreateConnectionSheetState
               enabled: !_submitting,
             ),
           ),
-          const SizedBox(height: PactaSpacing.md),
           const PactaSheetSectionLabel('授权范围'),
-          const SizedBox(height: PactaSpacing.xs),
           SegmentedButton<NationalFocusAiScope>(
             showSelectedIcon: false,
             segments: [
@@ -208,9 +205,7 @@ class _NationalFocusAiCreateConnectionSheetState
                 ? '允许 AI 创建/修改卡片、调整强化与树结构并自动备份云端快照；禁止修改点亮状态、连胜与失败记录。'
                 : '仅允许读取最近一次上传的云端快照与失败历史，不提供写入工具。',
           ),
-          const SizedBox(height: PactaSpacing.md),
           const PactaSheetSectionLabel('个人记忆权限'),
-          const SizedBox(height: PactaSpacing.xs),
           SegmentedButton<GrantMemoryAccess>(
             key: const ValueKey('national-focus-ai-memory-access'),
             showSelectedIcon: false,
@@ -236,9 +231,7 @@ class _NationalFocusAiCreateConnectionSheetState
                 ? '只读主权限最高仅可读记忆；外部客户端可能需要重连后才能看到记忆工具。'
                 : '可读并可请求修改个人记忆；每次改动仍需你在对话中确认，且外部客户端可能需要重连后才能看到记忆工具。',
           ),
-          const SizedBox(height: PactaSpacing.md),
           const PactaSheetSectionLabel('有效期'),
-          const SizedBox(height: PactaSpacing.xs),
           Wrap(
             spacing: PactaSpacing.sm,
             runSpacing: PactaSpacing.xs,
@@ -383,12 +376,10 @@ class _NationalFocusAiCreateConnectionSheetState
             )
           else
             const PactaInfoCallout(message: '令牌仅展示这一次，关闭后无法再次查看；如遗失请撤销后重新创建。'),
-          const SizedBox(height: PactaSpacing.md),
           if (isUrlTokenGrant)
             const PactaSheetSectionLabel('直连地址（含密钥）')
           else ...[
             const PactaSheetSectionLabel('切换客户端配置格式'),
-            const SizedBox(height: PactaSpacing.xs),
             Wrap(
               spacing: PactaSpacing.sm,
               runSpacing: PactaSpacing.xs,

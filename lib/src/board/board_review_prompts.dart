@@ -7,6 +7,7 @@ import '../national_focus/national_focus_failure_pages.dart';
 import '../national_focus/national_focus_models.dart';
 import '../national_focus/national_focus_repository.dart';
 import '../theme/pacta_icon_sizes.dart';
+import '../theme/pacta_spacing.dart';
 
 /// 专注时间待核对提示：把用户带到 [FocusClockReviewPage]。
 ///
@@ -35,7 +36,7 @@ class PactaFocusClockReviewPrompt extends StatelessWidget {
         if (cases.isEmpty) return const SizedBox.shrink();
         final deferredCount = cases.where((item) => item.isDeferred).length;
         return Padding(
-          padding: EdgeInsets.only(top: topSpacing, bottom: 8),
+          padding: EdgeInsets.only(top: topSpacing, bottom: PactaSpacing.sm),
           child: Card(
             color: Theme.of(context).colorScheme.tertiaryContainer,
             child: ListTile(
@@ -100,7 +101,7 @@ class PactaFailureReviewPrompt extends StatelessWidget {
         };
         if (pendingBatches.isEmpty) return const SizedBox.shrink();
         return Padding(
-          padding: EdgeInsets.only(top: topSpacing, bottom: 8),
+          padding: EdgeInsets.only(top: topSpacing, bottom: PactaSpacing.sm),
           child: Card(
             color: Theme.of(context).colorScheme.tertiaryContainer,
             child: ListTile(

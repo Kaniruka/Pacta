@@ -68,7 +68,6 @@ class _NationalFocusGroupMembersPageState
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final gutter = PactaSpacing.gutterFor(MediaQuery.sizeOf(context).width);
     return PactaSurfaces.wrapIfMissing(
       context,
       StreamBuilder<List<NationalFocusGroup>>(
@@ -127,7 +126,10 @@ class _NationalFocusGroupMembersPageState
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 800),
                     child: ListView(
-                      padding: EdgeInsets.fromLTRB(gutter, 4, gutter, 96),
+                      padding: PactaSpacing.pageInsets(
+                        context,
+                        bottom: PactaSpacing.fabScrollBottomPadding(context),
+                      ),
                       children: [
                         Row(
                           children: [

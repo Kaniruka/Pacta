@@ -399,7 +399,7 @@ void main() {
           reason: '${size.width} 宽 ${entry.key} 标题左边距一致',
         );
       }
-      expect(first.height, 56, reason: '48dp 标题行 + 8dp 固定下间距');
+      expect(first.height, 64, reason: '48dp 标题行 + 16dp 固定下间距');
       expect(
         first.titleY,
         moreOrLessEquals(26, epsilon: 0.1),

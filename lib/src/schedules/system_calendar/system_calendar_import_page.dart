@@ -130,15 +130,14 @@ class _SystemCalendarImportPageState extends State<SystemCalendarImportPage> {
               children: [
                 const Card(
                   child: Padding(
-                    padding: EdgeInsets.all(16),
+                    padding: PactaSpacing.cardInsets,
                     child: Text(
                       '系统日历只读：Pacta 只复制你确认导入的日程，不会修改或删除源日历；'
                       '源事件之后的变化不会回写到已导入的副本。',
                     ),
                   ),
                 ),
-                // 卡片默认 margin 为零：相邻卡片之间显式留出 8dp 间距。
-                const SizedBox(height: PactaSpacing.sm),
+                const SizedBox(height: PactaSpacing.cardStackGap),
                 if (_loading)
                   const Center(child: CircularProgressIndicator())
                 else if (widget.isAndroid)
@@ -153,10 +152,12 @@ class _SystemCalendarImportPageState extends State<SystemCalendarImportPage> {
                   ),
                 if (_message != null)
                   Padding(
-                    padding: const EdgeInsets.only(top: 12),
+                    padding: const EdgeInsets.only(
+                      top: PactaSpacing.cardStackGap,
+                    ),
                     child: Semantics(liveRegion: true, child: Text(_message!)),
                   ),
-                const SizedBox(height: 12),
+                const SizedBox(height: PactaSpacing.cardStackGap),
                 if (widget.isAndroid)
                   FilledButton.icon(
                     key: const Key('calendar-import-start'),
@@ -209,7 +210,7 @@ class _SystemCalendarImportPageState extends State<SystemCalendarImportPage> {
               ),
             ),
           ),
-          const SizedBox(height: PactaSpacing.sm),
+          const SizedBox(height: PactaSpacing.cardStackGap),
           TextButton.icon(
             key: const Key('calendar-open-system-settings'),
             onPressed: _working ? null : _openSystemSettings,
@@ -228,7 +229,12 @@ class _SystemCalendarImportPageState extends State<SystemCalendarImportPage> {
             subtitle: Text('允许后可选择只读导入的系统日历。拒绝权限不影响其他功能。'),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            padding: const EdgeInsets.fromLTRB(
+              PactaSpacing.lg,
+              0,
+              PactaSpacing.lg,
+              PactaSpacing.md,
+            ),
             child: Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(

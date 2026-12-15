@@ -26,7 +26,11 @@ void main() {
       tester
           .widget<PactaSectionHeader>(find.byType(PactaSectionHeader))
           .padding,
-      const EdgeInsets.fromLTRB(4, 16, 4, 8),
+      PactaSpacing.sectionHeaderInsets,
+    );
+    expect(
+      PactaSpacing.sectionHeaderInsets,
+      const EdgeInsets.fromLTRB(0, 16, 0, 8),
     );
     expect(find.text('管理'), findsOneWidget);
   });
@@ -37,9 +41,9 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     const summary = '洛杉矶 · America/Los_Angeles';
-    // 页面左右各 20dp，分组标题内边距左右各 4dp：内容宽 360-40-8 = 312dp；
-    // trailing 上限 72% = 224.64dp，减去 4dp 间隙与 18dp ⓘ 是文本可用宽度。
-    const contentWidth = 312.0;
+    // 页面左右各 20dp，分组标题水平内边距为 0：内容宽 360-40 = 320dp；
+    // trailing 上限 72% = 230.4dp，减去 4dp 间隙与 18dp ⓘ 是文本可用宽度。
+    const contentWidth = 320.0;
     const summaryAllowance = contentWidth * 0.72 - PactaSpacing.xs - 18;
 
     Widget build(Widget trailing) => MaterialApp(
@@ -76,7 +80,7 @@ void main() {
     // 关键回归：trailing 整体贴右缘；旧实现停在 50% 分界处，距右缘还差一截。
     expect(
       tester.getRect(find.byIcon(Icons.info_outline)).right,
-      moreOrLessEquals(headerRight - 4, epsilon: 0.01),
+      moreOrLessEquals(headerRight, epsilon: 0.01),
       reason: 'trailing 必须贴齐标题内容区右缘',
     );
     // 长 trailing 拿到 72% 上限内的全部宽度，而不是与标题五五分。

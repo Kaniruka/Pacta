@@ -268,9 +268,6 @@ class _DataPageState extends ConsumerState<DataPage> {
     required bool sessionsFailed,
   }) {
     final state = controller.state;
-    final gutter = PactaSpacing.gutterFor(MediaQuery.sizeOf(context).width);
-    final bottomPadding =
-        PactaSpacing.bottomBarClearance + PactaSpacing.bottomBarInset(context);
     void openFocusHistory() => Navigator.of(
       context,
     ).push(MaterialPageRoute<void>(builder: (_) => const FocusHistoryPage()));
@@ -373,12 +370,7 @@ class _DataPageState extends ConsumerState<DataPage> {
           );
     return ListView(
       key: const ValueKey('data-page'),
-      padding: EdgeInsets.fromLTRB(
-        gutter,
-        PactaSpacing.lg,
-        gutter,
-        bottomPadding,
-      ),
+      padding: PactaSpacing.pageInsets(context),
       children: [
         const PactaPageHeader(title: '数据'),
         if (widget.startupAlerts != null) widget.startupAlerts!,

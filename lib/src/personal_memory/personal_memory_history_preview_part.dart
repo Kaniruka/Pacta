@@ -249,8 +249,8 @@ class _PersonalMemoryHistoryPreviewPageState
                     const SizedBox(height: PactaSpacing.md),
                   ],
                   Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
+                    spacing: PactaSpacing.xs,
+                    runSpacing: PactaSpacing.xxs,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       PactaStatusBadge(

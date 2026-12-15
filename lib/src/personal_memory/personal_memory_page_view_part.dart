@@ -11,6 +11,7 @@ extension _PersonalMemoryPageView on _PersonalMemoryPageState {
         appBar: AppBar(
           leading: const PactaBackButton(),
           title: const Text('个人记忆'),
+          actionsPadding: PactaSpacing.appBarActionsPadding(context),
           actions: [
             IconButton(
               key: const ValueKey('personal-memory-history-entry'),
@@ -110,7 +111,9 @@ extension _PersonalMemoryPageView on _PersonalMemoryPageState {
                     DecoratedBox(
                       decoration: BoxDecoration(
                         color: colors.primaryContainer,
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(
+                          PactaSpacing.menuItemRadius,
+                        ),
                       ),
                       child: Padding(
                         padding: const EdgeInsets.all(PactaSpacing.sm),
@@ -232,10 +235,13 @@ extension _PersonalMemoryPageView on _PersonalMemoryPageState {
       key: const ValueKey('personal-memory-empty-readiness'),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(PactaSpacing.menuItemRadius),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding: const EdgeInsets.symmetric(
+          horizontal: PactaSpacing.md,
+          vertical: PactaSpacing.sm,
+        ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -274,6 +280,7 @@ extension _PersonalMemoryPageView on _PersonalMemoryPageState {
         ],
         PactaSectionHeader(
           title: '核心摘要',
+          isFirst: !snapshot.isCached && _actionMessage == null,
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -320,19 +327,11 @@ extension _PersonalMemoryPageView on _PersonalMemoryPageState {
                     color: colors.onSurfaceVariant,
                   ),
                 )
-              : TextButton.icon(
-                  key: const ValueKey('personal-memory-add-entry'),
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size(0, 40),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: PactaSpacing.sm,
-                    ),
-                    visualDensity: VisualDensity.compact,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
+              : PactaSectionAction(
+                  label: '新建条目',
+                  icon: Icons.add,
+                  buttonKey: const ValueKey('personal-memory-add-entry'),
                   onPressed: _working ? null : () => _openEntryEditor(),
-                  icon: const Icon(Icons.add, size: PactaIconSizes.sm),
-                  label: const Text('新建条目'),
                 ),
         ),
         PactaGroupedList(
@@ -411,7 +410,7 @@ extension _PersonalMemoryPageView on _PersonalMemoryPageState {
                 ),
               ],
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: PactaSpacing.xs),
             Text(
               entry.whenToRead,
               maxLines: 2,
@@ -421,7 +420,7 @@ extension _PersonalMemoryPageView on _PersonalMemoryPageState {
               ),
             ),
             if (updated != null) ...[
-              const SizedBox(height: 6),
+              const SizedBox(height: PactaSpacing.xs),
               Text(
                 '更新于 ${formatPactaRelativePast(updated, timeZoneId: _displayTimeZoneId)}',
                 style: theme.textTheme.bodySmall?.copyWith(

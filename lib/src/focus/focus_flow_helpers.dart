@@ -2,13 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../tasks/task_models.dart';
 import '../theme/pacta_icon_sizes.dart';
-import '../theme/pacta_motion.dart';
 import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
 import '../ui/pacta_error_text.dart';
 import '../ui/pacta_form_controls.dart';
-import '../ui/pacta_grouped_list.dart';
 import '../ui/pacta_modal_sheet.dart';
+import '../ui/pacta_sheet_option_tile.dart';
 import 'focus_models.dart';
 import 'focus_repository.dart';
 
@@ -195,7 +194,6 @@ class _PrecedentRulePickerSheetState extends State<_PrecedentRulePickerSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
     return PactaModalSheet(
       title: '选择下必为例',
       subtitle: '选择已有规则，或新建一条并立即使用。',
@@ -230,17 +228,13 @@ class _PrecedentRulePickerSheetState extends State<_PrecedentRulePickerSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (_rules.isEmpty)
-            PactaGroupedList(
-              children: [
-                ListTile(
-                  leading: Icon(
-                    Icons.rule_outlined,
-                    size: PactaIconSizes.md,
-                    color: colors.onSurfaceVariant,
-                  ),
-                  title: const Text('还没有共享规则，请先新建。'),
-                ),
-              ],
+            PactaSheetOptionTile(
+              leading: Icon(
+                Icons.rule_outlined,
+                size: PactaIconSizes.md,
+                color: colors.onSurfaceVariant,
+              ),
+              title: '还没有共享规则，请先新建。',
             )
           else
             RadioGroup<String>(
@@ -248,43 +242,22 @@ class _PrecedentRulePickerSheetState extends State<_PrecedentRulePickerSheet> {
               onChanged: _busy
                   ? (_) {}
                   : (value) => setState(() => _selectedRuleId = value),
-              child: PactaGroupedList(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final rule in _rules)
-                    // 选中背景用与全站一致的 180ms 过渡，而不是单选圆点
-                    // 独自跳变；整行可点，圆点仍承担单选语义。
-                    AnimatedContainer(
-                      duration: PactaMotion.selectionDuration,
-                      curve: PactaMotion.curve,
-                      decoration: BoxDecoration(
-                        color: rule.id == _selectedRuleId
-                            ? colors.primary.withValues(
-                                alpha: dark ? 0.22 : 0.10,
-                              )
-                            : Colors.transparent,
-                      ),
-                      // ListTile 的水波纹画在紧贴它的透明 Material 上，
-                      // 位于 180ms 动画底色之上；不会因动画背景而不可见。
-                      child: Material(
-                        type: MaterialType.transparency,
-                        child: ListTile(
-                          contentPadding: const EdgeInsets.fromLTRB(
-                            PactaSpacing.lg,
-                            0,
-                            PactaSpacing.sm,
-                            0,
-                          ),
-                          title: Text(
-                            rule.text,
-                            style: theme.textTheme.bodyLarge,
-                          ),
-                          trailing: Radio<String>(value: rule.id),
-                          onTap: _busy
-                              ? null
-                              : () => setState(() => _selectedRuleId = rule.id),
-                        ),
-                      ),
+                  for (final (index, rule) in _rules.indexed) ...[
+                    if (index > 0)
+                      const SizedBox(height: PactaSpacing.sheetOptionGap),
+                    PactaSheetOptionTile(
+                      selected: rule.id == _selectedRuleId,
+                      title: rule.text,
+                      titleMaxLines: 3,
+                      trailing: PactaSheetRadio<String>(value: rule.id),
+                      onTap: _busy
+                          ? null
+                          : () => setState(() => _selectedRuleId = rule.id),
                     ),
+                  ],
                 ],
               ),
             ),

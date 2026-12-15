@@ -300,11 +300,12 @@ void main() {
       ),
     );
     final firstItem = find.byKey(const ValueKey('spacing-item-0'));
+    final secondItem = find.byKey(const ValueKey('spacing-item-1'));
     expect(tester.getSize(firstItem).height, 96);
     expect(find.byType(Card), findsNWidgets(3));
 
     final gesture = await tester.startGesture(
-      tester.getCenter(firstItem),
+      tester.getCenter(secondItem),
       kind: PointerDeviceKind.touch,
     );
     await tester.pump(const Duration(milliseconds: 400));

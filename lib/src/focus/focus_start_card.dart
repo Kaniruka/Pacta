@@ -30,11 +30,9 @@ class FocusStartCard extends StatelessWidget {
       child: InkWell(
         onTap: busy ? null : onPressed,
         child: Padding(
-          // 纵向收 8dp：360×800 首屏要同时容纳行动卡、三条链与底部双行入口卡。
-          padding: const EdgeInsets.symmetric(
-            horizontal: PactaSpacing.lg,
-            vertical: PactaSpacing.sm,
-          ),
+          // 首屏行动卡使用紧凑密度（水平 16、垂直 12）：360×800 首屏要同时
+          // 容纳行动卡、三条链与底部双行入口卡。
+          padding: PactaSpacing.cardInsetsCompact,
           child: Row(
             children: [
               Expanded(

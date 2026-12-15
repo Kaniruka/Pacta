@@ -173,7 +173,10 @@ extension _NationalFocusAiAudit on _NationalFocusAiAnalysisPageState {
       fontFeatures: const [FontFeature.tabularFigures()],
     );
     final body = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(
+        horizontal: PactaSpacing.lg,
+        vertical: PactaSpacing.md,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

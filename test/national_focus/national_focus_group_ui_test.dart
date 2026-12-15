@@ -9,6 +9,7 @@ import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_tree_page.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
+import 'package:pacta/src/ui/pacta_sheet_option_tile.dart';
 
 import '../support/national_focus_toolbar.dart';
 
@@ -1548,10 +1549,10 @@ void main() {
           'national-focus-group-disband-action',
           'national-focus-group-move-branch-action',
         ]) {
-          final tile = tester.widget<ListTile>(
+          final tile = tester.widget<PactaSheetOptionTile>(
             find.descendant(
               of: find.byKey(ValueKey(keyName)),
-              matching: find.byType(ListTile),
+              matching: find.byType(PactaSheetOptionTile),
             ),
           );
           expect(tile.subtitle, isNull, reason: '$keyName 保持单行清爽，不在菜单里堆解释');
@@ -1609,17 +1610,17 @@ void main() {
       expect(nodeSheet, findsOneWidget);
       expect(tester.getRect(nodeSheet).top, greaterThanOrEqualTo(80));
       for (final label in const ['查看详情', '查看所属国策组', '移出当前国策组', '移入卡片库']) {
-        final tile = tester.widget<ListTile>(
+        final tile = tester.widget<PactaSheetOptionTile>(
           find.descendant(
             of: nodeSheet,
-            matching: find.widgetWithText(ListTile, label),
+            matching: find.widgetWithText(PactaSheetOptionTile, label),
           ),
         );
         expect(tile.subtitle, isNull, reason: '卡片抽屉选项「$label」不带冗余副标题');
       }
       final moveCardTile = find.descendant(
         of: nodeSheet,
-        matching: find.widgetWithText(ListTile, '移入卡片库'),
+        matching: find.widgetWithText(PactaSheetOptionTile, '移入卡片库'),
       );
       final moveCardIcon = tester.widget<Icon>(
         find.descendant(of: moveCardTile, matching: find.byType(Icon)).first,
@@ -1661,7 +1662,10 @@ void main() {
       expect(tester.widget<FilledButton>(confirmButton).onPressed, isNull);
 
       final firstCheckbox = find
-          .descendant(of: pickerSheet, matching: find.byType(CheckboxListTile))
+          .descendant(
+            of: pickerSheet,
+            matching: find.byType(PactaSheetCheckbox),
+          )
           .first;
       await tapAndSettle(tester, firstCheckbox);
       expect(find.text('确认（已选 1 张）'), findsOneWidget);
@@ -1727,9 +1731,12 @@ void main() {
       );
       expect(
         tester
-            .widget<ListTile>(
-              find.byKey(
-                const ValueKey('national-focus-group-parent-option-root'),
+            .widget<PactaSheetOptionTile>(
+              find.ancestor(
+                of: find.byKey(
+                  const ValueKey('national-focus-group-parent-option-root'),
+                ),
+                matching: find.byType(PactaSheetOptionTile),
               ),
             )
             .selected,

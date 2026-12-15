@@ -361,13 +361,13 @@ void main() {
         Theme.of(tester.element(pinnedTitle)).colorScheme.primary,
         reason: '分区标题取主蓝色，与全站分组标题一致',
       );
-      // 标题保持全站 4dp 文本内缩：与目标卡片左缘同一视觉线。
+      // 分区标题水平归零：与目标卡片外缘同一视觉线。
       final pinnedCard = find
           .ancestor(of: find.text('目标乙'), matching: find.byType(Card))
           .first;
       expect(
         tester.getRect(pinnedTitle).left,
-        closeTo(tester.getRect(pinnedCard).left + 4, 0.5),
+        closeTo(tester.getRect(pinnedCard).left, 0.5),
       );
       expect(
         _top(tester, find.text('目标乙')),

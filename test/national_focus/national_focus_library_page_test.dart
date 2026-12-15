@@ -232,8 +232,13 @@ void main() {
       final pageInsets = PactaSpacing.pageInsets(libraryContext);
       expect(MediaQuery.paddingOf(libraryContext).bottom, 34);
       expect(
+        pageInsets.bottom,
+        PactaSpacing.bottomBarClearance + 34,
+        reason: 'pageInsets 底距已含普通页底距 + 手势条安全区',
+      );
+      expect(
         (libraryList.padding! as EdgeInsets).bottom,
-        pageInsets.bottom + 34,
+        pageInsets.bottom,
         reason: '卡片库列表底距 = 普通页底距 + 手势条安全区',
       );
 
@@ -242,8 +247,8 @@ void main() {
       final deletedList = tester.widget<ListView>(deletedListFinder);
       expect(
         (deletedList.padding! as EdgeInsets).bottom,
-        pageInsets.bottom + 34,
-        reason: '已删除列表底距 = 普通页底距 + 手势条安全区',
+        pageInsets.bottom,
+        reason: '已删除列表底距 = 普通页底距 + 手势条安全区（不重复叠加）',
       );
       expect(find.byKey(_createEntryKey), findsNothing);
       expect(tester.takeException(), isNull);

@@ -153,7 +153,7 @@ class _NationalFocusIconPickerDialog extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(
-            PactaSpacing.lg,
+            PactaSpacing.modalSheetHorizontalPadding,
             PactaSpacing.md,
             PactaSpacing.sm,
             PactaSpacing.xs,
@@ -238,9 +238,9 @@ class _NationalFocusIconPickerTabsState
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(
-              PactaSpacing.lg,
+              PactaSpacing.modalSheetHorizontalPadding,
               PactaSpacing.xs,
-              PactaSpacing.lg,
+              PactaSpacing.modalSheetHorizontalPadding,
               PactaSpacing.sm,
             ),
             child: Text(
@@ -273,7 +273,12 @@ class _NationalFocusIconGrid extends StatelessWidget {
     final colors = theme.colorScheme;
     return GridView.builder(
       key: ValueKey('national-focus-icon-grid-${set.id}'),
-      padding: const EdgeInsets.all(PactaSpacing.lg),
+      padding: const EdgeInsets.fromLTRB(
+        PactaSpacing.modalSheetHorizontalPadding,
+        PactaSpacing.sm,
+        PactaSpacing.modalSheetHorizontalPadding,
+        PactaSpacing.sm,
+      ),
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: 84,
         mainAxisExtent: 84,

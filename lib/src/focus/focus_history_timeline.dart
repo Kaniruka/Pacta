@@ -60,7 +60,7 @@ class FocusHistoryTimeline extends StatelessWidget {
         gutter,
         PactaSpacing.md,
         gutter,
-        PactaSpacing.xl,
+        PactaSpacing.scrollBottomPadding(context),
       ),
       children: [
         if (dataNotice case final notice?) _notice(context, notice),
@@ -107,7 +107,7 @@ class FocusHistoryTimeline extends StatelessWidget {
     return Center(
       key: const ValueKey('focus-history-empty'),
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(PactaSpacing.xl),
+        padding: PactaSpacing.pageInsets(context, top: PactaSpacing.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -382,7 +382,7 @@ class FocusHistoryTimeline extends StatelessWidget {
       child: FittedBox(
         fit: BoxFit.scaleDown,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
+          padding: const EdgeInsets.symmetric(horizontal: PactaSpacing.xs),
           child: Text(
             '#$index',
             style: Theme.of(context).textTheme.labelSmall?.copyWith(

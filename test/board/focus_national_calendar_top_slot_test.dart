@@ -370,7 +370,7 @@ void main() {
       find.byType(PactaHoldReorderList),
     );
     expect(list.itemCount, 2, reason: '顶槽只渲染前两条');
-    expect(list.itemSpacing, 8);
+    expect(list.itemSpacing, PactaSpacing.cardStackGap);
     expect(list.proxyBorderRadius, PactaSpacing.cardRadius);
     expect(
       tester
@@ -383,7 +383,7 @@ void main() {
                 find.byKey(const ValueKey('board-pinned-goal-goal-a')),
               )
               .dy,
-      8,
+      PactaSpacing.cardStackGap,
       reason: '间距由 itemSpacing 承担，卡片自身零 margin',
     );
 
@@ -655,7 +655,7 @@ void main() {
     await _unmount(tester);
   });
 
-  testWidgets('只读多置顶：两张卡片之间保留 8dp，不贴成一整块', (tester) async {
+  testWidgets('只读多置顶：两张卡片之间保留 12dp，不贴成一整块', (tester) async {
     _useTallView(tester);
     final harness = _Harness(
       cards: [_card('a', NationalFocusCardState.lit)],
@@ -670,14 +670,14 @@ void main() {
     expect(second, findsOneWidget);
     expect(
       tester.getTopLeft(second).dy - tester.getBottomLeft(first).dy,
-      greaterThanOrEqualTo(PactaSpacing.sm),
+      PactaSpacing.cardStackGap,
       reason: 'CardThemeData.margin 为零：只读多置顶必须靠 SizedBox 分开',
     );
     expect(tester.takeException(), isNull);
     await _unmount(tester);
   });
 
-  testWidgets('置顶视图上下内边距对称：首卡顶距 10dp、末卡底距 10dp', (tester) async {
+  testWidgets('置顶视图上下内边距对称：首卡顶距 12dp、末卡底距 12dp', (tester) async {
     _useTallView(tester);
     final harness = _Harness(
       cards: [_card('a', NationalFocusCardState.lit)],
@@ -695,12 +695,12 @@ void main() {
     final last = tester.getRect(
       find.byKey(const ValueKey('board-pinned-goal-goal-b')),
     );
-    // 拖拽列表会给每一项（含首项）加 8dp 顶部透明间隔，所以容器上内边距
-    // 必须是 2dp：首卡视觉顶距 = 2 + 8 = 10dp，与末卡底距、左右间距一致。
-    expect(first.top - surface.top, moreOrLessEquals(10, epsilon: 0.5));
-    expect(surface.bottom - last.bottom, moreOrLessEquals(10, epsilon: 0.5));
-    expect(first.left - surface.left, moreOrLessEquals(10, epsilon: 0.5));
-    expect(surface.right - last.right, moreOrLessEquals(10, epsilon: 0.5));
+    // 间距只加在相邻项之间，容器四边统一 12dp 内边距：首卡顶距、末卡底距
+    // 与左右内边距一致。
+    expect(first.top - surface.top, moreOrLessEquals(12, epsilon: 0.5));
+    expect(surface.bottom - last.bottom, moreOrLessEquals(12, epsilon: 0.5));
+    expect(first.left - surface.left, moreOrLessEquals(12, epsilon: 0.5));
+    expect(surface.right - last.right, moreOrLessEquals(12, epsilon: 0.5));
     expect(
       (first.top - surface.top) - (surface.bottom - last.bottom),
       moreOrLessEquals(0, epsilon: 0.5),
@@ -713,7 +713,7 @@ void main() {
     );
     await _unmount(tester);
 
-    // 三个置顶目标：首卡顶距仍是 10dp，底部多出「查看全部 3 个 →」入口。
+    // 三个置顶目标：首卡顶距仍是 12dp，底部多出「查看全部 3 个 →」入口。
     final three = _Harness(
       cards: [_card('a', NationalFocusCardState.lit)],
       pinned: [
@@ -732,11 +732,11 @@ void main() {
     );
     expect(
       firstThree.top - surfaceThree.top,
-      moreOrLessEquals(10, epsilon: 0.5),
+      moreOrLessEquals(12, epsilon: 0.5),
     );
     expect(
       firstThree.left - surfaceThree.left,
-      moreOrLessEquals(10, epsilon: 0.5),
+      moreOrLessEquals(12, epsilon: 0.5),
     );
     expect(
       find.byKey(const ValueKey('board-top-slot-pinned-all')),
@@ -876,7 +876,7 @@ void main() {
     expect(find.text('今日国策状态'), findsNothing);
     expect(find.text('点亮 2'), findsNothing);
 
-    // 置顶卡槽的对称内边距（10dp vs 10dp）在滑动切换后仍成立。
+    // 置顶卡槽的对称内边距（12dp vs 12dp）在滑动切换后仍成立。
     final surface = tester.getRect(
       find.byKey(const ValueKey('board-top-slot-pinned-surface')),
     );
@@ -886,8 +886,8 @@ void main() {
     final last = tester.getRect(
       find.byKey(const ValueKey('board-pinned-goal-goal-b')),
     );
-    expect(first.top - surface.top, moreOrLessEquals(10, epsilon: 0.5));
-    expect(surface.bottom - last.bottom, moreOrLessEquals(10, epsilon: 0.5));
+    expect(first.top - surface.top, moreOrLessEquals(12, epsilon: 0.5));
+    expect(surface.bottom - last.bottom, moreOrLessEquals(12, epsilon: 0.5));
     expect(
       (first.top - surface.top) - (surface.bottom - last.bottom),
       moreOrLessEquals(0, epsilon: 0.5),
@@ -994,14 +994,14 @@ void main() {
     final surface = tester.getRect(
       find.byKey(const ValueKey('board-top-slot-pinned-surface')),
     );
-    // 起点落在 10dp 内边距：不在任何置顶卡或按钮上，纯边距起手。
+    // 起点落在 12dp 内边距：不在任何置顶卡或按钮上，纯边距起手。
     final blankPoint = Offset(surface.left + 4, surface.center.dy);
     expect(
       tester
           .getRect(find.byKey(const ValueKey('board-pinned-goal-goal-a')))
           .contains(blankPoint),
       isFalse,
-      reason: '起点在卡片外的 10dp 内边距里',
+      reason: '起点在卡片外的 12dp 内边距里',
     );
 
     // 从空白边距起手的鼠标横拖同样切回国策状态。

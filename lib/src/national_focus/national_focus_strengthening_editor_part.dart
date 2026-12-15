@@ -111,14 +111,11 @@ class _StrengtheningLevelEditorPageState
       appBar: AppBar(
         leading: const PactaBackButton(),
         title: Text(title),
+        actionsPadding: EdgeInsets.only(
+          right: PactaSpacing.gutterFor(MediaQuery.sizeOf(context).width),
+        ),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: PactaSpacing.md),
-            child: FilledButton.tonal(
-              onPressed: _save,
-              child: const Text('保存'),
-            ),
-          ),
+          FilledButton.tonal(onPressed: _save, child: const Text('保存')),
         ],
       ),
       body: PactaTapToDismissKeyboard(
@@ -131,10 +128,7 @@ class _StrengtheningLevelEditorPageState
               child: ListView(
                 padding: PactaSpacing.pageInsets(context),
                 children: [
-                  const PactaSectionHeader(
-                    title: '强化规则',
-                    padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
-                  ),
+                  const PactaSectionHeader(title: '强化规则', isFirst: true),
                   Card(
                     child: Padding(
                       padding: PactaSpacing.cardInsets,
@@ -197,7 +191,7 @@ class _StrengtheningLevelEditorPageState
                         PactaSpacing.lg,
                         0,
                         PactaSpacing.lg,
-                        PactaSpacing.lg,
+                        PactaSpacing.sm,
                       ),
                       title: const Text('对照基础规则'),
                       children: [

@@ -5,6 +5,7 @@ import '../focus/focus_models.dart';
 import '../national_focus/national_focus_models.dart';
 import '../theme/pacta_calendar_colors.dart';
 import '../theme/pacta_icon_sizes.dart';
+import '../theme/pacta_spacing.dart';
 import '../ui/pacta_calendar_day_cell.dart';
 import '../ui/pacta_calendar_micro_dot.dart';
 import '../ui/pacta_date_format.dart';
@@ -59,11 +60,12 @@ class BoardHeatCalendarView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: PactaSpacing.lg),
           child: Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
+            spacing: PactaSpacing.sm,
+            runSpacing: PactaSpacing.sm,
             children: [
               Text('专注热力月历', style: theme.textTheme.titleSmall),
               Row(
@@ -110,15 +112,21 @@ class BoardHeatCalendarView extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: PactaSpacing.xs),
         if (month == null || _loading)
           const Padding(
-            padding: EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+            padding: EdgeInsets.symmetric(
+              vertical: PactaSpacing.xl,
+              horizontal: PactaSpacing.lg,
+            ),
             child: Center(child: CircularProgressIndicator()),
           )
         else if (_error != null)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+            padding: const EdgeInsets.symmetric(
+              vertical: PactaSpacing.md,
+              horizontal: PactaSpacing.lg,
+            ),
             child: Row(
               children: [
                 Icon(
@@ -126,9 +134,9 @@ class BoardHeatCalendarView extends StatelessWidget {
                   size: PactaIconSizes.compact,
                   color: scheme.error,
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: PactaSpacing.sm),
                 const Expanded(child: Text('暂时不能读取专注投影。')),
-                const SizedBox(width: 8),
+                const SizedBox(width: PactaSpacing.sm),
                 OutlinedButton(
                   key: const ValueKey('board-focus-heat-retry'),
                   onPressed: onRetryProjection,
@@ -161,7 +169,7 @@ class BoardHeatCalendarView extends StatelessWidget {
     return Padding(
       // 网格左右只留 8dp：360dp 手机下卡片内宽 312dp，七列每列 44.5dp，
       // 全部落在卡片内且没有内部横向滚动条。
-      padding: const EdgeInsets.symmetric(horizontal: 8),
+      padding: const EdgeInsets.symmetric(horizontal: PactaSpacing.sm),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -180,7 +188,7 @@ class BoardHeatCalendarView extends StatelessWidget {
                 ),
             ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: PactaSpacing.xs),
           for (var row = 0; row < rowCount; row++)
             Row(
               children: [

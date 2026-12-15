@@ -45,12 +45,12 @@ class NationalFocusFailureTreePage extends StatelessWidget {
                       '检查点时的完整树快照',
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: PactaSpacing.xs),
                     Text(
                       '$checkpointLabel（${failure.cause.label}）',
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: PactaSpacing.md),
                     if (index.roots.isEmpty)
                       const NationalFocusTreeMessage(
                         icon: Icons.account_tree_outlined,
@@ -92,7 +92,7 @@ class NationalFocusFailureTreePage extends StatelessWidget {
                         ),
                       ),
                     if (index.library.isNotEmpty) ...[
-                      const SizedBox(height: 20),
+                      const SizedBox(height: PactaSpacing.xl),
                       _HistoricalLibrarySection(
                         cards: index.library,
                         onOpen: (card) => _openNode(context, card, index),
@@ -249,7 +249,6 @@ class NationalFocusFailureTreePage extends StatelessWidget {
     context: context,
     builder: (sheetContext) => PactaModalSheet(
       title: card.name,
-      contentPadding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -259,31 +258,29 @@ class NationalFocusFailureTreePage extends StatelessWidget {
                 ? _historyStateLabel(card.state)
                 : '${_historyStateLabel(card.state)}（当时在卡片库）',
           ),
-          const SizedBox(height: 12),
           const PactaSheetSectionLabel('冻结要求'),
-          const SizedBox(height: 8),
           NationalFocusFieldText(
             label: '触发条件',
             value: card.effectiveTriggerCondition,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: PactaSpacing.md),
           NationalFocusFieldText(label: '国策规则', value: card.effectiveAction),
           if (card.scope != null) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: PactaSpacing.md),
             NationalFocusFieldText(label: '范围', value: card.scope!),
           ],
           if (card.exceptionNotes != null) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: PactaSpacing.md),
             NationalFocusFieldText(label: '例外与判例', value: card.exceptionNotes!),
           ],
           if (card.activeStrengtheningLevel != null) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: PactaSpacing.md),
             NationalFocusFieldText(
               label: '强化等级',
               value: '等级 ${card.activeStrengtheningLevel}',
             ),
           ],
-          const SizedBox(height: 12),
+          const SizedBox(height: PactaSpacing.md),
           NationalFocusFieldText(
             label: '记录',
             value:
@@ -293,7 +290,7 @@ class NationalFocusFailureTreePage extends StatelessWidget {
           ),
           for (final note in _failureNotes(card, index))
             Padding(
-              padding: const EdgeInsets.only(top: 12),
+              padding: const EdgeInsets.only(top: PactaSpacing.md),
               child: Text(
                 note,
                 style: Theme.of(sheetContext).textTheme.bodyMedium,
@@ -413,7 +410,10 @@ class _CanvasTitlePill extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 46),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+          padding: const EdgeInsets.symmetric(
+            horizontal: PactaSpacing.md,
+            vertical: PactaSpacing.xs,
+          ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.center,

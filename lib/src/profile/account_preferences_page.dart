@@ -374,10 +374,7 @@ class _AccountPreferencesPageState extends State<AccountPreferencesPage> {
               key: const ValueKey('account-preferences-page'),
               padding: PactaSpacing.pageInsets(context),
               children: [
-                PactaSectionHeader(
-                  title: '启动与地区偏好',
-                  padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-                ),
+                const PactaSectionHeader(title: '启动与地区偏好', isFirst: true),
                 PactaGroupedList(children: [_startupDestinationTile(context)]),
                 ProfileTimeZoneSection(
                   selectedTimeZoneId: _displayTimeZoneId,
@@ -442,7 +439,6 @@ class _AccountPreferencesPageState extends State<AccountPreferencesPage> {
                     ],
                   ),
                 ],
-                const SizedBox(height: PactaSpacing.xl),
               ],
             ),
           ),
@@ -455,7 +451,10 @@ class _AccountPreferencesPageState extends State<AccountPreferencesPage> {
   Widget _startupDestinationTile(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+      padding: const EdgeInsets.symmetric(
+        horizontal: PactaSpacing.lg,
+        vertical: PactaSpacing.md,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,

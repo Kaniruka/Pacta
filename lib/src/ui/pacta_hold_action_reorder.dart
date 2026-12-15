@@ -4,8 +4,10 @@ import 'dart:ui' show lerpDouble;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import 'pacta_modal_sheet.dart';
+import 'pacta_sheet_option_tile.dart';
 
 part 'pacta_hold_action_sheet_part.dart';
 
@@ -94,7 +96,7 @@ class PactaHoldReorderList extends StatefulWidget {
     this.controller,
     this.padding,
     this.itemExtent,
-    this.itemSpacing = 0,
+    this.itemSpacing = PactaSpacing.cardStackGap,
     this.proxyBorderRadius = PactaSpacing.cardRadius,
     this.proxyBaseColor,
     this.proxyBackgroundColor,
@@ -116,9 +118,10 @@ class PactaHoldReorderList extends StatefulWidget {
   final EdgeInsets? padding;
   final double? itemExtent;
 
-  /// 每项顶部附加的视觉间距；0 表示由调用方在卡片内部自行留白。
+  /// 相邻两项之间的垂直间距；默认按同级独立模块卡片留 12dp，行内紧排时显式传 0。
   ///
-  /// 间距加在 [PactaHoldReorderListener] 外层，拖拽代理的高亮只包卡片本体。
+  /// 间距加在 [PactaHoldReorderListener] 外层且只作用于非首项，首项不会
+  /// 额外叠加顶部留白；拖拽代理的高亮只包卡片本体。
   final double itemSpacing;
 
   /// 拖拽代理高亮描边与阴影的圆角，应等于卡片本身的圆角。
@@ -197,9 +200,9 @@ class _PactaHoldReorderListState extends State<PactaHoldReorderList> {
             child: child,
           );
         }
-        if (widget.itemSpacing > 0) {
-          // 间距统一加在每项顶部，调用方不必再在 Card 上写 margin；拖拽时
-          // 这段间距留在高亮之外，不会形成白色直角阴影块。
+        if (widget.itemSpacing > 0 && index > 0) {
+          // 间距只加在相邻项之间，首项不叠加顶部间距，避免分区标题与首卡
+          // 之间出现双倍留白；拖拽时这段间距留在高亮之外，不会形成白块。
           item = Padding(
             padding: EdgeInsets.only(top: widget.itemSpacing),
             child: item,

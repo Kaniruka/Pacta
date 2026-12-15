@@ -85,7 +85,7 @@ extension _NationalFocusAiGrants on _NationalFocusAiAnalysisPageState {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         activeList,
-        const SizedBox(height: PactaSpacing.md),
+        const SizedBox(height: PactaSpacing.cardStackGap),
         PactaGroupedList(
           children: [
             PactaDisclosureSection(
@@ -93,17 +93,19 @@ extension _NationalFocusAiGrants on _NationalFocusAiAnalysisPageState {
               initiallyExpanded: _expiredExpanded,
               onExpansionChanged: (expanded) => _expiredExpanded = expanded,
               tilePadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 2,
+                horizontal: PactaSpacing.lg,
+                vertical: PactaSpacing.xxs,
               ),
-              childrenPadding: const EdgeInsets.only(bottom: 8),
               title: Text('已过期连接（${expiredGrants.length}）'),
               subtitle: const Text('已自动失效，可按需清理'),
               children: [
                 for (final grant in expiredGrants)
                   _buildGrantRow(context, grant, now),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: PactaSpacing.lg,
+                    vertical: PactaSpacing.xs,
+                  ),
                   child: Align(
                     alignment: Alignment.centerRight,
                     child: TextButton.icon(
@@ -172,27 +174,33 @@ extension _NationalFocusAiGrants on _NationalFocusAiAnalysisPageState {
             size: PactaIconSizes.compact,
             color: colors.onSurfaceVariant,
           )
-        : IconButton(
-            key: ValueKey('national-focus-ai-delete-${grant.id}'),
-            onPressed: _working ? null : () => _deleteGrant(grant),
-            tooltip: '删除此记录',
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            padding: EdgeInsets.zero,
-            icon: Icon(
-              Icons.delete_outline,
-              size: PactaIconSizes.md,
-              color: colors.onSurfaceVariant,
+        : Transform.translate(
+            offset: const Offset(PactaSpacing.md, 0),
+            child: IconButton(
+              key: ValueKey('national-focus-ai-delete-${grant.id}'),
+              onPressed: _working ? null : () => _deleteGrant(grant),
+              tooltip: '删除此记录',
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              padding: EdgeInsets.zero,
+              icon: Icon(
+                Icons.delete_outline,
+                size: PactaIconSizes.md,
+                color: colors.onSurfaceVariant,
+              ),
             ),
           );
 
     final body = Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+      padding: const EdgeInsets.symmetric(
+        horizontal: PactaSpacing.lg,
+        vertical: PactaSpacing.md,
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           SizedBox(
-            width: 36,
-            height: 36,
+            width: PactaSpacing.xxl + PactaSpacing.xs,
+            height: PactaSpacing.xxl + PactaSpacing.xs,
             child: Stack(
               clipBehavior: Clip.none,
               children: [
@@ -200,7 +208,9 @@ extension _NationalFocusAiGrants on _NationalFocusAiAnalysisPageState {
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       color: brand.background,
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(
+                        PactaSpacing.menuItemRadius,
+                      ),
                     ),
                     child: Center(
                       child: NationalFocusClientIcon(

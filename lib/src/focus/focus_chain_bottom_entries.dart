@@ -107,7 +107,7 @@ class FocusChainBottomEntries extends StatelessWidget {
                         label: '读取失败',
                         tone: PactaStatusBadgeTone.error,
                       ),
-                      const SizedBox(width: 4),
+                      const SizedBox(width: PactaSpacing.xs),
                     ],
                     Icon(
                       Icons.chevron_right,

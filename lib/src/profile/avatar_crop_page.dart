@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../theme/pacta_spacing.dart';
 import 'avatar_image.dart';
 
 /// Crops a selected image into an avatar draft; never writes account data.
@@ -98,7 +99,12 @@ class _AvatarCropPageState extends State<AvatarCropPage> {
     ),
     bottomNavigationBar: SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+        padding: EdgeInsets.fromLTRB(
+          PactaSpacing.gutterFor(MediaQuery.sizeOf(context).width),
+          PactaSpacing.sm,
+          PactaSpacing.gutterFor(MediaQuery.sizeOf(context).width),
+          PactaSpacing.lg,
+        ),
         child: Center(
           heightFactor: 1,
           child: ConstrainedBox(
@@ -125,14 +131,19 @@ class _AvatarCropPageState extends State<AvatarCropPage> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 480),
               child: Padding(
-                padding: const EdgeInsets.all(24),
+                padding: EdgeInsets.symmetric(
+                  horizontal: PactaSpacing.gutterFor(
+                    MediaQuery.sizeOf(context).width,
+                  ),
+                  vertical: PactaSpacing.lg,
+                ),
                 child: Column(
                   children: [
                     const Text(
                       '拖动图片调整位置，双指或滑杆缩放。',
                       textAlign: TextAlign.center,
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: PactaSpacing.lg),
                     Expanded(
                       child: LayoutBuilder(
                         builder: (context, constraints) {
@@ -193,7 +204,7 @@ class _AvatarCropPageState extends State<AvatarCropPage> {
                         },
                       ),
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: PactaSpacing.lg),
                     Row(
                       children: [
                         const Text('缩放'),

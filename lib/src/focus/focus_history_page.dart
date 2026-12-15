@@ -194,7 +194,7 @@ class _FocusHistoryPageState extends ConsumerState<FocusHistoryPage> {
     return Padding(
       padding: EdgeInsets.fromLTRB(
         gutter,
-        PactaSpacing.sm,
+        PactaSpacing.topBarContentGap,
         gutter,
         PactaSpacing.xs,
       ),

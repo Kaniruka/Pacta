@@ -170,6 +170,7 @@ class _EntryEditorPageState extends State<_EntryEditorPage> {
         appBar: AppBar(
           leading: const PactaBackButton(),
           title: Text(editing ? '编辑记忆条目' : '新建记忆条目'),
+          actionsPadding: PactaSpacing.appBarActionsPadding(context),
           actions: [
             if (editing && widget.onDelete != null)
               IconButton(

@@ -136,7 +136,7 @@ class _BoardTopSlotPanelState extends State<BoardTopSlotPanel> {
       children: [
         if (showSwitch) ...[
           _buildTopSlotSwitch(context),
-          const SizedBox(height: 8),
+          const SizedBox(height: PactaSpacing.sm),
         ],
         if (showSwitch)
           // 顶槽左右滑动：国策状态 ⇄ 置顶目标。高度随内容自适应，不用固定
@@ -191,8 +191,8 @@ class _BoardTopSlotPanelState extends State<BoardTopSlotPanel> {
   /// 紧凑分段胶囊：两枚标签始终并排，极端字号下由 Wrap 换行而不是溢出。
   Widget _buildTopSlotSwitch(BuildContext context) {
     return Wrap(
-      spacing: 6,
-      runSpacing: 6,
+      spacing: PactaSpacing.sm,
+      runSpacing: PactaSpacing.sm,
       children: [
         BoardTopSlotPill(
           key: const ValueKey('board-top-slot-status'),
@@ -252,9 +252,9 @@ class _BoardTopSlotPanelState extends State<BoardTopSlotPanel> {
               size: PactaIconSizes.compact,
               color: scheme.error,
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: PactaSpacing.sm),
             const Expanded(child: Text('暂时不能读取目标列表。')),
-            const SizedBox(width: 8),
+            const SizedBox(width: PactaSpacing.sm),
             OutlinedButton(
               key: const ValueKey('board-top-slot-pinned-retry'),
               onPressed: widget.onRetryProjection,
@@ -270,16 +270,15 @@ class _BoardTopSlotPanelState extends State<BoardTopSlotPanel> {
           ),
         )
       else if (repository == null)
-        // 只读多置顶：CardThemeData 外边距为零，两张卡直接贴在一起会变成
-        // 一整块；用与可拖拽列表同一档 8dp 间距分开。
+        // 只读多置顶：卡片外边距为零，两张卡按模块间距分开。
         for (final (index, goal) in visible.indexed) ...[
-          if (index > 0) const SizedBox(height: PactaSpacing.sm),
+          if (index > 0) const SizedBox(height: PactaSpacing.cardStackGap),
           _pinnedGoalTile(context, goal),
         ]
       else
         PactaHoldReorderList(
           itemCount: visible.length,
-          itemSpacing: 8,
+          itemSpacing: PactaSpacing.cardStackGap,
           proxyBorderRadius: PactaSpacing.cardRadius,
           onReorder: _reorderPinned,
           onHoldMenu: (index) => _openPinnedActions(context, visible[index]),
@@ -294,27 +293,20 @@ class _BoardTopSlotPanelState extends State<BoardTopSlotPanel> {
             onPressed: widget.onOpenPlan,
             style: TextButton.styleFrom(
               minimumSize: const Size(0, 40),
-              padding: const EdgeInsets.symmetric(horizontal: 4),
+              padding: const EdgeInsets.symmetric(horizontal: PactaSpacing.xs),
             ),
             child: Text('查看全部 ${goals.length} 个 →'),
           ),
         ),
     ];
-    // 可拖拽列表会为每一项（含 index == 0）额外加 8dp 顶部透明间隔，
-    // 目的是让拖拽代理与卡片等高、浮起时不超框。顶槽因此把上内边距收到
-    // 2dp：首卡视觉顶距 = 2 + 8 = 10dp，与末卡底距 10dp、左右 10dp 严格
-    // 对称。失败 / 空 / 只读三种分支没有这层 8dp 间隔，继续用 10dp。
-    final usesReorderList =
-        !_pinnedGoalsFailed && visible.isNotEmpty && repository != null;
+    // 四边统一 12dp：首项不再额外叠加顶部间距，上/下/左/右留白对称。
     return Material(
       key: const ValueKey('board-top-slot-pinned-surface'),
       color: scheme.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(PactaSpacing.inputRadius),
       clipBehavior: Clip.antiAlias,
       child: Padding(
-        padding: usesReorderList
-            ? const EdgeInsets.fromLTRB(10, 2, 10, 10)
-            : const EdgeInsets.all(10),
+        padding: const EdgeInsets.all(PactaSpacing.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: children,

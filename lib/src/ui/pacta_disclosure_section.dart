@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme/pacta_spacing.dart';
+
 /// A quiet, consistently titled disclosure with room for floating form labels.
 class PactaDisclosureSection extends StatefulWidget {
   const PactaDisclosureSection({
@@ -8,8 +10,8 @@ class PactaDisclosureSection extends StatefulWidget {
     required this.children,
     this.subtitle,
     this.leading,
-    this.tilePadding = EdgeInsets.zero,
-    this.childrenPadding = const EdgeInsets.only(bottom: 8),
+    this.tilePadding = const EdgeInsets.symmetric(horizontal: PactaSpacing.lg),
+    this.childrenPadding = const EdgeInsets.only(bottom: PactaSpacing.sm),
     this.initiallyExpanded = false,
     this.onExpansionChanged,
   });
@@ -67,7 +69,7 @@ class _PactaDisclosureSectionState extends State<PactaDisclosureSection> {
           key: const ValueKey('pacta-disclosure-content'),
           // InputDecorator paints its floating label above its layout box.
           padding: widget.childrenPadding.add(
-            const EdgeInsets.symmetric(vertical: 8),
+            const EdgeInsets.only(top: PactaSpacing.sm),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

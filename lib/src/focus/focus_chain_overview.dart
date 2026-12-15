@@ -128,7 +128,7 @@ class FocusChainOverview extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: PactaSpacing.sm),
+        const SizedBox(height: PactaSpacing.cardStackGap),
         // 信号卡：与「下必为例」入口同一节奏的分组列表。
         PactaGroupedList(
           key: const ValueKey('focus-chain-signals'),

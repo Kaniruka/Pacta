@@ -45,7 +45,7 @@ extension _PlanPageGoals on _PlanPageState {
         const SizedBox(height: PactaSpacing.md),
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(PactaSpacing.xl),
+            padding: PactaSpacing.cardInsets,
             child: Column(
               children: [
                 const Icon(
@@ -62,8 +62,8 @@ extension _PlanPageGoals on _PlanPageState {
         ),
       ],
       if (pinned.isNotEmpty) ...[
-        // 分区标题统一为谷歌蓝 PactaSectionHeader：16dp 顶距、8dp 底距与
-        // 4dp 文本内缩都由组件默认值承担，页面不再自写一套标题边距。
+        // 分区标题统一为谷歌蓝 PactaSectionHeader：16dp 顶距、8dp 底距
+        // 与水平 0 基准线都由组件默认值承担，页面不再自写一套标题边距。
         PactaSectionHeader(
           title: '置顶目标',
           trailing: showPinnedReorderHint

@@ -14,7 +14,6 @@ extension _ScheduleEditorBuild on _ScheduleEditorSheetState {
       sheetKey: const ValueKey('schedule-editor-sheet'),
       title: widget.initial == null ? '新建安排' : '编辑安排',
       scrollController: _scrollController,
-      topInset: _ScheduleEditorSheetState._sheetContentTopInset,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -28,7 +27,7 @@ extension _ScheduleEditorBuild on _ScheduleEditorSheetState {
               helperText: '例如：写报告 上半场，或取快递',
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: PactaSpacing.sm),
           TextField(
             controller: _notes,
             minLines: 1,
@@ -62,7 +61,7 @@ extension _ScheduleEditorBuild on _ScheduleEditorSheetState {
                 icon: const Icon(Icons.event),
                 label: Text('开始 ${_civilDateText(_day)}'),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: PactaSpacing.sm),
               OutlinedButton.icon(
                 key: const ValueKey('schedule-editor-end-day'),
                 onPressed: _pickEndDay,
@@ -74,7 +73,7 @@ extension _ScheduleEditorBuild on _ScheduleEditorSheetState {
                 ),
               ),
               if (!_allDay) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: PactaSpacing.sm),
                 Row(
                   children: [
                     Expanded(
@@ -84,7 +83,7 @@ extension _ScheduleEditorBuild on _ScheduleEditorSheetState {
                         child: Text('开始 ${pactaClockLabel(_start)}'),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: PactaSpacing.sm),
                     Expanded(
                       child: OutlinedButton(
                         key: const ValueKey('schedule-editor-end-time'),
@@ -97,7 +96,7 @@ extension _ScheduleEditorBuild on _ScheduleEditorSheetState {
               ],
               if (_allDay)
                 Padding(
-                  padding: const EdgeInsets.only(top: 4),
+                  padding: const EdgeInsets.only(top: PactaSpacing.xs),
                   child: Text(
                     '全天安排按日历日期保存，结束日期不含当天。',
                     style: theme.textTheme.bodySmall,
@@ -105,7 +104,7 @@ extension _ScheduleEditorBuild on _ScheduleEditorSheetState {
                 ),
               if (_rangeError != null)
                 Padding(
-                  padding: const EdgeInsets.only(top: 8),
+                  padding: const EdgeInsets.only(top: PactaSpacing.sm),
                   child: Text(
                     _rangeError!,
                     key: const ValueKey('schedule-editor-range-error'),
@@ -116,10 +115,12 @@ extension _ScheduleEditorBuild on _ScheduleEditorSheetState {
                 ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: PactaSpacing.md),
           if (_isExistingRecurring) ...[
-            Text('重复安排', style: theme.textTheme.titleSmall),
-            const SizedBox(height: 4),
+            const PactaSheetSectionLabel(
+              '重复安排',
+              padding: EdgeInsets.only(bottom: PactaSpacing.xs),
+            ),
             ScheduleRepeatScopeSelector(
               value: _scope,
               onChanged: (next) => updateState(() {
@@ -133,12 +134,9 @@ extension _ScheduleEditorBuild on _ScheduleEditorSheetState {
               }),
             ),
             if (_scope == ScheduleRepeatScope.onlyThis)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  '仅本次只改这一个实例，重复规则和其他实例保持原样。',
-                  style: theme.textTheme.bodySmall,
-                ),
+              const Padding(
+                padding: EdgeInsets.only(top: PactaSpacing.xs),
+                child: PactaSheetHelperText('仅本次只改这一个实例，重复规则和其他实例保持原样。'),
               )
             else
               ScheduleRepeatEditor(
@@ -153,9 +151,9 @@ extension _ScheduleEditorBuild on _ScheduleEditorSheetState {
               onChanged: (next) => updateState(() => _repeat = next),
               firstDate: _day,
             ),
-          const SizedBox(height: 12),
+          const SizedBox(height: PactaSpacing.md),
           _linkSelector(tasks, linkedLabel, theme),
-          const SizedBox(height: 12),
+          const SizedBox(height: PactaSpacing.md),
           DropdownButtonFormField<int?>(
             // 切换修改范围会替换提醒初值；用范围作 key 让表单字段按新初值重建。
             key: ValueKey('schedule-reminder-${_scope.name}'),
@@ -178,18 +176,15 @@ extension _ScheduleEditorBuild on _ScheduleEditorSheetState {
                 updateState(() => _reminderMinutesBefore = value),
           ),
           if (_reminderAlreadyPast) ...[
-            const SizedBox(height: 4),
+            const SizedBox(height: PactaSpacing.xs),
             // 温和提示，不拦保存：提醒时刻已经过去只是不会响，安排本身仍然有效。
-            Text(
+            const PactaSheetHelperText(
               '这个提醒时间已经过去，这条提醒不会响；仍可保存安排。',
-              key: const ValueKey('schedule-editor-reminder-past'),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
+              key: ValueKey('schedule-editor-reminder-past'),
             ),
           ],
-          const SizedBox(height: 8),
-          Text('提醒只是提醒：到点不会自动开始专注。', style: theme.textTheme.bodySmall),
+          const SizedBox(height: PactaSpacing.sm),
+          const PactaSheetHelperText('提醒只是提醒：到点不会自动开始专注。'),
         ],
       ),
       actions: Row(
@@ -201,7 +196,7 @@ extension _ScheduleEditorBuild on _ScheduleEditorSheetState {
               child: const Text('取消'),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: PactaSpacing.sm),
           Expanded(
             child: FilledButton(
               key: const ValueKey('schedule-editor-save'),

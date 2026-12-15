@@ -193,145 +193,147 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     final width = MediaQuery.sizeOf(context).width;
     final updateController = ref.watch(updateControllerProvider);
     final scaffold = Scaffold(
-      body: Center(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.symmetric(
-            horizontal: PactaSpacing.gutterFor(width),
-            vertical: PactaSpacing.xl,
-          ),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
-            child: Card(
-              child: Padding(
-                padding: const EdgeInsets.all(PactaSpacing.xl),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 56,
-                        height: 56,
-                        decoration: BoxDecoration(
-                          color: colors.primaryContainer,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.anchor_rounded,
-                          size: PactaIconSizes.hero,
-                          color: colors.onPrimaryContainer,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: PactaSpacing.lg),
-                    Text(
-                      '进入 Pacta',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.headlineSmall,
-                    ),
-                    const SizedBox(height: PactaSpacing.xl),
-                    TextField(
-                      controller: _email,
-                      keyboardType: TextInputType.emailAddress,
-                      textInputAction: TextInputAction.next,
-                      autocorrect: false,
-                      decoration: pactaCardInputDecoration(
-                        context,
-                        labelText: '邮箱',
-                        prefixIcon: const Icon(Icons.alternate_email_rounded),
-                      ),
-                    ),
-                    const SizedBox(height: PactaSpacing.md),
-                    TextField(
-                      controller: _password,
-                      obscureText: _obscurePassword,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      textInputAction: TextInputAction.done,
-                      // 回车提交默认走登录：注册是低频的显式动作。
-                      onSubmitted: (_) =>
-                          unawaited(_submit(registering: false)),
-                      decoration: pactaCardInputDecoration(
-                        context,
-                        labelText: '密码',
-                        prefixIcon: const Icon(Icons.lock_outline_rounded),
-                        suffixIcon: IconButton(
-                          tooltip: _obscurePassword ? '显示密码' : '隐藏密码',
-                          onPressed: () => setState(
-                            () => _obscurePassword = !_obscurePassword,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.symmetric(
+              horizontal: PactaSpacing.gutterFor(width),
+              vertical: PactaSpacing.xl,
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Card(
+                child: Padding(
+                  padding: PactaSpacing.cardInsets,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 56,
+                          height: 56,
+                          decoration: BoxDecoration(
+                            color: colors.primaryContainer,
+                            shape: BoxShape.circle,
                           ),
-                          icon: Icon(
-                            _obscurePassword
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
+                          child: Icon(
+                            Icons.anchor_rounded,
+                            size: PactaIconSizes.hero,
+                            color: colors.onPrimaryContainer,
                           ),
                         ),
                       ),
-                    ),
-                    if (_error != null) ...[
-                      const SizedBox(height: PactaSpacing.md),
+                      const SizedBox(height: PactaSpacing.lg),
                       Text(
-                        _error!,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colors.error,
+                        '进入 Pacta',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.headlineSmall,
+                      ),
+                      const SizedBox(height: PactaSpacing.xl),
+                      TextField(
+                        controller: _email,
+                        keyboardType: TextInputType.emailAddress,
+                        textInputAction: TextInputAction.next,
+                        autocorrect: false,
+                        decoration: pactaCardInputDecoration(
+                          context,
+                          labelText: '邮箱',
+                          prefixIcon: const Icon(Icons.alternate_email_rounded),
                         ),
                       ),
-                    ],
-                    const SizedBox(height: PactaSpacing.xl),
-                    // 邮箱与密码已经填在上面，底部不再用分段控件重复一遍
-                    // 「登录 / 受邀注册」：两颗并排等宽按钮直接承载动作。
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Tooltip(
-                            message: '使用已开通注册资格的邮箱与密码（至少 8 位）激活账号',
-                            child: OutlinedButton(
-                              key: const ValueKey('auth-register-button'),
-                              style: OutlinedButton.styleFrom(
+                      const SizedBox(height: PactaSpacing.md),
+                      TextField(
+                        controller: _password,
+                        obscureText: _obscurePassword,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        textInputAction: TextInputAction.done,
+                        // 回车提交默认走登录：注册是低频的显式动作。
+                        onSubmitted: (_) =>
+                            unawaited(_submit(registering: false)),
+                        decoration: pactaCardInputDecoration(
+                          context,
+                          labelText: '密码',
+                          prefixIcon: const Icon(Icons.lock_outline_rounded),
+                          suffixIcon: IconButton(
+                            tooltip: _obscurePassword ? '显示密码' : '隐藏密码',
+                            onPressed: () => setState(
+                              () => _obscurePassword = !_obscurePassword,
+                            ),
+                            icon: Icon(
+                              _obscurePassword
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (_error != null) ...[
+                        const SizedBox(height: PactaSpacing.md),
+                        Text(
+                          _error!,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colors.error,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: PactaSpacing.xl),
+                      // 邮箱与密码已经填在上面，底部不再用分段控件重复一遍
+                      // 「登录 / 受邀注册」：两颗并排等宽按钮直接承载动作。
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Tooltip(
+                              message: '使用已开通注册资格的邮箱与密码（至少 8 位）激活账号',
+                              child: OutlinedButton(
+                                key: const ValueKey('auth-register-button'),
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(0, 48),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: PactaSpacing.md,
+                                  ),
+                                ),
+                                onPressed: _busy
+                                    ? null
+                                    : () => _submit(registering: true),
+                                child: _busy && _submittingRegister == true
+                                    ? const SizedBox.square(
+                                        dimension: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Text('受邀注册'),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: PactaSpacing.md),
+                          Expanded(
+                            child: FilledButton(
+                              key: const ValueKey('auth-login-button'),
+                              style: FilledButton.styleFrom(
                                 minimumSize: const Size(0, 48),
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
+                                  horizontal: PactaSpacing.md,
                                 ),
                               ),
                               onPressed: _busy
                                   ? null
-                                  : () => _submit(registering: true),
-                              child: _busy && _submittingRegister == true
+                                  : () => _submit(registering: false),
+                              child: _busy && _submittingRegister == false
                                   ? const SizedBox.square(
                                       dimension: 18,
                                       child: CircularProgressIndicator(
                                         strokeWidth: 2,
                                       ),
                                     )
-                                  : const Text('受邀注册'),
+                                  : const Text('登录'),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: PactaSpacing.md),
-                        Expanded(
-                          child: FilledButton(
-                            key: const ValueKey('auth-login-button'),
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size(0, 48),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                              ),
-                            ),
-                            onPressed: _busy
-                                ? null
-                                : () => _submit(registering: false),
-                            child: _busy && _submittingRegister == false
-                                ? const SizedBox.square(
-                                    dimension: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : const Text('登录'),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

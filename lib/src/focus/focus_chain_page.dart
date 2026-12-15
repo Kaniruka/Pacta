@@ -138,9 +138,7 @@ class _FocusChainPageState extends ConsumerState<FocusChainPage> {
                         PactaSpacing.lg +
                         PactaPageHeader.resolveRowHeight(context) +
                         PactaPageHeader.bottomGap,
-                    bottom:
-                        PactaSpacing.bottomBarInset(context) +
-                        PactaSpacing.bottomBarClearance,
+                    bottom: PactaSpacing.scrollBottomPadding(context),
                   ),
                   children: [
                     if (widget.startupAlerts != null) widget.startupAlerts!,

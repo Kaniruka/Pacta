@@ -242,7 +242,7 @@ class _NationalFocusFailureHistoryPageState
                     .where((batch) => batch.any((item) => !item.isReviewed))
                     .length;
                 final summaryRow = Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+                  padding: const EdgeInsets.only(bottom: PactaSpacing.sm),
                   child: Text(
                     batches.isEmpty
                         ? '还没有记录'
@@ -263,7 +263,7 @@ class _NationalFocusFailureHistoryPageState
                         key: const ValueKey(
                           'national-focus-failure-checkpoint-comparison',
                         ),
-                        padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+                        padding: const EdgeInsets.only(bottom: PactaSpacing.sm),
                         child: Text(
                           comparisonLine,
                           style: theme.textTheme.bodySmall?.copyWith(
@@ -276,11 +276,7 @@ class _NationalFocusFailureHistoryPageState
                 );
                 if (batches.isEmpty) {
                   return ListView(
-                    padding: PactaSpacing.pageInsets(
-                      context,
-                      top: PactaSpacing.xs,
-                      bottom: PactaSpacing.lg,
-                    ),
+                    padding: PactaSpacing.pageInsets(context),
                     children: [
                       summaryHeader,
                       const SizedBox(height: PactaSpacing.xl),
@@ -293,14 +289,11 @@ class _NationalFocusFailureHistoryPageState
                   );
                 }
                 return ListView.separated(
-                  padding: PactaSpacing.pageInsets(
-                    context,
-                    top: PactaSpacing.xs,
-                    bottom: PactaSpacing.lg,
-                  ),
+                  padding: PactaSpacing.pageInsets(context),
                   itemCount: batches.length + 1,
-                  separatorBuilder: (_, index) =>
-                      SizedBox(height: index == 0 ? 0 : PactaSpacing.md),
+                  separatorBuilder: (_, index) => SizedBox(
+                    height: index == 0 ? 0 : PactaSpacing.cardStackGap,
+                  ),
                   itemBuilder: (context, index) {
                     if (index == 0) return summaryHeader;
                     final batch = batches[index - 1];
@@ -385,7 +378,7 @@ class _FailureBatchCardState extends State<_FailureBatchCard> {
     return Card(
       key: ValueKey('national-focus-failure-batch-${representative.batchId}'),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        padding: PactaSpacing.cardInsets,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -430,8 +423,8 @@ class _FailureBatchCardState extends State<_FailureBatchCard> {
             // 节点的标签。
             const SizedBox(height: PactaSpacing.xs),
             Wrap(
-              spacing: 6,
-              runSpacing: 4,
+              spacing: PactaSpacing.xs,
+              runSpacing: PactaSpacing.xxs,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 for (final reason in reasons)
@@ -495,7 +488,9 @@ class _FailureBatchCardState extends State<_FailureBatchCard> {
                 TextButton.icon(
                   key: const ValueKey('national-focus-failure-open-tree'),
                   style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: PactaSpacing.sm,
+                    ),
                     visualDensity: VisualDensity.compact,
                   ),
                   onPressed: widget.onOpenTree,
@@ -509,7 +504,9 @@ class _FailureBatchCardState extends State<_FailureBatchCard> {
                   FilledButton.tonalIcon(
                     key: const ValueKey('national-focus-mark-reviewed'),
                     style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: PactaSpacing.md,
+                      ),
                       visualDensity: VisualDensity.compact,
                     ),
                     onPressed: widget.onMarkReviewed,

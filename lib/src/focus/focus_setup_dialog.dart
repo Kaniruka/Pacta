@@ -222,7 +222,7 @@ class _FocusSetupDialogState extends ConsumerState<FocusSetupDialog> {
     key: ValueKey('focus-preparation-preset-$minutes'),
     showCheckmark: false,
     padding: EdgeInsets.zero,
-    labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+    labelPadding: const EdgeInsets.symmetric(horizontal: PactaSpacing.xs),
     label: Center(
       child: FittedBox(
         fit: BoxFit.scaleDown,
@@ -416,11 +416,9 @@ class _SetupInstructions extends StatelessWidget {
       showDuration: const Duration(seconds: 8),
       child: Container(
         key: const ValueKey('focus-setup-instructions'),
-        padding: const EdgeInsets.fromLTRB(
-          PactaSpacing.md,
-          PactaSpacing.sm,
-          PactaSpacing.md,
-          PactaSpacing.sm,
+        padding: const EdgeInsets.symmetric(
+          horizontal: PactaSpacing.md,
+          vertical: PactaSpacing.sm,
         ),
         decoration: BoxDecoration(
           color: colors.surfaceContainerLow,

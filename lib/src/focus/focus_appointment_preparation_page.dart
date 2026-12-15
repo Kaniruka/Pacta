@@ -425,11 +425,11 @@ class _AppointmentPreparationPageState
                   ),
                 ),
               ),
-              const SizedBox(height: PactaSpacing.sm),
+              const SizedBox(height: PactaSpacing.cardStackGap),
               if (appointment.isActive)
                 Card(
                   child: Padding(
-                    padding: const EdgeInsets.all(16),
+                    padding: PactaSpacing.cardInsets,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -437,7 +437,7 @@ class _AppointmentPreparationPageState
                           '准备配置',
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: PactaSpacing.md),
                         if (tasks == null)
                           const Center(child: CircularProgressIndicator())
                         else
@@ -474,7 +474,7 @@ class _AppointmentPreparationPageState
                                     }
                                   },
                           ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: PactaSpacing.md),
                         // 模式只读：任务分类锁定唯一链，分段只展示两条链的当前连续。
                         Semantics(
                           label: '专注模式',
@@ -508,7 +508,7 @@ class _AppointmentPreparationPageState
                             ),
                           ),
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: PactaSpacing.md),
                         TextField(
                           controller: _duration,
                           enabled: canEdit,
@@ -519,7 +519,7 @@ class _AppointmentPreparationPageState
                             enabled: canEdit,
                           ),
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: PactaSpacing.md),
                         OutlinedButton(
                           onPressed: canEdit ? _saveConfig : null,
                           child: const Text('保存配置（不重置准备时间）'),
@@ -529,14 +529,14 @@ class _AppointmentPreparationPageState
                   ),
                 ),
               if (_error != null) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: PactaSpacing.md),
                 Text(
                   _error!,
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                   textAlign: TextAlign.center,
                 ),
               ],
-              const SizedBox(height: 20),
+              const SizedBox(height: PactaSpacing.lg),
               if (appointment.isActive) ...[
                 FilledButton(
                   onPressed: canProceed ? _enterEarly : null,

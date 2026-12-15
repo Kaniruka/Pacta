@@ -20,17 +20,17 @@ class _BuiltInSkillItem extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(PactaSpacing.menuItemRadius),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(PactaSpacing.md),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Wrap(
-              spacing: 8,
-              runSpacing: 4,
+              spacing: PactaSpacing.sm,
+              runSpacing: PactaSpacing.xs,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
@@ -77,11 +77,11 @@ class _AuditKindIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Container(
-      width: 36,
-      height: 36,
+      width: PactaSpacing.xxl + PactaSpacing.xs,
+      height: PactaSpacing.xxl + PactaSpacing.xs,
       decoration: BoxDecoration(
         color: isWrite ? colors.primaryContainer : colors.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(PactaSpacing.menuItemRadius),
       ),
       alignment: Alignment.center,
       child: Icon(
@@ -113,7 +113,12 @@ class _AuditCountChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(6, 2, 4, 2),
+        padding: const EdgeInsets.fromLTRB(
+          PactaSpacing.sm,
+          PactaSpacing.xxs,
+          PactaSpacing.xs,
+          PactaSpacing.xxs,
+        ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

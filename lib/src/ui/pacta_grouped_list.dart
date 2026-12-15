@@ -8,20 +8,30 @@ import '../theme/pacta_surfaces.dart';
 
 /// Google 服务式分组标题：主蓝色、左对齐、titleSmall 字号。
 ///
-/// 默认上 16dp / 下 8dp 的内边距，与下方 [PactaGroupedList] 的 20dp 圆角
-/// 白卡形成稳定的“标题 → 分组”节奏；尾部可放“管理”“全部”等次级入口。
+/// 默认上 16dp / 下 8dp，水平 0 与下方卡片外缘共用页面基准线；首个分区标题
+/// 传 [isFirst] 把顶部归零，避免与页头留白叠加成双倍顶距。尾部可放“管理”
+/// “全部”等次级入口；带按钮的尾部请用 [PactaSectionAction] 保证文字视觉右缘
+/// 与卡片外缘同线。
 class PactaSectionHeader extends StatelessWidget {
   const PactaSectionHeader({
     super.key,
     required this.title,
     this.trailing,
-    this.padding = const EdgeInsets.fromLTRB(4, 16, 4, 8),
+    EdgeInsetsGeometry? padding,
     this.titleColor,
-  });
+    this.isFirst = false,
+  }) : padding =
+           padding ??
+           (isFirst
+               ? PactaSpacing.firstSectionHeaderInsets
+               : PactaSpacing.sectionHeaderInsets);
 
   final String title;
   final Widget? trailing;
   final EdgeInsetsGeometry padding;
+
+  /// 是否为页面首个分区标题：为 true 时顶部内边距归零。
+  final bool isFirst;
 
   /// 标题颜色；为空时取 [ColorScheme.primary]。
   ///
@@ -66,6 +76,53 @@ class PactaSectionHeader extends StatelessWidget {
   }
 }
 
+/// 分区标题右侧的文字动作：视觉右缘对齐卡片外缘，同时保留 40dp 命中区。
+///
+/// `TextButton` 自带水平内边距；这里用 8dp 内边距与同值右移抵消，使文字右缘
+/// 与下方卡片外缘共用同一条基准线，而不是再向页面内缩一档。
+class PactaSectionAction extends StatelessWidget {
+  const PactaSectionAction({
+    super.key,
+    required this.label,
+    this.icon,
+    this.onPressed,
+    this.buttonKey,
+  });
+
+  final String label;
+  final IconData? icon;
+  final VoidCallback? onPressed;
+  final Key? buttonKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TextButton.styleFrom(
+      minimumSize: const Size(0, 40),
+      padding: const EdgeInsets.symmetric(horizontal: PactaSpacing.sm),
+      visualDensity: VisualDensity.compact,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
+    final icon = this.icon;
+    return Transform.translate(
+      offset: const Offset(PactaSpacing.sm, 0),
+      child: icon == null
+          ? TextButton(
+              key: buttonKey,
+              style: style,
+              onPressed: onPressed,
+              child: Text(label),
+            )
+          : TextButton.icon(
+              key: buttonKey,
+              style: style,
+              onPressed: onPressed,
+              icon: Icon(icon, size: PactaIconSizes.sm),
+              label: Text(label),
+            ),
+    );
+  }
+}
+
 /// Google M3 Expressive 分段卡片容器：一组同质内容切成彼此独立的圆角段。
 ///
 /// 直接传入 [ListTile]、[SwitchListTile] 等整行组件即可混排：
@@ -82,8 +139,8 @@ class PactaGroupedList extends StatelessWidget {
     required this.children,
     this.backgroundColor,
     this.borderRadius = PactaSpacing.cardRadius,
-    this.innerBorderRadius = 4,
-    this.itemGap = 2,
+    this.innerBorderRadius = PactaSpacing.groupedInnerRadius,
+    this.itemGap = PactaSpacing.groupedItemGap,
   });
 
   final List<Widget> children;
@@ -206,24 +263,31 @@ class PactaStatusBadge extends StatelessWidget {
       ),
     };
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      padding: const EdgeInsets.symmetric(
+        horizontal: PactaSpacing.sm,
+        vertical: PactaSpacing.xxs,
+      ),
       decoration: BoxDecoration(
         color: background,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(PactaSpacing.pillRadius),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
             Icon(icon, size: PactaIconSizes.micro, color: foreground),
-            const SizedBox(width: 4),
+            const SizedBox(width: PactaSpacing.xs),
           ],
-          Text(
-            label,
-            style: (textStyle ?? theme.textTheme.labelSmall)?.copyWith(
-              color: foreground,
-              fontWeight: PactaFonts.medium,
-              height: 1.2,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: (textStyle ?? theme.textTheme.labelSmall)?.copyWith(
+                color: foreground,
+                fontWeight: PactaFonts.medium,
+                height: 1.2,
+              ),
             ),
           ),
         ],
@@ -320,7 +384,7 @@ class PactaSettingsTile extends StatelessWidget {
     final children = <Widget>[
       if (statusBadge != null) ...[
         statusBadge!,
-        if (showChevron) const SizedBox(width: 4),
+        if (showChevron) const SizedBox(width: PactaSpacing.xs),
       ],
       if (showChevron)
         Icon(

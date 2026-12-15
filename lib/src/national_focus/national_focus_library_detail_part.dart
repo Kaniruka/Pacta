@@ -65,20 +65,15 @@ class NationalFocusCardDetailPage extends StatelessWidget {
             leading: const PactaBackButton(),
             title: const Text('国策卡详情'),
             // 编辑是这张卡唯一的写入口：收进顶栏右侧，与阅读内容不再抢位置。
+            actionsPadding: PactaSpacing.appBarActionsPadding(context),
             actions: [
-              Padding(
-                padding: const EdgeInsets.only(right: PactaSpacing.sm),
-                // 文字「编辑」已可见，不再另挂同文 Tooltip。
-                child: TextButton.icon(
-                  key: const ValueKey('national-focus-detail-edit'),
-                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                  onPressed: () => _editCard(context, card),
-                  icon: const Icon(
-                    Icons.edit_outlined,
-                    size: PactaIconSizes.sm,
-                  ),
-                  label: const Text('编辑'),
-                ),
+              // 文字「编辑」已可见，不再另挂同文 Tooltip。
+              TextButton.icon(
+                key: const ValueKey('national-focus-detail-edit'),
+                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                onPressed: () => _editCard(context, card),
+                icon: const Icon(Icons.edit_outlined, size: PactaIconSizes.sm),
+                label: const Text('编辑'),
               ),
             ],
           ),
@@ -149,7 +144,6 @@ class _ExceptionNotesSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PactaDisclosureSection(
     tilePadding: EdgeInsets.zero,
-    childrenPadding: const EdgeInsets.only(bottom: 8),
     title: const Text('例外与判例'),
     children: [
       Align(

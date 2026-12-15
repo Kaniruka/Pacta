@@ -162,7 +162,7 @@ ThemeData pactaTheme(Brightness brightness) {
     // 权限》的第三个分组挤出 ListView 预构建范围。这里只固定 Google 式的
     // 16dp 水平内容边距，纵向呼吸交给 ListTile 自身的行高规格。
     listTileTheme: const ListTileThemeData(
-      contentPadding: EdgeInsets.symmetric(horizontal: 16),
+      contentPadding: EdgeInsets.symmetric(horizontal: PactaSpacing.lg),
     ),
     appBarTheme: AppBarTheme(
       centerTitle: false,

@@ -53,7 +53,6 @@ class _GroupActionsSheet extends StatelessWidget {
           ),
         ],
       ),
-      contentPadding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -138,16 +137,12 @@ class _GroupSheetAction extends StatelessWidget {
     final iconColor = destructive && enabled
         ? colors.error
         : (enabled ? colors.onSurfaceVariant : null);
-    final titleColor = destructive && enabled ? colors.error : null;
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
+    return PactaSheetOptionTile(
       leading: Icon(icon, size: PactaIconSizes.md, color: iconColor),
-      title: Text(
-        title,
-        style: titleColor == null ? null : TextStyle(color: titleColor),
-      ),
+      title: title,
       trailing: trailing,
       enabled: enabled,
+      destructive: destructive,
       onTap: enabled ? onTap : null,
     );
   }

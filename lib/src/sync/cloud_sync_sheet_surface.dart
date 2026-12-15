@@ -15,18 +15,6 @@ Widget cloudSyncSheetSurface(
     showCloseButton: showCloseButton,
     onClose: onClose,
     scrollable: dialog.content is! ScrollView,
-    contentPadding: const EdgeInsets.fromLTRB(
-      PactaSpacing.modalSheetHorizontalPadding,
-      0,
-      PactaSpacing.modalSheetHorizontalPadding,
-      PactaSpacing.md,
-    ),
-    footerPadding: const EdgeInsets.fromLTRB(
-      PactaSpacing.modalSheetHorizontalPadding,
-      PactaSpacing.xs,
-      PactaSpacing.modalSheetHorizontalPadding,
-      PactaSpacing.xl,
-    ),
     footer: actions.isEmpty
         ? null
         : Wrap(

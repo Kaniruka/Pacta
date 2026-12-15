@@ -171,18 +171,6 @@ class _PactaTimePickerSheetState extends State<_PactaTimePickerSheet> {
           ),
         ),
       ],
-      contentPadding: const EdgeInsets.fromLTRB(
-        PactaSpacing.xl,
-        0,
-        PactaSpacing.xl,
-        PactaSpacing.md,
-      ),
-      footerPadding: const EdgeInsets.fromLTRB(
-        PactaSpacing.xl,
-        PactaSpacing.xs,
-        PactaSpacing.xl,
-        PactaSpacing.md,
-      ),
       footer: Row(
         children: [
           Expanded(
