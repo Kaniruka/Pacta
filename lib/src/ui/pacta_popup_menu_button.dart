@@ -5,9 +5,6 @@ import 'package:flutter/material.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 
-/// 菜单分组分隔线占用的一档高度。
-const double _menuDividerHeight = PactaSpacing.md;
-
 /// 提交给 [PactaPopupMenuButton] 的一条菜单项。
 ///
 /// 只暴露菜单需要的语义：值、文案、可用性和危险色。字阶由菜单统一取
@@ -20,7 +17,6 @@ class PactaMenuItem<T> {
     this.enabled = true,
     this.destructive = false,
     this.selected = false,
-    this.dividerBefore = false,
     this.key,
   });
 
@@ -33,9 +29,6 @@ class PactaMenuItem<T> {
   final bool enabled;
   final bool destructive;
   final bool selected;
-
-  /// 在该项上方绘制一条细分隔线，用于把同组动作与底部独立入口分开。
-  final bool dividerBefore;
 
   final Key? key;
 }
@@ -187,13 +180,8 @@ class _PactaPopupMenuButtonState<T> extends State<PactaPopupMenuButton<T>> {
       48.0,
       MediaQuery.textScalerOf(context).scale(20) + 24,
     );
-    final dividerCount = widget.items
-        .skip(1)
-        .where((item) => item.dividerBefore)
-        .length;
     final menuHeight =
         itemHeight * widget.items.length +
-        dividerCount * _menuDividerHeight +
         PactaSpacing.xs * 2 +
         PactaSpacing.xxs;
     final popupShape = popupTheme.shape;
@@ -243,19 +231,15 @@ class _PactaPopupMenuButtonState<T> extends State<PactaPopupMenuButton<T>> {
         onOpen: _handleOpen,
         onClose: _handleClose,
         menuChildren: [
-          for (var index = 0; index < widget.items.length; index++) ...[
-            if (widget.items[index].dividerBefore && index > 0)
-              const Divider(height: _menuDividerHeight),
+          for (final item in widget.items)
             MenuItemButton(
-              key: widget.items[index].key,
+              key: item.key,
               onPressed:
-                  widget.enabled &&
-                      widget.items[index].enabled &&
-                      widget.onSelected != null
-                  ? () => widget.onSelected!(widget.items[index].value)
+                  widget.enabled && item.enabled && widget.onSelected != null
+                  ? () => widget.onSelected!(item.value)
                   : null,
               style: itemStyle.copyWith(
-                foregroundColor: widget.items[index].destructive
+                foregroundColor: item.destructive
                     ? WidgetStateProperty.resolveWith((states) {
                         if (states.contains(WidgetState.disabled)) {
                           return theme.colorScheme.onSurface.withValues(
@@ -264,7 +248,7 @@ class _PactaPopupMenuButtonState<T> extends State<PactaPopupMenuButton<T>> {
                         }
                         return theme.colorScheme.error;
                       })
-                    : widget.items[index].selected
+                    : item.selected
                     ? WidgetStateProperty.resolveWith((states) {
                         if (states.contains(WidgetState.disabled)) {
                           return theme.colorScheme.onSurface.withValues(
@@ -275,10 +259,10 @@ class _PactaPopupMenuButtonState<T> extends State<PactaPopupMenuButton<T>> {
                       })
                     : null,
               ),
-              leadingIcon: widget.items[index].icon == null
+              leadingIcon: item.icon == null
                   ? null
-                  : Icon(widget.items[index].icon, size: PactaIconSizes.sm),
-              trailingIcon: widget.items[index].selected
+                  : Icon(item.icon, size: PactaIconSizes.sm),
+              trailingIcon: item.selected
                   ? Icon(
                       Icons.check,
                       size: PactaIconSizes.sm,
@@ -287,12 +271,11 @@ class _PactaPopupMenuButtonState<T> extends State<PactaPopupMenuButton<T>> {
                   : null,
               clipBehavior: Clip.antiAlias,
               child: Text(
-                widget.items[index].label,
+                item.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-          ],
         ],
         builder: (context, controller, _) => _buildTrigger(context, controller),
       ),

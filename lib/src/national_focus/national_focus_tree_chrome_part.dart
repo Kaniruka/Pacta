@@ -161,7 +161,6 @@ class _CanvasMobileToolDock extends StatelessWidget {
                   value: 'failures',
                   label: '历史',
                   icon: LucideIcons.history,
-                  dividerBefore: true,
                 ),
               ],
             ),

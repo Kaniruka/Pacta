@@ -172,7 +172,7 @@ void main() {
       reason: '简洁视图激活时菜单项带勾选反馈',
     );
     expect(find.byIcon(Icons.check), findsOneWidget, reason: '仅激活的开关项带勾选');
-    expect(find.byType(Divider), findsOneWidget, reason: '历史入口上方用细分隔线隔开');
+    expect(find.byType(Divider), findsNothing, reason: '菜单项保持统一间距，不再用分隔线切割');
     await closeNationalFocusMoreMenu(tester);
     expect(find.text('历史'), findsNothing);
     expect(tester.takeException(), isNull);

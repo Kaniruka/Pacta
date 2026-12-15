@@ -157,7 +157,7 @@ void main() {
       expect(find.byTooltip('简洁视图'), findsNothing);
     });
 
-    testWidgets('菜单项支持线性图标、选中勾选与分组分隔线', (tester) async {
+    testWidgets('菜单项支持线性图标与选中勾选', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: pactaTheme(Brightness.light),
@@ -182,7 +182,6 @@ void main() {
                     value: 'history',
                     label: '历史',
                     icon: LucideIcons.history,
-                    dividerBefore: true,
                   ),
                 ],
                 onSelected: (_) {},
@@ -202,7 +201,7 @@ void main() {
       ]) {
         expect(find.byIcon(icon), findsOneWidget);
       }
-      expect(find.byType(Divider), findsOneWidget);
+      expect(find.byType(Divider), findsNothing);
       final selected = tester.widget<MenuItemButton>(
         find.ancestor(
           of: find.text('简约视图'),
@@ -221,14 +220,13 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(
-        tester.getRect(find.byType(Divider)).top,
-        greaterThanOrEqualTo(tester.getRect(find.text('隐藏控件')).bottom),
-      );
-      expect(
-        tester.getRect(find.text('历史')).top,
-        greaterThanOrEqualTo(tester.getRect(find.byType(Divider)).bottom),
-      );
+      final itemTops = [
+        for (final label in const ['简约视图', '隐藏控件', '历史'])
+          tester.getTopLeft(find.text(label)).dy,
+      ];
+      final firstGap = itemTops[1] - itemTops[0];
+      final secondGap = itemTops[2] - itemTops[1];
+      expect(secondGap, closeTo(firstGap, 0.5), reason: '三个菜单项保持统一行距');
     });
 
     testWidgets('图标触发器支持圆形底色与前景色', (tester) async {
