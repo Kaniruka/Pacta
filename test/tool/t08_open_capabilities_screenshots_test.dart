@@ -3,11 +3,12 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/src/open_capabilities/open_capabilities_access.dart';
 import 'package:pacta/src/open_capabilities/open_capabilities_page.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
+
+import '../support/pacta_headless_screenshot.dart';
 
 /// T08 无头截图：开放能力页、连接设置抽屉与最近记录在 360×800 下
 /// 的浅色 / 深色呈现。默认跳过，运行：
@@ -28,31 +29,7 @@ void main() {
   if (!_enabled) return;
 
   testWidgets('capture', (tester) async {
-    final fontLoader = FontLoader('MiSans')
-      ..addFont(rootBundle.load('assets/fonts/MiSans-Regular.ttf'))
-      ..addFont(rootBundle.load('assets/fonts/MiSans-Medium.ttf'))
-      ..addFont(rootBundle.load('assets/fonts/MiSans-Semibold.ttf'));
-    await fontLoader.load();
-    // 测试绑定不会自动加载 Material 图标字体；缺失时截图里全是方框。
-    try {
-      final iconLoader = FontLoader('MaterialIcons')
-        ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
-      await iconLoader.load();
-    } catch (_) {
-      final root = Platform.environment['FLUTTER_ROOT'];
-      final iconFile = root == null
-          ? null
-          : File(
-              '$root/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
-            );
-      if (iconFile != null && iconFile.existsSync()) {
-        final iconLoader = FontLoader('MaterialIcons')
-          ..addFont(
-            Future.value(ByteData.sublistView(iconFile.readAsBytesSync())),
-          );
-        await iconLoader.load();
-      }
-    }
+    await loadPactaTestFonts();
 
     final repository = _ScreenshotRepository();
 

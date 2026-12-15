@@ -27,6 +27,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/disabled_notifications.dart';
 import '../support/focus_session_seed.dart';
+import '../support/national_focus_toolbar.dart';
+import '../support/pacta_headless_screenshot.dart';
 import '../support/test_database.dart';
 
 /// 无头截图：四目的地外壳在 360×800 与 1280×800 下的底栏留白、启动提醒
@@ -362,10 +364,11 @@ void main() {
       await settle(tester);
     }
     if (immersive) {
-      await tester.tap(
-        find.byKey(const ValueKey('national-focus-immersive-toggle')),
+      await tapNationalFocusTool(
+        tester,
+        nationalFocusImmersiveKey,
+        settle: () => settle(tester),
       );
-      await settle(tester);
     }
     final boundary =
         key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
@@ -381,13 +384,7 @@ void main() {
   }
 
   testWidgets('capture', (tester) async {
-    // 真实 MiSans 参与排版：截图里的中文可读，才能用肉眼核对留白与胶囊。
-    final fontLoader = FontLoader('MiSans')
-      ..addFont(rootBundle.load('assets/fonts/MiSans-Regular.ttf'))
-      ..addFont(rootBundle.load('assets/fonts/MiSans-Medium.ttf'))
-      ..addFont(rootBundle.load('assets/fonts/MiSans-Semibold.ttf'));
-    await fontLoader.load();
-    await tester.runAsync(_loadMaterialIcons);
+    await loadPactaTestFonts();
     await seed();
     for (final brightness in Brightness.values) {
       final suffix = brightness.name;
@@ -427,19 +424,4 @@ void main() {
       immersive: true,
     );
   });
-}
-
-/// 图标字体不在测试 asset bundle 内：从 Flutter SDK 缓存直接注册，避免
-/// 截图里所有图标都退化成方框。
-Future<void> _loadMaterialIcons() async {
-  final root = Platform.environment['FLUTTER_ROOT'];
-  if (root == null) return;
-  final file = File(
-    '$root/bin/cache/artifacts/material_fonts/materialicons-regular.otf',
-  );
-  if (!file.existsSync()) return;
-  final bytes = await file.readAsBytes();
-  final loader = FontLoader('MaterialIcons')
-    ..addFont(Future<ByteData>.value(ByteData.sublistView(bytes)));
-  await loader.load();
 }

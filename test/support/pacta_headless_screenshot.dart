@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -9,62 +10,72 @@ import 'package:pacta/src/profile/about_pacta_page.dart';
 import 'package:pacta/src/theme/pacta_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-bool _misansLoaded = false;
+bool _pactaTestFontsLoaded = false;
 
-/// 为无头 widget 测试加载随包 MiSans 字体，避免中文方块 fallback。
+/// 为无头 widget 截图一次性注册正文与全部图标字体。
 ///
-/// 测试绑定不会自动注册 Material 图标字体与包内图标字体；这里一并从
-/// Flutter SDK 缓存与 pub cache 加载，否则截图里的图标全部退化成方框。
+/// 测试绑定不会自动注册 MaterialIcons、Lucide、Tabler 与 Cupertino 图标字体；
+/// 缺失时截图里的所有图标会退化成占位方框。正文 MiSans 从仓库资源同步读入，
+/// 图标字体从 Flutter SDK 缓存与 pub 包目录同步读入，避免在 fake-async 中
+/// 因真实异步文件 I/O 挂起。
 Future<void> loadPactaTestFonts() async {
-  if (_misansLoaded) return;
-  final loader = FontLoader(PactaFonts.family);
-  const paths = <String>[
+  if (_pactaTestFontsLoaded) return;
+  await _loadMiSansFont();
+  await _loadMaterialIconsFont();
+  await _loadPackageIconFonts();
+  _pactaTestFontsLoaded = true;
+}
+
+Future<void> _loadMiSansFont() async {
+  final fonts = <Future<ByteData>>[];
+  for (final path in const [
     'assets/fonts/MiSans-Regular.ttf',
     'assets/fonts/MiSans-Medium.ttf',
     'assets/fonts/MiSans-Semibold.ttf',
     'assets/fonts/MiSans-Bold.ttf',
-  ];
-  var loadedAny = false;
-  for (final path in paths) {
+  ]) {
     final file = File(path);
     if (!file.existsSync()) continue;
-    final bytes = await file.readAsBytes();
-    loader.addFont(Future<ByteData>.value(ByteData.sublistView(bytes)));
-    loadedAny = true;
+    fonts.add(
+      Future<ByteData>.value(ByteData.sublistView(file.readAsBytesSync())),
+    );
   }
-  if (loadedAny) {
-    await loader.load();
-    _misansLoaded = true;
+  if (fonts.isEmpty) return;
+  final loader = FontLoader(PactaFonts.family);
+  for (final font in fonts) {
+    loader.addFont(font);
   }
-  await _loadIconFonts();
+  await loader.load();
 }
 
-Future<void> _loadIconFonts() async {
-  try {
-    final iconLoader = FontLoader('MaterialIcons')
-      ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
-    await iconLoader.load();
-  } catch (_) {
-    final flutterRoot = Platform.environment['FLUTTER_ROOT'];
-    if (flutterRoot != null) {
-      final file = File(
-        '$flutterRoot/bin/cache/artifacts/material_fonts/'
-        'materialicons-regular.otf',
-      );
-      if (file.existsSync()) {
-        final iconLoader = FontLoader('MaterialIcons')
-          ..addFont(
-            Future<ByteData>.value(
-              ByteData.sublistView(file.readAsBytesSync()),
-            ),
-          );
-        await iconLoader.load();
-      }
+Future<void> _loadMaterialIconsFont() async {
+  final flutterRoot = Platform.environment['FLUTTER_ROOT'];
+  if (flutterRoot != null && flutterRoot.isNotEmpty) {
+    for (final path in [
+      '$flutterRoot/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+      '$flutterRoot/bin/cache/artifacts/material_fonts/materialicons-regular.otf',
+    ]) {
+      final file = File(path);
+      if (!file.existsSync()) continue;
+      final loader = FontLoader('MaterialIcons')
+        ..addFont(
+          Future<ByteData>.value(ByteData.sublistView(file.readAsBytesSync())),
+        );
+      await loader.load();
+      return;
     }
   }
+  try {
+    final loader = FontLoader('MaterialIcons')
+      ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
+    await loader.load();
+  } catch (_) {
+    // SDK 路径不可用时保持可诊断：截图里缺少 MaterialIcons 会直接显形。
+  }
+}
 
-  final pubCache = _pubCacheDirectory();
-  if (pubCache == null) return;
+Future<void> _loadPackageIconFonts() async {
+  final packageRoots = _packageRoots();
   for (final (family, package, asset) in const [
     (
       'packages/lucide_icons_flutter/Lucide',
@@ -76,37 +87,46 @@ Future<void> _loadIconFonts() async {
       'flutter_tabler_icons',
       'assets/fonts/tabler-icons.ttf',
     ),
+    (
+      'packages/cupertino_icons/CupertinoIcons',
+      'cupertino_icons',
+      'assets/CupertinoIcons.ttf',
+    ),
   ]) {
-    final directories = Directory('$pubCache/hosted/pub.dev');
-    if (!directories.existsSync()) continue;
-    for (final entity in directories.listSync()) {
-      final name = entity.path.replaceAll('\\', '/').split('/').last;
-      if (!name.startsWith('$package-')) continue;
-      final file = File('${entity.path}/$asset');
-      if (!file.existsSync()) continue;
-      final loader = FontLoader(family)
-        ..addFont(
-          Future<ByteData>.value(ByteData.sublistView(file.readAsBytesSync())),
-        );
-      await loader.load();
-      break;
-    }
+    final root = packageRoots[package];
+    if (root == null) continue;
+    final file = File('$root/$asset');
+    if (!file.existsSync()) continue;
+    final loader = FontLoader(family)
+      ..addFont(
+        Future<ByteData>.value(ByteData.sublistView(file.readAsBytesSync())),
+      );
+    await loader.load();
   }
 }
 
-String? _pubCacheDirectory() {
-  final environment = Platform.environment;
-  final explicit = environment['PUB_CACHE'];
-  if (explicit != null && explicit.isNotEmpty) return explicit;
-  if (Platform.isWindows) {
-    final localAppData = environment['LOCALAPPDATA'];
-    if (localAppData != null && localAppData.isNotEmpty) {
-      return '$localAppData/Pub/Cache';
+Map<String, String> _packageRoots() {
+  final config = File('.dart_tool/package_config.json');
+  if (!config.existsSync()) return const {};
+  try {
+    final decoded = jsonDecode(config.readAsStringSync());
+    if (decoded is! Map<String, Object?>) return const {};
+    final packages = decoded['packages'];
+    if (packages is! List<Object?>) return const {};
+    final roots = <String, String>{};
+    for (final entry in packages) {
+      if (entry is! Map<String, Object?>) continue;
+      final name = entry['name'];
+      final rootUri = entry['rootUri'];
+      if (name is! String || rootUri is! String) continue;
+      final uri = Uri.tryParse(rootUri);
+      if (uri == null || !uri.isScheme('file')) continue;
+      roots[name] = uri.toFilePath();
     }
+    return roots;
+  } on Object {
+    return const {};
   }
-  final home = environment['HOME'];
-  if (home != null && home.isNotEmpty) return '$home/.pub-cache';
-  return null;
 }
 
 /// 关闭冷启动「本次更新内容」弹窗干扰，保证截图干净命中目标页面。

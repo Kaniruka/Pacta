@@ -24,6 +24,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../support/disabled_notifications.dart';
 import '../support/fake_auth_repository.dart';
 import '../support/focus_session_seed.dart';
+import '../support/pacta_headless_screenshot.dart';
 import '../support/plan_navigation.dart';
 import '../support/test_database.dart';
 
@@ -263,12 +264,7 @@ void main() {
   }
 
   testWidgets('capture', (tester) async {
-    // 真实 MiSans 参与排版：截图里的中文可读，才能用肉眼核对留白与文案。
-    final fontLoader = FontLoader('MiSans')
-      ..addFont(rootBundle.load('assets/fonts/MiSans-Regular.ttf'))
-      ..addFont(rootBundle.load('assets/fonts/MiSans-Medium.ttf'))
-      ..addFont(rootBundle.load('assets/fonts/MiSans-Semibold.ttf'));
-    await fontLoader.load();
+    await loadPactaTestFonts();
     await seed();
 
     tester.view.devicePixelRatio = 1.0;

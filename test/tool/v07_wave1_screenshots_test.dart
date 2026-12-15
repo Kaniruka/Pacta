@@ -27,6 +27,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/disabled_notifications.dart';
 import '../support/focus_session_seed.dart';
+import '../support/pacta_headless_screenshot.dart';
 import '../support/test_database.dart';
 
 /// 无头截图：四目的地外壳在 360×800 与 1280×800 下的底栏留白、启动提醒
@@ -342,12 +343,7 @@ void main() {
   }
 
   testWidgets('capture', (tester) async {
-    // 真实 MiSans 参与排版：截图里的中文可读，才能用肉眼核对留白与提醒。
-    final fontLoader = FontLoader('MiSans')
-      ..addFont(rootBundle.load('assets/fonts/MiSans-Regular.ttf'))
-      ..addFont(rootBundle.load('assets/fonts/MiSans-Medium.ttf'))
-      ..addFont(rootBundle.load('assets/fonts/MiSans-Semibold.ttf'));
-    await fontLoader.load();
+    await loadPactaTestFonts();
     await seed();
     await capture(tester, const Size(360, 800), '360-shell-plan');
     await capture(tester, const Size(360, 800), '360-data', go: '数据');

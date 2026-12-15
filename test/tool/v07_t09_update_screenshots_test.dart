@@ -4,7 +4,6 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/main.dart';
 import 'package:pacta/src/profile/about_pacta_page.dart';
@@ -17,6 +16,8 @@ import 'package:pacta/src/update/update_http_client.dart';
 import 'package:pacta/src/update/update_installer.dart';
 import 'package:pacta/src/update/update_sheets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/pacta_headless_screenshot.dart';
 
 /// 无头截图：`关于 Pacta` 的更新入口、升级前弹层、本次更新内容与强制锁屏，
 /// 亮/暗主题 + 360dp 窄屏。默认跳过，运行：
@@ -119,11 +120,7 @@ void main() {
   }
 
   testWidgets('capture update surfaces', (tester) async {
-    final fontLoader = FontLoader('MiSans')
-      ..addFont(rootBundle.load('assets/fonts/MiSans-Regular.ttf'))
-      ..addFont(rootBundle.load('assets/fonts/MiSans-Medium.ttf'))
-      ..addFont(rootBundle.load('assets/fonts/MiSans-Semibold.ttf'));
-    await fontLoader.load();
+    await loadPactaTestFonts();
 
     final controller = _controller();
     await tester.runAsync(() => controller.check());

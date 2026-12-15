@@ -16,6 +16,8 @@ import 'package:pacta/src/tasks/task_repository.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../support/pacta_headless_screenshot.dart';
+
 /// 无头截图：云同步操作面板的三条自动上传开关（360dp 窄屏，亮/暗）。
 ///
 /// 默认跳过，运行：
@@ -119,6 +121,7 @@ void main() {
   }
 
   testWidgets('云同步操作面板自动上传开关截图', (tester) async {
+    await loadPactaTestFonts();
     await capture(tester, Brightness.light);
     await capture(tester, Brightness.dark);
   });

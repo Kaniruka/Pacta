@@ -22,6 +22,7 @@ import 'package:pacta/src/tasks/task_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/disabled_notifications.dart';
+import '../support/pacta_headless_screenshot.dart';
 import '../support/test_database.dart';
 
 /// 无头截图：T03 锁定分类后的计划页目标卡与任务行在 360×800 与 1280×800、
@@ -297,11 +298,7 @@ void main() {
   }
 
   testWidgets('capture', (tester) async {
-    final fontLoader = FontLoader('MiSans')
-      ..addFont(rootBundle.load('assets/fonts/MiSans-Regular.ttf'))
-      ..addFont(rootBundle.load('assets/fonts/MiSans-Medium.ttf'))
-      ..addFont(rootBundle.load('assets/fonts/MiSans-Semibold.ttf'));
-    await fontLoader.load();
+    await loadPactaTestFonts();
     await seed();
     await capture(
       tester,
