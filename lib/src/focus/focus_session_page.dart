@@ -436,14 +436,12 @@ class _FocusSessionPageState extends ConsumerState<FocusSessionPage> {
                     ),
                   ],
                 ),
-                // 下排：放弃是破坏性动作，单独一行、错误色，命中区仍 48dp。
-                const SizedBox(height: PactaSpacing.sm),
+                // 40dp 视觉高 + 48dp padded 命中盒：紧邻排列即 8dp 真实空白。
                 Center(
                   child: TextButton(
                     key: const ValueKey('focus-session-abandon-button'),
                     onPressed: _busy ? null : _abandon,
                     style: TextButton.styleFrom(
-                      minimumSize: const Size(0, 48),
                       foregroundColor: Theme.of(context).colorScheme.error,
                     ),
                     child: const Text('放弃专注'),
@@ -458,13 +456,11 @@ class _FocusSessionPageState extends ConsumerState<FocusSessionPage> {
                 ),
                 // 已结算页面还能改判一次：只对「已完成」出现，失败态收起入口。
                 if (!session.isFailed) ...[
-                  const SizedBox(height: PactaSpacing.sm),
                   Center(
                     child: TextButton(
                       key: const ValueKey('focus-session-mark-failed-button'),
                       onPressed: _busy ? null : _markFailed,
                       style: TextButton.styleFrom(
-                        minimumSize: const Size(0, 48),
                         foregroundColor: Theme.of(context).colorScheme.error,
                       ),
                       child: const Text('判定为失败'),

@@ -182,11 +182,8 @@ extension _PersonalMemoryPageView on _PersonalMemoryPageState {
                     }
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        copyButton,
-                        const SizedBox(height: PactaSpacing.sm),
-                        createButton,
-                      ],
+                      // 40dp 视觉高 + 48dp padded 命中盒：紧邻排列即 8dp 真实空白。
+                      children: [copyButton, createButton],
                     );
                   },
                 ),

@@ -16,6 +16,7 @@ import 'package:pacta/src/sync/cloud_snapshot_repository.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../support/button_visual_geometry.dart';
 import '../support/fake_auth_repository.dart';
 import '../support/test_database.dart';
 
@@ -1315,11 +1316,22 @@ void main() {
         ),
       ]);
 
+    final database = openTestDatabase();
+    addTearDown(database.close);
+    final cloud = CloudSnapshotRepository(
+      database: database,
+      remote: InMemoryCloudSnapshotRemote(),
+      userId: 'user@example.com',
+      deviceId: 'device-a',
+      deviceName: 'Device A',
+    );
+
     await tester.pumpWidget(
       PactaApp(
         authRepository: FakeAuthRepository()..signedInUser = 'user@example.com',
         nationalFocusMcpUrl: mcpUrl,
         nationalFocusAiGrantRepositoryFactory: (_) => grants,
+        cloudSnapshotRepositoryFactory: (_) => cloud,
       ),
     );
     await tester.pumpAndSettle();
@@ -1337,9 +1349,14 @@ void main() {
       matching: find.text('已有 2 个连接生效，支持只读分析与受限编辑'),
     );
     final statusRect = tester.getRect(statusFinder.first);
-    final createRect = tester.getRect(
-      find.byKey(const ValueKey('national-focus-ai-create')),
+    final createFinder = find.byKey(const ValueKey('national-focus-ai-create'));
+    final syncFinder = find.byKey(
+      const ValueKey('national-focus-ai-open-sync'),
     );
+    final createVisualRect = buttonVisualRect(tester, createFinder);
+    final syncVisualRect = buttonVisualRect(tester, syncFinder);
+    final createTapRect = buttonTapTargetRect(tester, createFinder);
+    final syncTapRect = buttonTapTargetRect(tester, syncFinder);
 
     expect((titleRect.center.dy - builtinRect.center.dy).abs(), lessThan(1));
     expect(
@@ -1352,10 +1369,25 @@ void main() {
       reason: '副标题独占卡片全宽，不出现两字孤行',
     );
     expect(
-      createRect.top - statusRect.bottom,
-      moreOrLessEquals(PactaSpacing.cardInfoActionGap, epsilon: 0.01),
-      reason: '副标题到主操作按钮保持紧凑卡内间距',
+      createVisualRect.top - statusRect.bottom,
+      moreOrLessEquals(
+        PactaSpacing.cardInfoActionGap + defaultButtonTapTargetInset,
+        epsilon: 0.01,
+      ),
+      reason: '信息区到按钮组实际视觉 16dp，仍在 12–16dp 目标内',
     );
+    expect(
+      syncVisualRect.top - createVisualRect.bottom,
+      moreOrLessEquals(PactaSpacing.verticalButtonGroupGap, epsilon: 0.01),
+      reason: '创建连接与数据同步是同一组，真实视觉空白为 8dp',
+    );
+    expect(
+      syncTapRect.top - createTapRect.bottom,
+      moreOrLessEquals(0, epsilon: 0.01),
+      reason: '两组 48dp 命中盒紧邻相接，不重叠也不额外撑开视觉空白',
+    );
+    expectDefaultButtonGeometry(tester, createFinder);
+    expectDefaultButtonGeometry(tester, syncFinder);
   });
 }
 

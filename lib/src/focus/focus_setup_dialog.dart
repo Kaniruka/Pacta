@@ -369,7 +369,6 @@ class _FocusSetupDialogState extends ConsumerState<FocusSetupDialog> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           FilledButton(
-            style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
             onPressed: _busy ? null : _start,
             child: _busy
                 ? const SizedBox.square(
@@ -378,15 +377,11 @@ class _FocusSetupDialogState extends ConsumerState<FocusSetupDialog> {
                   )
                 : const Text('开始倒计时'),
           ),
-          const SizedBox(height: PactaSpacing.sm),
           OutlinedButton(
-            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
             onPressed: _busy ? null : _startAppointment,
             child: Text(_preparationButtonLabel),
           ),
-          const SizedBox(height: PactaSpacing.xs),
           TextButton(
-            style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
             onPressed: _busy ? null : () => Navigator.pop(context),
             child: const Text('取消'),
           ),

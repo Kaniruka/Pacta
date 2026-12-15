@@ -6,9 +6,11 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/src/open_capabilities/open_capabilities_access.dart';
 import 'package:pacta/src/open_capabilities/open_capabilities_page.dart';
+import 'package:pacta/src/sync/cloud_snapshot_repository.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
 
 import '../support/pacta_headless_screenshot.dart';
+import '../support/test_database.dart';
 
 /// T08 无头截图：开放能力页、连接设置抽屉与最近记录在 360×800 下
 /// 的浅色 / 深色呈现。默认跳过，运行：
@@ -32,6 +34,15 @@ void main() {
     await loadPactaTestFonts();
 
     final repository = _ScreenshotRepository();
+    final database = openTestDatabase();
+    addTearDown(database.close);
+    final cloud = CloudSnapshotRepository(
+      database: database,
+      remote: InMemoryCloudSnapshotRemote(),
+      userId: 'screenshot@example.com',
+      deviceId: 'device-a',
+      deviceName: 'Device A',
+    );
 
     Future<void> settle(WidgetTester tester) async {
       await tester.pump();
@@ -63,6 +74,7 @@ void main() {
             home: NationalFocusAiAnalysisPage(
               mcpUrl: _mcpUrl,
               repository: repository,
+              cloudSyncRepository: cloud,
             ),
           ),
         ),

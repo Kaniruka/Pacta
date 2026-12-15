@@ -140,6 +140,15 @@ void main() {
     expect(radioRect(unselectedTile), beforeRadio);
     expect(titleRect(unselectedTile, '选项 B'), beforeTitle);
   });
+
+  test('竖排按钮组真实视觉 8dp，信息区保持 12dp 布局间距', () {
+    expect(PactaSpacing.verticalButtonGroupGap, PactaSpacing.sm);
+    expect(PactaSpacing.cardInfoActionGap, PactaSpacing.md);
+    expect(
+      PactaSpacing.verticalButtonGroupGap,
+      lessThan(PactaSpacing.cardInfoActionGap),
+    );
+  });
 }
 
 Future<void> _pumpSheet(WidgetTester tester, Widget sheet) async {

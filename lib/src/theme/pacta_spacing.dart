@@ -114,6 +114,14 @@ abstract final class PactaSpacing {
   /// 复合卡片内「信息区」与「底部操作按钮行」之间的紧凑间距。
   static const double cardInfoActionGap = md;
 
+  /// 竖排同组按钮之间的真实视觉空白目标。
+  ///
+  /// 默认按钮视觉面 40dp、`MaterialTapTargetSize.padded` 命中盒 48dp，
+  /// 上下各有 4dp 透明内缩。组内紧邻排列（不额外加 `SizedBox`）时，
+  /// 相邻 48dp 命中盒相接，真实视觉空白正好 8dp，热区不重叠；
+  /// 再加一个 8dp 布局间距会把真实空白撑成 16dp。
+  static const double verticalButtonGroupGap = sm;
+
   /// 底部抽屉的水平外边距：顶栏标题、正文、列表项与底栏动作共用一条基准线。
   static const double modalSheetHorizontalPadding = 20;
 

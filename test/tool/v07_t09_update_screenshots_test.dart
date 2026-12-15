@@ -196,6 +196,25 @@ void main() {
       '360-forced-dark',
     );
 
+    // 强制锁屏下载失败态：错误信息下的「重试 / 前往网页下载」竖排组。
+    final failed = _controller();
+    await tester.runAsync(() => failed.check());
+    await tester.runAsync(() => failed.startDownload());
+    expect(failed.downloadPhase, UpdateDownloadPhase.failed);
+    failed.applyCloudPolicy(
+      const CompatibilityPolicy(
+        source: CompatibilitySource.cloud,
+        minAppVersion: AppVersion(0, 7, 0),
+        updateReason: '云端数据格式已升级，请更新 Pacta 后继续同步。',
+      ),
+    );
+    await capture(
+      tester,
+      ForcedUpdateOverlay(controller: failed, onOpenReleasePage: () async {}),
+      Brightness.light,
+      '360-forced-failed-light',
+    );
+
     // 专注进行中的非打断提示。
     final deferred = _controller();
     deferred.setFocusActive(true);

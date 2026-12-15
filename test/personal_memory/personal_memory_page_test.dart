@@ -7,6 +7,7 @@ import 'package:pacta/main.dart';
 import 'package:pacta/src/personal_memory/personal_memory_page.dart';
 import 'package:pacta/src/personal_memory/personal_memory_repository.dart';
 
+import '../support/button_visual_geometry.dart';
 import '../support/fake_auth_repository.dart';
 import '../support/plan_navigation.dart';
 
@@ -215,6 +216,29 @@ void main() {
       find.byKey(const ValueKey('personal-memory-manual-create')),
       findsOneWidget,
     );
+
+    final copyFinder = find.byKey(
+      const ValueKey('personal-memory-copy-prompt'),
+    );
+    final createFinder = find.byKey(
+      const ValueKey('personal-memory-manual-create'),
+    );
+    final copyVisualRect = buttonVisualRect(tester, copyFinder);
+    final createVisualRect = buttonVisualRect(tester, createFinder);
+    final copyTapRect = buttonTapTargetRect(tester, copyFinder);
+    final createTapRect = buttonTapTargetRect(tester, createFinder);
+    expect(
+      createVisualRect.top - copyVisualRect.bottom,
+      moreOrLessEquals(PactaSpacing.verticalButtonGroupGap, epsilon: 0.01),
+      reason: '空态两颗竖排按钮同组，真实视觉空白为 8dp',
+    );
+    expect(
+      createTapRect.top - copyTapRect.bottom,
+      moreOrLessEquals(0, epsilon: 0.01),
+      reason: '48dp 命中盒紧邻相接，不重叠',
+    );
+    expectDefaultButtonGeometry(tester, copyFinder);
+    expectDefaultButtonGeometry(tester, createFinder);
 
     await tester.tap(find.byKey(const ValueKey('personal-memory-copy-prompt')));
     await tester.pumpAndSettle();

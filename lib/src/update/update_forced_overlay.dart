@@ -105,7 +105,6 @@ class ForcedUpdateOverlay extends StatelessWidget {
             onPressed: () => controller.startDownload(),
             child: const Text('重试'),
           ),
-          const SizedBox(height: PactaSpacing.sm),
           OutlinedButton(
             onPressed: () => onOpenReleasePage(),
             child: const Text('前往网页下载'),
@@ -144,7 +143,6 @@ class ForcedUpdateOverlay extends StatelessWidget {
             child: const Text('立即安装'),
           ),
           if (onOpenDownloadFolder != null) ...[
-            const SizedBox(height: PactaSpacing.sm),
             OutlinedButton(
               onPressed: () => onOpenDownloadFolder!.call(),
               child: const Text('打开下载文件夹'),

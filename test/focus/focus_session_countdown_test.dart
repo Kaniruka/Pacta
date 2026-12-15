@@ -15,6 +15,7 @@ import 'package:pacta/src/tasks/task_repository.dart';
 import 'package:pacta/src/theme/pacta_spacing.dart';
 import 'package:pacta/src/ui/pacta_date_format.dart';
 
+import '../support/button_visual_geometry.dart';
 import '../support/disabled_notifications.dart';
 
 const _taskTitle = '整理今天需要完成的长中文任务并记录思路';
@@ -103,15 +104,38 @@ void main() {
     await tester.pumpAndSettle();
 
     // 三个操作各占一行且等宽：右下角不再折行成阶梯。
-    final start = tester.getRect(find.widgetWithText(FilledButton, '开始倒计时'));
-    final prepare = tester.getRect(
-      find.widgetWithText(OutlinedButton, '开始准备（15 分钟）'),
+    final startFinder = find.widgetWithText(FilledButton, '开始倒计时');
+    final prepareFinder = find.widgetWithText(OutlinedButton, '开始准备（15 分钟）');
+    final cancelFinder = find.widgetWithText(TextButton, '取消');
+    final startVisualRect = buttonVisualRect(tester, startFinder);
+    final prepareVisualRect = buttonVisualRect(tester, prepareFinder);
+    final cancelVisualRect = buttonVisualRect(tester, cancelFinder);
+    final startTapRect = buttonTapTargetRect(tester, startFinder);
+    final prepareTapRect = buttonTapTargetRect(tester, prepareFinder);
+    final cancelTapRect = buttonTapTargetRect(tester, cancelFinder);
+    expect(
+      prepareVisualRect.top - startVisualRect.bottom,
+      moreOrLessEquals(PactaSpacing.verticalButtonGroupGap, epsilon: 0.5),
+      reason: '组内真实视觉空白为 8dp',
     );
-    final cancel = tester.getRect(find.widgetWithText(TextButton, '取消'));
-    expect(start.bottom, lessThanOrEqualTo(prepare.top));
-    expect(prepare.bottom, lessThanOrEqualTo(cancel.top));
-    expect(start.width, prepare.width);
-    expect(prepare.width, cancel.width);
+    expect(
+      cancelVisualRect.top - prepareVisualRect.bottom,
+      moreOrLessEquals(PactaSpacing.verticalButtonGroupGap, epsilon: 0.5),
+    );
+    expect(
+      prepareTapRect.top - startTapRect.bottom,
+      moreOrLessEquals(0, epsilon: 0.5),
+      reason: '48dp 命中盒紧邻相接，不重叠',
+    );
+    expect(
+      cancelTapRect.top - prepareTapRect.bottom,
+      moreOrLessEquals(0, epsilon: 0.5),
+    );
+    expect(startVisualRect.width, prepareVisualRect.width);
+    expect(prepareVisualRect.width, cancelVisualRect.width);
+    expectDefaultButtonGeometry(tester, startFinder);
+    expectDefaultButtonGeometry(tester, prepareFinder);
+    expectDefaultButtonGeometry(tester, cancelFinder);
     expect(tester.takeException(), isNull);
     await h.unmount(tester);
   });
@@ -138,6 +162,25 @@ void main() {
     await _tick(tester);
     expect(find.text('00:00'), findsOneWidget);
     expect(find.text('返回上一页'), findsOneWidget);
+    const markFailedKey = ValueKey('focus-session-mark-failed-button');
+    final returnFinder = find.widgetWithText(FilledButton, '返回上一页');
+    final markFailedFinder = find.byKey(markFailedKey);
+    final returnVisualRect = buttonVisualRect(tester, returnFinder);
+    final markFailedVisualRect = buttonVisualRect(tester, markFailedFinder);
+    final returnTapRect = buttonTapTargetRect(tester, returnFinder);
+    final markFailedTapRect = buttonTapTargetRect(tester, markFailedFinder);
+    expectDefaultButtonGeometry(tester, returnFinder);
+    expectDefaultButtonGeometry(tester, markFailedFinder);
+    expect(
+      markFailedVisualRect.top - returnVisualRect.bottom,
+      moreOrLessEquals(PactaSpacing.verticalButtonGroupGap, epsilon: 0.5),
+      reason: '返回与判定失败组成同一竖排动作组，真实视觉空白为 8dp',
+    );
+    expect(
+      markFailedTapRect.top - returnTapRect.bottom,
+      moreOrLessEquals(0, epsilon: 0.5),
+      reason: '48dp 命中盒紧邻相接，不重叠',
+    );
     final callsAfterSettle = h.focus.getSessionCalls;
 
     // 再推进 2 秒（8 个轮询周期）：已结算页面不得继续读库。
@@ -170,28 +213,51 @@ void main() {
     expect(find.text('放弃专注'), findsOneWidget);
     expect(find.text('依据规则提前完成'), findsNothing, reason: '旧文案收短为「提前完成」');
 
-    final pause = tester.getRect(find.byKey(pauseKey));
-    final early = tester.getRect(find.byKey(earlyKey));
-    final abandon = tester.getRect(find.byKey(abandonKey));
+    final pauseFinder = find.byKey(pauseKey);
+    final earlyFinder = find.byKey(earlyKey);
+    final abandonFinder = find.byKey(abandonKey);
+    final pauseVisualRect = buttonVisualRect(tester, pauseFinder);
+    final earlyVisualRect = buttonVisualRect(tester, earlyFinder);
+    final abandonVisualRect = buttonVisualRect(tester, abandonFinder);
+    final pauseTapRect = buttonTapTargetRect(tester, pauseFinder);
+    final abandonTapRect = buttonTapTargetRect(tester, abandonFinder);
     expect(
-      pause.top,
-      moreOrLessEquals(early.top, epsilon: 0.5),
+      pauseVisualRect.top,
+      moreOrLessEquals(earlyVisualRect.top, epsilon: 0.5),
       reason: '两颗按钮同一排',
     );
-    expect(pause.bottom, moreOrLessEquals(early.bottom, epsilon: 0.5));
     expect(
-      pause.width,
-      moreOrLessEquals(early.width, epsilon: 0.5),
+      pauseVisualRect.bottom,
+      moreOrLessEquals(earlyVisualRect.bottom, epsilon: 0.5),
+    );
+    expect(
+      pauseVisualRect.width,
+      moreOrLessEquals(earlyVisualRect.width, epsilon: 0.5),
       reason: 'Expanded 两颗等宽',
     );
     expect(
-      early.left - pause.right,
+      earlyVisualRect.left - pauseVisualRect.right,
       moreOrLessEquals(PactaSpacing.sm, epsilon: 0.5),
       reason: '中间只留一档 8dp',
     );
-    expect(abandon.top, greaterThan(pause.bottom), reason: '放弃独占下一行');
-    expect(abandon.height, greaterThanOrEqualTo(48), reason: '命中区不小于 48dp');
-    expect(abandon.center.dx, moreOrLessEquals(210, epsilon: 1), reason: '居中');
+    expect(
+      abandonVisualRect.top - pauseVisualRect.bottom,
+      moreOrLessEquals(PactaSpacing.verticalButtonGroupGap, epsilon: 0.5),
+      reason: '放弃与上一排属于同一竖排动作组，真实视觉空白为 8dp',
+    );
+    expect(
+      abandonTapRect.top - pauseTapRect.bottom,
+      moreOrLessEquals(0, epsilon: 0.5),
+      reason: '48dp 命中盒紧邻相接，不重叠',
+    );
+    expectDefaultButtonGeometry(tester, pauseFinder);
+    expectDefaultButtonGeometry(tester, earlyFinder);
+    expectDefaultButtonGeometry(tester, abandonFinder);
+    expect(
+      abandonVisualRect.center.dx,
+      moreOrLessEquals(210, epsilon: 1),
+      reason: '居中',
+    );
 
     final theme = Theme.of(tester.element(find.byKey(abandonKey)));
     expect(
@@ -354,6 +420,38 @@ void main() {
 
     expect(find.text('预约准备'), findsOneWidget);
     expect(find.text('10:00'), findsOneWidget);
+
+    final verticalScrollable = find
+        .byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.text('取消预约并填写失败原因'),
+      200,
+      scrollable: verticalScrollable,
+    );
+    await tester.pumpAndSettle();
+    final enterFinder = find.widgetWithText(FilledButton, '提前进入专注');
+    final cancelFinder = find.widgetWithText(TextButton, '取消预约并填写失败原因');
+    final enterVisualRect = buttonVisualRect(tester, enterFinder);
+    final cancelVisualRect = buttonVisualRect(tester, cancelFinder);
+    final enterTapRect = buttonTapTargetRect(tester, enterFinder);
+    final cancelTapRect = buttonTapTargetRect(tester, cancelFinder);
+    expectDefaultButtonGeometry(tester, enterFinder);
+    expectDefaultButtonGeometry(tester, cancelFinder);
+    expect(
+      cancelVisualRect.top - enterVisualRect.bottom,
+      moreOrLessEquals(PactaSpacing.verticalButtonGroupGap, epsilon: 0.5),
+      reason: '提前进入与取消预约同组，真实视觉空白为 8dp',
+    );
+    expect(
+      cancelTapRect.top - enterTapRect.bottom,
+      moreOrLessEquals(0, epsilon: 0.5),
+      reason: '48dp 命中盒紧邻相接，不重叠',
+    );
 
     h.now = h.now.add(const Duration(seconds: 1));
     await _tick(tester);

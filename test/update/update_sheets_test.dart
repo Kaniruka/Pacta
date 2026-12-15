@@ -17,6 +17,8 @@ import 'package:pacta/src/update/update_mirror_speed.dart';
 import 'package:pacta/src/update/update_sheets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../support/button_visual_geometry.dart';
+
 class _StaticHttp implements UpdateHttpClient {
   _StaticHttp(this.body);
 
@@ -240,6 +242,42 @@ void main() {
     expect(find.byKey(const ValueKey('forced-download')), findsOneWidget);
     expect(find.text('稍后'), findsNothing);
     expect(find.text('忽略此版本'), findsNothing);
+  });
+
+  testWidgets('强制更新失败态：组内真实 8dp，视觉 40dp，命中区 48dp', (tester) async {
+    final controller = _controller();
+    await tester.runAsync(() async {
+      await controller.check();
+      await controller.startDownload();
+    });
+    expect(controller.downloadPhase, UpdateDownloadPhase.failed);
+
+    await _pumpHost(
+      tester,
+      ForcedUpdateOverlay(
+        controller: controller,
+        onOpenReleasePage: () async {},
+      ),
+    );
+
+    final retryFinder = find.widgetWithText(FilledButton, '重试');
+    final webFinder = find.widgetWithText(OutlinedButton, '前往网页下载');
+    final retryVisualRect = buttonVisualRect(tester, retryFinder);
+    final webVisualRect = buttonVisualRect(tester, webFinder);
+    final retryTapRect = buttonTapTargetRect(tester, retryFinder);
+    final webTapRect = buttonTapTargetRect(tester, webFinder);
+    expect(
+      webVisualRect.top - retryVisualRect.bottom,
+      moreOrLessEquals(PactaSpacing.verticalButtonGroupGap, epsilon: 0.01),
+      reason: '失败提示下的两颗动作按钮是同一竖排组，真实视觉空白为 8dp',
+    );
+    expect(
+      webTapRect.top - retryTapRect.bottom,
+      moreOrLessEquals(0, epsilon: 0.01),
+      reason: '48dp 命中盒紧邻相接，不重叠',
+    );
+    expectDefaultButtonGeometry(tester, retryFinder);
+    expectDefaultButtonGeometry(tester, webFinder);
   });
 
   testWidgets('等待专注结束的提示是非打断横幅', (tester) async {

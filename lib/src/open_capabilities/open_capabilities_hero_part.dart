@@ -209,11 +209,9 @@ extension _NationalFocusAiHero on _NationalFocusAiAnalysisPageState {
                 }
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    createButton,
-                    const SizedBox(height: PactaSpacing.sm),
-                    syncButton,
-                  ],
+                  // 两颗按钮均为 40dp 视觉高、48dp padded 命中盒；紧邻排列
+                  // 即形成真实 8dp 视觉空白，命中盒相接但不重叠。
+                  children: [createButton, syncButton],
                 );
               },
             ),
