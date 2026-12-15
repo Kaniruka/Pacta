@@ -11,13 +11,11 @@ class FocusStartCard extends StatelessWidget {
     required this.taskCount,
     required this.busy,
     required this.onPressed,
-    required this.onHistory,
   });
 
   final int taskCount;
   final bool busy;
   final VoidCallback onPressed;
-  final VoidCallback onHistory;
 
   @override
   Widget build(BuildContext context) {
@@ -32,48 +30,26 @@ class FocusStartCard extends StatelessWidget {
       child: InkWell(
         onTap: busy ? null : onPressed,
         child: Padding(
-          // 纵向收 4dp：360×800 首屏要同时容纳行动卡、三条链与许可入口。
+          // 纵向收 8dp：360×800 首屏要同时容纳行动卡、三条链与底部双行入口卡。
           padding: const EdgeInsets.symmetric(
             horizontal: PactaSpacing.lg,
-            vertical: PactaSpacing.md,
+            vertical: PactaSpacing.sm,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: Row(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
                       '开始一次专注',
                       style: theme.textTheme.titleMedium?.copyWith(
                         color: foreground,
                       ),
                     ),
-                  ),
-                  const SizedBox(width: PactaSpacing.sm),
-                  TextButton.icon(
-                    key: const ValueKey('focus-history-entry'),
-                    style: TextButton.styleFrom(
-                      foregroundColor: foreground,
-                      backgroundColor: colors.surface.withValues(alpha: 0.28),
-                      minimumSize: const Size(0, 40),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: PactaSpacing.md,
-                      ),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      shape: const StadiumBorder(),
-                    ),
-                    icon: const Icon(Icons.history, size: PactaIconSizes.sm),
-                    label: const Text('历史'),
-                    onPressed: onHistory,
-                  ),
-                ],
-              ),
-              const SizedBox(height: PactaSpacing.md),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
+                    const SizedBox(height: PactaSpacing.xxs),
+                    Text(
                       '可选任务 $taskCount 个',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -81,18 +57,16 @@ class FocusStartCard extends StatelessWidget {
                         color: foreground,
                       ),
                     ),
-                  ),
-                  const SizedBox(width: PactaSpacing.sm),
-                  FilledButton.icon(
-                    key: const ValueKey('focus-task-picker-entry'),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 48),
-                    ),
-                    onPressed: busy ? null : onPressed,
-                    icon: const Icon(Icons.play_arrow, size: PactaIconSizes.sm),
-                    label: const Text('选择任务'),
-                  ),
-                ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: PactaSpacing.md),
+              FilledButton.icon(
+                key: const ValueKey('focus-task-picker-entry'),
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+                onPressed: busy ? null : onPressed,
+                icon: const Icon(Icons.play_arrow, size: PactaIconSizes.sm),
+                label: const Text('选择任务'),
               ),
             ],
           ),

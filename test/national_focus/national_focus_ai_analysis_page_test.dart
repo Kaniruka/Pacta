@@ -1109,7 +1109,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('practice-switcher-tree')));
     await tester.pumpAndSettle();
 
-    expect(find.byTooltip('更多'), findsNothing);
+    expect(find.byTooltip('开放能力'), findsNothing);
+    await tester.tap(find.byTooltip('更多'));
+    await tester.pumpAndSettle();
     expect(find.text('开放能力'), findsNothing, reason: '画布工具坞不再提供开放能力入口');
   });
 

@@ -127,7 +127,7 @@ extension _PlanPageBuild on _PlanPageState {
                                               gutter,
                                               PactaSpacing.md,
                                               gutter,
-                                              PactaSpacing.xl +
+                                              PactaSpacing.bottomBarClearance +
                                                   PactaSpacing.bottomBarInset(
                                                     context,
                                                   ),
@@ -162,7 +162,7 @@ extension _PlanPageBuild on _PlanPageState {
                                             calendarGutter,
                                             PactaSpacing.md,
                                             calendarGutter,
-                                            PactaSpacing.xl +
+                                            PactaSpacing.bottomBarClearance +
                                                 PactaSpacing.bottomBarInset(
                                                   context,
                                                 ),

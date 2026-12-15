@@ -1,12 +1,15 @@
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:pacta/src/national_focus/national_focus_models.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_tree_page.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
 import 'package:pacta/src/ui/pacta_page_header.dart';
+
+import '../support/national_focus_toolbar.dart';
 
 /// T06：全幅国策树画布与二级冻结树的悬浮 chrome。
 void main() {
@@ -99,26 +102,79 @@ void main() {
       findsNothing,
       reason: '画布左下角不得出现游离的沉浸恢复胶囊',
     );
-    expect(
-      find.descendant(
-        of: dock,
-        matching: find.byKey(const ValueKey('national-focus-immersive-toggle')),
-      ),
-      findsOneWidget,
-      reason: '沉浸画布开关集成在右侧工具坞内',
-    );
+    final dockRect = tester.getRect(dock);
+    expect(dockRect.width, lessThanOrEqualTo(200), reason: '移动端工具胶囊收窄为轻盈短胶囊');
+    expect(dockRect.center.dx, closeTo(180, 0.5));
     for (final key in const [
-      'national-focus-view-toggle',
-      'national-focus-create-menu',
-      'national-focus-library-entry',
+      'national-focus-more-menu',
       'national-focus-dock-fit',
-      'national-focus-failures-entry',
-      'national-focus-immersive-toggle',
+      'national-focus-library-entry',
+      'national-focus-create-menu',
     ]) {
-      final rect = tester.getRect(find.byKey(ValueKey(key)));
+      final control = find.byKey(ValueKey(key));
+      expect(
+        find.descendant(of: dock, matching: control),
+        findsOneWidget,
+        reason: '$key 保留在表层短胶囊',
+      );
+      final rect = tester.getRect(control);
       expect(rect.width, greaterThanOrEqualTo(44), reason: '$key 命中区');
       expect(rect.height, greaterThanOrEqualTo(44));
     }
+    expect(
+      tester.getRect(find.byKey(nationalFocusFitKey)).left,
+      greaterThanOrEqualTo(
+        tester.getRect(find.byKey(nationalFocusMoreMenuKey)).right - 0.5,
+      ),
+      reason: '适应屏幕紧邻更多菜单右侧',
+    );
+    for (final key in const [
+      'national-focus-view-toggle',
+      'national-focus-failures-entry',
+      'national-focus-immersive-toggle',
+    ]) {
+      expect(find.byKey(ValueKey(key)), findsNothing, reason: '$key 已收进更多菜单');
+    }
+    expect(find.byIcon(LucideIcons.moreVertical), findsOneWidget);
+    expect(find.byIcon(LucideIcons.maximize), findsOneWidget);
+    expect(find.byIcon(LucideIcons.layoutList), findsOneWidget);
+    expect(find.byIcon(LucideIcons.plus), findsOneWidget);
+    final createTrigger = tester.widget<IconButton>(
+      find.descendant(
+        of: find.byKey(const ValueKey('national-focus-create-menu')),
+        matching: find.byType(IconButton),
+      ),
+    );
+    expect(
+      createTrigger.style?.backgroundColor?.resolve({}),
+      Theme.of(tester.element(dock)).colorScheme.primaryContainer,
+      reason: '`+` 新建以浅蓝主色容器作主操作锚点',
+    );
+
+    await openNationalFocusMoreMenu(tester);
+    for (final label in const ['简约视图', '隐藏控件', '历史']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(find.text('适应屏幕'), findsNothing, reason: '适应屏幕已提升到表层工具栏');
+    for (final icon in const [
+      LucideIcons.layoutTemplate,
+      LucideIcons.eyeOff,
+      LucideIcons.history,
+    ]) {
+      expect(find.byIcon(icon), findsOneWidget);
+    }
+    expect(
+      find.descendant(
+        of: find.byKey(nationalFocusViewToggleKey),
+        matching: find.byIcon(Icons.check),
+      ),
+      findsOneWidget,
+      reason: '简洁视图激活时菜单项带勾选反馈',
+    );
+    expect(find.byIcon(Icons.check), findsOneWidget, reason: '仅激活的开关项带勾选');
+    expect(find.byType(Divider), findsOneWidget, reason: '历史入口上方用细分隔线隔开');
+    await closeNationalFocusMoreMenu(tester);
+    expect(find.text('历史'), findsNothing);
     expect(tester.takeException(), isNull);
     await dismount(tester);
   });
@@ -157,10 +213,7 @@ void main() {
     await repository.settleDueCheckpoints();
     await pumpPage(tester);
 
-    await tester.tap(
-      find.byKey(const ValueKey('national-focus-immersive-toggle')),
-    );
-    await tester.pumpAndSettle();
+    await tapNationalFocusTool(tester, nationalFocusImmersiveKey);
     expect(
       find.byKey(const ValueKey('national-focus-tool-dock')),
       findsNothing,

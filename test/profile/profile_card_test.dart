@@ -264,6 +264,27 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('身份卡头像与箭头使用主题令牌', (tester) async {
+    final repository = _FakeProfileRepository(
+      account: ProfileAccount(
+        userId: 'user-a',
+        displayName: '小林',
+        updatedAt: DateTime.utc(2026, 11, 12),
+      ),
+    );
+    await pumpCard(tester, repository: repository);
+    await tester.pump();
+
+    final colors = pactaTheme(Brightness.light).colorScheme;
+    final avatar = tester.widget<CircleAvatar>(find.byType(CircleAvatar));
+    expect(avatar.radius, MyProfileCard.avatarRadius);
+    expect(avatar.backgroundColor, colors.primaryContainer);
+    expect(avatar.foregroundColor, colors.onPrimaryContainer);
+    final chevron = tester.widget<Icon>(find.byIcon(Icons.chevron_right));
+    expect(chevron.size, PactaIconSizes.compact);
+    expect(chevron.color, colors.onSurfaceVariant);
+  });
+
   testWidgets('空资料显示占位昵称，不再内嵌统计数字', (tester) async {
     final repository = _FakeProfileRepository();
     await pumpCard(tester, repository: repository);

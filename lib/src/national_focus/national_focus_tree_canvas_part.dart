@@ -169,8 +169,7 @@ extension _NationalFocusTreeCanvasSection on _NationalFocusTreePageState {
                 right: 0,
                 bottom: PactaSpacing.bottomBarInset(context) + PactaSpacing.md,
                 child: Center(
-                  child: _CanvasToolDock(
-                    mobile: true,
+                  child: _CanvasMobileToolDock(
                     detailed: _detailed,
                     viewEnabled: placementCard == null && !_viewBusy,
                     createEnabled: placementCard == null,
@@ -191,7 +190,6 @@ extension _NationalFocusTreeCanvasSection on _NationalFocusTreePageState {
                 child: Padding(
                   padding: EdgeInsets.only(right: gutter),
                   child: _CanvasToolDock(
-                    mobile: false,
                     detailed: _detailed,
                     viewEnabled: placementCard == null && !_viewBusy,
                     createEnabled: placementCard == null,

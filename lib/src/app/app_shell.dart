@@ -27,6 +27,7 @@ import '../profile/profile_models.dart';
 import '../schedules/schedule_models.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
+import '../theme/pacta_surfaces.dart';
 import '../time/account_time_zone.dart';
 import '../update/update_controller.dart';
 import '../update/update_forced_overlay.dart';
@@ -530,11 +531,12 @@ class _AppShellState extends ConsumerState<AppShell>
       valueListenable: _canvasImmersive,
       builder: (context, immersive, _) {
         final media = MediaQuery.of(context);
-        final hideChrome =
-            !wide &&
-            immersive &&
+        final surfaces = PactaSurfaces.of(context);
+        final treeCanvas =
             _destination == PactaDestination.practice &&
             _practiceView == PracticeView.tree;
+        final hideChrome = !wide && immersive && treeCanvas;
+        final showBottomScrim = !wide && !treeCanvas;
         return Scaffold(
           // 移动端把胶囊放进 `bottomNavigationBar` 槽并让正文铺到它下面：
           // 全幅画布仍然通到屏幕底缘，而 SnackBar 会停在胶囊上方，不会被
@@ -544,6 +546,18 @@ class _AppShellState extends ConsumerState<AppShell>
             fit: StackFit.expand,
             children: [
               body,
+              if (showBottomScrim)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height:
+                      media.viewPadding.bottom +
+                      PactaFloatingNavBar.height +
+                      PactaFloatingNavBar.bottomMargin +
+                      PactaSpacing.xxl,
+                  child: _BottomNavScrim(color: surfaces.page),
+                ),
               if (hideChrome)
                 Positioned(
                   right: PactaSpacing.gutterFor(media.size.width),

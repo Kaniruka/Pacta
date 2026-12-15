@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
 import 'package:pacta/src/ui/pacta_popup_menu_button.dart';
 
@@ -154,6 +155,118 @@ void main() {
       expect(find.text('简洁视图'), findsOneWidget);
       // 文字已可见，触发器不得再套同文 tooltip。
       expect(find.byTooltip('简洁视图'), findsNothing);
+    });
+
+    testWidgets('菜单项支持线性图标、选中勾选与分组分隔线', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: pactaTheme(Brightness.light),
+          home: Scaffold(
+            body: Center(
+              child: PactaPopupMenuButton<String>(
+                key: const ValueKey('menu'),
+                tooltip: '更多',
+                items: const [
+                  PactaMenuItem(
+                    value: 'view',
+                    label: '简约视图',
+                    icon: LucideIcons.layoutTemplate,
+                    selected: true,
+                  ),
+                  PactaMenuItem(
+                    value: 'immersive',
+                    label: '隐藏控件',
+                    icon: LucideIcons.eyeOff,
+                  ),
+                  PactaMenuItem(
+                    value: 'history',
+                    label: '历史',
+                    icon: LucideIcons.history,
+                    dividerBefore: true,
+                  ),
+                ],
+                onSelected: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('menu')));
+      await tester.pumpAndSettle();
+
+      for (final icon in const [
+        LucideIcons.layoutTemplate,
+        LucideIcons.eyeOff,
+        LucideIcons.history,
+      ]) {
+        expect(find.byIcon(icon), findsOneWidget);
+      }
+      expect(find.byType(Divider), findsOneWidget);
+      final selected = tester.widget<MenuItemButton>(
+        find.ancestor(
+          of: find.text('简约视图'),
+          matching: find.byType(MenuItemButton),
+        ),
+      );
+      final colors = Theme.of(tester.element(find.text('简约视图'))).colorScheme;
+      expect(selected.style?.foregroundColor?.resolve({}), colors.primary);
+      expect(
+        find.descendant(
+          of: find.ancestor(
+            of: find.text('简约视图'),
+            matching: find.byType(MenuItemButton),
+          ),
+          matching: find.byIcon(Icons.check),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.getRect(find.byType(Divider)).top,
+        greaterThanOrEqualTo(tester.getRect(find.text('隐藏控件')).bottom),
+      );
+      expect(
+        tester.getRect(find.text('历史')).top,
+        greaterThanOrEqualTo(tester.getRect(find.byType(Divider)).bottom),
+      );
+    });
+
+    testWidgets('图标触发器支持圆形底色与前景色', (tester) async {
+      final theme = pactaTheme(Brightness.light);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: Center(
+              child: PactaPopupMenuButton<String>(
+                key: const ValueKey('menu'),
+                tooltip: '新建',
+                iconBackgroundColor: theme.colorScheme.primaryContainer,
+                iconForegroundColor: theme.colorScheme.onPrimaryContainer,
+                icon: const Icon(LucideIcons.plus),
+                items: const [PactaMenuItem(value: 'a', label: '甲')],
+                onSelected: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final trigger = tester.widget<IconButton>(
+        find.descendant(
+          of: find.byKey(const ValueKey('menu')),
+          matching: find.byType(IconButton),
+        ),
+      );
+      expect(
+        trigger.style?.backgroundColor?.resolve({}),
+        theme.colorScheme.primaryContainer,
+      );
+      expect(
+        trigger.style?.foregroundColor?.resolve({}),
+        theme.colorScheme.onPrimaryContainer,
+      );
+      expect(trigger.style?.shape?.resolve({}), isA<CircleBorder>());
     });
 
     testWidgets('鼠标关闭菜单后释放触发器上的键盘焦点', (tester) async {

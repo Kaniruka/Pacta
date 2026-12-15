@@ -65,6 +65,56 @@ void main() {
     expect(find.text(focusDurationRule), findsOneWidget);
     Tooltip.dismissAllToolTips();
     await tester.pumpAndSettle();
+    // 启动卡只保留标题/可选任务与「选择任务」主按钮，历史入口收进底部
+    // 与「下必为例」同组的分段卡片。
+    final startCard = find.byKey(const ValueKey('focus-start-card'));
+    final history = find.byKey(historyEntry);
+    final bottom = find.byKey(const ValueKey('focus-chain-bottom-entries'));
+    expect(find.descendant(of: startCard, matching: history), findsNothing);
+    expect(find.descendant(of: bottom, matching: history), findsOneWidget);
+    expect(
+      find.descendant(of: bottom, matching: find.byKey(allowanceEntry)),
+      findsOneWidget,
+    );
+    expect(find.text('专注历史'), findsOneWidget);
+    expect(find.text('6 条记录，累计 2 小时 30 分'), findsOneWidget);
+    final startRect = tester.getRect(startCard);
+    final titleRect = tester.getRect(find.text('开始一次专注'));
+    final subtitleRect = tester.getRect(find.text('可选任务 2 个'));
+    final buttonRect = tester.getRect(find.byKey(taskPickerEntry));
+    expect(titleRect.left, closeTo(startRect.left + 16, 0.5));
+    expect(subtitleRect.top, greaterThanOrEqualTo(titleRect.bottom));
+    expect(subtitleRect.left, closeTo(titleRect.left, 0.5));
+    expect(buttonRect.left, greaterThan(subtitleRect.right));
+    expect(buttonRect.center.dy, closeTo(startRect.center.dy, 1));
+    expect(startRect.height, lessThanOrEqualTo(72), reason: '启动卡收紧为利落横向布局');
+    expect(
+      tester.getRect(history).bottom,
+      lessThanOrEqualTo(tester.getRect(find.byKey(allowanceEntry)).top),
+    );
+    for (final entry in [history, find.byKey(allowanceEntry)]) {
+      final well = find.descendant(
+        of: entry,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Container &&
+              widget.decoration is BoxDecoration &&
+              (widget.decoration! as BoxDecoration).shape == BoxShape.circle,
+        ),
+      );
+      expect(well, findsOneWidget, reason: '复用浅蓝圆形图标井');
+      final decoration =
+          tester.widget<Container>(well).decoration! as BoxDecoration;
+      expect(
+        decoration.color,
+        Theme.of(tester.element(well)).colorScheme.secondaryContainer,
+      );
+      expect(tester.getSize(well), const Size(32, 32));
+      expect(
+        find.descendant(of: entry, matching: find.byIcon(Icons.chevron_right)),
+        findsOneWidget,
+      );
+    }
     // 表头行已删除：三条链各自成段，连续次数以 `#N` 胶囊呈现，
     // 历史最高跟在自己那条链下读。
     expect(find.text('当前连续'), findsNothing);

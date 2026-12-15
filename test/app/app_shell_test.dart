@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:pacta/main.dart';
 import 'package:pacta/src/app/pacta_destinations.dart';
 import 'package:pacta/src/app/pacta_floating_nav_bar.dart';
@@ -33,6 +35,7 @@ import 'package:pacta/src/update/update_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/disabled_notifications.dart';
+import '../support/national_focus_toolbar.dart';
 import '../support/test_database.dart';
 
 class _SwitchableAuthRepository implements AuthRepository {
@@ -251,6 +254,14 @@ void main() {
       )
       .opacity;
 
+  test('四个目的地共用同一枚 Lucide 线性图标', () {
+    for (final destination in pactaDestinations) {
+      expect(destination.selectedIcon, destination.icon);
+      expect(destination.icon.fontFamily, 'Lucide');
+      expect(destination.icon.fontPackage, 'lucide_icons_flutter');
+    }
+  });
+
   testWidgets('360×800 使用悬浮胶囊底栏，恰有四个目的地且选中项图文同包', (tester) async {
     useView(tester, const Size(360, 800));
 
@@ -296,7 +307,7 @@ void main() {
     expect(
       find.descendant(
         of: activeCapsule,
-        matching: find.byIcon(Icons.event_note),
+        matching: find.byIcon(LucideIcons.calendarDays),
       ),
       findsOneWidget,
       reason: '选中图标与标题同包',
@@ -304,7 +315,7 @@ void main() {
     // 胶囊高度容纳图标 + 标题两行，不再只包图标。
     expect(
       tester.getSize(activeCapsule).height,
-      greaterThanOrEqualTo(44),
+      greaterThanOrEqualTo(48),
       reason: '内层胶囊包住整列图标与标题',
     );
 
@@ -323,59 +334,216 @@ void main() {
     await unmountShell(tester);
   });
 
-  testWidgets('悬浮底栏为 58dp 纯白单层轻影胶囊，选中胶囊无边框且动效取统一令牌', (tester) async {
+  testWidgets('悬浮底栏为 60dp 磨砂双层轻影胶囊，选中胶囊饱满同心且动效取统一令牌', (tester) async {
     useView(tester, const Size(360, 800));
 
     await tester.pumpWidget(buildShell());
     await pumpShell(tester);
 
-    expect(PactaFloatingNavBar.height, 58);
-    expect(PactaFloatingNavBar.horizontalMargin, 20);
-    expect(PactaFloatingNavBar.bottomMargin, 14);
+    expect(PactaFloatingNavBar.height, 60);
+    expect(PactaFloatingNavBar.horizontalMargin, PactaSpacing.lg);
+    expect(PactaFloatingNavBar.bottomMargin, PactaSpacing.md);
+    expect(PactaFloatingNavBar.contentPadding, PactaSpacing.xs);
 
-    final shellDecoration =
-        tester
-                .widget<DecoratedBox>(
-                  find
-                      .descendant(
-                        of: find.byType(PactaFloatingNavBar),
-                        matching: find.byType(DecoratedBox),
-                      )
-                      .first,
-                )
-                .decoration
-            as BoxDecoration;
-    expect(shellDecoration.color, Colors.white, reason: '亮色外胶囊纯白');
-    expect(shellDecoration.border, isNull, reason: '亮色不再加外框描边');
-    expect(shellDecoration.boxShadow, hasLength(1), reason: '只保留单层轻影');
-    expect(shellDecoration.boxShadow!.single.blurRadius, 20);
-    expect(shellDecoration.boxShadow!.single.offset, const Offset(0, 6));
-
-    final capsule = tester.widget<AnimatedContainer>(
-      find.byKey(const ValueKey('floating-nav-active-capsule')),
+    final surface = tester.widget<DecoratedBox>(
+      find.byKey(const ValueKey('floating-nav-surface')),
     );
+    final shellDecoration = surface.decoration as BoxDecoration;
+    expect(shellDecoration.color, isNull, reason: '阴影层不铺底色，避免挡住磨砂');
+    expect(shellDecoration.boxShadow, hasLength(2), reason: '远影 + 近影两层柔和阴影');
+    expect(
+      shellDecoration.boxShadow![0].color,
+      PactaSurfaces.glassShadowFarLight,
+    );
+    expect(shellDecoration.boxShadow![0].blurRadius, 20);
+    expect(shellDecoration.boxShadow![0].offset, const Offset(0, 6));
+    expect(
+      shellDecoration.boxShadow![1].color,
+      PactaSurfaces.glassShadowNearLight,
+    );
+    expect(shellDecoration.boxShadow![1].blurRadius, 4);
+    expect(shellDecoration.boxShadow![1].offset, const Offset(0, 2));
+
+    final backdrop = find.descendant(
+      of: find.byType(PactaFloatingNavBar),
+      matching: find.byType(BackdropFilter),
+    );
+    expect(backdrop, findsOneWidget);
+    expect(
+      tester.widget<BackdropFilter>(backdrop).filter,
+      isA<ui.ImageFilter>(),
+    );
+
+    final glass = tester.widget<DecoratedBox>(
+      find.byKey(const ValueKey('floating-nav-glass')),
+    );
+    final glassDecoration = glass.decoration as BoxDecoration;
+    expect(glassDecoration.color, PactaSurfaces.glassBarFillLight);
+    final glassBorder = glassDecoration.border! as Border;
+    expect(glassBorder.top.color, PactaSurfaces.glassBarEdgeLight);
+    expect(glassBorder.top.width, 1);
+
+    final capsuleFinder = find.byKey(
+      const ValueKey('floating-nav-active-capsule'),
+    );
+    final capsule = tester.widget<AnimatedContainer>(capsuleFinder);
     final capsuleDecoration = capsule.decoration! as BoxDecoration;
-    expect(capsuleDecoration.border, isNull, reason: '选中胶囊不再描边');
+    expect(capsuleDecoration.gradient, isA<LinearGradient>());
+    expect(capsuleDecoration.color, isNull);
+    final capsuleBorder = capsuleDecoration.border! as Border;
+    expect(capsuleBorder.top.color, PactaSurfaces.glassCapsuleEdgeLight);
+    expect(capsuleDecoration.boxShadow, hasLength(1));
+    expect(
+      capsuleDecoration.boxShadow!.single.color,
+      PactaSurfaces.glassShadowNearLight,
+    );
     expect(capsule.duration, PactaMotion.selectionDuration);
     expect(capsule.curve, PactaMotion.curve);
+
+    // 外胶囊与选中胶囊同心：上下各留 4dp，胶囊内部文字不顶边。
+    final barRect = tester.getRect(
+      find.byKey(const ValueKey('floating-nav-surface')),
+    );
+    final capsuleRect = tester.getRect(capsuleFinder);
+    expect(barRect.height, 60);
+    expect(capsuleRect.height, closeTo(60 - PactaSpacing.xs * 2, 0.5));
+    expect(capsuleRect.top - barRect.top, closeTo(PactaSpacing.xs, 0.5));
+    expect(barRect.bottom - capsuleRect.bottom, closeTo(PactaSpacing.xs, 0.5));
+    final capsuleIconRect = tester.getRect(
+      find.descendant(
+        of: capsuleFinder,
+        matching: find.byIcon(LucideIcons.calendarDays),
+      ),
+    );
+    final capsuleLabelRect = tester.getRect(
+      find.descendant(of: capsuleFinder, matching: find.text('计划')),
+    );
+    expect(capsuleIconRect.top - capsuleRect.top, greaterThanOrEqualTo(3));
     expect(
-      capsuleDecoration.color,
-      pactaTheme(Brightness.light).colorScheme.primary.withValues(alpha: 0.12),
+      capsuleRect.bottom - capsuleLabelRect.bottom,
+      greaterThanOrEqualTo(3),
+    );
+    expect(
+      capsuleIconRect.center.dx,
+      closeTo(capsuleLabelRect.center.dx, 0.5),
+      reason: '图标与标题同轴居中',
     );
 
     expect(
       find.descendant(
         of: find.byType(PactaFloatingNavBar),
-        matching: find.byIcon(Icons.person_outline),
+        matching: find.byIcon(LucideIcons.user),
       ),
       findsOneWidget,
-      reason: '无头像时「我的」回退到 person 图标',
+      reason: '无头像时「我的」回退到线性 person 图标',
     );
 
     await unmountShell(tester);
   });
 
-  testWidgets('「我的」Tab 使用 22dp 圆形账号头像，选中时外包主蓝圆环', (tester) async {
+  testWidgets('深色悬浮底栏使用暗色磨砂填充与高光描边', (tester) async {
+    useView(tester, const Size(360, 800));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: pactaTheme(Brightness.dark),
+        home: Scaffold(
+          bottomNavigationBar: PactaFloatingNavBar(
+            selected: PactaDestination.plan,
+            onSelected: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final glass = tester.widget<DecoratedBox>(
+      find.byKey(const ValueKey('floating-nav-glass')),
+    );
+    final decoration = glass.decoration as BoxDecoration;
+    expect(decoration.color, PactaSurfaces.glassBarFillDark);
+    expect(
+      (decoration.border! as Border).top.color,
+      PactaSurfaces.glassBarEdgeDark,
+    );
+    final capsule = tester.widget<AnimatedContainer>(
+      find.byKey(const ValueKey('floating-nav-active-capsule')),
+    );
+    final capsuleDecoration = capsule.decoration! as BoxDecoration;
+    expect(
+      (capsuleDecoration.border! as Border).top.color,
+      PactaSurfaces.glassCapsuleEdgeDark,
+    );
+    expect(
+      capsuleDecoration.boxShadow!.single.color,
+      PactaSurfaces.glassShadowNearDark,
+    );
+  });
+
+  testWidgets('滚动页面底部铺渐隐遮罩，国策树全幅画布不铺遮罩', (tester) async {
+    useView(tester, const Size(360, 800));
+
+    await tester.pumpWidget(buildShell());
+    await pumpShell(tester);
+
+    final scrim = find.byKey(const ValueKey('bottom-nav-scrim'));
+    expect(scrim, findsOneWidget);
+    final scrimPointer = find
+        .ancestor(of: scrim, matching: find.byType(IgnorePointer))
+        .first;
+    expect(tester.widget<IgnorePointer>(scrimPointer).ignoring, isTrue);
+    final gradient =
+        (tester.widget<DecoratedBox>(scrim).decoration as BoxDecoration)
+                .gradient!
+            as LinearGradient;
+    final pageColor = PactaSurfaces.of(tester.element(scrim)).page;
+    expect(gradient.colors.first.a, 0);
+    expect(gradient.colors.last, pageColor);
+
+    await tester.tap(floatingDestination('践行'));
+    await pumpShell(tester, frames: 6);
+    expect(
+      find.byKey(const ValueKey('bottom-nav-scrim')),
+      findsNothing,
+      reason: '国策树全幅画布保持通到底缘',
+    );
+
+    await unmountShell(tester);
+  });
+
+  testWidgets('我的页滚到底时末项停在悬浮底栏上方并保留底部留白', (tester) async {
+    useView(tester, const Size(360, 800));
+
+    await tester.pumpWidget(buildShell());
+    await pumpShell(tester);
+    await tester.tap(floatingDestination('我的'));
+    await pumpShell(tester, frames: 6);
+
+    final scrollable = find
+        .descendant(
+          of: find.byKey(const ValueKey('my-page')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    final state = tester.state<ScrollableState>(scrollable);
+    state.position.jumpTo(state.position.maxScrollExtent);
+    await pumpShell(tester, frames: 4);
+
+    final lastTile = find.byKey(const ValueKey('my-about-entry'));
+    expect(lastTile, findsOneWidget);
+    final barTop = tester
+        .getRect(find.byKey(const ValueKey('floating-nav-surface')))
+        .top;
+    final lastBottom = tester.getRect(lastTile).bottom;
+    expect(
+      lastBottom,
+      lessThanOrEqualTo(barTop - PactaSpacing.bottomBarClearance + 0.5),
+      reason: '末项不被胶囊压盖，且与底栏保持一档留白',
+    );
+
+    await unmountShell(tester);
+  });
+
+  testWidgets('「我的」Tab 使用 24dp 圆形账号头像，选中时在槽内绘制主蓝圆环', (tester) async {
     useView(tester, const Size(360, 800));
     final avatarBytes = base64Decode(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
@@ -399,7 +567,7 @@ void main() {
       matching: find.byType(PactaNavAvatar),
     );
     expect(avatar, findsOneWidget);
-    expect(tester.getSize(avatar), const Size.square(22));
+    expect(tester.getSize(avatar), const Size.square(24));
     expect(
       find.descendant(
         of: avatar,
@@ -592,10 +760,11 @@ void main() {
       reason: '切换器叠在画布上，而不是单独占一行',
     );
 
-    await tester.tap(
-      find.byKey(const ValueKey('national-focus-immersive-toggle')),
+    await tapNationalFocusTool(
+      tester,
+      nationalFocusImmersiveKey,
+      settle: () => pumpShell(tester, frames: 10),
     );
-    await pumpShell(tester, frames: 6);
     final animatedOpacity = tester.widget<AnimatedOpacity>(
       find.ancestor(of: switcher, matching: find.byType(AnimatedOpacity)),
     );
@@ -654,10 +823,11 @@ void main() {
     await pumpShell(tester);
     await tester.tap(floatingDestination('践行'));
     await pumpShell(tester, frames: 6);
-    await tester.tap(
-      find.byKey(const ValueKey('national-focus-immersive-toggle')),
+    await tapNationalFocusTool(
+      tester,
+      nationalFocusImmersiveKey,
+      settle: () => pumpShell(tester, frames: 10),
     );
-    await pumpShell(tester, frames: 6);
     expect(navOpacity(tester), 0);
 
     // 沉浸时切换器被淡出且不接收点击，用同一回调模拟内部视图切换。
@@ -680,10 +850,11 @@ void main() {
     expect(navOpacity(tester), 1);
 
     // 再次进入沉浸后切换一级目的地，也要恢复底栏。
-    await tester.tap(
-      find.byKey(const ValueKey('national-focus-immersive-toggle')),
+    await tapNationalFocusTool(
+      tester,
+      nationalFocusImmersiveKey,
+      settle: () => pumpShell(tester, frames: 10),
     );
-    await pumpShell(tester, frames: 6);
     expect(navOpacity(tester), 0);
     tester
         .widget<PactaFloatingNavBar>(find.byType(PactaFloatingNavBar))

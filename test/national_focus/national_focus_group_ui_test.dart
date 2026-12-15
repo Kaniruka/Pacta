@@ -10,6 +10,8 @@ import 'package:pacta/src/national_focus/national_focus_tree_page.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
 
+import '../support/national_focus_toolbar.dart';
+
 /// Issue #115 / Ticket 03：国策组界面、失败树容器与机械护栏。
 ///
 /// 覆盖：简洁/详细视图中的组容器、新建组、升级为国策组、加入已熄灭成员
@@ -201,9 +203,10 @@ void main() {
       await repository.lightCard(first.id);
 
       await pumpTree(tester);
-      await tapAndSettle(
+      await tapNationalFocusTool(
         tester,
-        find.byKey(const ValueKey('national-focus-view-toggle')),
+        nationalFocusViewToggleKey,
+        settle: () => settle(tester),
       );
 
       expect(
@@ -225,9 +228,10 @@ void main() {
       await repository.extinguishCard(cardId: first.id);
 
       await pumpTree(tester);
-      await tapAndSettle(
+      await tapNationalFocusTool(
         tester,
-        find.byKey(const ValueKey('national-focus-view-toggle')),
+        nationalFocusViewToggleKey,
+        settle: () => settle(tester),
       );
 
       expect(find.text('已熄灭'), findsWidgets);
@@ -911,7 +915,7 @@ void main() {
   group('国策组 UI 打磨回归', () {
     for (final size in const [Size(360, 780), Size(390, 844), Size(411, 891)]) {
       for (final brightness in Brightness.values) {
-        treeTest('底部横排工具胶囊在 $size $brightness 下收纳全部入口，不再展示每日结算胶囊', (
+        treeTest('底部横排工具胶囊在 $size $brightness 下收窄为三入口短胶囊，其余入口收进更多菜单', (
           tester,
         ) async {
           await placedCard('占位卡片');
@@ -943,14 +947,17 @@ void main() {
             closeTo(size.height - PactaSpacing.md, 0.5),
             reason: '移动端工具胶囊悬浮在底缘上方',
           );
+          expect(
+            dockRect.width,
+            lessThanOrEqualTo(200),
+            reason: '工具胶囊收窄为轻盈短胶囊',
+          );
           var previousRight = double.negativeInfinity;
           for (final key in const [
-            'national-focus-view-toggle',
-            'national-focus-create-menu',
-            'national-focus-library-entry',
+            'national-focus-more-menu',
             'national-focus-dock-fit',
-            'national-focus-failures-entry',
-            'national-focus-immersive-toggle',
+            'national-focus-library-entry',
+            'national-focus-create-menu',
           ]) {
             final rect = tester.getRect(find.byKey(ValueKey(key)));
             expect(
@@ -975,6 +982,49 @@ void main() {
             );
             previousRight = rect.right;
           }
+          for (final key in const [
+            'national-focus-view-toggle',
+            'national-focus-failures-entry',
+            'national-focus-immersive-toggle',
+          ]) {
+            expect(
+              find.byKey(ValueKey(key)),
+              findsNothing,
+              reason: '$key 收进更多菜单后才出现',
+            );
+          }
+          await openNationalFocusMoreMenu(tester, settle: () => settle(tester));
+          var previousBottom = double.negativeInfinity;
+          for (final key in const [
+            'national-focus-view-toggle',
+            'national-focus-immersive-toggle',
+            'national-focus-failures-entry',
+          ]) {
+            final rect = tester.getRect(find.byKey(ValueKey(key)));
+            expect(
+              rect.width,
+              greaterThanOrEqualTo(44),
+              reason: '$key 菜单项至少 44dp 宽',
+            );
+            expect(
+              rect.height,
+              greaterThanOrEqualTo(44),
+              reason: '$key 菜单项至少 44dp 高',
+            );
+            expect(
+              rect.top,
+              greaterThanOrEqualTo(previousBottom - 0.5),
+              reason: '$key 在菜单中纵向排列',
+            );
+            previousBottom = rect.bottom;
+          }
+          for (final label in const ['简约视图', '隐藏控件', '历史']) {
+            expect(find.text(label), findsOneWidget);
+          }
+          await closeNationalFocusMoreMenu(
+            tester,
+            settle: () => settle(tester),
+          );
           expect(tester.takeException(), isNull);
         });
       }
@@ -1034,13 +1084,12 @@ void main() {
         lessThanOrEqualTo(dockRect.top + 0.5),
         reason: '菜单完全展开在工具胶囊上方，绝不遮挡同排按钮',
       );
-      // 菜单打开时底部六个入口仍在原位且不被弹层覆盖。
+      // 菜单打开时底部四枚表层入口仍在原位且不被弹层覆盖。
       for (final key in const [
-        'national-focus-view-toggle',
-        'national-focus-library-entry',
+        'national-focus-more-menu',
         'national-focus-dock-fit',
-        'national-focus-failures-entry',
-        'national-focus-immersive-toggle',
+        'national-focus-library-entry',
+        'national-focus-create-menu',
       ]) {
         final rect = tester.getRect(find.byKey(ValueKey(key)));
         expect(rect.width, greaterThanOrEqualTo(44), reason: '$key 保持命中区');

@@ -5,12 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/app_providers.dart';
 import '../tasks/task_models.dart';
-import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
-import '../ui/pacta_grouped_list.dart';
 import '../ui/pacta_page_header.dart';
 import 'chain_signals_card.dart';
-import 'focus_chain_overview.dart';
+import 'focus_chain_bottom_entries.dart';
 import 'focus_flow_helpers.dart';
 import 'focus_history_page.dart';
 import 'focus_models.dart';
@@ -141,7 +139,8 @@ class _FocusChainPageState extends ConsumerState<FocusChainPage> {
                         PactaPageHeader.resolveRowHeight(context) +
                         PactaPageHeader.bottomGap,
                     bottom:
-                        PactaSpacing.bottomBarInset(context) + PactaSpacing.xl,
+                        PactaSpacing.bottomBarInset(context) +
+                        PactaSpacing.bottomBarClearance,
                   ),
                   children: [
                     if (widget.startupAlerts != null) widget.startupAlerts!,
@@ -149,7 +148,6 @@ class _FocusChainPageState extends ConsumerState<FocusChainPage> {
                       taskCount: tasks.length,
                       busy: _openingTaskPicker,
                       onPressed: _openTaskPicker,
-                      onHistory: _openHistory,
                     ),
                     if (active != null) ...[
                       const SizedBox(height: PactaSpacing.md),
@@ -284,7 +282,12 @@ class _FocusChainPageState extends ConsumerState<FocusChainPage> {
                       },
                     ),
                     const SizedBox(height: PactaSpacing.md),
-                    _allowanceEntry(context),
+                    FocusChainBottomEntries(
+                      sessions: sessions,
+                      precedentRulesFuture: _precedentRulesFuture,
+                      onOpenHistory: _openHistory,
+                      onOpenPrecedentRules: _openPrecedentRules,
+                    ),
                   ],
                 ),
               ),
@@ -294,67 +297,6 @@ class _FocusChainPageState extends ConsumerState<FocusChainPage> {
       },
     );
   }
-
-  /// 下必为例入口：首屏只负责进入完整管理页。
-  ///
-  /// 整张卡只有一个点击目标（行本身），不再让行内按钮重复一次同样的动作。
-  Widget _allowanceEntry(BuildContext context) =>
-      FutureBuilder<List<PrecedentRule>>(
-        future: _precedentRulesFuture,
-        builder: (context, snapshot) {
-          final colors = Theme.of(context).colorScheme;
-          final count = snapshot.data?.length;
-          final subtitle = snapshot.hasError
-              ? '读取失败，进入管理后可重试'
-              : count == null
-              ? '读取中…'
-              : '$count 条持续许可';
-          // 与信号卡同一套分组语法：行首同样使用 32dp 圆底图标井，
-          // 图标井右缘与文字左缘和上方信号行动作列完全齐平。
-          return PactaGroupedList(
-            key: const ValueKey('focus-allowance-entry'),
-            children: [
-              ListTile(
-                key: const ValueKey('focus-allowance-manage'),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: PactaSpacing.lg,
-                ),
-                horizontalTitleGap: PactaSpacing.md,
-                minLeadingWidth: 32,
-                leading: focusChainIconWell(
-                  context,
-                  Icons.rule_outlined,
-                  emphasised: false,
-                ),
-                title: const Text('下必为例'),
-                subtitle: Text(
-                  subtitle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (snapshot.hasError) ...[
-                      const PactaStatusBadge(
-                        label: '读取失败',
-                        tone: PactaStatusBadgeTone.error,
-                      ),
-                      const SizedBox(width: 4),
-                    ],
-                    Icon(
-                      Icons.chevron_right,
-                      size: PactaIconSizes.compact,
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ],
-                ),
-                onTap: _openPrecedentRules,
-              ),
-            ],
-          );
-        },
-      );
 
   Widget _recordReadError() => Padding(
     padding: const EdgeInsets.symmetric(vertical: PactaSpacing.md),

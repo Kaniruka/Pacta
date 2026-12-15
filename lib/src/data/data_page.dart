@@ -270,9 +270,7 @@ class _DataPageState extends ConsumerState<DataPage> {
     final state = controller.state;
     final gutter = PactaSpacing.gutterFor(MediaQuery.sizeOf(context).width);
     final bottomPadding =
-        PactaSpacing.xl +
-        PactaSpacing.xs +
-        MediaQuery.paddingOf(context).bottom;
+        PactaSpacing.bottomBarClearance + PactaSpacing.bottomBarInset(context);
     void openFocusHistory() => Navigator.of(
       context,
     ).push(MaterialPageRoute<void>(builder: (_) => const FocusHistoryPage()));

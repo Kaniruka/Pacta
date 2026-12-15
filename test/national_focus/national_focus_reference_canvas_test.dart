@@ -6,6 +6,8 @@ import 'package:pacta/src/national_focus/national_focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_tree_page.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 
+import '../support/national_focus_toolbar.dart';
+
 void main() {
   testWidgets('窄窗少量节点的确认、次级入口和放置状态保持可用', (tester) async {
     final database = PactaDatabase(NativeDatabase.memory());
@@ -92,17 +94,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('为「${libraryCard.name}」选择位置：点顶层或一个节点。'), findsOneWidget);
 
-    // 放置状态：视图切换与卡片库入口禁用，不叠加弹层；取消入口可达，
-    // 取消后次级入口恢复可点。
+    // 放置状态：视图切换与隐藏控件在更多菜单中禁用，不叠加弹层；取消入口
+    // 可达，取消后次级入口恢复可点。
+    await openNationalFocusMoreMenu(tester);
     expect(
       tester
-          .widget<IconButton>(
-            find.byKey(const ValueKey('national-focus-view-toggle')),
-          )
+          .widget<MenuItemButton>(find.byKey(nationalFocusViewToggleKey))
           .onPressed,
       isNull,
       reason: '放置模式下不接受视图切换以外的结构改动',
     );
+    expect(
+      tester
+          .widget<MenuItemButton>(find.byKey(nationalFocusImmersiveKey))
+          .onPressed,
+      isNull,
+      reason: '放置模式下不可隐藏控件',
+    );
+    await closeNationalFocusMoreMenu(tester);
     await tester.tap(libraryEntry);
     await tester.pumpAndSettle();
     expect(find.text('国策卡片库'), findsNothing);

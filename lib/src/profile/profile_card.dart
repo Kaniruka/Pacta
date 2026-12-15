@@ -26,6 +26,8 @@ class MyProfileCard extends StatefulWidget {
   final AvatarPicker avatarPicker;
   final String? accountIdentifier;
 
+  static const double avatarRadius = 26;
+
   @override
   State<MyProfileCard> createState() => _MyProfileCardState();
 }
@@ -103,13 +105,13 @@ class _MyProfileCardState extends State<MyProfileCard> {
       final errorText = _profileError(stored);
       return Card(
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: PactaSpacing.cardInsets,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _header(context, profile),
               if (errorText != null) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: PactaSpacing.sm),
                 _syncErrorRow(context, errorText),
               ],
             ],
@@ -122,7 +124,9 @@ class _MyProfileCardState extends State<MyProfileCard> {
   /// 身份整行即编辑入口：头像 + 昵称 + 账号 + 右侧箭头，命中高度 ≥48dp。
   Widget _header(BuildContext context, ProfileAccount profile) {
     final avatar = profile.avatar;
-    final texts = Theme.of(context).textTheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final texts = theme.textTheme;
     return Semantics(
       button: profile.userId.isNotEmpty,
       label: '编辑资料',
@@ -139,12 +143,17 @@ class _MyProfileCardState extends State<MyProfileCard> {
               child: Row(
                 children: [
                   CircleAvatar(
-                    radius: 26,
+                    radius: MyProfileCard.avatarRadius,
+                    backgroundColor: colors.primaryContainer,
+                    foregroundColor: colors.onPrimaryContainer,
                     backgroundImage: avatar == null
                         ? null
                         : MemoryImage(avatar.bytes),
                     child: avatar == null
-                        ? const Icon(Icons.person_outline)
+                        ? const Icon(
+                            Icons.person_outline,
+                            size: PactaIconSizes.md,
+                          )
                         : null,
                   ),
                   const SizedBox(width: PactaSpacing.md),
@@ -185,7 +194,11 @@ class _MyProfileCardState extends State<MyProfileCard> {
                     ),
                   ),
                   const SizedBox(width: PactaSpacing.sm),
-                  const Icon(Icons.chevron_right, size: PactaIconSizes.compact),
+                  Icon(
+                    Icons.chevron_right,
+                    size: PactaIconSizes.compact,
+                    color: colors.onSurfaceVariant,
+                  ),
                 ],
               ),
             ),

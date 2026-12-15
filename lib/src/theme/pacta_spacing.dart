@@ -48,6 +48,11 @@ abstract final class PactaSpacing {
   /// 底部抽屉的水平外边距：顶栏标题、正文与底栏动作共用一条基准线。
   static const double modalSheetHorizontalPadding = 20;
 
+  /// 可滚动页面在悬浮底栏占位之外额外保留的底部滚动留白。
+  ///
+  /// 与 [bottomBarInset] 相加后保证最后一行停在胶囊上方，不被底栏压盖。
+  static const double bottomBarClearance = xl;
+
   /// 外壳悬浮底栏占用的底部留白（胶囊高度 + 距底间距 + 系统安全区）。
   ///
   /// 外壳用 `Scaffold.extendBody` 让正文铺到胶囊下面，Scaffold 因此把底栏

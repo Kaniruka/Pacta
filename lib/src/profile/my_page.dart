@@ -59,7 +59,9 @@ class MyPage extends ConsumerWidget {
           // 页面不再叠加固定常量。桌面侧栏布局下它等于系统安全区。
           padding: PactaSpacing.pageInsets(
             context,
-            bottom: PactaSpacing.xl + PactaSpacing.bottomBarInset(context),
+            bottom:
+                PactaSpacing.bottomBarClearance +
+                PactaSpacing.bottomBarInset(context),
           ),
           children: [
             const PactaPageHeader(title: '我的'),
@@ -226,7 +228,6 @@ class MyPage extends ConsumerWidget {
                 _aboutTile(context, ref),
               ],
             ),
-            const SizedBox(height: PactaSpacing.xl),
           ],
         );
       },

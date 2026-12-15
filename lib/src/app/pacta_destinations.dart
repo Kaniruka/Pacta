@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// 一级目的地：固定顺序 `计划 / 践行 / 数据 / 我的`。
 ///
@@ -17,19 +18,15 @@ enum PactaDestination {
     PactaDestination.my => '我的',
   };
 
+  /// 未选中与选中共用同一枚等粗线性图标，状态由颜色与选中胶囊承担。
   IconData get icon => switch (this) {
-    PactaDestination.plan => Icons.event_note_outlined,
-    PactaDestination.practice => Icons.bolt_outlined,
-    PactaDestination.data => Icons.bar_chart_outlined,
-    PactaDestination.my => Icons.person_outline,
+    PactaDestination.plan => LucideIcons.calendarDays,
+    PactaDestination.practice => LucideIcons.zap,
+    PactaDestination.data => LucideIcons.chartColumn,
+    PactaDestination.my => LucideIcons.user,
   };
 
-  IconData get selectedIcon => switch (this) {
-    PactaDestination.plan => Icons.event_note,
-    PactaDestination.practice => Icons.bolt,
-    PactaDestination.data => Icons.bar_chart,
-    PactaDestination.my => Icons.person,
-  };
+  IconData get selectedIcon => icon;
 
   /// 可作为默认启动页的目的地：我的只承载账号与设置，不作为启动页。
   bool get canStart => this != PactaDestination.my;

@@ -14,6 +14,8 @@ import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
 import 'package:pacta/src/ui/pacta_page_header.dart';
 
+import '../support/national_focus_toolbar.dart';
+
 void main() {
   late PactaDatabase database;
   late LocalNationalFocusRepository repository;
@@ -86,12 +88,9 @@ void main() {
     return roots;
   }
 
-  /// 通过右侧工具坞的视图切换钮切到详细视图；已处于详细视图时保持不变。
-  Future<void> selectDetailedView(WidgetTester tester) async {
-    if (find.byTooltip('切到详细视图').evaluate().isEmpty) return;
-    await tester.tap(find.byKey(const ValueKey('national-focus-view-toggle')));
-    await tester.pumpAndSettle();
-  }
+  /// 切到详细视图；已处于详细视图时保持不变。
+  Future<void> selectDetailedView(WidgetTester tester) =>
+      selectNationalFocusDetailed(tester);
 
   /// 取宽森林每棵根节点的屏幕矩形，供取景边界断言复用。
   List<Rect> rootRectsFor(
@@ -225,6 +224,10 @@ void main() {
   }
 
   testWidgets('视图切换收在右侧工具坞：图标钮在简洁与详细之间切换', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     await createPlacedCard();
     await tester.pumpWidget(
       MaterialApp(
@@ -461,7 +464,7 @@ void main() {
         .ancestor(of: canvas, matching: find.byType(RawGestureDetector))
         .first;
     final fitted = tester.widget<Transform>(canvas).transform.clone();
-    expect(find.byTooltip('适应屏幕'), findsOneWidget);
+    expect(find.byKey(nationalFocusMoreMenuKey), findsOneWidget);
     expect(find.text('适应屏幕'), findsNothing);
     expect(find.byTooltip('画布缩放'), findsNothing);
     expect(find.textContaining('%'), findsNothing);
@@ -483,7 +486,7 @@ void main() {
     );
     await first.up();
     await second.up();
-    await tester.tap(find.byTooltip('适应屏幕'));
+    await tapNationalFocusTool(tester, nationalFocusFitKey);
     await tester.pump();
     expect(
       tester.widget<Transform>(canvas).transform.storage,
@@ -605,9 +608,8 @@ void main() {
       reason: '含子节点的森林居中于安全取景区后，根节点位于上半区',
     );
 
-    expect(find.byTooltip('适应屏幕'), findsOneWidget);
     expect(find.text('适应屏幕'), findsNothing);
-    await tester.tap(find.byTooltip('适应屏幕'));
+    await tapNationalFocusTool(tester, nationalFocusFitKey);
     await tester.pump();
     final fittedCanvasRect = tester.getRect(surface);
     final fittedScale = tester
@@ -793,8 +795,7 @@ void main() {
     );
 
     // 「适应屏幕」保持全览拟合：全部根节点落在视口内。
-    expect(find.byTooltip('适应屏幕'), findsOneWidget);
-    await tester.tap(find.byTooltip('适应屏幕'));
+    await tapNationalFocusTool(tester, nationalFocusFitKey);
     await tester.pump();
     final fittedCanvasRect = tester.getRect(surface);
     final fittedScale = tester
@@ -1095,10 +1096,7 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
       await tester.pump(const Duration(milliseconds: 300));
     }
-    await tester.tap(
-      find.byKey(const ValueKey('national-focus-failures-entry')),
-    );
-    await tester.pumpAndSettle();
+    await tapNationalFocusTool(tester, nationalFocusFailuresKey);
   }
 
   testWidgets('外部入口直达失败记录，检查点说明已下线', (tester) async {
@@ -1114,9 +1112,7 @@ void main() {
       ),
     );
     await pumpNationalFocusUi(tester);
-    await tester.tap(
-      find.byKey(const ValueKey('national-focus-failures-entry')),
-    );
+    await tapNationalFocusTool(tester, nationalFocusFailuresKey);
     await pumpNationalFocusUi(tester);
 
     expect(find.text('国策失败记录'), findsOneWidget);
@@ -1867,20 +1863,20 @@ void main() {
       ),
     );
     await pumpNationalFocusUi(tester);
-    expect(
-      find.byKey(const ValueKey('national-focus-library-entry')),
-      findsOneWidget,
-    );
-    expect(find.byTooltip('失败记录'), findsOneWidget);
-    await tester.ensureVisible(find.byTooltip('适应屏幕'));
-    await tester.pump();
+    expect(find.byKey(nationalFocusLibraryKey), findsOneWidget);
+    expect(find.byKey(nationalFocusMoreMenuKey), findsOneWidget);
     final canvas = find.byKey(const ValueKey('national-focus-canvas'));
     final gestureSurface = find
         .ancestor(of: canvas, matching: find.byType(RawGestureDetector))
         .first;
     final canvasRect = tester.getRect(gestureSurface);
-    for (final control in [find.byTooltip('适应屏幕')]) {
-      final rect = tester.getRect(control);
+    for (final key in const [
+      nationalFocusMoreMenuKey,
+      nationalFocusFitKey,
+      nationalFocusLibraryKey,
+      nationalFocusCreateMenuKey,
+    ]) {
+      final rect = tester.getRect(find.byKey(key));
       expect(rect.left, greaterThanOrEqualTo(canvasRect.left));
       expect(rect.right, lessThanOrEqualTo(canvasRect.right));
     }

@@ -5,6 +5,9 @@ import 'package:flutter/material.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 
+/// 菜单分组分隔线占用的一档高度。
+const double _menuDividerHeight = PactaSpacing.md;
+
 /// 提交给 [PactaPopupMenuButton] 的一条菜单项。
 ///
 /// 只暴露菜单需要的语义：值、文案、可用性和危险色。字阶由菜单统一取
@@ -13,17 +16,27 @@ class PactaMenuItem<T> {
   const PactaMenuItem({
     required this.value,
     required this.label,
+    this.icon,
     this.enabled = true,
     this.destructive = false,
     this.selected = false,
+    this.dividerBefore = false,
     this.key,
   });
 
   final T value;
   final String label;
+
+  /// 菜单项前置线性图标；为空时只展示文字。
+  final IconData? icon;
+
   final bool enabled;
   final bool destructive;
   final bool selected;
+
+  /// 在该项上方绘制一条细分隔线，用于把同组动作与底部独立入口分开。
+  final bool dividerBefore;
+
   final Key? key;
 }
 
@@ -64,6 +77,8 @@ class PactaPopupMenuButton<T> extends StatefulWidget {
     this.labelBackgroundColor,
     this.labelForegroundColor,
     this.icon,
+    this.iconBackgroundColor,
+    this.iconForegroundColor,
     this.tooltip,
     this.enabled = true,
     this.dense = false,
@@ -92,6 +107,12 @@ class PactaPopupMenuButton<T> extends StatefulWidget {
   /// 图标触发器的图标；为空时使用默认 `more_vert`。尺寸由调用点从
   /// `PactaIconSizes` 传入。
   final Widget? icon;
+
+  /// 图标触发器的可选圆形底色，用于主操作锚点（例如工具栏 `+` 新建）。
+  final Color? iconBackgroundColor;
+
+  /// 图标触发器的可选前景色；为空时沿用图标自身颜色。
+  final Color? iconForegroundColor;
 
   /// 图标触发器的 tooltip；文字触发器不使用（文字已可见）。
   final String? tooltip;
@@ -166,6 +187,15 @@ class _PactaPopupMenuButtonState<T> extends State<PactaPopupMenuButton<T>> {
       48.0,
       MediaQuery.textScalerOf(context).scale(20) + 24,
     );
+    final dividerCount = widget.items
+        .skip(1)
+        .where((item) => item.dividerBefore)
+        .length;
+    final menuHeight =
+        itemHeight * widget.items.length +
+        dividerCount * _menuDividerHeight +
+        PactaSpacing.xs * 2 +
+        PactaSpacing.xxs;
     final popupShape = popupTheme.shape;
     final menuShape = popupShape is OutlinedBorder
         ? popupShape
@@ -207,26 +237,25 @@ class _PactaPopupMenuButtonState<T> extends State<PactaPopupMenuButton<T>> {
         style: menuStyle,
         clipBehavior: Clip.antiAlias,
         alignmentOffset: widget.preferAbove
-            ? Offset(
-                -itemWidth / 2,
-                -(itemHeight * widget.items.length +
-                    PactaSpacing.xs * 2 +
-                    PactaSpacing.xxs),
-              )
+            ? Offset(-itemWidth / 2, -menuHeight)
             : const Offset(0, PactaSpacing.xs),
         childFocusNode: _triggerFocusNode,
         onOpen: _handleOpen,
         onClose: _handleClose,
         menuChildren: [
-          for (final item in widget.items)
+          for (var index = 0; index < widget.items.length; index++) ...[
+            if (widget.items[index].dividerBefore && index > 0)
+              const Divider(height: _menuDividerHeight),
             MenuItemButton(
-              key: item.key,
+              key: widget.items[index].key,
               onPressed:
-                  widget.enabled && item.enabled && widget.onSelected != null
-                  ? () => widget.onSelected!(item.value)
+                  widget.enabled &&
+                      widget.items[index].enabled &&
+                      widget.onSelected != null
+                  ? () => widget.onSelected!(widget.items[index].value)
                   : null,
               style: itemStyle.copyWith(
-                foregroundColor: item.destructive
+                foregroundColor: widget.items[index].destructive
                     ? WidgetStateProperty.resolveWith((states) {
                         if (states.contains(WidgetState.disabled)) {
                           return theme.colorScheme.onSurface.withValues(
@@ -235,9 +264,21 @@ class _PactaPopupMenuButtonState<T> extends State<PactaPopupMenuButton<T>> {
                         }
                         return theme.colorScheme.error;
                       })
+                    : widget.items[index].selected
+                    ? WidgetStateProperty.resolveWith((states) {
+                        if (states.contains(WidgetState.disabled)) {
+                          return theme.colorScheme.onSurface.withValues(
+                            alpha: 0.38,
+                          );
+                        }
+                        return theme.colorScheme.primary;
+                      })
                     : null,
               ),
-              trailingIcon: item.selected
+              leadingIcon: widget.items[index].icon == null
+                  ? null
+                  : Icon(widget.items[index].icon, size: PactaIconSizes.sm),
+              trailingIcon: widget.items[index].selected
                   ? Icon(
                       Icons.check,
                       size: PactaIconSizes.sm,
@@ -246,11 +287,12 @@ class _PactaPopupMenuButtonState<T> extends State<PactaPopupMenuButton<T>> {
                   : null,
               clipBehavior: Clip.antiAlias,
               child: Text(
-                item.label,
+                widget.items[index].label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
+          ],
         ],
         builder: (context, controller, _) => _buildTrigger(context, controller),
       ),
@@ -325,10 +367,20 @@ class _PactaPopupMenuButtonState<T> extends State<PactaPopupMenuButton<T>> {
         ),
       );
     }
+    final styled =
+        widget.iconBackgroundColor != null ||
+        widget.iconForegroundColor != null;
     return IconButton(
       focusNode: _triggerFocusNode,
       tooltip: widget.tooltip,
       visualDensity: widget.dense ? VisualDensity.compact : null,
+      style: styled
+          ? IconButton.styleFrom(
+              backgroundColor: widget.iconBackgroundColor,
+              foregroundColor: widget.iconForegroundColor,
+              shape: const CircleBorder(),
+            )
+          : null,
       onPressed: widget.enabled ? toggle : null,
       icon: widget.icon ?? const Icon(Icons.more_vert),
     );
@@ -344,15 +396,24 @@ class _PactaPopupMenuButtonState<T> extends State<PactaPopupMenuButton<T>> {
     );
     var widest = 0.0;
     var hasSelected = false;
+    var hasLeadingIcon = false;
     for (final item in widget.items) {
       if (item.selected) hasSelected = true;
+      if (item.icon != null) hasLeadingIcon = true;
       painter.text = TextSpan(text: item.label, style: style);
       painter.layout();
       widest = math.max(widest, painter.width);
     }
     painter.dispose();
-    // 菜单左右各 4dp 内缘；条目自身左右各 8dp 内缘；带勾选项再预留图标与间距。
+    // 菜单左右各 4dp 内缘；条目自身左右各 8dp 内缘；带前置图标或勾选项
+    // 再预留图标与间距。
+    final leadingExtra = hasLeadingIcon
+        ? PactaIconSizes.sm + PactaSpacing.md
+        : 0;
     final trailingExtra = hasSelected ? PactaIconSizes.sm + PactaSpacing.sm : 0;
-    return math.max(104.0, widest + PactaSpacing.sm * 2 + trailingExtra);
+    return math.max(
+      104.0,
+      widest + PactaSpacing.sm * 2 + leadingExtra + trailingExtra,
+    );
   }
 }

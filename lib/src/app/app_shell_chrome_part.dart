@@ -53,6 +53,33 @@ extension _AppShellChrome on _AppShellState {
   );
 }
 
+/// 滚动页面底部的渐隐遮罩：压住从悬浮胶囊四角与两侧露出的卡片边缘，
+/// 同时保留胶囊上方的滚动内容通透可见。
+class _BottomNavScrim extends StatelessWidget {
+  const _BottomNavScrim({required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: DecoratedBox(
+      key: const ValueKey('bottom-nav-scrim'),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            color.withValues(alpha: 0),
+            color.withValues(alpha: 0.55),
+            color,
+          ],
+          stops: const [0, 0.55, 1],
+        ),
+      ),
+    ),
+  );
+}
+
 /// 沉浸画布唯一保留的恢复入口：右下角 40dp 圆形静默浮钮。
 class _ImmersiveRestoreButton extends StatelessWidget {
   const _ImmersiveRestoreButton({required this.onPressed});

@@ -35,6 +35,12 @@ void main() {
       expect(PactaSurfaces.glassShadowNearLight, const Color(0x0f000000));
     });
 
+    test('磨砂底栏填充与底部留白令牌统一收口', () {
+      expect(PactaSurfaces.glassBarFillLight, const Color(0xd1ffffff));
+      expect(PactaSurfaces.glassBarFillDark, const Color(0xcc23262d));
+      expect(PactaSpacing.bottomBarClearance, PactaSpacing.xl);
+    });
+
     test('动效令牌固定为 180 / 220 毫秒与 easeOutCubic', () {
       expect(PactaMotion.selectionDuration, const Duration(milliseconds: 180));
       expect(PactaMotion.expandDuration, const Duration(milliseconds: 220));

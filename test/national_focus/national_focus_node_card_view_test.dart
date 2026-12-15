@@ -7,6 +7,8 @@ import 'package:pacta/src/national_focus/national_focus_shared_widgets.dart';
 import 'package:pacta/src/national_focus/national_focus_tree_page.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
 
+import '../support/national_focus_toolbar.dart';
+
 /// 工单 10 / Phase 5 Ticket 05：国策树简洁/详细视图的卡片辨识度、
 /// 亮暗分层、根节点层次、已内化标识与恒两行规则。
 final _createdAt = DateTime.utc(2026, 11, 20, 9);
@@ -83,9 +85,7 @@ void main() {
   }
 
   Future<void> switchToDetailed(WidgetTester tester) async {
-    final entry = find.byKey(const ValueKey('national-focus-view-toggle'));
-    await tester.tap(entry);
-    await tester.pumpAndSettle();
+    await selectNationalFocusDetailed(tester);
   }
 
   Finder nodeKey(String id) => find.byKey(ValueKey('national-focus-node-$id'));

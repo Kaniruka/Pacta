@@ -97,6 +97,32 @@ void main() {
     await _disposeWidget(tester);
   });
 
+  testWidgets('专注历史为空时底部入口展示引导文案', (tester) async {
+    final fixture = await _Fixture.create();
+    addTearDown(fixture.dispose);
+    await _mount(tester, fixture);
+    await _openDestination(tester, '专注链');
+
+    final history = find.byKey(_historyEntry);
+    await tester.ensureVisible(history);
+    await tester.pumpAndSettle();
+    expect(find.text('完成专注或预约后在此回看'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byKey(_startCard), matching: history),
+      findsNothing,
+      reason: '启动卡不再承载历史入口',
+    );
+    expect(
+      find.ancestor(
+        of: history,
+        matching: find.byKey(const ValueKey('focus-chain-bottom-entries')),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+    await _disposeWidget(tester);
+  });
+
   testWidgets('选择任务页的目标分组整体是一张卡', (tester) async {
     final fixture = await _Fixture.create();
     addTearDown(fixture.dispose);
@@ -160,8 +186,7 @@ void main() {
     }
     await _mount(tester, fixture);
     await _openDestination(tester, '专注链');
-    await tester.tap(find.byKey(_historyEntry));
-    await tester.pumpAndSettle();
+    await _openHistory(tester);
 
     // 默认停在精锐链，先切到已经有记录的普通链。
     await tester.tap(find.text('普通链'));
@@ -218,8 +243,7 @@ void main() {
 
     await _mount(tester, fixture);
     await _openDestination(tester, '专注链');
-    await tester.tap(find.byKey(_historyEntry));
-    await tester.pumpAndSettle();
+    await _openHistory(tester);
     await tester.tap(find.text('普通链'));
     await tester.pumpAndSettle();
 
@@ -255,8 +279,7 @@ void main() {
 
     await _mount(tester, fixture);
     await _openDestination(tester, '专注链');
-    await tester.tap(find.byKey(_historyEntry));
-    await tester.pumpAndSettle();
+    await _openHistory(tester);
     await tester.tap(find.text('普通链'));
     await tester.pumpAndSettle();
 
@@ -343,8 +366,7 @@ void main() {
 
     await _mount(tester, fixture);
     await _openDestination(tester, '专注链');
-    await tester.tap(find.byKey(_historyEntry));
-    await tester.pumpAndSettle();
+    await _openHistory(tester);
     await tester.tap(find.text('普通链'));
     await tester.pumpAndSettle();
 
@@ -415,8 +437,7 @@ void main() {
 
     await _mount(tester, fixture);
     await _openDestination(tester, '专注链');
-    await tester.tap(find.byKey(_historyEntry));
-    await tester.pumpAndSettle();
+    await _openHistory(tester);
     await tester.tap(find.text('普通链'));
     await tester.pumpAndSettle();
 
@@ -528,8 +549,7 @@ void main() {
     await _mount(tester, fixture, size: const Size(360, 800));
     await tester.pumpAndSettle();
     await _openDestination(tester, '专注链');
-    await tester.tap(find.byKey(_historyEntry));
-    await tester.pumpAndSettle();
+    await _openHistory(tester);
 
     final switchFinder = find.byKey(
       const ValueKey('focus-history-chain-switch'),
@@ -552,8 +572,7 @@ void main() {
     addTearDown(fixture.dispose);
     await _mount(tester, fixture);
     await _openDestination(tester, '专注链');
-    await tester.tap(find.byKey(_historyEntry));
-    await tester.pumpAndSettle();
+    await _openHistory(tester);
 
     expect(find.text('精锐链还没有连胜记录。'), findsOneWidget);
     expect(find.text('完成或结束专注后，记录会显示在这里。'), findsOneWidget);
@@ -581,8 +600,7 @@ void main() {
     );
     await _mount(tester, fixture);
     await _openDestination(tester, '专注链');
-    await tester.tap(find.byKey(_historyEntry));
-    await tester.pumpAndSettle();
+    await _openHistory(tester);
     await tester.tap(find.text('普通链'));
     await tester.pumpAndSettle();
 
@@ -623,8 +641,7 @@ void main() {
 
     await _mount(tester, fixture);
     await _openDestination(tester, '专注链');
-    await tester.tap(find.byKey(_historyEntry));
-    await tester.pumpAndSettle();
+    await _openHistory(tester);
     await tester.tap(find.text('普通链'));
     await tester.pumpAndSettle();
 
@@ -667,8 +684,7 @@ void main() {
     await fixture.focus.settleDueSessions();
     await _mount(tester, fixture);
     await _openDestination(tester, '专注链');
-    await tester.tap(find.byKey(_historyEntry));
-    await tester.pumpAndSettle();
+    await _openHistory(tester);
     await tester.tap(find.text('普通链'));
     await tester.pumpAndSettle();
 
@@ -701,8 +717,7 @@ void main() {
     );
     await _mount(tester, fixture);
     await _openDestination(tester, '专注链');
-    await tester.tap(find.byKey(_historyEntry));
-    await tester.pumpAndSettle();
+    await _openHistory(tester);
     await tester.tap(find.text('普通链'));
     await tester.pumpAndSettle();
 
@@ -731,8 +746,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     await _openDestination(tester, '专注链');
-    await tester.tap(find.byKey(_historyEntry));
-    await tester.pumpAndSettle();
+    await _openHistory(tester);
 
     expect(find.text('时钟待核对'), findsOneWidget);
     expect(find.text('#1'), findsOneWidget, reason: '待核对记录不占序号');
@@ -756,8 +770,7 @@ void main() {
     await fixture.focus.settleDueSessions();
     await _mount(tester, fixture);
     await _openDestination(tester, '专注链');
-    await tester.tap(find.byKey(_historyEntry));
-    await tester.pumpAndSettle();
+    await _openHistory(tester);
     await tester.tap(find.text('普通链'));
     await tester.pumpAndSettle();
 
@@ -792,8 +805,7 @@ void main() {
     }
     await _mount(tester, fixture);
     await _openDestination(tester, '专注链');
-    await tester.tap(find.byKey(_historyEntry));
-    await tester.pumpAndSettle();
+    await _openHistory(tester);
     await tester.tap(find.text('普通链'));
     await tester.pumpAndSettle();
     expect(find.text('当前连续 2 次'), findsOneWidget);
@@ -857,8 +869,7 @@ void main() {
 
     await _mount(tester, fixture);
     await _openDestination(tester, '专注链');
-    await tester.tap(find.byKey(_historyEntry));
-    await tester.pumpAndSettle();
+    await _openHistory(tester);
 
     expect(find.textContaining('预约成功'), findsOneWidget);
     expect(find.text('判定为失败'), findsNothing, reason: '预约链没有事后改判语义');
@@ -889,6 +900,27 @@ Future<void> _mount(
 
 Future<void> _openDestination(WidgetTester tester, String label) =>
     openDestination(tester, label);
+
+Future<void> _openHistory(WidgetTester tester) async {
+  final entry = find.byKey(_historyEntry);
+  final scrollable = find.descendant(
+    of: find.byKey(const ValueKey('focus-chain-list')),
+    matching: find.byType(Scrollable),
+  );
+  if (entry.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      entry,
+      160,
+      scrollable: scrollable,
+      maxScrolls: 40,
+    );
+  } else {
+    await tester.ensureVisible(entry);
+  }
+  await tester.pumpAndSettle();
+  await tester.tap(entry);
+  await tester.pumpAndSettle();
+}
 
 Future<void> _disposeWidget(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox.shrink());

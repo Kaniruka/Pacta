@@ -60,6 +60,8 @@ class PactaSurfaces extends ThemeExtension<PactaSurfaces> {
   /// 0.55/0.14 → 8c/24、0.10 → 1a、0.06 → 0f），视觉结果不变。
   static const Color glassBarEdgeLight = Color(0xd9ffffff);
   static const Color glassBarEdgeDark = Color(0x24ffffff);
+  static const Color glassBarFillLight = Color(0xd1ffffff);
+  static const Color glassBarFillDark = Color(0xcc23262d);
   static const Color glassCapsuleEdgeLight = Color(0xa6ffffff);
   static const Color glassCapsuleEdgeDark = Color(0x1fffffff);
   static const Color glassShadowFarLight = Color(0x24000000);

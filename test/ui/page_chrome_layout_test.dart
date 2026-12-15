@@ -21,6 +21,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/disabled_notifications.dart';
 import '../support/fake_auth_repository.dart';
+import '../support/national_focus_toolbar.dart';
 import '../support/plan_navigation.dart';
 import '../support/test_database.dart';
 
@@ -226,13 +227,8 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    Future<void> switchToDetailed(WidgetTester tester) async {
-      if (find.byTooltip('切到详细视图').evaluate().isEmpty) return;
-      await tester.tap(
-        find.byKey(const ValueKey('national-focus-view-toggle')),
-      );
-      await tester.pumpAndSettle();
-    }
+    Future<void> switchToDetailed(WidgetTester tester) =>
+        selectNationalFocusDetailed(tester);
 
     testWidgets('主树画布铺满视口，右侧工具坞的适应屏幕在三种宽度都不压住节点', (tester) async {
       final lit = card('lit', '点亮卡', state: NationalFocusCardState.lit);
@@ -285,19 +281,21 @@ void main() {
             reason: '${size.width}：画布全幅铺满',
           );
 
-          final fit = find.byKey(const ValueKey('national-focus-dock-fit'));
-          expect(fit, findsOneWidget);
-          final fitRect = tester.getRect(fit);
-          expect(
-            fitRect.width,
-            greaterThanOrEqualTo(44),
-            reason: '${size.width}：工具按钮保持 44dp 命中区',
+          final dockFinder = find.byKey(
+            const ValueKey('national-focus-tool-dock'),
           );
-          expect(fitRect.height, greaterThanOrEqualTo(44));
-          final dockRect = tester.getRect(
-            find.byKey(const ValueKey('national-focus-tool-dock')),
-          );
+          expect(dockFinder, findsOneWidget);
+          final dockRect = tester.getRect(dockFinder);
           if (size.width >= PactaSpacing.navigationRailBreakpoint) {
+            final fit = find.byKey(nationalFocusFitKey);
+            expect(fit, findsOneWidget);
+            final fitRect = tester.getRect(fit);
+            expect(
+              fitRect.width,
+              greaterThanOrEqualTo(44),
+              reason: '${size.width}：工具按钮保持 44dp 命中区',
+            );
+            expect(fitRect.height, greaterThanOrEqualTo(44));
             final gutter = PactaSpacing.gutterFor(size.width);
             expect(
               canvasRect.right - fitRect.right,
@@ -320,6 +318,22 @@ void main() {
               closeTo(size.height - PactaSpacing.md, 0.5),
               reason: '${size.width}：工具胶囊悬浮在底缘上方',
             );
+            for (final key in const [
+              'national-focus-more-menu',
+              'national-focus-dock-fit',
+              'national-focus-library-entry',
+              'national-focus-create-menu',
+            ]) {
+              final control = find.byKey(ValueKey(key));
+              expect(control, findsOneWidget);
+              final rect = tester.getRect(control);
+              expect(
+                rect.width,
+                greaterThanOrEqualTo(44),
+                reason: '${size.width}：$key 保持 44dp 命中区',
+              );
+              expect(rect.height, greaterThanOrEqualTo(44));
+            }
           }
 
           for (final entry in [lit, pending, out]) {
