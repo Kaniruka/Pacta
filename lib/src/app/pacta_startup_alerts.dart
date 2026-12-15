@@ -8,6 +8,7 @@ import '../national_focus/national_focus_models.dart';
 import '../national_focus/national_focus_repository.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
+import '../ui/pacta_daily_confirmation_tile.dart';
 import '../ui/pacta_grouped_list.dart';
 
 /// 启动目的地的条件提醒：时钟核对、未回顾的国策失败、待今日确认。
@@ -24,6 +25,7 @@ class PactaStartupAlerts extends StatelessWidget {
     required this.checkpointTimeZoneId,
     required this.onOpenNationalFocus,
     this.bottomSpacing = PactaSpacing.md,
+    this.showDailyConfirmation = true,
   });
 
   final FocusRepository focusRepository;
@@ -36,6 +38,10 @@ class PactaStartupAlerts extends StatelessWidget {
 
   /// 有提醒时与下方第一张卡片之间的间距；无提醒时不占任何高度。
   final double bottomSpacing;
+
+  /// 国策树页自身已用同款横幅承载「点击即确认」，因此树页不再重复展示
+  /// 仅用于跳转的待确认提醒。
+  final bool showDailyConfirmation;
 
   @override
   Widget build(BuildContext context) {
@@ -118,26 +124,12 @@ class PactaStartupAlerts extends StatelessWidget {
                         ),
                       ),
                     ),
-                  if (pendingDaily > 0)
-                    ListTile(
+                  if (showDailyConfirmation && pendingDaily > 0)
+                    PactaDailyConfirmationTile(
                       key: const ValueKey(
                         'pacta-startup-alert-daily-confirmation',
                       ),
-                      leading: Icon(
-                        Icons.hourglass_top,
-                        size: PactaIconSizes.md,
-                        color: colors.onSurfaceVariant,
-                      ),
-                      title: Text(
-                        '今日有 $pendingDaily 个国策节点待确认',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      trailing: Icon(
-                        Icons.chevron_right,
-                        size: PactaIconSizes.compact,
-                        color: colors.onSurfaceVariant,
-                      ),
+                      pendingCount: pendingDaily,
                       onTap: onOpenNationalFocus,
                     ),
                 ];

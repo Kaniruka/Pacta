@@ -28,11 +28,15 @@ extension _AppShellPages on _AppShellState {
     final dataAlerts =
         onStartupDestination && _startupDestination == PactaDestination.data;
 
-    Widget startupAlerts(bool show, {double bottomSpacing = PactaSpacing.md}) =>
-        show
+    Widget startupAlerts(
+      bool show, {
+      double bottomSpacing = PactaSpacing.md,
+      bool showDailyConfirmation = true,
+    }) => show
         ? StartupAlertsHost(
             onOpenNationalFocus: _openNationalFocus,
             bottomSpacing: bottomSpacing,
+            showDailyConfirmation: showDailyConfirmation,
           )
         : const SizedBox.shrink();
 
@@ -65,7 +69,11 @@ extension _AppShellPages on _AppShellState {
           scheduleGoalsLoader: () =>
               ref.read(taskRepositoryProvider).getGoals(includeDeleted: true),
           startupAlerts: practiceAlerts
-              ? startupAlerts(true, bottomSpacing: 0)
+              ? startupAlerts(
+                  true,
+                  bottomSpacing: 0,
+                  showDailyConfirmation: false,
+                )
               : null,
         ),
         focusChain: FocusChainPage(
@@ -93,10 +101,12 @@ class StartupAlertsHost extends ConsumerWidget {
     super.key,
     required this.onOpenNationalFocus,
     this.bottomSpacing = PactaSpacing.md,
+    this.showDailyConfirmation = true,
   });
 
   final VoidCallback onOpenNationalFocus;
   final double bottomSpacing;
+  final bool showDailyConfirmation;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -119,6 +129,7 @@ class StartupAlertsHost extends ConsumerWidget {
           checkpointTimeZoneId: checkpointZone,
           onOpenNationalFocus: onOpenNationalFocus,
           bottomSpacing: bottomSpacing,
+          showDailyConfirmation: showDailyConfirmation,
         );
       },
     );

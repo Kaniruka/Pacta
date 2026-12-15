@@ -90,7 +90,7 @@ void main() {
     confirmed = 0;
     await pumpPage(tester);
 
-    await tester.tap(find.text('确认（2）'));
+    await tester.tap(find.text('今日有 2 个国策节点待确认'));
     await settleUi(tester);
     expect(confirmed, 1);
     expect(
@@ -133,7 +133,7 @@ void main() {
     confirmed = 0;
     await pumpPage(tester);
 
-    await tester.tap(find.text('确认（2）'));
+    await tester.tap(find.text('今日有 2 个国策节点待确认'));
     await settleUi(tester);
     expect(find.text('确认今日继续有效？'), findsOneWidget);
     await tester.tap(find.text('确认'));
@@ -159,7 +159,7 @@ void main() {
     confirmed = 0;
     await pumpPage(tester);
 
-    await tester.tap(find.text('确认（3）'));
+    await tester.tap(find.text('今日有 3 个国策节点待确认'));
     await settleUi(tester);
     await tester.tap(find.text('确认'));
     await settleUi(tester);

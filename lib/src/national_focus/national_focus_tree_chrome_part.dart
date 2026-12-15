@@ -1,6 +1,6 @@
 part of 'national_focus_tree_page.dart';
 
-/// 全幅国策树画布的轻量浮层：顶部确认胶囊（N > 0 时出现）、右侧垂直工具坞
+/// 全幅国策树画布的轻量浮层：顶部待确认横幅（N > 0 时出现）、右侧垂直工具坞
 /// 与沉浸恢复按钮。画布本身不再被页头、工具栏、结算时间胶囊或外框占用。
 ///
 /// 移动端底部工具胶囊只保留「更多 / 适应屏幕 / 卡片库 / 新建」四枚入口，
@@ -8,6 +8,9 @@ part of 'national_focus_tree_page.dart';
 /// 表面配柔和投影，暗色沿用 `surfaceContainerHigh` + 发丝描边；Android 单指
 /// 平移画布时不叠加持续 `BackdropFilter`，避免整帧模糊拖慢平移。
 const double _canvasControlMinSize = 48;
+
+/// 确认横幅单行高度，供画布安全取景扣除顶部浮层占用。
+const double _canvasConfirmBannerHeight = 56;
 
 /// 移动端底部工具胶囊的单枚按钮边长。
 const double _canvasMobileActionExtent = 44;
@@ -42,10 +45,10 @@ class _CanvasPillSurface extends StatelessWidget {
   }
 }
 
-/// 顶部右侧的确认胶囊：有待确认节点时展示主色确认钮；N == 0 时完全隐藏，
-/// 不再用禁用按钮或「今日已确认」占位打扰画布。
-class _CanvasConfirmPill extends StatelessWidget {
-  const _CanvasConfirmPill({
+/// 顶部的确认横幅：与计划页待确认提醒同款的白卡单行，点击直接执行
+/// 「一键确认今日」；N == 0 时完全隐藏，不用禁用按钮或「今日已确认」占位。
+class _CanvasConfirmBanner extends StatelessWidget {
+  const _CanvasConfirmBanner({
     required this.pendingCount,
     required this.confirming,
     required this.enabled,
@@ -62,17 +65,16 @@ class _CanvasConfirmPill extends StatelessWidget {
     if (pendingCount == 0) {
       return const SizedBox.shrink();
     }
-    return KeyedSubtree(
-      key: const ValueKey('national-focus-confirm-pill'),
-      child: FilledButton.icon(
-        style: FilledButton.styleFrom(
-          minimumSize: const Size(0, _canvasControlMinSize),
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          shape: const StadiumBorder(),
-        ),
-        onPressed: enabled && !confirming ? onConfirm : null,
-        icon: const Icon(Icons.done_all, size: PactaIconSizes.sm),
-        label: Text('确认（$pendingCount）'),
+    return PactaSurfaces.wrapIfMissing(
+      context,
+      PactaGroupedList(
+        children: [
+          PactaDailyConfirmationTile(
+            key: const ValueKey('national-focus-confirm-banner'),
+            pendingCount: pendingCount,
+            onTap: enabled && !confirming ? onConfirm : null,
+          ),
+        ],
       ),
     );
   }

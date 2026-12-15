@@ -79,7 +79,7 @@ void main() {
     return tester.getRect(surface);
   }
 
-  testWidgets('画布铺满视口，只剩状态/确认胶囊与右侧工具坞', (tester) async {
+  testWidgets('画布铺满视口，只剩待确认横幅与右侧工具坞', (tester) async {
     await placedCard('坐到书桌前');
     await pumpPage(tester);
 
@@ -91,10 +91,10 @@ void main() {
     expect(find.text('全部确认'), findsNothing, reason: '两行固定工具栏与旧确认文案已移除');
 
     final status = find.byKey(const ValueKey('national-focus-status-pill'));
-    final confirm = find.byKey(const ValueKey('national-focus-confirm-pill'));
+    final confirm = find.byKey(const ValueKey('national-focus-confirm-banner'));
     final dock = find.byKey(const ValueKey('national-focus-tool-dock'));
     expect(status, findsNothing, reason: '潜规则每日结算胶囊已移除');
-    expect(confirm, findsNothing, reason: 'N == 0 时确认胶囊完全隐藏');
+    expect(confirm, findsNothing, reason: 'N == 0 时待确认横幅完全隐藏');
     expect(dock, findsOneWidget);
     expect(find.text('今日已确认'), findsNothing, reason: '不再占位展示今日已确认');
     expect(
@@ -179,24 +179,35 @@ void main() {
     await dismount(tester);
   });
 
-  testWidgets('有待确认节点时确认胶囊是主按钮，确认后回到安静状态', (tester) async {
+  testWidgets('有待确认节点时显示同款白卡横幅，点击直接确认并回到安静状态', (tester) async {
     final card = await placedCard('坐到书桌前');
     await repository.lightCard(card.id);
     now = DateTime.utc(2026, 9, 25, 20);
     await repository.settleDueCheckpoints();
     await pumpPage(tester);
 
-    expect(find.text('确认（1）'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('national-focus-confirm-pill')));
+    final banner = find.byKey(const ValueKey('national-focus-confirm-banner'));
+    expect(banner, findsOneWidget);
+    expect(find.text('今日有 1 个国策节点待确认'), findsOneWidget);
+    expect(
+      find.descendant(of: banner, matching: find.byIcon(Icons.hourglass_top)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: banner, matching: find.byIcon(Icons.chevron_right)),
+      findsOneWidget,
+    );
+    final bannerRect = tester.getRect(banner);
+    expect(bannerRect.left, closeTo(16, 0.01));
+    expect(bannerRect.right, closeTo(344, 0.01));
+    expect(bannerRect.height, greaterThanOrEqualTo(48));
+    await tester.tap(banner);
     await tester.pump();
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 20)),
     );
     await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey('national-focus-confirm-pill')),
-      findsNothing,
-    );
+    expect(banner, findsNothing);
     expect(find.text('今日已确认'), findsNothing);
     expect(
       (await repository.getCard(card.id)).state,
@@ -219,7 +230,7 @@ void main() {
       findsNothing,
     );
     expect(
-      find.byKey(const ValueKey('national-focus-confirm-pill')),
+      find.byKey(const ValueKey('national-focus-confirm-banner')),
       findsNothing,
     );
     final restore = find.byKey(

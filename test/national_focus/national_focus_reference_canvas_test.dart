@@ -70,12 +70,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 确认动作：窄窗下按钮可见、可点，并真的把待确认数清零。
-    expect(find.text('确认（1）'), findsOneWidget);
-    await tester.tap(find.text('确认（1）'));
+    // 确认动作：窄窗下横幅可见、可点，并真的把待确认数清零。
+    expect(find.text('今日有 1 个国策节点待确认'), findsOneWidget);
+    await tester.tap(find.text('今日有 1 个国策节点待确认'));
     await tester.pumpAndSettle();
     expect(
-      find.byKey(const ValueKey('national-focus-confirm-pill')),
+      find.byKey(const ValueKey('national-focus-confirm-banner')),
       findsNothing,
     );
     expect(find.text('今日已确认'), findsNothing);

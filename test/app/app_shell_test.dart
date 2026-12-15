@@ -910,12 +910,17 @@ void main() {
     await tester.pumpWidget(buildShell());
     await pumpShell(tester);
 
-    // 践行默认落在国策树：启动提醒不得因为内部视图不是专注链而丢失。
+    // 践行默认落在国策树：待确认提醒现在由树页自身的确认横幅承载，
+    // 不再额外叠加一条只负责跳转的启动提醒。
     expect(shellIndex(tester), PactaDestination.practice.index);
     expect(find.byType(NationalFocusTreePage), findsOneWidget);
     expect(
-      find.byKey(const ValueKey('pacta-startup-alert-daily-confirmation')),
+      find.byKey(const ValueKey('national-focus-confirm-banner')),
       findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('pacta-startup-alert-daily-confirmation')),
+      findsNothing,
     );
     expect(find.text('今日有 1 个国策节点待确认'), findsOneWidget);
 

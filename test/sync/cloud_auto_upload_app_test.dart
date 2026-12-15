@@ -175,8 +175,8 @@ void main() {
       // 国策通道仍开启：批量确认后自动上传一次。
       await openNationalFocus(tester);
       await settleUi(tester);
-      expect(find.text('确认（1）'), findsOneWidget);
-      await tester.tap(find.text('确认（1）'));
+      expect(find.text('今日有 1 个国策节点待确认'), findsOneWidget);
+      await tester.tap(find.text('今日有 1 个国策节点待确认'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 30));
       await settleUi(tester);
@@ -244,7 +244,7 @@ void main() {
       }
       await openNationalFocus(tester);
       await settleUi(tester);
-      await tester.tap(find.text('确认（1）'));
+      await tester.tap(find.text('今日有 1 个国策节点待确认'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 30));
       await settleUi(tester);
@@ -284,7 +284,7 @@ void main() {
       await settleUi(tester);
       await openNationalFocus(tester);
       await settleUi(tester);
-      await tester.tap(find.text('确认（1）'));
+      await tester.tap(find.text('今日有 1 个国策节点待确认'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 30));
       await settleUi(tester);
@@ -332,7 +332,7 @@ void main() {
       await settleUi(tester);
       await openNationalFocus(tester);
       await settleUi(tester);
-      await tester.tap(find.text('确认（1）'));
+      await tester.tap(find.text('今日有 1 个国策节点待确认'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 30));
       await settleUi(tester);

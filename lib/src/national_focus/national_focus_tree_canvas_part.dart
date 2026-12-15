@@ -75,7 +75,11 @@ extension _NationalFocusTreeCanvasSection on _NationalFocusTreePageState {
       final showConfirm = !immersive && pendingCount > 0;
       final headerBottom =
           topInset + headerRowHeight + PactaPageHeader.bottomGap;
-      // 画布取景只占顶栏、确认行、底栏与工具胶囊之外的真实空白区。
+      final bannerMaxWidth = math.min(
+        560.0,
+        MediaQuery.sizeOf(context).width - gutter * 2,
+      );
+      // 画布取景只占顶栏、确认横幅、底栏与工具胶囊之外的真实空白区。
       final safeCanvasInsets = immersive
           ? EdgeInsets.fromLTRB(
               gutter,
@@ -87,7 +91,7 @@ extension _NationalFocusTreeCanvasSection on _NationalFocusTreePageState {
               gutter,
               headerBottom +
                   (showConfirm
-                      ? _canvasControlMinSize + PactaSpacing.sm * 2
+                      ? _canvasConfirmBannerHeight + PactaSpacing.sm * 2
                       : 0),
               mobile
                   ? gutter
@@ -223,11 +227,10 @@ extension _NationalFocusTreeCanvasSection on _NationalFocusTreePageState {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (showConfirm)
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: SizedBox(
-                        height: _canvasControlMinSize,
-                        child: _CanvasConfirmPill(
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: bannerMaxWidth),
+                        child: _CanvasConfirmBanner(
                           pendingCount: pendingCount,
                           confirming: _confirming,
                           enabled: placementCard == null,
@@ -240,12 +243,7 @@ extension _NationalFocusTreeCanvasSection on _NationalFocusTreePageState {
                   if (!immersive && widget.startupAlerts != null)
                     Center(
                       child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: math.min(
-                            560,
-                            MediaQuery.sizeOf(context).width - gutter * 2,
-                          ),
-                        ),
+                        constraints: BoxConstraints(maxWidth: bannerMaxWidth),
                         child: widget.startupAlerts!,
                       ),
                     ),
@@ -260,12 +258,7 @@ extension _NationalFocusTreeCanvasSection on _NationalFocusTreePageState {
                       padding: const EdgeInsets.only(top: PactaSpacing.sm),
                       child: Center(
                         child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxWidth: math.min(
-                              560,
-                              MediaQuery.sizeOf(context).width - gutter * 2,
-                            ),
-                          ),
+                          constraints: BoxConstraints(maxWidth: bannerMaxWidth),
                           child: _CanvasNotice(child: notice),
                         ),
                       ),

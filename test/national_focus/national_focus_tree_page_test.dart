@@ -1438,7 +1438,7 @@ void main() {
     );
     await pumpNationalFocusUi(tester);
     expect(
-      find.byKey(const ValueKey('national-focus-confirm-pill')),
+      find.byKey(const ValueKey('national-focus-confirm-banner')),
       findsNothing,
     );
     expect(find.text('今日已确认'), findsNothing);
@@ -1472,8 +1472,8 @@ void main() {
     now = DateTime.utc(2026, 9, 25, 20);
     await repository.settleDueCheckpoints();
     await pumpNationalFocusUi(tester);
-    expect(find.text('确认（1）'), findsOneWidget);
-    await tester.tap(find.text('确认（1）'));
+    expect(find.text('今日有 1 个国策节点待确认'), findsOneWidget);
+    await tester.tap(find.text('今日有 1 个国策节点待确认'));
     await pumpNationalFocusUi(tester);
     expect(
       (await repository.getCard(card.id)).state,
@@ -2222,7 +2222,7 @@ void main() {
         findsNothing,
       );
       expect(
-        find.byKey(const ValueKey('national-focus-confirm-pill')),
+        find.byKey(const ValueKey('national-focus-confirm-banner')),
         findsNothing,
       );
       final dock = tester.getRect(
