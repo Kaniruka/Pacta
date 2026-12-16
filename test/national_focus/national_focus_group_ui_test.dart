@@ -1837,10 +1837,7 @@ void main() {
 
       // 2) 详细视图：短卡与长卡严格等高 228x128，三人组为 2+1 网格且总高 < 400dp，
       // 下游单子节点同样水平居中于双列组框中心（与底边连线衔接）。
-      await tapAndSettle(
-        tester,
-        find.byKey(const ValueKey('national-focus-view-toggle')),
-      );
+      await tapNationalFocusTool(tester, nationalFocusViewToggleKey);
 
       final shortSize = tester.getSize(
         find.byKey(ValueKey('national-focus-card-${shortCard.id}')),
@@ -1902,10 +1899,7 @@ void main() {
       );
 
       await pumpTree(tester, size: const Size(1280, 900));
-      await tapAndSettle(
-        tester,
-        find.byKey(const ValueKey('national-focus-view-toggle')),
-      );
+      await tapNationalFocusTool(tester, nationalFocusViewToggleKey);
 
       final groupFinder = find.byKey(
         ValueKey('national-focus-group-${group.id}'),

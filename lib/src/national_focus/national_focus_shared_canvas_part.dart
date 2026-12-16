@@ -23,8 +23,8 @@ class NationalFocusTreeCanvasScale extends InheritedWidget {
 /// 实时主树画布的最小视口高度；历史冻结树不参与。
 const double nationalFocusTreeCanvasMinHeight = 360.0;
 
-/// 全幅画布：单指触摸即可平移，双指捏合缩放；Windows 桌面右下角另有
-/// 不抢视线的缩放簇（`- / 100% / + / 适应屏幕`）。
+/// 画布：单指触摸即可平移，双指捏合缩放；全幅画布直接用鼠标滚轮缩放，
+/// 嵌在可滚动页面里的画布仍要求 `Ctrl+滚轮`，不抢外层滚动。
 ///
 /// 画布表面只有 `surfaceContainerLow` 底色，不再带圆角与边框：主树铺满
 /// 整个视口，画布边界由屏幕边缘而不是一条描边定义。
@@ -36,7 +36,6 @@ class NationalFocusTreeCanvas extends StatefulWidget {
     required this.child,
     this.fitViewportToContent = false,
     this.fillViewport = false,
-    this.immersive = false,
     this.safeCanvasInsets = EdgeInsets.zero,
   });
 
@@ -51,9 +50,6 @@ class NationalFocusTreeCanvas extends StatefulWidget {
   /// 视口是否填满父级给出的剩余高度（实时主树）。
   final bool fillViewport;
 
-  /// 是否处于沉浸画布态；沉浸态下桌面端同时收起右下缩放簇。
-  final bool immersive;
-
   /// 适配取景时要避开的安全区：顶部悬浮页头/确认行、底部底栏与工具胶囊、
   /// 桌面右侧工具坞。树在剩余空白区的中心展示，而不是整个视口的中心。
   final EdgeInsets safeCanvasInsets;
@@ -66,7 +62,6 @@ class NationalFocusTreeCanvas extends StatefulWidget {
 class NationalFocusTreeCanvasState extends State<NationalFocusTreeCanvas> {
   final GlobalKey _gestureKey = GlobalKey();
   final TransformationController _transform = TransformationController();
-  final ValueNotifier<double> _scaleNotifier = ValueNotifier<double>(1);
   double _scale = 1;
   double _gestureStartScale = 1;
   Offset _gestureSceneFocal = Offset.zero;
@@ -98,13 +93,11 @@ class NationalFocusTreeCanvasState extends State<NationalFocusTreeCanvas> {
     // so it reports 100% for every fitted tree below 100%.
     final scale = _transform.value.entry(0, 0).abs();
     _scale = scale;
-    _scaleNotifier.value = scale;
   }
 
   @override
   void dispose() {
     _transform.removeListener(_syncScale);
-    _scaleNotifier.dispose();
     _transform.dispose();
     super.dispose();
   }
@@ -136,12 +129,6 @@ class NationalFocusTreeCanvasState extends State<NationalFocusTreeCanvas> {
         1,
       )
       ..scaleByDouble(next, next, 1, 1);
-  }
-
-  void _zoomBy(double factor) {
-    final viewport = _viewport;
-    if (viewport == null) return;
-    _zoomAt(Offset(viewport.width / 2, viewport.height / 2), factor);
   }
 
   void _zoomAt(Offset focal, double factor) {
@@ -188,15 +175,7 @@ class NationalFocusTreeCanvasState extends State<NationalFocusTreeCanvas> {
       ..translateByDouble(dx, dy, 0, 1)
       ..scaleByDouble(scale, scale, 1, 1);
     _scale = scale;
-    _scaleNotifier.value = scale;
   }
-
-  bool get _isDesktop => switch (Theme.of(context).platform) {
-    TargetPlatform.windows ||
-    TargetPlatform.linux ||
-    TargetPlatform.macOS => true,
-    _ => false,
-  };
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -231,8 +210,7 @@ class NationalFocusTreeCanvasState extends State<NationalFocusTreeCanvas> {
           if (mounted) _fit(viewport);
         });
       }
-      final showZoomCluster = _isDesktop && !widget.immersive;
-      final showFitOnly = !_isDesktop && widget.fitViewportToContent;
+      final showFitOnly = widget.fitViewportToContent;
       return DecoratedBox(
         // 全幅画布只有底色：没有圆角、没有描边，边界就是屏幕边缘。
         decoration: BoxDecoration(
@@ -244,10 +222,14 @@ class NationalFocusTreeCanvasState extends State<NationalFocusTreeCanvas> {
             children: [
               Listener(
                 onPointerSignal: (event) {
-                  if (event is! PointerScrollEvent ||
+                  if (event is! PointerScrollEvent) return;
+                  // 全幅画布没有外层滚动，滚轮直接缩放；嵌在可滚动页面里的
+                  // 只读画布把普通滚轮让给页面，只在 Ctrl+滚轮时缩放。
+                  if (!widget.fillViewport &&
                       !HardwareKeyboard.instance.isControlPressed) {
                     return;
                   }
+                  if (event.scrollDelta.dy == 0) return;
                   GestureBinding.instance.pointerSignalResolver.register(
                     event,
                     (resolved) {
@@ -307,12 +289,6 @@ class NationalFocusTreeCanvasState extends State<NationalFocusTreeCanvas> {
                   ),
                 ),
               ),
-              if (showZoomCluster)
-                Positioned(
-                  bottom: 8 + PactaSpacing.bottomBarInset(context),
-                  right: 8,
-                  child: _buildZoomCluster(context),
-                ),
               if (showFitOnly)
                 Positioned(
                   bottom: 8 + PactaSpacing.bottomBarInset(context),
@@ -325,55 +301,6 @@ class NationalFocusTreeCanvasState extends State<NationalFocusTreeCanvas> {
       );
     },
   );
-
-  /// Windows 桌面不把缩放藏进底部边缘：右下角一小簇 `- / 100% / + / 适应屏幕`。
-  Widget _buildZoomCluster(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Material(
-      key: const ValueKey('national-focus-zoom-controls'),
-      color: colors.surfaceContainerHigh,
-      elevation: 2,
-      shadowColor: colors.shadow,
-      clipBehavior: Clip.antiAlias,
-      shape: StadiumBorder(side: BorderSide(color: colors.outlineVariant)),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IconButton(
-            tooltip: '缩小画布',
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            icon: const Icon(Icons.remove, size: PactaIconSizes.sm),
-            onPressed: () => _zoomBy(1 / 1.18),
-          ),
-          ValueListenableBuilder<double>(
-            valueListenable: _scaleNotifier,
-            builder: (context, scale, _) => SizedBox(
-              width: 48,
-              child: Text(
-                '${(scale * 100).round()}%',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ),
-          ),
-          IconButton(
-            tooltip: '放大画布',
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            icon: const Icon(Icons.add, size: PactaIconSizes.sm),
-            onPressed: () => _zoomBy(1.18),
-          ),
-          IconButton(
-            tooltip: '适应屏幕',
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            icon: const Icon(Icons.fit_screen, size: PactaIconSizes.sm),
-            onPressed: fitViewport,
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 /// 历史冻结树在移动端的全览按钮：主树把同名入口收进右侧工具坞，这里只

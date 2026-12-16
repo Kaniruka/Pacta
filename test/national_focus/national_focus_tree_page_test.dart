@@ -223,7 +223,7 @@ void main() {
     }
   }
 
-  testWidgets('视图切换收在右侧工具坞：图标钮在简洁与详细之间切换', (tester) async {
+  testWidgets('视图切换收在右侧工具坞的更多菜单：可切简约为详细', (tester) async {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -240,26 +240,31 @@ void main() {
     expect(find.byType(SegmentedButton<bool>), findsNothing);
 
     final dock = find.byKey(const ValueKey('national-focus-tool-dock'));
-    final toggle = find.byKey(const ValueKey('national-focus-view-toggle'));
-    expect(toggle, findsOneWidget);
     expect(
-      find.descendant(of: dock, matching: toggle),
+      find.descendant(of: dock, matching: find.byKey(nationalFocusMoreMenuKey)),
       findsOneWidget,
-      reason: '视图切换是工具坞的一个按钮，不再占页头一行',
+      reason: '更多菜单是右侧工具坞的首个入口',
     );
-    expect(find.byTooltip('切到详细视图'), findsOneWidget);
+    expect(
+      find.byKey(nationalFocusViewToggleKey),
+      findsNothing,
+      reason: '视图切换收进更多菜单，不在表面另占按钮',
+    );
+    expect(await isNationalFocusDetailed(tester), isFalse);
+
+    await openNationalFocusMoreMenu(tester);
+    final toggle = find.byKey(nationalFocusViewToggleKey);
+    expect(toggle, findsOneWidget);
     final rect = tester.getRect(toggle);
     expect(rect.width, greaterThanOrEqualTo(44));
     expect(rect.height, greaterThanOrEqualTo(44));
 
     await tester.tap(toggle);
     await tester.pumpAndSettle();
-    expect(find.byTooltip('切到简洁视图'), findsOneWidget);
-    expect(find.text('详细视图'), findsNothing, reason: '详细状态只用图标与提示表达');
+    expect(await isNationalFocusDetailed(tester), isTrue, reason: '切到详细视图');
 
-    await tester.tap(toggle);
-    await tester.pumpAndSettle();
-    expect(find.byTooltip('切到详细视图'), findsOneWidget);
+    await tapNationalFocusTool(tester, nationalFocusViewToggleKey);
+    expect(await isNationalFocusDetailed(tester), isFalse, reason: '再切回简约视图');
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
   });
@@ -1011,12 +1016,12 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
-  testWidgets('Windows 滚轮只在按住 Ctrl 时缩放画布', (tester) async {
+  testWidgets('滚轮直接缩放画布，按住 Ctrl 同样缩放', (tester) async {
     tester.view.physicalSize = const Size(800, 400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    // 实时树画布铺满页面：滚轮不滚动页面，只由 Ctrl 修饰决定是否缩放。
+    // 实时树画布铺满页面：滚轮不再需要 Ctrl，直接缩放取景。
     var parent = await createPlacedCard();
     for (var index = 0; index < 8; index++) {
       final child = await repository.createCard(
@@ -1040,26 +1045,22 @@ void main() {
         .ancestor(of: canvas, matching: find.byType(RawGestureDetector))
         .first;
     final center = tester.getCenter(area);
-    final original = tester.widget<Transform>(canvas).transform.clone();
-    await tester.sendEventToBinding(
-      PointerScrollEvent(position: center, scrollDelta: const Offset(0, 120)),
-    );
-    await tester.pump();
-    expect(
-      tester.widget<Transform>(canvas).transform.storage,
-      orderedEquals(original.storage),
-      reason: '不按 Ctrl 的滚轮不改画布取景',
-    );
-
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    double scale() =>
+        tester.widget<Transform>(canvas).transform.entry(0, 0).abs();
+    final initial = scale();
     await tester.sendEventToBinding(
       PointerScrollEvent(position: center, scrollDelta: const Offset(0, -120)),
     );
     await tester.pump();
-    expect(
-      tester.widget<Transform>(canvas).transform.storage,
-      isNot(orderedEquals(original.storage)),
+    expect(scale(), greaterThan(initial), reason: '不按 Ctrl 的滚轮直接放大画布');
+
+    final zoomed = scale();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendEventToBinding(
+      PointerScrollEvent(position: center, scrollDelta: const Offset(0, 120)),
     );
+    await tester.pump();
+    expect(scale(), lessThan(zoomed), reason: '按住 Ctrl 的滚轮同样缩放画布');
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
 
     final mouseCenter = tester.getCenter(area);

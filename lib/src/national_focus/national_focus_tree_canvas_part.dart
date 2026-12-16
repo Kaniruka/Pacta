@@ -95,7 +95,7 @@ extension _NationalFocusTreeCanvasSection on _NationalFocusTreePageState {
                       : 0),
               mobile
                   ? gutter
-                  : gutter + _canvasControlMinSize + PactaSpacing.sm,
+                  : gutter + _canvasDockSurfaceExtent + PactaSpacing.sm,
               mobile
                   ? PactaSpacing.bottomBarInset(context) + 44 + PactaSpacing.md
                   : PactaSpacing.xl,
@@ -108,7 +108,6 @@ extension _NationalFocusTreeCanvasSection on _NationalFocusTreePageState {
             treeWidth: _forestWidth,
             treeHeight: _forestHeightValue,
             fillViewport: true,
-            immersive: immersive,
             safeCanvasInsets: safeCanvasInsets,
             child: roots.isEmpty
                 ? const SizedBox.shrink()
@@ -173,7 +172,8 @@ extension _NationalFocusTreeCanvasSection on _NationalFocusTreePageState {
                 right: 0,
                 bottom: PactaSpacing.bottomBarInset(context) + PactaSpacing.md,
                 child: Center(
-                  child: _CanvasMobileToolDock(
+                  child: _CanvasToolDock(
+                    vertical: false,
                     detailed: _detailed,
                     viewEnabled: placementCard == null && !_viewBusy,
                     createEnabled: placementCard == null,
@@ -194,6 +194,7 @@ extension _NationalFocusTreeCanvasSection on _NationalFocusTreePageState {
                 child: Padding(
                   padding: EdgeInsets.only(right: gutter),
                   child: _CanvasToolDock(
+                    vertical: true,
                     detailed: _detailed,
                     viewEnabled: placementCard == null && !_viewBusy,
                     createEnabled: placementCard == null,

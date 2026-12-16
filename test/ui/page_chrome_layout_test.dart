@@ -298,9 +298,14 @@ void main() {
             expect(fitRect.height, greaterThanOrEqualTo(44));
             final gutter = PactaSpacing.gutterFor(size.width);
             expect(
-              canvasRect.right - fitRect.right,
+              canvasRect.right - dockRect.right,
               closeTo(gutter, 0.5),
-              reason: '${size.width}：工具坞贴右缘 gutter',
+              reason: '${size.width}：工具坞胶囊贴右缘 gutter',
+            );
+            expect(
+              fitRect.right,
+              lessThanOrEqualTo(canvasRect.right - gutter + 0.5),
+              reason: '${size.width}：按钮不越出工具坞胶囊',
             );
             expect(
               dockRect.center.dy,
