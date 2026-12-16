@@ -31,6 +31,9 @@ concurrency:
 
 env:
   FLUTTER_VERSION: '3.47.2'
+  # The build helper defaults local builds to the China mirror; hosted runners
+  # must use the official storage so a mirror outage cannot block a release.
+  FLUTTER_STORAGE_BASE_URL: 'https://storage.googleapis.com'
   # 自更新清单里的最低应用版本：破坏性发版（如 v0.7 快照 v7）保持与本版号
   # 相同；兼容的小修发版可把它调低，而不必改客户端。客户端还会以 Supabase
   # 兼容性策略为主源，本值只作未登录/云端不可达时的兜底。
