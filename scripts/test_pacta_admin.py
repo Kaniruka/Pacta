@@ -16,7 +16,7 @@ import tempfile
 import unittest
 import urllib.error
 import urllib.parse
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -2236,16 +2236,42 @@ class MenuTest(Harness):
 
     def test_unknown_choice_reports_error_then_exits(self):
         install_user_data(self.transport, [])
-        code, _ = self.run_main([], inputs=['12', '0'])
+        code, _ = self.run_main([], inputs=['9', '0'])
         self.assertEqual(code, 0)
-        self.assertIn('无效选项', self.error)
+        self.assertIn('无效编号', self.error)
 
-    def test_menu_lists_all_eleven_capabilities_and_zero(self):
+    def test_menu_lists_three_categories_and_zero(self):
         install_user_data(self.transport, [])
         self.run_main([], inputs=['0'])
-        for number in range(1, 12):
+        for number in range(1, 4):
             self.assertIn(f'  {number}. ', self.output)
+        self.assertIn('账号与资格 (Accounts & Eligibility)', self.output)
+        self.assertIn('云端业务数据 (Cloud Business Data)', self.output)
+        self.assertIn('Supabase 云端配额与用量 (Supabase Usage)', self.output)
         self.assertIn('  0. 退出', self.output)
+        self.assertNotIn('  4. ', self.output)
+
+    def test_account_category_returns_to_the_main_menu(self):
+        install_user_data(self.transport, [])
+        code, _ = self.run_main([], inputs=['1', '0', '0'])
+        self.assertEqual(code, 0)
+        self.assertIn('--- 账号与资格 ---', self.output)
+        self.assertIn('查看用户列表与生命周期', self.output)
+        self.assertEqual(2, self.output.count('Pacta 云端管理'))
+
+    def test_cloud_category_lists_cloud_actions_only(self):
+        install_user_data(self.transport, [])
+        code, _ = self.run_main([], inputs=['2', '0', '0'])
+        self.assertEqual(code, 0)
+        self.assertIn('--- 云端业务数据 ---', self.output)
+        self.assertIn('检查指定用户快照结构（只读）', self.output)
+        self.assertNotIn('创建用户', self.output)
+
+    def test_usage_category_reports_the_auto_selected_mode(self):
+        code, _ = self.run_main([], inputs=['3', '0', '0'])
+        self.assertEqual(code, 0)
+        self.assertIn('--- Supabase 云端配额与用量 ---', self.output)
+        self.assertIn('Service API 估算模式', self.output)
 
     def test_create_user_flow_generates_password(self):
         self.transport.add('GET', '&identifier=eq.', ok([]))
@@ -2258,7 +2284,7 @@ class MenuTest(Harness):
         )
         code, _ = self.run_main(
             [],
-            inputs=['2', TARGET_EMAIL, '小明', '0'],
+            inputs=['1', '2', TARGET_EMAIL, '小明', '0'],
             passwords=[''],
         )
         self.assertEqual(code, 0)
@@ -2297,7 +2323,7 @@ class MenuTest(Harness):
         )
         code, _ = self.run_main(
             [],
-            inputs=['9', TARGET_EMAIL, TARGET_EMAIL, '0'],
+            inputs=['1', '9', TARGET_EMAIL, TARGET_EMAIL, '0'],
         )
         self.assertEqual(code, 0)
         self.assertIn('已完成彻底注销', self.output)
@@ -2306,7 +2332,7 @@ class MenuTest(Harness):
         install_user_data(self.transport, [user_row()])
         code, _ = self.run_main(
             [],
-            inputs=['9', TARGET_EMAIL, 'wrong@example.com', '0'],
+            inputs=['1', '9', TARGET_EMAIL, 'wrong@example.com', '0'],
         )
         self.assertEqual(code, 0)
         self.assertIn('已取消', self.error)
@@ -2321,7 +2347,7 @@ class MenuTest(Harness):
         )
         code, _ = self.run_main(
             [],
-            inputs=['8', TARGET_EMAIL, 'yes', '0'],
+            inputs=['1', '8', TARGET_EMAIL, 'yes', '0'],
             passwords=['new-password-1', 'new-password-1'],
         )
         self.assertEqual(code, 0)
@@ -2665,6 +2691,390 @@ class MainTest(Harness):
         self.assertEqual(payload['command'], 'clear-cloud-data')
         self.assertTrue(payload['data']['auth_identity_kept'])
         self.assertNotIn(SECRET_KEY, self.output + self.error)
+
+
+# --------------------------------------------------------------------------
+# Supabase usage report (usage / quota)
+# --------------------------------------------------------------------------
+
+MANAGEMENT_TOKEN = 'management-token-must-never-leak'
+OPAQUE_SECRET = 'sb_secret_usage_opaque_value'
+
+
+def usage_response(payload, status=200):
+    return MODULE.HttpResponse(
+        status=status,
+        body=json.dumps(payload, ensure_ascii=False).encode('utf-8'),
+        headers={'Content-Type': 'application/json'},
+    )
+
+
+class UsageTransport:
+    """Offline stand-in for HttpTransport: routes by URL and POSTed SQL."""
+
+    def __init__(self, *, overview=None, tables=(), users=(), project=None, service=None):
+        self.calls = []
+        self.overview = overview if overview is not None else {}
+        self.tables = list(tables)
+        self.users = list(users)
+        self.project = project if project is not None else {
+            'name': 'pacta',
+            'region': 'ap-southeast-1',
+            'status': 'ACTIVE_HEALTHY',
+        }
+        self.service = dict(service or {})
+
+    def request(self, method, url, headers=None, body=None):
+        self.calls.append(Call(method, url, dict(headers or {}), body))
+        if url.endswith('/database/query'):
+            query = json.loads(body.decode('utf-8'))['query']
+            if 'pg_database_size' in query:
+                return usage_response([self.overview])
+            if 'has_user_id' in query:
+                return usage_response(self.tables)
+            return usage_response(self.users)
+        if '/projects/' in url:
+            return usage_response(self.project)
+        if '/auth/v1/admin/users' in url:
+            return usage_response({'users': self.service.get('users', [])})
+        for table in (
+            'cloud_business_snapshots',
+            'cloud_business_snapshot_history',
+            'profile_accounts',
+        ):
+            if '/rest/v1/' + table in url:
+                return usage_response(self.service.get(table, []))
+        return MODULE.HttpResponse(status=404, body=b'{"message": "Not Found"}')
+
+    def calls_for(self, text):
+        return [call for call in self.calls if text in call.url]
+
+
+class UsageTest(Harness):
+    def setUp(self):
+        super().setUp()
+        self.usage = UsageTransport()
+        self.transport = RouteTransport()
+
+    def write_env(self, body):
+        self.env_file.write_text(body, encoding='utf-8')
+
+    def write_management_env(self):
+        self.write_env(
+            f'SUPABASE_URL={PROJECT_URL}\n'
+            f'SUPABASE_ACCESS_TOKEN={MANAGEMENT_TOKEN}\n'
+            f'SUPABASE_SECRET_KEY={SECRET_KEY}\n'
+        )
+
+    def run_usage(self, argv, *, environ=None):
+        code = MODULE.main(
+            argv,
+            transport=self.usage,
+            environ={} if environ is None else environ,
+            out=self.out,
+            err=self.err,
+            input_fn=lambda label: (_ for _ in ()).throw(EOFError),
+            getpass_fn=lambda label: '',
+        )
+        return code
+
+    def default_transport(self):
+        return UsageTransport(
+            overview={
+                'db_bytes': 10 * 1024 * 1024,
+                'public_bytes': 8 * 1024 * 1024,
+                'total_users': 2,
+                'mau_30d': 1,
+                'storage_bytes': 4 * 1024 * 1024,
+                'storage_objects': 7,
+            },
+            tables=[
+                {
+                    'table_name': 'cloud_business_snapshots',
+                    'total_bytes': 6 * 1024 * 1024,
+                    'table_bytes': 5 * 1024 * 1024,
+                    'index_bytes': 1024 * 1024,
+                    'toast_bytes': 0,
+                    'live_rows': 40,
+                    'has_user_id': True,
+                },
+                {
+                    'table_name': 'profile_accounts',
+                    'total_bytes': 2 * 1024 * 1024,
+                    'table_bytes': 1024 * 1024,
+                    'index_bytes': 1024 * 1024,
+                    'toast_bytes': 0,
+                    'live_rows': 3,
+                    'has_user_id': True,
+                },
+                {
+                    'table_name': 'national_focus_cards',
+                    'total_bytes': 1024,
+                    'table_bytes': 1024,
+                    'index_bytes': 0,
+                    'toast_bytes': 0,
+                    'live_rows': 1,
+                    'has_user_id': False,
+                },
+            ],
+            users=[
+                {
+                    'user_id': 'u1',
+                    'email': 'alpha@example.com',
+                    'display_name': 'Alpha',
+                    'last_sign_in_at': '2026-11-01T00:00:00Z',
+                    'snapshot_bytes': 4 * 1024 * 1024,
+                    'history_bytes': 0,
+                    'history_count': 0,
+                    'profile_bytes': 1024 * 1024,
+                    'other_bytes': 0,
+                    'storage_bytes': 3 * 1024 * 1024,
+                    'storage_objects': 7,
+                    'db_bytes': 5 * 1024 * 1024,
+                    'total_bytes': 8 * 1024 * 1024,
+                },
+                {
+                    'user_id': 'u2',
+                    'email': 'beta@example.com',
+                    'display_name': '',
+                    'last_sign_in_at': '',
+                    'snapshot_bytes': 1024 * 1024,
+                    'history_bytes': 0,
+                    'history_count': 0,
+                    'profile_bytes': 0,
+                    'other_bytes': 0,
+                    'storage_bytes': 0,
+                    'storage_objects': 0,
+                    'db_bytes': 1024 * 1024,
+                    'total_bytes': 1024 * 1024,
+                },
+            ],
+        )
+
+    def test_management_mode_reports_exact_quota_and_per_user_usage(self):
+        self.write_management_env()
+        self.usage = self.default_transport()
+        self.assertEqual(0, self.run_usage(['usage']))
+        output = self.output
+        self.assertIn('Management API 精确模式', output)
+        self.assertIn('project', output)
+        self.assertIn('alpha@example.com', output)
+        self.assertIn('cloud_business_snapshots', output)
+        self.assertNotIn(MANAGEMENT_TOKEN, output + self.error)
+
+        query_requests = self.usage.calls_for('/database/query')
+        self.assertEqual(3, len(query_requests))
+        self.assertEqual(
+            'Bearer ' + MANAGEMENT_TOKEN, query_requests[0].headers.get('Authorization')
+        )
+        breakdown_sql = json.loads(query_requests[2].body.decode('utf-8'))['query']
+        self.assertIn('cloud_business_snapshots', breakdown_sql)
+        self.assertIn('profile_accounts', breakdown_sql)
+        self.assertNotIn('national_focus_cards', breakdown_sql)
+        self.assertIn('storage.objects', breakdown_sql)
+        self.assertNotIn(MANAGEMENT_TOKEN, breakdown_sql)
+
+    def test_json_report_is_valid_without_credentials(self):
+        self.write_management_env()
+        self.usage = self.default_transport()
+        self.assertEqual(0, self.run_usage(['usage', '--json']))
+        payload = json.loads(self.output)
+        self.assertTrue(payload['ok'])
+        report = payload['data']
+        self.assertEqual('management', report['source'])
+        self.assertTrue(report['exact_database_size'])
+        self.assertEqual(500 * 1024 * 1024, report['limits']['database_bytes'])
+        self.assertEqual(2.0, report['database']['used_pct'])
+        self.assertEqual(6 * 1024 * 1024, report['database']['user_data_bytes'])
+        self.assertEqual(4 * 1024 * 1024, report['database']['system_bytes'])
+        self.assertEqual(4 * 1024 * 1024, report['storage']['used_bytes'])
+        self.assertEqual(7, report['storage']['objects'])
+        self.assertEqual(1, report['mau']['used'])
+        first = report['users']['breakdown'][0]
+        self.assertEqual(1.6, first['share_of_free_db_pct'])
+        self.assertEqual('Alpha', first['display_name'])
+        for credential in (MANAGEMENT_TOKEN, SECRET_KEY):
+            self.assertNotIn(credential, self.output + self.error)
+        self.assertEqual([], report['notes'])
+
+    def reset_output(self):
+        self.out = io.StringIO()
+        self.err = io.StringIO()
+
+    def test_view_top_and_mask_email_shape_the_output(self):
+        self.write_management_env()
+        self.usage = self.default_transport()
+        self.assertEqual(0, self.run_usage(['usage', '--view', 'users', '--top', '1']))
+        self.assertIn('alpha@example.com', self.output)
+        self.assertNotIn('beta@example.com', self.output)
+        self.assertIn('其余 1 位用户合计', self.output)
+
+        self.usage = self.default_transport()
+        self.reset_output()
+        self.assertEqual(0, self.run_usage(['quota', '--view', 'users', '--mask-email']))
+        self.assertIn('al***@example.com', self.output)
+        self.assertNotIn('alpha@example.com', self.output)
+
+        self.usage = self.default_transport()
+        self.reset_output()
+        self.assertEqual(0, self.run_usage(['usage', '--json', '--top', '1']))
+        report = json.loads(self.output)['data']
+        self.assertEqual(1, len(report['users']['breakdown']))
+        self.assertEqual(1, report['users']['remaining']['users'])
+        self.assertEqual(1024 * 1024, report['users']['remaining']['total_bytes'])
+
+    def test_dry_run_makes_no_http_calls(self):
+        self.write_management_env()
+        self.assertEqual(
+            0,
+            self.run_usage(
+                [
+                    'usage',
+                    '--dry-run',
+                    '--source',
+                    'service',
+                    '--db-limit-mb',
+                    '500',
+                    '--storage-limit-mb',
+                    '1024',
+                    '--mau-limit',
+                    '50000',
+                ]
+            ),
+        )
+        self.assertEqual([], self.usage.calls)
+        self.assertIn('project', self.output)
+        self.assertIn('Service API 估算模式', self.output)
+        self.assertIn('500 MB', self.output)
+        self.assertNotIn(MANAGEMENT_TOKEN, self.output + self.error)
+
+    def test_service_mode_uses_apikey_only_for_opaque_secret(self):
+        now = datetime.now(timezone.utc)
+        self.write_env(f'SUPABASE_URL={PROJECT_URL}\nSUPABASE_SECRET_KEY={SECRET_KEY}\n')
+        self.usage = UsageTransport(
+            service={
+                'users': [
+                    {
+                        'id': 'u1',
+                        'email': 'alpha@example.com',
+                        'last_sign_in_at': (now - timedelta(days=2)).isoformat(),
+                        'user_metadata': {'display_name': 'Alpha'},
+                    }
+                ],
+                'cloud_business_snapshots': [
+                    {'user_id': 'u1', 'payload': {'a': 'x' * 10}, 'row_count': 3}
+                ],
+                'cloud_business_snapshot_history': [
+                    {'user_id': 'u1', 'payload': {'b': 'y' * 5}, 'row_count': 2}
+                ],
+                'profile_accounts': [
+                    {
+                        'user_id': 'u1',
+                        'display_name': 'Alpha',
+                        'avatar_bytes': '\\x' + 'ab' * 4,
+                        'avatar_mime_type': 'image/png',
+                    }
+                ],
+            }
+        )
+        self.assertEqual(0, self.run_usage(['usage', '--json', '--source', 'service']))
+        self.assertTrue(self.usage.calls)
+        headers = {key.lower(): value for key, value in self.usage.calls[0].headers.items()}
+        self.assertEqual(SECRET_KEY, headers['apikey'])
+        self.assertNotIn('authorization', headers)
+
+        report = json.loads(self.output)['data']
+        self.assertEqual('service', report['source'])
+        self.assertFalse(report['exact_database_size'])
+        self.assertIsNone(report['database']['system_bytes'])
+        self.assertEqual(0, report['storage']['used_bytes'])
+        self.assertEqual(1, report['mau']['used'])
+        profile = report['users']['breakdown'][0]
+        self.assertEqual(4, profile['profile_bytes'])
+        self.assertEqual(2, profile['history_count'])
+        self.assertGreater(profile['snapshot_bytes'], 0)
+        self.assertTrue(any('SUPABASE_ACCESS_TOKEN' in note for note in report['notes']))
+        self.assertNotIn(SECRET_KEY, self.output + self.error)
+
+    def test_service_mode_sends_bearer_for_legacy_jwt_secret(self):
+        legacy_jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.signature'
+        self.write_env(f'SUPABASE_URL={PROJECT_URL}\nSUPABASE_SERVICE_ROLE_KEY={legacy_jwt}\n')
+        self.usage = UsageTransport(service={'users': []})
+        self.assertEqual(0, self.run_usage(['usage', '--json', '--source', 'service']))
+        headers = {key.lower(): value for key, value in self.usage.calls[0].headers.items()}
+        self.assertEqual(legacy_jwt, headers['apikey'])
+        self.assertEqual('Bearer ' + legacy_jwt, headers['authorization'])
+        self.assertNotIn(legacy_jwt, self.output + self.error)
+
+    def test_missing_credentials_name_both_sources(self):
+        self.write_env(f'SUPABASE_URL={PROJECT_URL}\nSUPABASE_PUBLISHABLE_KEY=sb_publishable_demo\n')
+        self.assertEqual(2, self.run_usage(['usage']))
+        self.assertIn('SUPABASE_ACCESS_TOKEN', self.error)
+        self.assertIn('SUPABASE_SECRET_KEY', self.error)
+
+    def test_invalid_url_is_rejected(self):
+        self.write_env(
+            f'SUPABASE_URL=http://insecure.example.com\nSUPABASE_ACCESS_TOKEN={MANAGEMENT_TOKEN}\n'
+        )
+        self.assertEqual(2, self.run_usage(['usage']))
+        self.assertIn('SUPABASE_URL', self.error)
+        self.assertNotIn(MANAGEMENT_TOKEN, self.error)
+
+    def test_management_auth_error_names_the_access_token_only(self):
+        self.write_management_env()
+        self.usage = UsageTransport()
+        self.usage.request = lambda method, url, headers=None, body=None: (
+            MODULE.HttpResponse(status=401, body=b'{"message": "Unauthorized"}')
+        )
+        self.assertEqual(2, self.run_usage(['usage', '--source', 'management']))
+        self.assertIn('401', self.error)
+        self.assertNotIn(MANAGEMENT_TOKEN, self.output + self.error)
+        self.assertNotIn('Bearer', self.output + self.error)
+
+    def test_unsafe_table_name_is_rejected_before_sql_concatenation(self):
+        self.write_management_env()
+        self.usage = self.default_transport()
+        self.usage.tables = [
+            {
+                'table_name': 'users; DROP TABLE auth.users',
+                'has_user_id': True,
+                'total_bytes': 1024,
+            }
+        ]
+        self.assertEqual(1, self.run_usage(['usage']))
+        self.assertIn('非法表名', self.error)
+        queries = [
+            json.loads(call.body.decode('utf-8'))['query']
+            for call in self.usage.calls
+            if call.body
+        ]
+        self.assertFalse(any('DROP TABLE' in query for query in queries))
+        self.assertNotIn(MANAGEMENT_TOKEN, self.output + self.error)
+
+    def test_aliases_share_one_implementation(self):
+        for name in ('usage', 'quota', 'supabase-usage'):
+            parser = MODULE.build_parser()
+            args = parser.parse_args([name])
+            self.assertEqual(name, args.command)
+            self.assertEqual('summary', args.view)
+            self.assertTrue(hasattr(MODULE, 'command_usage'))
+        self.assertEqual(('usage', 'quota', 'supabase-usage'), MODULE.USAGE_COMMANDS)
+
+    def test_usage_menu_row_shares_the_same_report(self):
+        self.write_management_env()
+        self.usage = self.default_transport()
+        code = MODULE.main(
+            [],
+            transport=self.usage,
+            environ={},
+            out=self.out,
+            err=self.err,
+            input_fn=lambda label, _it=iter(['3', '1', '0', '0']): next(_it),
+            getpass_fn=lambda label: '',
+        )
+        self.assertEqual(0, code)
+        self.assertIn('Management API 精确模式', self.output)
+        self.assertNotIn(MANAGEMENT_TOKEN, self.output + self.error)
 
 
 if __name__ == '__main__':
