@@ -92,7 +92,7 @@ ThemeData pactaTheme(Brightness brightness) {
         surfaceContainerLowest: Color(dark ? 0xff0d0f14 : 0xffffffff),
         surfaceContainerLow: Color(dark ? 0xff1b1d23 : 0xfff4f6f8),
         surfaceContainer: Color(dark ? 0xff23262d : 0xffeceff3),
-        surfaceContainerHigh: Color(dark ? 0xff2b2e36 : 0xffe6eaf0),
+        surfaceContainerHigh: Color(dark ? 0xff2b2e36 : 0xffe3e7ed),
         surfaceContainerHighest: Color(dark ? 0xff34373f : 0xffdee3ea),
         outline: Color(dark ? 0xff8e918f : 0xff747775),
         outlineVariant: Color(dark ? 0xff444746 : 0xffd0d5dd),

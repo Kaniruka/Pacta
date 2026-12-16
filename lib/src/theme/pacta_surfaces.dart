@@ -39,7 +39,7 @@ class PactaSurfaces extends ThemeExtension<PactaSurfaces> {
     page: Color(0xfff4f6f8),
     card: Color(0xffffffff),
     actionBar: Color(0xffffffff),
-    hairline: Color(0xffe5e9f0),
+    hairline: Color(0xffe3e8ef),
     cardShadow: Color(0x00000000),
     actionBarShadow: Color(0x1f000000),
   );

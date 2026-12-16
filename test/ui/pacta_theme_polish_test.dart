@@ -16,7 +16,7 @@ void main() {
       expect(surfaces.page, const Color(0xfff4f6f8));
       expect(surfaces.card, const Color(0xffffffff));
       expect(surfaces.actionBar, const Color(0xffffffff));
-      expect(surfaces.hairline, const Color(0xffe5e9f0));
+      expect(surfaces.hairline, const Color(0xffe3e8ef));
 
       final colors = pactaTheme(Brightness.light).colorScheme;
       expect(colors.primary, const Color(0xff0b57d0));
@@ -26,7 +26,7 @@ void main() {
       expect(colors.surfaceContainerLowest, const Color(0xffffffff));
       expect(colors.surfaceContainerLow, const Color(0xfff4f6f8));
       expect(colors.surfaceContainer, const Color(0xffeceff3));
-      expect(colors.surfaceContainerHigh, const Color(0xffe6eaf0));
+      expect(colors.surfaceContainerHigh, const Color(0xffe3e7ed));
       expect(colors.surfaceContainerHighest, const Color(0xffdee3ea));
       expect(colors.outlineVariant, const Color(0xffd0d5dd));
     });
