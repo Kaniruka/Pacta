@@ -1215,7 +1215,7 @@ void main() {
     expect(find.text('尚未创建连接'), findsOneWidget);
   });
 
-  testWidgets('下拉刷新期间保留已渲染内容，不整页闪回加载态', (tester) async {
+  testWidgets('下拉刷新期间正文由居中刷新动画替代，完成后恢复内容', (tester) async {
     final grants = _FakeNationalFocusAiGrantRepository()
       ..grants.add(
         NationalFocusAiGrant(
@@ -1246,16 +1246,34 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('Antigravity'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('pacta-refresh-overlay')),
+      findsOneWidget,
+      reason: '刷新期间正文由居中刷新动画替代',
+    );
 
     gate.complete();
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pacta-refresh-overlay')), findsNothing);
     expect(grants.listCalls, greaterThanOrEqualTo(2));
     expect(find.text('Antigravity'), findsOneWidget);
   });
 
-  testWidgets('下拉后反向向上拖回不松手：列表锁定在顶部且松手不触发刷新', (tester) async {
+  testWidgets('下拉后反向向上拖回不松手：先收回指示器，再同手势滚页且不触发刷新', (tester) async {
     final grants = _FakeNationalFocusAiGrantRepository();
+    for (var index = 0; index < 12; index++) {
+      grants.grants.add(
+        NationalFocusAiGrant(
+          id: 'g-$index',
+          label: 'Agent $index',
+          tokenPrefix: 'pacta_mcp_$index',
+          scope: NationalFocusAiScope.read,
+          createdAt: DateTime.utc(2026, 12, 1),
+          expiresAt: DateTime.utc(2099, 1, 1),
+          agentPreset: 'genericHttp',
+        ),
+      );
+    }
     await tester.pumpWidget(
       MaterialApp(
         theme: pactaTheme(Brightness.light),
@@ -1268,21 +1286,37 @@ void main() {
     final page = find.byKey(const ValueKey('national-focus-ai-analysis-page'));
     final controller = tester.widget<ListView>(page).controller!;
     expect(controller.offset, 0);
+    expect(
+      controller.position.maxScrollExtent,
+      greaterThan(0),
+      reason: '内容需超过一屏，锁定断言才有意义',
+    );
 
     final gesture = await tester.startGesture(tester.getCenter(page));
-    await gesture.moveBy(const Offset(0, 80));
-    await tester.pump();
+    for (var i = 0; i < 16; i++) {
+      await gesture.moveBy(const Offset(0, 5));
+      await tester.pump();
+    }
     expect(controller.offset, 0, reason: '下拉只累积指示器，不移动列表');
     expect(grants.listCalls, loadsBefore, reason: '未松手不刷新');
 
-    await gesture.moveBy(const Offset(0, -80));
+    for (var i = 0; i < 15; i++) {
+      await gesture.moveBy(const Offset(0, -5));
+      await tester.pump();
+      expect(controller.offset, 0, reason: '指示器未收回前列表保持顶部');
+    }
+    await gesture.moveBy(const Offset(0, -5));
     await tester.pump();
-    expect(controller.offset, 0, reason: '反向回拉只收回指示器，列表保持顶部');
+    expect(controller.offset, 0, reason: '恰好收回时页面仍未滚动');
     expect(grants.listCalls, loadsBefore);
+
+    // 同一次手势继续上滑，页面才开始滚动。
+    await gesture.moveBy(const Offset(0, -60));
+    await tester.pump();
+    expect(controller.offset, greaterThan(0), reason: '归零后剩余位移交还列表');
 
     await gesture.up();
     await tester.pumpAndSettle();
-    expect(controller.offset, 0);
     expect(grants.listCalls, loadsBefore, reason: '回拉到阈值以下松手不触发刷新');
   });
 

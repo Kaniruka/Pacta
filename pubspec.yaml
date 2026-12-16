@@ -55,6 +55,7 @@ dependencies:
   lunar: ^1.7.9
   lucide_icons_flutter: ^4.0.5
   flutter_tabler_icons: ^1.43.0
+  material_ui: ^1.14.0
 
 dev_dependencies:
   analyzer: ^14.7.0
