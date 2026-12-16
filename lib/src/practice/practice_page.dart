@@ -38,7 +38,9 @@ class PracticePage extends StatelessWidget {
             children: [nationalFocus, focusChain],
           ),
           Positioned(
-            top: PactaSpacing.lg,
+            // 画布目的地由外壳放开顶部安全区，让画布铺到状态栏下方；
+            // 浮层页头自己让出 `padding.top`，与画布取景的 `topInset` 同源。
+            top: media.padding.top + PactaSpacing.lg,
             left: 0,
             right: 0,
             child: Align(

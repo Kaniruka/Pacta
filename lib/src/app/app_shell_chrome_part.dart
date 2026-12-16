@@ -85,6 +85,48 @@ class _BottomNavScrim extends StatelessWidget {
   );
 }
 
+/// 账号停用横幅：新业务与同步暂停，本机流程按原时间线继续。
+///
+/// 自带顶部 `SafeArea`：全幅画布目的地放开外壳的安全区后，横幅仍需
+/// 从状态栏下方开始。
+class _SuspendedUserBanner extends StatelessWidget {
+  const _SuspendedUserBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return SafeArea(
+      bottom: false,
+      child: Material(
+        color: colors.errorContainer,
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: PactaSpacing.gutterFor(
+              MediaQuery.sizeOf(context).width,
+            ),
+            vertical: PactaSpacing.md,
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.pause_circle_outline, color: colors.onErrorContainer),
+              const SizedBox(width: PactaSpacing.md),
+              Expanded(
+                child: Text(
+                  '此用户已停用。新业务操作和同步已暂停；本机保留的流程仍按原时间线继续，恢复后再同步。',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.onErrorContainer,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// 沉浸画布唯一保留的恢复入口：右下角 40dp 圆形静默浮钮。
 class _ImmersiveRestoreButton extends StatelessWidget {
   const _ImmersiveRestoreButton({required this.onPressed});
@@ -92,26 +134,10 @@ class _ImmersiveRestoreButton extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Material(
-      color: colors.surfaceContainerHigh,
-      elevation: 2,
-      shadowColor: colors.shadow,
-      shape: const CircleBorder(),
-      clipBehavior: Clip.antiAlias,
-      child: IconButton(
-        key: const ValueKey('national-focus-immersive-restore'),
-        tooltip: '恢复控件',
-        constraints: const BoxConstraints.tightFor(width: 40, height: 40),
-        padding: EdgeInsets.zero,
-        icon: Icon(
-          Icons.visibility_outlined,
-          size: PactaIconSizes.compact,
-          color: colors.onSurface,
-        ),
-        onPressed: onPressed,
-      ),
-    );
-  }
+  Widget build(BuildContext context) => PactaCircleIconButton(
+    key: const ValueKey('national-focus-immersive-restore'),
+    tooltip: '恢复控件',
+    icon: Icons.visibility_outlined,
+    onPressed: onPressed,
+  );
 }

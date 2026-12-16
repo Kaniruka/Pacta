@@ -25,10 +25,11 @@ import '../practice/practice_page.dart';
 import '../profile/my_page.dart';
 import '../profile/profile_models.dart';
 import '../schedules/schedule_models.dart';
-import '../theme/pacta_icon_sizes.dart';
+import '../theme/pacta_motion.dart';
 import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
 import '../time/account_time_zone.dart';
+import '../ui/pacta_circle_icon_button.dart';
 import '../update/update_controller.dart';
 import '../update/update_forced_overlay.dart';
 import '../update/update_sheets.dart';
@@ -473,50 +474,32 @@ class _AppShellState extends ConsumerState<AppShell>
     final wide =
         MediaQuery.sizeOf(context).width >=
         PactaSpacing.navigationRailBreakpoint;
+    // 全幅国策树画布要画到状态栏下方：Android 边到边下状态栏透明，
+    // 只有不套顶部 `SafeArea`，画布底色才能铺满那一条，暗色下不再露出
+    // 更暗的页面底色。画布页自己的悬浮页头与画布取景都按
+    // `MediaQuery.padding.top` 让位。
+    final treeCanvas =
+        _destination == PactaDestination.practice &&
+        _practiceView == PracticeView.tree;
     // 底部安全区/悬浮胶囊的留白只由 Scaffold 的 `extendBody` 注入一次：
     // 这里只让出顶部与左右，底部 `MediaQuery.padding` 原样留给页面，可滚动
     // 页面按需补最后一行的滚动留白，全幅画布则直接透到胶囊下方。
     final content = SafeArea(
+      top: !treeCanvas,
       bottom: false,
       child: StreamBuilder<UserLifecycleStatus?>(
         stream: lifecycleStatusRepository.watchStatus(),
         builder: (context, snapshot) => Column(
           children: [
-            // 强制更新已到但专注/预约仍在进行：只冻结同步，顶部给一句提示。
+            // 顶部提示条不与全幅画布共用安全区：外层按目的地放开顶部时，
+            // 它们仍各自让出状态栏。
             if (_updateController?.isForcedDeferred == true)
-              DeferredUpdateBanner(controller: _updateController!),
-            if (snapshot.data?.isSuspended == true)
-              Material(
-                color: Theme.of(context).colorScheme.errorContainer,
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: PactaSpacing.gutterFor(
-                      MediaQuery.sizeOf(context).width,
-                    ),
-                    vertical: PactaSpacing.md,
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.pause_circle_outline,
-                        color: Theme.of(context).colorScheme.onErrorContainer,
-                      ),
-                      const SizedBox(width: PactaSpacing.md),
-                      Expanded(
-                        child: Text(
-                          '此用户已停用。新业务操作和同步已暂停；本机保留的流程仍按原时间线继续，恢复后再同步。',
-                          style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onErrorContainer,
-                              ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              SafeArea(
+                bottom: false,
+                child: DeferredUpdateBanner(controller: _updateController!),
               ),
+            if (snapshot.data?.isSuspended == true)
+              const _SuspendedUserBanner(),
             Expanded(
               child: IndexedStack(
                 key: const ValueKey('app-shell-destinations'),
@@ -534,10 +517,9 @@ class _AppShellState extends ConsumerState<AppShell>
       builder: (context, immersive, _) {
         final media = MediaQuery.of(context);
         final surfaces = PactaSurfaces.of(context);
-        final treeCanvas =
-            _destination == PactaDestination.practice &&
-            _practiceView == PracticeView.tree;
-        final hideChrome = !wide && immersive && treeCanvas;
+        // 桌面端没有底部胶囊，但隐藏控件后同样要留右下角恢复浮钮；
+        // 移动端在此之外还会滑出底栏。
+        final hideChrome = immersive && treeCanvas;
         final showBottomScrim = !wide && !treeCanvas;
         return Scaffold(
           // 移动端把胶囊放进 `bottomNavigationBar` 槽并让正文铺到它下面：
@@ -576,12 +558,12 @@ class _AppShellState extends ConsumerState<AppShell>
                   ignoring: hideChrome,
                   child: AnimatedSlide(
                     offset: hideChrome ? const Offset(0, 1.4) : Offset.zero,
-                    duration: const Duration(milliseconds: 180),
-                    curve: Curves.easeOutCubic,
+                    duration: PactaMotion.selectionDuration,
+                    curve: PactaMotion.curve,
                     child: AnimatedOpacity(
                       opacity: hideChrome ? 0 : 1,
-                      duration: const Duration(milliseconds: 180),
-                      curve: Curves.easeOutCubic,
+                      duration: PactaMotion.selectionDuration,
+                      curve: PactaMotion.curve,
                       child: SafeArea(
                         top: false,
                         child: PactaFloatingNavBar(

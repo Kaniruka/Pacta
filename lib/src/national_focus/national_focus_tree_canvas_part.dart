@@ -210,13 +210,11 @@ extension _NationalFocusTreeCanvasSection on _NationalFocusTreePageState {
                 ),
               ),
           if (immersive && !embedded)
-            Align(
-              alignment: Alignment.centerRight,
-              child: Padding(
-                padding: EdgeInsets.only(right: gutter),
-                child: _CanvasImmersiveRestore(
-                  onRestore: () => _setImmersive(false),
-                ),
+            Positioned(
+              right: gutter,
+              bottom: media.viewPadding.bottom + PactaSpacing.lg,
+              child: _CanvasImmersiveRestore(
+                onRestore: () => _setImmersive(false),
               ),
             ),
           if (showConfirm || hasNoticesBelowHeader)

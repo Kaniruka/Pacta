@@ -10,6 +10,7 @@ import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
 import 'package:pacta/src/ui/pacta_page_header.dart';
 
+import '../support/button_visual_geometry.dart';
 import '../support/national_focus_toolbar.dart';
 
 /// T06：全幅国策树画布与二级冻结树的悬浮 chrome。
@@ -328,8 +329,18 @@ void main() {
     );
     expect(restore, findsOneWidget);
     final restoreRect = tester.getRect(restore);
-    expect(restoreRect.right, closeTo(360 - 16, 0.5), reason: '停在与工具坞相同的右缘');
-    expect(restoreRect.center.dy, closeTo(400, 1), reason: '纵向居中');
+    expect(restoreRect.right, closeTo(360 - 16, 0.5), reason: '恢复浮钮停靠右下角页边距');
+    expect(restoreRect.bottom, closeTo(800 - 16, 0.5), reason: '恢复浮钮停靠右下角页边距');
+    final restoreVisual = buttonVisualRect(tester, restore);
+    expect(
+      restoreVisual.size,
+      const Size(40, 40),
+      reason: '40dp 圆形视觉面，48dp padded 命中盒',
+    );
+    expect(
+      buttonTapTargetRect(tester, restore).size.height,
+      greaterThanOrEqualTo(48),
+    );
     expect(await canvasRect(tester), const Rect.fromLTWH(0, 0, 360, 800));
 
     await tester.tap(restore);

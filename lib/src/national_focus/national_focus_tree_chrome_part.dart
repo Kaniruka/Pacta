@@ -268,19 +268,11 @@ class _CanvasImmersiveRestore extends StatelessWidget {
   final VoidCallback onRestore;
 
   @override
-  Widget build(BuildContext context) => _CanvasPillSurface(
-    padding: EdgeInsets.zero,
-    child: IconButton(
-      key: const ValueKey('national-focus-immersive-restore'),
-      tooltip: '恢复控件',
-      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-      icon: Icon(
-        Icons.visibility_outlined,
-        size: PactaIconSizes.md,
-        color: Theme.of(context).colorScheme.onSurface,
-      ),
-      onPressed: onRestore,
-    ),
+  Widget build(BuildContext context) => PactaCircleIconButton(
+    key: const ValueKey('national-focus-immersive-restore'),
+    tooltip: '恢复控件',
+    icon: Icons.visibility_outlined,
+    onPressed: onRestore,
   );
 }
 

@@ -29,6 +29,7 @@ import 'package:pacta/src/sync/cloud_auto_upload_signal.dart';
 import 'package:pacta/src/tasks/task_database.dart' show PactaDatabase;
 import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
+import 'package:pacta/src/ui/pacta_page_header.dart';
 import 'package:pacta/src/update/compatibility_policy.dart';
 import 'package:pacta/src/update/forced_update_gate.dart';
 import 'package:pacta/src/update/update_controller.dart';
@@ -812,6 +813,93 @@ void main() {
       1,
     );
     expect(navOpacity(tester), 1, reason: '恢复控件后底部导航栏滑回');
+
+    await unmountShell(tester);
+  });
+
+  testWidgets('1280×800 沉浸画布保留右下角恢复浮钮，侧栏不随沉浸隐藏', (tester) async {
+    useView(tester, const Size(1280, 800));
+
+    await tester.pumpWidget(buildShell());
+    await pumpShell(tester);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationRail),
+        matching: find.text('践行'),
+      ),
+    );
+    await pumpShell(tester, frames: 6);
+    expect(find.byType(NationalFocusTreePage), findsOneWidget);
+
+    await tapNationalFocusTool(
+      tester,
+      nationalFocusImmersiveKey,
+      settle: () => pumpShell(tester, frames: 10),
+    );
+    expect(
+      find.byKey(const ValueKey('national-focus-tool-dock')),
+      findsNothing,
+      reason: '沉浸隐藏工具坞',
+    );
+    final restore = find.byKey(
+      const ValueKey('national-focus-immersive-restore'),
+    );
+    expect(restore, findsOneWidget, reason: '宽屏同样保留恢复出口');
+    final restoreRect = tester.getRect(restore);
+    expect(restoreRect.right, closeTo(1280 - 24, 0.5), reason: '停靠宽屏页边距');
+    expect(restoreRect.bottom, closeTo(800 - 16, 0.5), reason: '停靠右下角');
+    expect(
+      find.byType(NavigationRail),
+      findsOneWidget,
+      reason: '宽屏侧栏常驻，切换目的地本身也能复位沉浸',
+    );
+
+    await tester.tap(restore);
+    await pumpShell(tester, frames: 6);
+    expect(
+      find.byKey(const ValueKey('national-focus-tool-dock')),
+      findsOneWidget,
+    );
+
+    await unmountShell(tester);
+  });
+
+  testWidgets('国策树画布铺到状态栏下方，其他目的地保留顶部安全区', (tester) async {
+    useView(tester, const Size(360, 800));
+    tester.view.padding = const FakeViewPadding(top: 24);
+    tester.view.viewPadding = const FakeViewPadding(top: 24);
+    addTearDown(tester.view.resetPadding);
+    addTearDown(tester.view.resetViewPadding);
+
+    await tester.pumpWidget(buildShell());
+    await pumpShell(tester);
+    final stack = find.byKey(const ValueKey('app-shell-destinations'));
+    expect(tester.getRect(stack).top, 24, reason: '普通目的地仍从状态栏下方开始');
+
+    await tester.tap(floatingDestination('践行'));
+    await pumpShell(tester, frames: 6);
+    expect(tester.getRect(stack).top, 0, reason: '画出目的地放开顶部安全区，画布可铺到状态栏下方');
+    final surface = find
+        .ancestor(
+          of: find.byKey(const ValueKey('national-focus-canvas')),
+          matching: find.byType(RawGestureDetector),
+        )
+        .first;
+    expect(tester.getRect(surface).top, 0, reason: '画布从视口上缘铺起');
+    final header = find.descendant(
+      of: find.byType(PracticePage),
+      matching: find.byType(PactaPageHeader),
+    );
+    expect(
+      tester.getRect(header).top,
+      24 + PactaSpacing.lg,
+      reason: '浮层页头自己让出状态栏高度，与画布取景同源',
+    );
+
+    // 专注链不是全幅画布，回到普通安全区布局，页头落在同一阅读线。
+    await tester.tap(find.byKey(const ValueKey('practice-switcher-focus')));
+    await pumpShell(tester, frames: 6);
+    expect(tester.getRect(header).top, 24 + PactaSpacing.lg);
 
     await unmountShell(tester);
   });
