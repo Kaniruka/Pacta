@@ -1,4 +1,5 @@
 import 'package:drift/native.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -179,6 +180,95 @@ void main() {
     await dismount(tester);
   });
 
+  testWidgets('Windows 右侧工具岛沿用竖屏顺序与样式', (tester) async {
+    await placedCard('坐到书桌前');
+    final windowsTheme = pactaTheme(Brightness.light)
+        .copyWith(platform: TargetPlatform.windows);
+    await pumpPage(tester, size: const Size(1280, 800), theme: windowsTheme);
+
+    final dock = find.byKey(const ValueKey('national-focus-tool-dock'));
+    expect(dock, findsOneWidget);
+    final dockRect = tester.getRect(dock);
+    expect(dockRect.width, lessThanOrEqualTo(80), reason: '纵排工具坞收窄为轻盈短胶囊');
+    expect(dockRect.height, lessThanOrEqualTo(220), reason: '四枚入口不再堆成六枚长条');
+
+    var previousBottom = double.negativeInfinity;
+    for (final key in const [
+      'national-focus-more-menu',
+      'national-focus-dock-fit',
+      'national-focus-library-entry',
+      'national-focus-create-menu',
+    ]) {
+      final control = find.byKey(ValueKey(key));
+      expect(
+        find.descendant(of: dock, matching: control),
+        findsOneWidget,
+        reason: '$key 保留在表层工具坞',
+      );
+      final rect = tester.getRect(control);
+      expect(rect.width, greaterThanOrEqualTo(44), reason: '$key 命中区');
+      expect(rect.height, greaterThanOrEqualTo(44));
+      expect(
+        rect.center.dx,
+        closeTo(dockRect.center.dx, 0.5),
+        reason: '$key 与工具坞同一竖轴',
+      );
+      expect(
+        rect.top,
+        greaterThanOrEqualTo(previousBottom - 0.5),
+        reason: '$key 按竖屏顺序自上而下排列',
+      );
+      previousBottom = rect.bottom;
+    }
+    for (final key in const [
+      'national-focus-view-toggle',
+      'national-focus-failures-entry',
+      'national-focus-immersive-toggle',
+    ]) {
+      expect(find.byKey(ValueKey(key)), findsNothing, reason: '$key 已收进更多菜单');
+    }
+    expect(find.byIcon(LucideIcons.moreVertical), findsOneWidget);
+    expect(find.byIcon(LucideIcons.maximize), findsOneWidget);
+    expect(find.byIcon(LucideIcons.layoutList), findsOneWidget);
+    expect(find.byIcon(LucideIcons.plus), findsOneWidget);
+    final createTrigger = tester.widget<IconButton>(
+      find.descendant(
+        of: find.byKey(const ValueKey('national-focus-create-menu')),
+        matching: find.byType(IconButton),
+      ),
+    );
+    expect(
+      createTrigger.style?.backgroundColor?.resolve({}),
+      Theme.of(tester.element(dock)).colorScheme.primaryContainer,
+      reason: '`+` 新建以浅蓝主色容器作主操作锚点',
+    );
+
+    await openNationalFocusMoreMenu(tester);
+    for (final label in const ['简约视图', '隐藏控件', '历史']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(
+      tester.getRect(find.byKey(nationalFocusFailuresKey)).bottom,
+      lessThanOrEqualTo(dockRect.top + 0.5),
+      reason: '更多菜单向上展开，不遮挡工具坞',
+    );
+    await closeNationalFocusMoreMenu(tester);
+
+    await tester.tap(find.byKey(nationalFocusCreateMenuKey));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .getRect(
+            find.byKey(const ValueKey('national-focus-create-card-option')),
+          )
+          .top,
+      greaterThanOrEqualTo(dockRect.bottom - 0.5),
+      reason: '新建菜单向下展开，不遮挡工具坞',
+    );
+    expect(tester.takeException(), isNull);
+    await dismount(tester);
+  });
+
   testWidgets('有待确认节点时显示同款白卡横幅，点击直接确认并回到安静状态', (tester) async {
     final card = await placedCard('坐到书桌前');
     await repository.lightCard(card.id);
@@ -252,53 +342,39 @@ void main() {
     await dismount(tester);
   });
 
-  testWidgets('Windows 右下角缩放簇可放大、缩小并适应屏幕', (tester) async {
+  testWidgets('Windows 右下角不再有缩放簇，滚轮直接缩放画布', (tester) async {
     await placedCard('坐到书桌前');
     final windowsTheme = pactaTheme(Brightness.light)
         .copyWith(platform: TargetPlatform.windows);
     await pumpPage(tester, size: const Size(1280, 800), theme: windowsTheme);
 
-    final controls = find.byKey(const ValueKey('national-focus-zoom-controls'));
-    expect(controls, findsOneWidget);
     expect(
-      find.descendant(of: controls, matching: find.byTooltip('缩小画布')),
-      findsOneWidget,
+      find.byKey(const ValueKey('national-focus-zoom-controls')),
+      findsNothing,
     );
-    expect(
-      find.descendant(of: controls, matching: find.byTooltip('放大画布')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: controls, matching: find.byTooltip('适应屏幕')),
-      findsOneWidget,
-    );
+    expect(find.byTooltip('缩小画布'), findsNothing);
+    expect(find.byTooltip('放大画布'), findsNothing);
 
-    double scale() => tester
-        .widget<Transform>(find.byKey(const ValueKey('national-focus-canvas')))
-        .transform
-        .entry(0, 0)
-        .abs();
+    final canvas = find.byKey(const ValueKey('national-focus-canvas'));
+    final area = find
+        .ancestor(of: canvas, matching: find.byType(RawGestureDetector))
+        .first;
+    double scale() =>
+        tester.widget<Transform>(canvas).transform.entry(0, 0).abs();
     final initial = scale();
-    await tester.tap(
-      find.descendant(of: controls, matching: find.byTooltip('放大画布')),
+    await tester.sendEventToBinding(
+      PointerScrollEvent(
+        position: tester.getCenter(area),
+        scrollDelta: const Offset(0, -120),
+      ),
     );
     await tester.pump();
-    expect(scale(), greaterThan(initial));
-    await tester.tap(
-      find.descendant(of: controls, matching: find.byTooltip('缩小画布')),
-    );
-    await tester.pump();
-    expect(scale(), closeTo(initial, 0.001));
-    await tester.tap(
-      find.descendant(of: controls, matching: find.byTooltip('适应屏幕')),
-    );
-    await tester.pump();
-    expect(scale(), lessThanOrEqualTo(1.0));
+    expect(scale(), greaterThan(initial), reason: '不按 Ctrl 的滚轮直接缩放画布');
     expect(tester.takeException(), isNull);
     await dismount(tester);
   });
 
-  testWidgets('Android 不出现 Windows 缩放簇', (tester) async {
+  testWidgets('Android 画布不出现缩放簇', (tester) async {
     await placedCard('坐到书桌前');
     await pumpPage(tester);
     expect(

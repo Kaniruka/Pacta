@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -58,44 +59,51 @@ void main() {
       Size size,
       String name, {
       Brightness brightness = Brightness.light,
+      TargetPlatform? platform,
       Future<void> Function(WidgetTester tester)? interact,
     }) async {
-      tester.view.physicalSize = size;
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      final key = GlobalKey();
-      await tester.pumpWidget(
-        RepaintBoundary(
-          key: key,
-          child: MaterialApp(
-            debugShowCheckedModeBanner: false,
-            theme: pactaTheme(brightness),
-            home: NationalFocusAiAnalysisPage(
-              mcpUrl: _mcpUrl,
-              repository: repository,
-              cloudSyncRepository: cloud,
+      final previousPlatform = debugDefaultTargetPlatformOverride;
+      debugDefaultTargetPlatformOverride = platform;
+      try {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final key = GlobalKey();
+        await tester.pumpWidget(
+          RepaintBoundary(
+            key: key,
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              theme: pactaTheme(brightness),
+              home: NationalFocusAiAnalysisPage(
+                mcpUrl: _mcpUrl,
+                repository: repository,
+                cloudSyncRepository: cloud,
+              ),
             ),
           ),
-        ),
-      );
-      await settle(tester);
-      if (interact != null) {
-        await interact(tester);
+        );
         await settle(tester);
+        if (interact != null) {
+          await interact(tester);
+          await settle(tester);
+        }
+        final boundary =
+            key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+        await tester.runAsync(() async {
+          final image = await boundary.toImage();
+          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+          Directory(_outDir).createSync(recursive: true);
+          File('$_outDir/$name.png')
+              .writeAsBytesSync(bytes!.buffer.asUint8List());
+        });
+        debugPrint('captured $_outDir/$name.png');
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 1));
+      } finally {
+        debugDefaultTargetPlatformOverride = previousPlatform;
       }
-      final boundary =
-          key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-      await tester.runAsync(() async {
-        final image = await boundary.toImage();
-        final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-        Directory(_outDir).createSync(recursive: true);
-        File('$_outDir/$name.png')
-            .writeAsBytesSync(bytes!.buffer.asUint8List());
-      });
-      debugPrint('captured $_outDir/$name.png');
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump(const Duration(milliseconds: 1));
     }
 
     Future<void> openSettings(WidgetTester tester) async {
@@ -149,6 +157,17 @@ void main() {
       const Size(320, 800),
       '320-settings-light',
       interact: openSettings,
+    );
+    await capture(
+      const Size(360, 800),
+      '360-page-windows-light',
+      platform: TargetPlatform.windows,
+    );
+    await capture(
+      const Size(360, 800),
+      '360-page-windows-dark',
+      brightness: Brightness.dark,
+      platform: TargetPlatform.windows,
     );
   });
 }

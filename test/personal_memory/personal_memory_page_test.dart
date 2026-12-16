@@ -825,7 +825,7 @@ void main() {
     expect(find.textContaining('服务'), findsWidgets);
   });
 
-  testWidgets('个人记忆与历史版本下拉刷新期间保留已加载正文，不回退整屏加载态', (tester) async {
+  testWidgets('个人记忆与历史版本下拉刷新期间由居中刷新动画替代，完成后恢复内容', (tester) async {
     final initial = _populated();
     final repository = _FakePersonalMemoryRepository(initial: initial)
       ..history = [
@@ -849,6 +849,7 @@ void main() {
       entries: initial.entries,
     );
 
+    const refreshOverlay = ValueKey('pacta-refresh-overlay');
     await tester.fling(
       find.byKey(const ValueKey('personal-memory-page')),
       const Offset(0, 320),
@@ -856,14 +857,19 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
+    expect(
+      find.byKey(refreshOverlay),
+      findsOneWidget,
+      reason: '刷新期间正文由居中刷新动画替代',
+    );
     expect(find.text('正在读取个人记忆…'), findsNothing);
-    expect(find.text('低能量日'), findsOneWidget);
 
     refreshGate.complete();
     await tester.pumpAndSettle();
+    expect(find.byKey(refreshOverlay), findsNothing);
     expect(find.text('更新后的核心摘要'), findsOneWidget);
 
-    // 历史版本页下拉刷新同样静默保留版本列表。
+    // 历史版本页下拉刷新同样由居中动画替代正文。
     await tester.tap(
       find.byKey(const ValueKey('personal-memory-history-entry')),
     );
@@ -879,36 +885,56 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byKey(refreshOverlay), findsOneWidget);
     expect(find.text('正在读取历史版本…'), findsNothing);
-    expect(find.text('App 端更新个人记忆'), findsOneWidget);
 
     historyGate.complete();
     await tester.pumpAndSettle();
+    expect(find.byKey(refreshOverlay), findsNothing);
+    expect(find.text('App 端更新个人记忆'), findsOneWidget);
   });
 
-  testWidgets('下拉后反向向上拖回不松手：列表锁定在顶部且松手不触发刷新', (tester) async {
-    final repository = _FakePersonalMemoryRepository(initial: _populated());
+  testWidgets('下拉后反向向上拖回不松手：先收回指示器，再同手势滚页且不触发刷新', (tester) async {
+    final repository = _FakePersonalMemoryRepository(
+      initial: _populated(extraEntries: 10),
+    );
     await pumpPage(tester, repository);
     final loadsBefore = repository.loadCalls;
 
     final page = find.byKey(const ValueKey('personal-memory-page'));
     final controller = tester.widget<ListView>(page).controller!;
     expect(controller.offset, 0);
+    expect(
+      controller.position.maxScrollExtent,
+      greaterThan(0),
+      reason: '内容需超过一屏，锁定断言才有意义',
+    );
 
     final gesture = await tester.startGesture(tester.getCenter(page));
-    await gesture.moveBy(const Offset(0, 80));
-    await tester.pump();
+    for (var i = 0; i < 16; i++) {
+      await gesture.moveBy(const Offset(0, 5));
+      await tester.pump();
+    }
     expect(controller.offset, 0, reason: '下拉只累积指示器，不移动列表');
     expect(repository.loadCalls, loadsBefore, reason: '未松手不刷新');
 
-    await gesture.moveBy(const Offset(0, -80));
+    for (var i = 0; i < 15; i++) {
+      await gesture.moveBy(const Offset(0, -5));
+      await tester.pump();
+      expect(controller.offset, 0, reason: '指示器未收回前列表保持顶部');
+    }
+    await gesture.moveBy(const Offset(0, -5));
     await tester.pump();
-    expect(controller.offset, 0, reason: '反向回拉只收回指示器，列表保持顶部');
+    expect(controller.offset, 0, reason: '恰好收回时页面仍未滚动');
     expect(repository.loadCalls, loadsBefore);
+
+    // 同一次手势继续上滑，页面才开始滚动。
+    await gesture.moveBy(const Offset(0, -60));
+    await tester.pump();
+    expect(controller.offset, greaterThan(0), reason: '归零后剩余位移交还列表');
 
     await gesture.up();
     await tester.pumpAndSettle();
-    expect(controller.offset, 0);
     expect(repository.loadCalls, loadsBefore, reason: '回拉到阈值以下松手不触发刷新');
   });
 }

@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// 国策树工具入口的稳定键：桌面工具坞直接渲染，移动端收在「更多」菜单里。
+/// 国策树工具入口的稳定键：两端工具坞表面都只保留更多 / 适应屏幕 / 卡片库 /
+/// 新建四枚入口，视图、隐藏控件与历史收在「更多」菜单里。
 const nationalFocusMoreMenuKey = ValueKey('national-focus-more-menu');
 const nationalFocusViewToggleKey = ValueKey('national-focus-view-toggle');
 const nationalFocusFitKey = ValueKey('national-focus-dock-fit');
@@ -9,9 +10,6 @@ const nationalFocusFailuresKey = ValueKey('national-focus-failures-entry');
 const nationalFocusImmersiveKey = ValueKey('national-focus-immersive-toggle');
 const nationalFocusLibraryKey = ValueKey('national-focus-library-entry');
 const nationalFocusCreateMenuKey = ValueKey('national-focus-create-menu');
-
-bool nationalFocusUsesMobileDock(WidgetTester tester) =>
-    find.byKey(nationalFocusMoreMenuKey).evaluate().isNotEmpty;
 
 Future<void> _settle(
   WidgetTester tester,
@@ -59,9 +57,6 @@ Future<bool> isNationalFocusDetailed(
   WidgetTester tester, {
   Future<void> Function()? settle,
 }) async {
-  if (!nationalFocusUsesMobileDock(tester)) {
-    return find.byTooltip('切到简洁视图').evaluate().isNotEmpty;
-  }
   await openNationalFocusMoreMenu(tester, settle: settle);
   final selected = find
       .descendant(
