@@ -102,6 +102,10 @@ ThemeData pactaTheme(Brightness brightness) {
     fontFamily: PactaFonts.family,
     colorScheme: colors,
     useMaterial3: true,
+    // 桌面平台默认 shrinkWrap + compact，会让 40dp 按钮缩成 32dp 且组内相贴；
+    // 全站固定移动端规格，保证视觉面 40dp、padded 命中盒 48dp 跨平台一致。
+    materialTapTargetSize: MaterialTapTargetSize.padded,
+    visualDensity: VisualDensity.standard,
   );
   // 主题是字体的唯一入口：所有语义字号（含 label 系列和 primary）都显式
   // 收敛到 MiSans，页面/组件不得再声明第二个字体族。
