@@ -107,22 +107,19 @@ extension _PlanCalendarActions on _PlanCalendarViewState {
   ) async {
     if (!schedule.isRecurring) return null;
     try {
-      final rules = await widget.repository.getRecurrenceRules();
-      for (final rule in rules) {
-        if (rule.id != schedule.recurrenceId) continue;
-        return (
-          selection: ScheduleRepeatSelection.repeating(
-            frequency: rule.frequency,
-            weekdays: rule.weekdays,
-            endDate: rule.endDate,
-          ),
-          reminder: rule.reminderMinutesBefore,
-        );
-      }
+      final rule = await widget.repository.getSeriesRepeatRule(schedule.id);
+      if (rule == null) return null;
+      return (
+        selection: ScheduleRepeatSelection.repeating(
+          frequency: rule.frequency,
+          weekdays: rule.weekdays,
+          endDate: rule.endDate,
+        ),
+        reminder: rule.reminderMinutesBefore,
+      );
     } catch (_) {
       return null;
     }
-    return null;
   }
 
   Future<void> _editSchedule(Schedule schedule) async {

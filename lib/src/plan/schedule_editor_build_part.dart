@@ -94,14 +94,6 @@ extension _ScheduleEditorBuild on _ScheduleEditorSheetState {
                   ],
                 ),
               ],
-              if (_allDay)
-                Padding(
-                  padding: const EdgeInsets.only(top: PactaSpacing.xs),
-                  child: Text(
-                    '全天安排按日历日期保存，结束日期不含当天。',
-                    style: theme.textTheme.bodySmall,
-                  ),
-                ),
               if (_rangeError != null)
                 Padding(
                   padding: const EdgeInsets.only(top: PactaSpacing.sm),
@@ -133,18 +125,15 @@ extension _ScheduleEditorBuild on _ScheduleEditorSheetState {
                     : widget.existingRuleReminder;
               }),
             ),
-            if (_scope == ScheduleRepeatScope.onlyThis)
-              const Padding(
-                padding: EdgeInsets.only(top: PactaSpacing.xs),
-                child: PactaSheetHelperText('仅本次只改这一个实例，重复规则和其他实例保持原样。'),
-              )
-            else
+            if (_scope == ScheduleRepeatScope.thisAndFuture) ...[
+              const SizedBox(height: PactaSpacing.sm),
               ScheduleRepeatEditor(
                 value: _repeat,
                 onChanged: (next) => updateState(() => _repeat = next),
                 firstDate: _day,
                 allowDisable: false,
               ),
+            ],
           ] else
             ScheduleRepeatEditor(
               value: _repeat,

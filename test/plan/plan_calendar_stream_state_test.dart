@@ -6,6 +6,7 @@ import 'package:pacta/main.dart';
 import 'package:pacta/src/plan/plan_calendar_view.dart';
 import 'package:pacta/src/schedules/schedule_models.dart';
 import 'package:pacta/src/schedules/schedule_repository.dart';
+import 'package:pacta/src/ui/pacta_expressive_loading_indicator.dart';
 
 /// 可控日程源：测试自己决定什么时候 emit。
 class _DeferredSchedules extends UnavailableScheduleRepository {
@@ -87,14 +88,15 @@ void main() {
       reason: '新流尚未 emit 时不得显示上一 owner 的行',
     );
     expect(find.text('late from old owner'), findsNothing);
-    expect(find.text('正在读取安排…'), findsOneWidget);
+    expect(find.byType(PactaExpressiveLoadingIndicator), findsOneWidget);
+    expect(find.text('正在读取安排…'), findsNothing);
     expect(find.textContaining('0 项安排'), findsNothing, reason: '读取中不能冒充空内容');
     expect(newOwner.subscriptions, 1);
 
     newOwner.events.add([_row('new owner item', id: 'new-1')]);
     await tester.pumpAndSettle();
     expect(find.text('new owner item'), findsOneWidget);
-    expect(find.text('正在读取安排…'), findsNothing);
+    expect(find.byType(PactaExpressiveLoadingIndicator), findsNothing);
     expect(find.textContaining('1 项安排'), findsOneWidget);
   });
 
@@ -123,7 +125,7 @@ void main() {
     expect(find.text('暂时不能读取安排。'), findsNothing);
     expect(find.text('重试后的安排'), findsOneWidget);
     expect(find.textContaining('1 项安排'), findsOneWidget);
-    expect(find.text('正在读取安排…'), findsNothing);
+    expect(find.byType(PactaExpressiveLoadingIndicator), findsNothing);
   });
 
   testWidgets('正常空内容保留空态文案', (tester) async {
@@ -182,7 +184,7 @@ void main() {
     await tester.tap(find.byTooltip('下个月'));
     await tester.pump();
     expect(find.text('本月安排'), findsNothing, reason: '换窗口先清空再等新窗口');
-    expect(find.text('正在读取安排…'), findsOneWidget);
+    expect(find.byType(PactaExpressiveLoadingIndicator), findsOneWidget);
     expect(repository.subscriptions, 2);
 
     november.add([_row('old window late', id: 'late')]);

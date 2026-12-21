@@ -139,10 +139,89 @@ void main() {
 
     expect(find.text('仅本次'), findsOneWidget);
     expect(find.text('本次及以后'), findsOneWidget);
+    expect(find.text('修改范围'), findsNothing);
+    expect(find.text('只改这一次，其余保持原样'), findsOneWidget);
     expect(scope, ScheduleRepeatScope.onlyThis);
 
     await tester.tap(find.text('本次及以后'));
     await tester.pumpAndSettle();
     expect(scope, ScheduleRepeatScope.thisAndFuture);
+    expect(find.text('之后未开始的也改，已开始的不变'), findsOneWidget);
+    expect(find.text('只改这一次，其余保持原样'), findsNothing);
+  });
+
+  testWidgets('修改范围选择器使用全宽分段按钮', (tester) async {
+    tester.view.physicalSize = const Size(393, 873);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: ScheduleRepeatScopeSelector(
+              value: ScheduleRepeatScope.thisAndFuture,
+              onChanged: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final segmented = find.byType(SegmentedButton<ScheduleRepeatScope>);
+    expect(segmented, findsOneWidget);
+    expect(
+      tester.getSize(segmented).width,
+      moreOrLessEquals(393 - 40, epsilon: 0.01),
+    );
+  });
+
+  testWidgets('重复编辑器控件对齐表单基准线，频率分段与结束日期全宽', (tester) async {
+    tester.view.physicalSize = const Size(393, 873);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: ScheduleRepeatEditor(
+              value: const ScheduleRepeatSelection.repeating(
+                frequency: ScheduleRepeatFrequency.daily,
+              ),
+              firstDate: DateTime.utc(2026, 11, 16),
+              onChanged: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final switchTile = tester.widget<SwitchListTile>(
+      find.byType(SwitchListTile),
+    );
+    expect(switchTile.contentPadding, EdgeInsets.zero);
+    final frequency = tester.widget<SegmentedButton<ScheduleRepeatFrequency>>(
+      find.byType(SegmentedButton<ScheduleRepeatFrequency>),
+    );
+    expect(frequency.showSelectedIcon, isFalse);
+    expect(frequency.expandedInsets, EdgeInsets.zero);
+
+    final segmentedRect = tester.getRect(
+      find.byType(SegmentedButton<ScheduleRepeatFrequency>),
+    );
+    final endButtonRect = tester.getRect(find.byType(OutlinedButton));
+    expect(segmentedRect.left, moreOrLessEquals(20, epsilon: 0.01));
+    expect(segmentedRect.width, moreOrLessEquals(393 - 40, epsilon: 0.01));
+    expect(endButtonRect.left, moreOrLessEquals(20, epsilon: 0.01));
+    expect(endButtonRect.width, moreOrLessEquals(393 - 40, epsilon: 0.01));
+    expect(
+      tester.getRect(find.text('重复')).left,
+      moreOrLessEquals(20, epsilon: 0.5),
+    );
+    expect(tester.takeException(), isNull);
   });
 }

@@ -203,6 +203,70 @@ void main() {
     expect(find.text('C'), findsOneWidget);
   });
 
+  testWidgets('高亮段描边跟随该段圆角轮廓', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: pactaTheme(Brightness.light),
+        home: Scaffold(
+          body: PactaGroupedList(
+            highlightedIndex: 1,
+            children: const [
+              ListTile(title: Text('第一段')),
+              ListTile(title: Text('高亮段')),
+              ListTile(title: Text('第三段')),
+            ],
+          ),
+        ),
+      ),
+    );
+    final primary = pactaTheme(Brightness.light).colorScheme.primary;
+    final segments = tester
+        .widgetList<Material>(
+          find.descendant(
+            of: find.byType(PactaGroupedList),
+            matching: find.byType(Material),
+          ),
+        )
+        .toList();
+    expect(segments, hasLength(3));
+    for (var index = 0; index < segments.length; index++) {
+      final shape = segments[index].shape! as RoundedRectangleBorder;
+      if (index == 1) {
+        expect(shape.side.color, primary);
+        expect(shape.side.width, 2);
+        expect(shape.borderRadius, BorderRadius.circular(4));
+      } else {
+        expect(shape.side, BorderSide.none);
+      }
+    }
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: pactaTheme(Brightness.dark),
+        home: const Scaffold(
+          body: PactaGroupedList(
+            highlightedIndex: 0,
+            children: [ListTile(title: Text('唯一高亮段'))],
+          ),
+        ),
+      ),
+    );
+    final single = tester.widget<Material>(
+      find
+          .descendant(
+            of: find.byType(PactaGroupedList),
+            matching: find.byType(Material),
+          )
+          .first,
+    );
+    final singleShape = single.shape! as RoundedRectangleBorder;
+    expect(singleShape.side.width, 2);
+    expect(
+      singleShape.borderRadius,
+      BorderRadius.circular(PactaSpacing.cardRadius),
+    );
+  });
+
   testWidgets('空 children 直接返回 SizedBox.shrink，不读取表面令牌', (tester) async {
     // 裸 MaterialApp 没有 PactaSurfaces：空分组必须先返回，不触发断言。
     await tester.pumpWidget(

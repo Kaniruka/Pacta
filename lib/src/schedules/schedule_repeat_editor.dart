@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/pacta_spacing.dart';
-import '../ui/pacta_sheet_option_tile.dart';
+import '../ui/pacta_modal_sheet.dart';
 import 'schedule_repeat.dart';
 
 /// 用户在一次编辑里选好的重复设置，含"不重复"这一档。
@@ -139,7 +139,7 @@ class ScheduleRepeatEditor extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         SwitchListTile(
-          contentPadding: compact ? EdgeInsets.zero : null,
+          contentPadding: EdgeInsets.zero,
           dense: compact,
           title: const Text('重复'),
           subtitle: Text(value.repeats ? _summary() : '不重复，只发生这一次'),
@@ -153,7 +153,7 @@ class ScheduleRepeatEditor extends StatelessWidget {
               : null,
         ),
         if (value.repeats && !compact) ...[
-          const SizedBox(height: 4),
+          const SizedBox(height: PactaSpacing.xs),
           SegmentedButton<ScheduleRepeatFrequency>(
             segments: const [
               ButtonSegment(
@@ -167,6 +167,7 @@ class ScheduleRepeatEditor extends StatelessWidget {
             ],
             selected: {value.frequency},
             showSelectedIcon: false,
+            expandedInsets: EdgeInsets.zero,
             onSelectionChanged: enabled
                 ? (selected) {
                     final next = selected.first;
@@ -183,10 +184,10 @@ class ScheduleRepeatEditor extends StatelessWidget {
                 : null,
           ),
           if (weekly) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: PactaSpacing.md),
             Wrap(
-              spacing: 8,
-              runSpacing: 4,
+              spacing: PactaSpacing.sm,
+              runSpacing: PactaSpacing.xs,
               children: [
                 for (final day in weekdayLabels.keys)
                   FilterChip(
@@ -207,7 +208,7 @@ class ScheduleRepeatEditor extends StatelessWidget {
             ),
             if (!value.isValid)
               Padding(
-                padding: const EdgeInsets.only(top: 4),
+                padding: const EdgeInsets.only(top: PactaSpacing.xs),
                 child: Text(
                   '每周至少选一天',
                   style: theme.textTheme.bodySmall?.copyWith(
@@ -216,15 +217,18 @@ class ScheduleRepeatEditor extends StatelessWidget {
                 ),
               ),
           ],
-          const SizedBox(height: 8),
+          const SizedBox(height: PactaSpacing.sm),
           Row(
             children: [
-              TextButton.icon(
-                onPressed: enabled ? () => _pickEndDate(context) : null,
-                icon: const Icon(Icons.event_repeat),
-                label: Text(value.endDate ?? '不结束'),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: enabled ? () => _pickEndDate(context) : null,
+                  icon: const Icon(Icons.event_repeat),
+                  label: Text(value.endDate ?? '不结束'),
+                ),
               ),
-              if (value.endDate != null)
+              if (value.endDate != null) ...[
+                const SizedBox(width: PactaSpacing.xs),
                 IconButton(
                   key: const ValueKey('schedule-repeat-clear-end'),
                   tooltip: '清除结束日期',
@@ -233,6 +237,7 @@ class ScheduleRepeatEditor extends StatelessWidget {
                       ? () => onChanged(value.copyWith(clearEndDate: true))
                       : null,
                 ),
+              ],
             ],
           ),
         ],
@@ -294,56 +299,36 @@ class ScheduleRepeatScopeSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final helper = value == ScheduleRepeatScope.onlyThis
+        ? '只改这一次，其余保持原样'
+        : '之后未开始的也改，已开始的不变';
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 4),
-          child: Text('修改范围', style: theme.textTheme.titleSmall),
-        ),
-        RadioGroup<ScheduleRepeatScope>(
-          groupValue: value,
-          onChanged: enabled
-              ? (next) {
-                  if (next != null) onChanged(next);
+        SegmentedButton<ScheduleRepeatScope>(
+          segments: const [
+            ButtonSegment(
+              value: ScheduleRepeatScope.onlyThis,
+              label: Text('仅本次'),
+            ),
+            ButtonSegment(
+              value: ScheduleRepeatScope.thisAndFuture,
+              label: Text('本次及以后'),
+            ),
+          ],
+          selected: {value},
+          showSelectedIcon: false,
+          expandedInsets: EdgeInsets.zero,
+          onSelectionChanged: enabled
+              ? (selected) {
+                  if (selected.isNotEmpty) onChanged(selected.first);
                 }
-              : (_) {},
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _tile(
-                scope: ScheduleRepeatScope.onlyThis,
-                title: '仅本次',
-                subtitle: '只改这一个实例，其他实例保持原样',
-              ),
-              const SizedBox(height: PactaSpacing.sheetOptionGap),
-              _tile(
-                scope: ScheduleRepeatScope.thisAndFuture,
-                title: '本次及以后',
-                subtitle: '从这次起改用新规则，已过去的不变',
-              ),
-            ],
-          ),
+              : null,
         ),
+        const SizedBox(height: PactaSpacing.xs),
+        PactaSheetHelperText(helper),
       ],
-    );
-  }
-
-  Widget _tile({
-    required ScheduleRepeatScope scope,
-    required String title,
-    required String subtitle,
-  }) {
-    return PactaSheetOptionTile(
-      selected: value == scope,
-      leading: PactaSheetRadio<ScheduleRepeatScope>(value: scope),
-      title: title,
-      subtitle: subtitle,
-      enabled: enabled,
-      onTap: () => onChanged(scope),
     );
   }
 }

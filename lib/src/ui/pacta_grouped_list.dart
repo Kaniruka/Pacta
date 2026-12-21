@@ -141,6 +141,7 @@ class PactaGroupedList extends StatelessWidget {
     this.borderRadius = PactaSpacing.cardRadius,
     this.innerBorderRadius = PactaSpacing.groupedInnerRadius,
     this.itemGap = PactaSpacing.groupedItemGap,
+    this.highlightedIndex,
   });
 
   final List<Widget> children;
@@ -155,6 +156,9 @@ class PactaGroupedList extends StatelessWidget {
   /// 相邻段之间的透明间隙；页底色从这里透出，卡片表面不互相粘连。
   final double itemGap;
 
+  /// 需要主色描边强调的段下标；描边跟随该段自身的圆角轮廓，不会被裁成直角。
+  final int? highlightedIndex;
+
   @override
   Widget build(BuildContext context) {
     // 空分组不占位，也不读取主题扩展：没有 PactaSurfaces 的隔离测试同样安全。
@@ -163,8 +167,10 @@ class PactaGroupedList extends StatelessWidget {
     final fill = backgroundColor ?? surfaces.card;
     if (children.length == 1) {
       return _segment(
+        context,
         radius: BorderRadius.circular(borderRadius),
         color: fill,
+        highlighted: highlightedIndex == 0,
         child: children.single,
       );
     }
@@ -173,8 +179,10 @@ class PactaGroupedList extends StatelessWidget {
       if (index > 0) segments.add(SizedBox(height: itemGap));
       segments.add(
         _segment(
+          context,
           radius: _segmentRadius(index),
           color: fill,
+          highlighted: highlightedIndex == index,
           child: children[index],
         ),
       );
@@ -194,13 +202,20 @@ class PactaGroupedList extends StatelessWidget {
     ),
   );
 
-  Widget _segment({
+  Widget _segment(
+    BuildContext context, {
     required BorderRadius radius,
     required Color color,
+    required bool highlighted,
     required Widget child,
   }) => Material(
     color: color,
-    shape: RoundedRectangleBorder(borderRadius: radius),
+    shape: RoundedRectangleBorder(
+      borderRadius: radius,
+      side: highlighted
+          ? BorderSide(color: Theme.of(context).colorScheme.primary, width: 2)
+          : BorderSide.none,
+    ),
     clipBehavior: Clip.antiAlias,
     child: child,
   );

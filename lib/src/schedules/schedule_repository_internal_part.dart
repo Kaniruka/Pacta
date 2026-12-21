@@ -191,16 +191,34 @@ extension _ScheduleInternal on LocalScheduleRepository {
         );
   }
 
-  /// 规则被删除前，把它名下所有剩余行改挂到接手的规则上。
-  ///
-  /// 剩余行只有两种：墓碑（"用户删掉了这一期"）与已经过去的例外实例。二者都必须
-  /// 保持有效引用，否则本机导出的快照会被引用校验拒绝；身份日期不变，所以取消
-  /// 语义与完成状态随改期一起平移，也不会被新规则重新生成。
-  Future<void> _reassignRuleRows(String fromRuleId, String toRuleId) async {
+  Future<void> _assignRowToRule(String rowId, ScheduleRepeatRule rule) async {
     await (database.update(database.localSchedules)
           ..where((row) => row.userId.equals(userId))
-          ..where((row) => row.recurrenceId.equals(fromRuleId)))
-        .write(LocalSchedulesCompanion(recurrenceId: Value(toRuleId)));
+          ..where((row) => row.id.equals(rowId)))
+        .write(
+          LocalSchedulesCompanion(
+            recurrenceId: Value(rule.id),
+            recurrenceTimeZoneId: Value(rule.timeZoneId),
+          ),
+        );
+  }
+
+  Future<void> _deleteScheduleRows(Iterable<String> rowIds) async {
+    final ids = rowIds.toList();
+    if (ids.isEmpty) return;
+    await (database.delete(database.localSchedules)
+          ..where((row) => row.userId.equals(userId))
+          ..where((row) => row.id.isIn(ids)))
+        .go();
+  }
+
+  Future<int> _rowCountForRule(String ruleId) async {
+    final rows =
+        await (database.select(database.localSchedules)
+              ..where((row) => row.userId.equals(userId))
+              ..where((row) => row.recurrenceId.equals(ruleId)))
+            .get();
+    return rows.length;
   }
 
   Future<void> _deleteRule(String ruleId) async {
@@ -208,6 +226,18 @@ extension _ScheduleInternal on LocalScheduleRepository {
           ..where((rule) => rule.userId.equals(userId))
           ..where((rule) => rule.id.equals(ruleId)))
         .go();
+  }
+
+  /// 系列级结束日期：任一分段不结束则整条系列不结束，否则取最后分段的可见
+  /// 结束日期。规则结束日期在可见日期域，可直接比较 ISO 日历日。
+  String? _seriesEndDate(Iterable<ScheduleRepeatRule> rules) {
+    String? latest;
+    for (final rule in rules) {
+      final end = rule.endDate;
+      if (end == null) return null;
+      if (latest == null || end.compareTo(latest) > 0) latest = end;
+    }
+    return latest;
   }
 
   String _horizonEndDate(ScheduleRepeatRule rule) {
@@ -259,11 +289,21 @@ extension _ScheduleInternal on LocalScheduleRepository {
     ];
   }
 
+  Future<List<Schedule>> _seriesRows(String seriesId) async {
+    final rows =
+        await (database.select(database.localSchedules)
+              ..where((row) => row.userId.equals(userId))
+              ..where((row) => row.recurrenceSeriesId.equals(seriesId)))
+            .get();
+    return [for (final row in rows) _scheduleFromRow(row)];
+  }
+
   /// 该规则当前拥有实例时使用的稳定系列身份。
   ///
   /// "本次及以后"截断后新规则会接手原有实例，它们仍带着原系列身份；按系列
-  /// 身份去重才能既不重复生成、也不把 UUID 当成标题。
-  Future<String> _seriesIdForRule(String ruleId) async {
+  /// 身份去重才能既不重复生成、也不把 UUID 当成标题。没有任何行引用的孤儿
+  /// 规则返回 null，由调用方跳过，避免懒展开给它另起一整套系列。
+  Future<String?> _seriesIdForRule(String ruleId) async {
     final row =
         await (database.select(database.localSchedules)
               ..where((row) => row.userId.equals(userId))
@@ -271,7 +311,8 @@ extension _ScheduleInternal on LocalScheduleRepository {
               ..orderBy([(row) => OrderingTerm(expression: row.startsAt)])
               ..limit(1))
             .getSingleOrNull();
-    return row?.recurrenceSeriesId ?? ruleId;
+    if (row == null) return null;
+    return row.recurrenceSeriesId ?? ruleId;
   }
 
   /// 规则自己的内容模板。

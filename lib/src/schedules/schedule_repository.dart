@@ -94,6 +94,10 @@ abstract interface class ScheduleRepository {
   /// 当前账号的重复规则（供计划页展示重复设置）。
   Future<List<ScheduleRepeatRule>> getRecurrenceRules();
 
+  /// 既有重复实例的系列级重复摘要：频率/星期取当前分段规则，结束日期取
+  /// 整个系列所有存活分段的并集（任一分段不结束则为 null）。
+  Future<ScheduleRepeatRule?> getSeriesRepeatRule(String scheduleId);
+
   /// 在查询范围内补齐尚未生成的实例，返回新生成的实例数。
   ///
   /// 范围必须有界：超出上限整体拒绝，绝不静默截断。
@@ -228,6 +232,10 @@ class LocalScheduleRepository implements ScheduleRepository {
   @override
   Future<List<ScheduleRepeatRule>> getRecurrenceRules() =>
       getRecurrenceRulesImpl();
+
+  @override
+  Future<ScheduleRepeatRule?> getSeriesRepeatRule(String scheduleId) =>
+      getSeriesRepeatRuleImpl(scheduleId);
 
   @override
   Future<int> expandRecurrences({
@@ -495,6 +503,10 @@ class UnavailableScheduleRepository implements ScheduleRepository {
 
   @override
   Future<List<ScheduleRepeatRule>> getRecurrenceRules() async => const [];
+
+  @override
+  Future<ScheduleRepeatRule?> getSeriesRepeatRule(String scheduleId) async =>
+      null;
 
   @override
   Future<int> expandRecurrences({

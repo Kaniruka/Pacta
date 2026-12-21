@@ -183,6 +183,8 @@ void main() {
       expect(find.text('本次及以后'), findsOneWidget);
       expect(find.text('已删除的任务：写周报'), findsWidgets);
 
+      await tester.tap(find.text('仅本次'));
+      await tester.pumpAndSettle();
       await tester.enterText(_field('名称'), '每日站会（仅本次）');
       await tester.tap(find.text('保存'));
       await tester.pumpAndSettle();
@@ -298,6 +300,84 @@ void main() {
     }
   });
 
+  testWidgets('编辑既有重复项默认本次及以后，并回显整个系列的最后结束日期', (tester) async {
+    final harness = _Harness(
+      PactaDatabase(NativeDatabase.memory()),
+      clock: () => DateTime.utc(2026, 11, 15, 9),
+    );
+    try {
+      await harness.pump(tester);
+      await harness.schedules.createRecurringSchedule(
+        draft: ScheduleDraft(
+          title: '每日站会',
+          window: ScheduleWindow.timed(
+            startsAt: DateTime.utc(2026, 11, 15, 9),
+            endsAt: DateTime.utc(2026, 11, 15, 10),
+          ),
+        ),
+        repeat: const ScheduleRepeatSpec(
+          frequency: ScheduleRepeatFrequency.daily,
+          endDate: '2026-11-25',
+        ),
+        timeZoneId: 'Etc/UTC',
+      );
+      final initial = await harness.schedules.getSchedules(
+        from: DateTime.utc(2026, 11, 15),
+        to: DateTime.utc(2026, 11, 26),
+      );
+      await harness.schedules.editRecurringSchedule(
+        initial
+            .firstWhere((schedule) => schedule.recurrenceDate == '2026-11-20')
+            .id,
+        draft: ScheduleDraft(
+          title: '后段',
+          window: ScheduleWindow.timed(
+            startsAt: DateTime.utc(2026, 11, 20, 9),
+            endsAt: DateTime.utc(2026, 11, 20, 10),
+          ),
+        ),
+        scope: ScheduleRepeatScope.thisAndFuture,
+      );
+      await tester.pumpAndSettle();
+      await _openCalendar(tester);
+
+      await tester.tap(find.text('每日站会'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('修改范围'), findsNothing);
+      expect(find.text('之后未开始的也改，已开始的不变'), findsOneWidget);
+      expect(find.text('只改这一次，其余保持原样'), findsNothing);
+      expect(find.text('2026-11-25'), findsOneWidget);
+      final scope = tester.widget<SegmentedButton<ScheduleRepeatScope>>(
+        find.byType(SegmentedButton<ScheduleRepeatScope>),
+      );
+      expect(scope.selected, {ScheduleRepeatScope.thisAndFuture});
+
+      await tester.tap(find.text('保存'));
+      await tester.pumpAndSettle();
+
+      final rules = await harness.schedules.getRecurrenceRules();
+      expect(
+        rules
+            .map((rule) => rule.endDate)
+            .reduce(
+              (left, right) => left!.compareTo(right!) >= 0 ? left : right,
+            ),
+        '2026-11-25',
+      );
+      final tail = await harness.schedules.getSchedules(
+        from: DateTime.utc(2026, 11, 24),
+        to: DateTime.utc(2026, 11, 26),
+      );
+      expect(tail.map((schedule) => schedule.recurrenceDate), [
+        '2026-11-24',
+        '2026-11-25',
+      ]);
+    } finally {
+      await harness.dispose(tester);
+    }
+  });
+
   testWidgets('重复提醒显式提交：仅本次改实例，本次及以后改模板并可清除', (tester) async {
     final harness = _Harness(
       PactaDatabase(NativeDatabase.memory()),
@@ -311,6 +391,8 @@ void main() {
 
       // 仅本次：实例提醒改为 15 分钟，规则模板保持无提醒。
       await tester.tap(find.text('每日站会'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('仅本次'));
       await tester.pumpAndSettle();
       await tester.tap(find.byType(DropdownButtonFormField<int?>));
       await tester.pumpAndSettle();

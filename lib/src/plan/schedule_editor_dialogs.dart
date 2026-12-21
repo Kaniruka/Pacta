@@ -43,7 +43,7 @@ class _ScheduleEditorSheetState extends State<_ScheduleEditorSheet> {
   _LinkMode _linkMode = _LinkMode.standalone;
   int? _reminderMinutesBefore;
   late ScheduleRepeatSelection _repeat;
-  var _scope = ScheduleRepeatScope.onlyThis;
+  var _scope = ScheduleRepeatScope.thisAndFuture;
   final ScrollController _scrollController = ScrollController();
   double _lastViewInsetBottom = 0;
 
@@ -70,7 +70,9 @@ class _ScheduleEditorSheetState extends State<_ScheduleEditorSheet> {
     _linkMode = _nationalFocusCardId != null
         ? _LinkMode.nationalFocusCard
         : (_taskId != null ? _LinkMode.task : _LinkMode.standalone);
-    _reminderMinutesBefore = initial?.reminderMinutesBefore;
+    _reminderMinutesBefore = (initial?.isRecurring ?? false)
+        ? widget.existingRuleReminder
+        : initial?.reminderMinutesBefore;
     _repeat =
         widget.existingRepeat ??
         widget.initialRepeat ??

@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:material_ui/material_ui.dart'
     show LoadingIndicator, LoadingIndicatorTheme, LoadingIndicatorThemeData;
 
+import '../theme/pacta_spacing.dart';
+import '../theme/pacta_surfaces.dart';
+
 /// M3 Expressive 形变加载指示的共享封装。
 ///
 /// Flutter SDK 自带的 `material` 尚未提供 Expressive loading indicator；官方
@@ -14,6 +17,7 @@ class PactaExpressiveLoadingIndicator extends StatelessWidget {
     this.value,
     this.contained = false,
     this.size = 48,
+    this.color,
     this.semanticsLabel,
   });
 
@@ -24,13 +28,17 @@ class PactaExpressiveLoadingIndicator extends StatelessWidget {
   final bool contained;
 
   final double size;
+
+  /// 指示器颜色；为空时按 [contained] 取主题默认色。按钮提交态应传按钮前景色。
+  final Color? color;
+
   final String? semanticsLabel;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final data = LoadingIndicatorThemeData(
-      color: contained ? colors.onPrimaryContainer : colors.primary,
+      color: color ?? (contained ? colors.onPrimaryContainer : colors.primary),
       containerColor: contained ? colors.primaryContainer : null,
       containerShape: contained ? const StadiumBorder() : null,
       constraints: BoxConstraints.tightFor(width: size, height: size),
@@ -51,5 +59,83 @@ class PactaExpressiveLoadingIndicator extends StatelessWidget {
             semanticsLabel: semanticsLabel,
           );
     return LoadingIndicatorTheme(data: data, child: indicator);
+  }
+}
+
+/// 页面/正文级初始加载：48dp 形变指示器居中于页面背景，不显示可见文案。
+class PactaPageLoadingIndicator extends StatelessWidget {
+  const PactaPageLoadingIndicator({super.key});
+
+  @override
+  Widget build(BuildContext context) => const Center(
+    child: PactaExpressiveLoadingIndicator(size: 48, semanticsLabel: '加载中'),
+  );
+}
+
+/// 卡片/区块加载：卡片壳内居中 32dp 形变指示器，不显示可见文案。
+///
+/// 已位于 [PactaGroupedList]、Card 或抽屉卡片内时保持 [card] 为 false，
+/// 由宿主提供卡片表面；需要独立卡片壳时传 true。
+class PactaSectionLoadingIndicator extends StatelessWidget {
+  const PactaSectionLoadingIndicator({
+    super.key,
+    this.card = false,
+    this.padding = const EdgeInsets.all(PactaSpacing.lg),
+  });
+
+  final bool card;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final content = Padding(
+      padding: padding,
+      child: const Center(
+        child: PactaExpressiveLoadingIndicator(size: 32, semanticsLabel: '加载中'),
+      ),
+    );
+    if (!card) return content;
+    final surfaces =
+        Theme.of(context).extension<PactaSurfaces>() ?? PactaSurfaces.light;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 72),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: surfaces.card,
+          borderRadius: BorderRadius.circular(PactaSpacing.cardRadius),
+        ),
+        child: content,
+      ),
+    );
+  }
+}
+
+/// 行内加载前导：20dp 形变指示器，配合保留的原行文字使用。
+class PactaInlineLoadingIndicator extends StatelessWidget {
+  const PactaInlineLoadingIndicator({super.key, this.color});
+
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => PactaExpressiveLoadingIndicator(
+    size: 20,
+    color: color,
+    semanticsLabel: '加载中',
+  );
+}
+
+/// 按钮提交态指示器：20dp，跟随按钮当前前景色（含禁用态）。
+class PactaButtonLoadingIndicator extends StatelessWidget {
+  const PactaButtonLoadingIndicator({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final foreground =
+        IconTheme.of(context).color ?? DefaultTextStyle.of(context).style.color;
+    return PactaExpressiveLoadingIndicator(
+      size: 20,
+      color: foreground,
+      semanticsLabel: '加载中',
+    );
   }
 }

@@ -13,6 +13,27 @@ extension _ScheduleRead on LocalScheduleRepository {
     return [for (final row in rows) _ruleFromRow(row)];
   }
 
+  /// 既有重复实例的系列级重复摘要：频率/星期取当前分段规则，结束日期取
+  /// 整个系列所有存活分段的并集（任一分段不结束则为 null）。
+  Future<ScheduleRepeatRule?> getSeriesRepeatRuleImpl(String scheduleId) async {
+    final row =
+        await (database.select(database.localSchedules)
+              ..where((schedule) => schedule.userId.equals(userId))
+              ..where((schedule) => schedule.id.equals(scheduleId)))
+            .getSingleOrNull();
+    if (row == null || row.recurrenceId == null) return null;
+    final rule = await _findRule(row.recurrenceId!);
+    if (rule == null) return null;
+    final seriesId = row.recurrenceSeriesId ?? rule.id;
+    final seriesRules = await _rulesForSeries(seriesId);
+    final allRules = <String, ScheduleRepeatRule>{
+      for (final seriesRule in seriesRules) seriesRule.id: seriesRule,
+      rule.id: rule,
+    };
+    final endDate = _seriesEndDate(allRules.values);
+    return rule.copyWith(endDate: endDate, clearEndDate: endDate == null);
+  }
+
   Future<int> expandRecurrencesImpl({
     required DateTime from,
     required DateTime to,
@@ -69,9 +90,11 @@ extension _ScheduleRead on LocalScheduleRepository {
         if (rule.firstDate.compareTo(localTo) > 0) continue;
         final ruleEnd = rule.endDate;
         if (ruleEnd != null && ruleEnd.compareTo(localFrom) < 0) continue;
+        final seriesId = await _seriesIdForRule(rule.id);
+        if (seriesId == null) continue;
         final created = await _materializeRule(
           rule: rule,
-          seriesId: await _seriesIdForRule(rule.id),
+          seriesId: seriesId,
           fromDate: localFrom,
           toDate: localTo,
         );

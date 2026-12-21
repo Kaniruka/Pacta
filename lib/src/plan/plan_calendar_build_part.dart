@@ -384,6 +384,9 @@ extension _PlanCalendarBuild on _PlanCalendarViewState {
               color: scheme.onSurfaceVariant,
             ),
           );
+    final highlightedIndex = daySchedules.indexWhere(
+      (schedule) => schedule.id == _highlightedScheduleId,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -411,6 +414,7 @@ extension _PlanCalendarBuild on _PlanCalendarViewState {
           )
         else
           PactaGroupedList(
+            highlightedIndex: highlightedIndex >= 0 ? highlightedIndex : null,
             children: [
               for (final schedule in daySchedules)
                 _ScheduleTile(
@@ -499,22 +503,7 @@ extension _PlanCalendarBuild on _PlanCalendarViewState {
 
   /// 新源首个事件到达前：明确在读取，不显示上一源的行。
   Widget _buildSchedulesLoading(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: PactaSpacing.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const LinearProgressIndicator(minHeight: 2),
-          const SizedBox(height: PactaSpacing.md),
-          Text(
-            '正在读取安排…',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
-    );
+    return const PactaGroupedList(children: [PactaSectionLoadingIndicator()]);
   }
 
   DateTime _todayKey() {

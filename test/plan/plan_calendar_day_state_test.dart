@@ -702,6 +702,62 @@ void main() {
     }
   });
 
+  test('跨午夜重复定时实例只归属开始日，单次多天与全天范围保持原覆盖', () {
+    Schedule timed({
+      required String id,
+      String? recurrenceId,
+      String? recurrenceDate,
+    }) => Schedule(
+      id: id,
+      title: '狐狸',
+      startsAt: DateTime.utc(2026, 12, 19, 15, 30),
+      endsAt: DateTime.utc(2026, 12, 19, 16, 30),
+      recurrenceId: recurrenceId,
+      recurrenceSeriesId: recurrenceId,
+      recurrenceDate: recurrenceDate,
+      recurrenceTimeZoneId: recurrenceId == null ? null : 'Asia/Shanghai',
+      createdAt: DateTime.utc(2026, 12, 1),
+      updatedAt: DateTime.utc(2026, 12, 1),
+    );
+
+    final recurring = timed(
+      id: 'recurring',
+      recurrenceId: 'rule',
+      recurrenceDate: '2026-12-19',
+    );
+    expect(scheduleDays(recurring, 'Asia/Shanghai'), [DateTime(2026, 12, 19)]);
+    expect(
+      schedulesOnDay([recurring], DateTime(2026, 12, 20), 'Asia/Shanghai'),
+      isEmpty,
+    );
+
+    final single = timed(id: 'single');
+    expect(scheduleDays(single, 'Asia/Shanghai'), [
+      DateTime(2026, 12, 19),
+      DateTime(2026, 12, 20),
+    ]);
+
+    final allDayRecurring = Schedule(
+      id: 'all-day',
+      title: '值班',
+      startsAt: DateTime.utc(2026, 12, 19),
+      endsAt: DateTime.utc(2026, 12, 21),
+      allDay: true,
+      allDayStartDate: '2026-12-19',
+      allDayEndDateExclusive: '2026-12-21',
+      recurrenceId: 'rule',
+      recurrenceSeriesId: 'rule',
+      recurrenceDate: '2026-12-19',
+      recurrenceTimeZoneId: 'Asia/Shanghai',
+      createdAt: DateTime.utc(2026, 12, 1),
+      updatedAt: DateTime.utc(2026, 12, 1),
+    );
+    expect(scheduleDays(allDayRecurring, 'Asia/Shanghai'), [
+      DateTime(2026, 12, 19),
+      DateTime(2026, 12, 20),
+    ]);
+  });
+
   test('日历状态色与边框在亮暗主题达到对比度门槛', () {
     for (final brightness in Brightness.values) {
       final colors = brightness == Brightness.dark

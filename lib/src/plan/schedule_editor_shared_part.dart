@@ -240,7 +240,7 @@ Future<ScheduleRepeatScope?> showRepeatScopeDialog(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Text('这次修改要影响哪些实例？'),
-            const SizedBox(height: 8),
+            const SizedBox(height: PactaSpacing.sm),
             ScheduleRepeatScopeSelector(
               value: scope,
               onChanged: (next) => setDialogState(() => scope = next),

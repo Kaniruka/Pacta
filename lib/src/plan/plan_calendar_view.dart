@@ -23,6 +23,7 @@ import '../ui/pacta_calendar_day_cell.dart';
 import '../ui/pacta_calendar_micro_dot.dart';
 import '../ui/pacta_check_circle.dart';
 import '../ui/pacta_date_format.dart';
+import '../ui/pacta_expressive_loading_indicator.dart';
 import '../ui/pacta_grouped_list.dart';
 import '../ui/pacta_hold_action_reorder.dart';
 import '../ui/pacta_modal_sheet.dart';
@@ -346,17 +347,7 @@ class _ScheduleTile extends StatelessWidget {
               ? 'schedule-highlight-${schedule.id}'
               : 'schedule-card-${schedule.id}',
         ),
-        child: highlighted
-            ? DecoratedBox(
-                decoration: BoxDecoration(
-                  border: Border.all(
-                    color: theme.colorScheme.primary,
-                    width: 2,
-                  ),
-                ),
-                child: tile,
-              )
-            : tile,
+        child: tile,
       ),
     );
   }
@@ -443,6 +434,10 @@ List<DateTime> scheduleDays(Schedule schedule, String displayTimeZoneId) {
   }
   final location = PactaTimeZones.location(displayTimeZoneId);
   final start = timezone.TZDateTime.from(schedule.startsAt.toUtc(), location);
+  if (schedule.isRecurring) {
+    // 重复的定时实例按开始日归属：跨午夜延续不占次日，避免每天多出一张卡。
+    return [DateTime(start.year, start.month, start.day)];
+  }
   var end = timezone.TZDateTime.from(schedule.endsAt.toUtc(), location);
   if (!end.isAfter(start)) end = start;
   final endsAtMidnight = end.hour == 0 && end.minute == 0;
