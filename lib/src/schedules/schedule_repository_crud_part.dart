@@ -262,10 +262,7 @@ extension _ScheduleCrud on LocalScheduleRepository {
       final splitAt = parseRecurrenceDate(originalDate, '实例日期');
       // 改动前先取出该系列仍存活的规则与全部实例（含墓碑与例外）。
       final seriesRules = await _rulesForSeries(seriesId);
-      final rulesById = <String, ScheduleRepeatRule>{
-        for (final seriesRule in seriesRules) seriesRule.id: seriesRule,
-        rule.id: rule,
-      };
+      final rulesById = _rulesByIdWith(seriesRules, rule);
       final seriesRows = await _seriesRows(seriesId);
       final nowUtc = _now().toUtc();
       final newRuleId = _uuid.v4();
@@ -349,9 +346,11 @@ extension _ScheduleCrud on LocalScheduleRepository {
       }
 
       // 切点之后的实例属于本次改动：尚未开始的硬删除，由新规则重建；墓碑与
-      // 已经开始的历史实例保留，内容、完成状态与取消语义不变。
+      // 已经开始的历史实例保留，内容、完成状态与取消语义不变。若历史实例
+      // 恰好落在新首日，由编辑后的目标实例接管该日，避免同日重影。
       final rowsToDelete = <String>[];
       final preservedRows = <Schedule>[];
+      final preservedTombstones = <Schedule>[];
       for (final row in seriesRows) {
         if (row.id == existing.id) continue;
         final rowRuleId = row.recurrenceId;
@@ -366,8 +365,10 @@ extension _ScheduleCrud on LocalScheduleRepository {
             rowDate.compareTo(originalDate) >= 0 ||
             slotVisible.compareTo(draftFirstDate) >= 0;
         if (!replaced) continue;
-        if (row.isRecurrenceCancelled ||
-            row.startsAt.toUtc().isBefore(nowUtc)) {
+        if (row.isRecurrenceCancelled) {
+          preservedTombstones.add(row);
+        } else if (row.startsAt.toUtc().isBefore(nowUtc) &&
+            slotVisible != draftFirstDate) {
           preservedRows.add(row);
         } else {
           rowsToDelete.add(row.id);
@@ -378,7 +379,99 @@ extension _ScheduleCrud on LocalScheduleRepository {
         await _saveRule(truncated, _nextTimestamp());
       }
       await _deleteScheduleRows(rowsToDelete);
-      await _saveRule(newRule, _nextTimestamp());
+
+      // 保留的历史行仍归原规则位移：按原归属规则与连续可见日期拆成历史
+      // 规则，既让规则槽位继续对齐实际日期，也不让旧规则再向未来展开。
+      final historyRules = <ScheduleRepeatRule>[];
+      Future<void> assignHistoryRules(List<Schedule> rows) async {
+        final byOwner = <String, List<Schedule>>{};
+        for (final row in rows) {
+          final ownerId = row.recurrenceId ?? rule.id;
+          byOwner.putIfAbsent(ownerId, () => []).add(row);
+        }
+        for (final entry in byOwner.entries) {
+          final owner = rulesById[entry.key] ?? rule;
+          final dated = <({Schedule row, String date})>[
+            for (final row in entry.value)
+              (
+                row: row,
+                date: shiftRecurrenceDate(row.recurrenceDate!, owner.shiftDays),
+              ),
+          ]..sort((left, right) => left.date.compareTo(right.date));
+          var start = 0;
+          while (start < dated.length) {
+            var end = start;
+            while (end + 1 < dated.length &&
+                dated[end + 1].date ==
+                    shiftRecurrenceDate(dated[end].date, 1)) {
+              end++;
+            }
+            final chunk = dated.sublist(start, end + 1);
+            final historyRule = owner.copyWith(
+              id: _uuid.v4(),
+              firstDate: chunk.first.date,
+              endDate: chunk.last.date,
+              title: owner.title.trim().isNotEmpty
+                  ? owner.title
+                  : chunk.first.row.title,
+            );
+            await _saveRule(historyRule, _nextTimestamp());
+            historyRules.add(historyRule);
+            for (final item in chunk) {
+              await _assignRowToRule(item.row.id, historyRule);
+            }
+            start = end + 1;
+          }
+        }
+      }
+
+      await assignHistoryRules(preservedRows);
+
+      // 新规则可见范围避开历史规则占用的日期，保持各规则可见区间互不重叠。
+      final segments = _newRuleSegmentsExcluding(
+        start: draftFirstDate,
+        end: resolvedEnd,
+        excluded: [
+          for (final historyRule in historyRules)
+            (start: historyRule.firstDate, end: historyRule.endDate!),
+        ],
+      );
+      final newRules = <ScheduleRepeatRule>[];
+      for (var index = 0; index < segments.length; index++) {
+        final segment = segments[index];
+        final segmentRule = newRule.copyWith(
+          id: index == 0 ? newRuleId : _uuid.v4(),
+          firstDate: segment.start,
+          endDate: segment.end,
+          clearEndDate: segment.end == null,
+        );
+        await _saveRule(segmentRule, _nextTimestamp());
+        newRules.add(segmentRule);
+      }
+
+      // 墓碑不可见，但仍需挂在覆盖其新槽位的规则上以保留取消身份；没有
+      // 任何新分段覆盖时退回原位移的历史规则。
+      final uncoveredTombstones = <Schedule>[];
+      for (final row in preservedTombstones) {
+        final slotNew = shiftRecurrenceDate(row.recurrenceDate!, shiftDays);
+        ScheduleRepeatRule? covered;
+        for (final candidate in newRules) {
+          final end = candidate.endDate;
+          if (slotNew.compareTo(candidate.firstDate) >= 0 &&
+              (end == null || slotNew.compareTo(end) <= 0)) {
+            covered = candidate;
+            break;
+          }
+        }
+        if (covered != null) {
+          await _assignRowToRule(row.id, covered);
+        } else {
+          uncoveredTombstones.add(row);
+        }
+      }
+      await assignHistoryRules(uncoveredTombstones);
+
+      final primaryRule = newRules.first;
       final updated = existing.copyWith(
         title: title,
         notes: draft.notes.trim(),
@@ -393,78 +486,17 @@ extension _ScheduleCrud on LocalScheduleRepository {
         clearNationalFocusCardId: cardId == null,
         reminderMinutesBefore: instanceReminder,
         clearReminder: instanceReminder == null,
-        recurrenceId: newRule.id,
+        recurrenceId: primaryRule.id,
         // 原始发生身份不随改期漂移：取消过的同一期始终是同一身份。
         recurrenceDate: originalDate,
-        recurrenceTimeZoneId: newRule.timeZoneId,
-        recurrenceStartMinutes: newRule.allDay
+        recurrenceTimeZoneId: primaryRule.timeZoneId,
+        recurrenceStartMinutes: primaryRule.allDay
             ? null
-            : newRule.startMinutesOfDay,
+            : primaryRule.startMinutesOfDay,
         isRecurrenceException: false,
         updatedAt: _nextTimestamp(existing.updatedAt),
       );
       await _saveSchedule(updated);
-
-      // 保留的墓碑与历史行必须挂在覆盖其可见日期的规则上：优先归入新规则；
-      // 超出新规则范围的行单独保留历史规则，不硬塞给范围更窄的新规则。
-      final uncoveredByOwner = <String, List<Schedule>>{};
-      for (final row in preservedRows) {
-        final slotNew = shiftRecurrenceDate(row.recurrenceDate!, shiftDays);
-        final coveredByNew =
-            slotNew.compareTo(newRule.firstDate) >= 0 &&
-            (newRule.endDate == null ||
-                slotNew.compareTo(newRule.endDate!) <= 0);
-        if (coveredByNew) {
-          await _assignRowToRule(row.id, newRule);
-        } else {
-          final ownerId = row.recurrenceId ?? rule.id;
-          uncoveredByOwner.putIfAbsent(ownerId, () => []).add(row);
-        }
-      }
-      for (final entry in uncoveredByOwner.entries) {
-        final owner = rulesById[entry.key] ?? rule;
-        final dated = <({Schedule row, String date})>[
-          for (final row in entry.value)
-            (
-              row: row,
-              date: shiftRecurrenceDate(row.recurrenceDate!, owner.shiftDays),
-            ),
-        ]..sort((left, right) => left.date.compareTo(right.date));
-        var start = 0;
-        while (start < dated.length) {
-          var end = start;
-          while (end + 1 < dated.length &&
-              dated[end + 1].date == shiftRecurrenceDate(dated[end].date, 1)) {
-            end++;
-          }
-          final chunk = dated.sublist(start, end + 1);
-          final historyRule = ScheduleRepeatRule(
-            id: _uuid.v4(),
-            frequency: ScheduleRepeatFrequency.daily,
-            weekdays: const {},
-            firstDate: chunk.first.date,
-            endDate: chunk.last.date,
-            timeZoneId: owner.timeZoneId,
-            allDay: owner.allDay,
-            startMinutesOfDay: owner.startMinutesOfDay,
-            durationMinutes: owner.durationMinutes,
-            daySpan: owner.daySpan,
-            shiftDays: owner.shiftDays,
-            title: owner.title.trim().isNotEmpty
-                ? owner.title
-                : chunk.first.row.title,
-            notes: owner.notes,
-            taskId: owner.taskId,
-            nationalFocusCardId: owner.nationalFocusCardId,
-            reminderMinutesBefore: owner.reminderMinutesBefore,
-          );
-          await _saveRule(historyRule, _nextTimestamp());
-          for (final item in chunk) {
-            await _assignRowToRule(item.row.id, historyRule);
-          }
-          start = end + 1;
-        }
-      }
 
       // 被替换或已无任何行引用的旧规则不再参与懒展开，直接删除。
       for (final oldRuleId in rulesById.keys) {
@@ -473,16 +505,23 @@ extension _ScheduleCrud on LocalScheduleRepository {
         }
       }
 
-      final generated = await _materializeRule(
-        rule: newRule,
-        seriesId: seriesId,
-        fromDate: newRule.firstDate,
-        toDate: _horizonEndDate(newRule),
-      );
+      var generatedCount = 0;
+      for (final segmentRule in newRules) {
+        final created = await _materializeRule(
+          rule: segmentRule,
+          seriesId: seriesId,
+          fromDate: segmentRule.firstDate,
+          toDate: _horizonEndDate(segmentRule),
+        );
+        generatedCount += created.length;
+        if (segmentRule.id != primaryRule.id && created.isEmpty) {
+          await _deleteRule(segmentRule.id);
+        }
+      }
       result = ScheduleRepeatEditResult(
         updated: updated,
-        rule: newRule,
-        generated: generated.length,
+        rule: primaryRule,
+        generated: generatedCount,
         truncatedRule: truncatedRules[rule.id],
       );
     });

@@ -6,6 +6,7 @@ import '../theme/pacta_fonts.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../ui/pacta_circle_icon_button.dart';
+import '../ui/pacta_expressive_loading_indicator.dart';
 import '../ui/pacta_grouped_list.dart';
 import '../update/update_controller.dart';
 import '../update/update_sheets.dart';
@@ -296,6 +297,9 @@ class AboutPactaPage extends StatelessWidget {
                   leadingIcon: Icons.system_update_outlined,
                   title: '检查更新',
                   subtitle: _checkSubtitle(controller),
+                  trailing: controller.checkPhase == UpdateCheckPhase.checking
+                      ? const PactaInlineLoadingIndicator()
+                      : null,
                   onTap: controller.checkPhase == UpdateCheckPhase.checking
                       ? null
                       : () => _checkForUpdates(context, controller),
@@ -324,10 +328,10 @@ class AboutPactaPage extends StatelessWidget {
     ];
   }
 
-  String _checkSubtitle(UpdateController controller) {
+  String? _checkSubtitle(UpdateController controller) {
     switch (controller.checkPhase) {
       case UpdateCheckPhase.checking:
-        return '正在检查…';
+        return null;
       case UpdateCheckPhase.updateAvailable:
         return '有新版本 ${controller.candidate!.versionLabel}';
       case UpdateCheckPhase.upToDate:

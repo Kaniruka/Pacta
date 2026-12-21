@@ -105,6 +105,9 @@ abstract final class PactaSpacing {
   /// 同级独立模块卡片之间的垂直间距。
   static const double cardStackGap = md;
 
+  /// 独立卡片壳内加载区块的最小高度：保证 32dp 指示器上下有足够呼吸空间。
+  static const double sectionLoadingCardMinHeight = 72;
+
   /// 顶层模块与无标题独立入口卡片之间的垂直间距。
   static const double moduleGap = lg;
 

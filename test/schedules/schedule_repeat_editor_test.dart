@@ -223,5 +223,33 @@ void main() {
       moreOrLessEquals(20, epsilon: 0.5),
     );
     expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: ScheduleRepeatEditor(
+              value: const ScheduleRepeatSelection.repeating(
+                frequency: ScheduleRepeatFrequency.daily,
+                endDate: '2026-12-31',
+              ),
+              firstDate: DateTime.utc(2026, 11, 16),
+              onChanged: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('schedule-repeat-clear-end')),
+      findsOneWidget,
+    );
+    final withEndRect = tester.getRect(find.byType(OutlinedButton));
+    expect(withEndRect.left, moreOrLessEquals(20, epsilon: 0.01));
+    expect(withEndRect.width, moreOrLessEquals(393 - 40, epsilon: 0.01));
+    expect(tester.takeException(), isNull);
   });
 }

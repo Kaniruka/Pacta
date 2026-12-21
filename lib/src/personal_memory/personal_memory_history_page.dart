@@ -208,13 +208,7 @@ class _PersonalMemoryHistoryPageState extends State<PersonalMemoryHistoryPage> {
                 ],
               ],
             ),
-            if (_loading && _versions.isEmpty)
-              Positioned.fill(
-                child: ColoredBox(
-                  color: theme.scaffoldBackgroundColor,
-                  child: const PactaPageLoadingIndicator(),
-                ),
-              ),
+            if (_loading && _versions.isEmpty) const PactaPageLoadingOverlay(),
           ],
         ),
       ),

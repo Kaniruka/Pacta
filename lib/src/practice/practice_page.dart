@@ -35,7 +35,16 @@ class PracticePage extends StatelessWidget {
           IndexedStack(
             key: const ValueKey('practice-views'),
             index: selected.index,
-            children: [nationalFocus, focusChain],
+            children: [
+              TickerMode(
+                enabled: selected == PracticeView.tree,
+                child: nationalFocus,
+              ),
+              TickerMode(
+                enabled: selected == PracticeView.focus,
+                child: focusChain,
+              ),
+            ],
           ),
           Positioned(
             // 画布目的地由外壳放开顶部安全区，让画布铺到状态栏下方；

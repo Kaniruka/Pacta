@@ -26,10 +26,7 @@ extension _ScheduleRead on LocalScheduleRepository {
     if (rule == null) return null;
     final seriesId = row.recurrenceSeriesId ?? rule.id;
     final seriesRules = await _rulesForSeries(seriesId);
-    final allRules = <String, ScheduleRepeatRule>{
-      for (final seriesRule in seriesRules) seriesRule.id: seriesRule,
-      rule.id: rule,
-    };
+    final allRules = _rulesByIdWith(seriesRules, rule);
     final endDate = _seriesEndDate(allRules.values);
     return rule.copyWith(endDate: endDate, clearEndDate: endDate == null);
   }

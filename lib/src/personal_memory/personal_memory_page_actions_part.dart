@@ -154,29 +154,10 @@ extension _PersonalMemoryPageActions on _PersonalMemoryPageState {
     });
   }
 
-  /// 删除确认在条目编辑器内发起，这里负责确认、整批保存与错误处理。
+  /// 删除确认在条目编辑器内发起，这里负责整批保存与错误处理。
   Future<bool> _deleteEntry(PersonalMemoryEntry entry) async {
     final snapshot = _snapshot;
     if (snapshot == null || _working || entry.id == null) return false;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('删除「${entry.title}」？'),
-        content: const Text('删除后该主题条目会从个人记忆移除；最近 15 版历史里仍可找回。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            style: pactaDestructiveFilledButtonStyle(dialogContext),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('确认删除'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return false;
     // 保存失败必须把领域错误抛回条目编辑器，由它展示错误并保留草稿；
     // 在主场悄悄吞掉会让删除按钮看起来没反应。
     await _save(

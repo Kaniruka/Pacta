@@ -218,26 +218,29 @@ class ScheduleRepeatEditor extends StatelessWidget {
               ),
           ],
           const SizedBox(height: PactaSpacing.sm),
-          Row(
+          Stack(
+            alignment: Alignment.centerRight,
             children: [
-              Expanded(
+              SizedBox(
+                width: double.infinity,
                 child: OutlinedButton.icon(
                   onPressed: enabled ? () => _pickEndDate(context) : null,
                   icon: const Icon(Icons.event_repeat),
                   label: Text(value.endDate ?? '不结束'),
                 ),
               ),
-              if (value.endDate != null) ...[
-                const SizedBox(width: PactaSpacing.xs),
-                IconButton(
-                  key: const ValueKey('schedule-repeat-clear-end'),
-                  tooltip: '清除结束日期',
-                  icon: const Icon(Icons.close),
-                  onPressed: enabled
-                      ? () => onChanged(value.copyWith(clearEndDate: true))
-                      : null,
+              if (value.endDate != null)
+                Padding(
+                  padding: const EdgeInsets.only(right: PactaSpacing.xs),
+                  child: IconButton(
+                    key: const ValueKey('schedule-repeat-clear-end'),
+                    tooltip: '清除结束日期',
+                    icon: const Icon(Icons.close),
+                    onPressed: enabled
+                        ? () => onChanged(value.copyWith(clearEndDate: true))
+                        : null,
+                  ),
                 ),
-              ],
             ],
           ),
         ],

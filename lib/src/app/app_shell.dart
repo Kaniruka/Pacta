@@ -504,7 +504,13 @@ class _AppShellState extends ConsumerState<AppShell>
               child: IndexedStack(
                 key: const ValueKey('app-shell-destinations'),
                 index: _destination.index,
-                children: pages,
+                children: [
+                  for (var index = 0; index < pages.length; index++)
+                    TickerMode(
+                      enabled: index == _destination.index,
+                      child: pages[index],
+                    ),
+                ],
               ),
             ),
           ],

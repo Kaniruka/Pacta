@@ -51,7 +51,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   bool _clearAvatar = false;
   bool _busy = false;
   bool _picking = false;
-  bool _decoding = false;
+  bool _loadingImage = false;
   bool _syncFailed = false;
   bool _nameEdited = false;
 
@@ -157,7 +157,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   Future<void> _pickAvatar() async {
     setState(() {
       _picking = true;
-      _decoding = true;
+      _loadingImage = true;
       _error = null;
     });
     try {
@@ -178,7 +178,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
       if (mounted) {
         setState(() {
           _picking = false;
-          _decoding = false;
+          _loadingImage = false;
         });
       }
     }
@@ -186,7 +186,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
 
   Future<void> _cropAvatar(Uint8List bytes) async {
     final image = await decodeAvatarForCrop(bytes);
-    if (mounted) setState(() => _decoding = false);
+    if (mounted) setState(() => _loadingImage = false);
     MaterialPageRoute<Uint8List>? route;
     try {
       if (!mounted) return;
@@ -212,7 +212,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   Future<void> _recropAvatar() async {
     setState(() {
       _picking = true;
-      _decoding = true;
+      _loadingImage = true;
       _error = null;
     });
     try {
@@ -223,7 +223,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
       if (mounted) {
         setState(() {
           _picking = false;
-          _decoding = false;
+          _loadingImage = false;
         });
       }
     }
@@ -479,7 +479,9 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
         const SizedBox(height: PactaSpacing.xs),
         OutlinedButton(
           onPressed: busy ? null : _handleAvatarTap,
-          child: _decoding ? const PactaButtonLoadingIndicator() : Text(label),
+          child: _loadingImage
+              ? const PactaButtonLoadingIndicator()
+              : Text(label),
         ),
       ],
     );

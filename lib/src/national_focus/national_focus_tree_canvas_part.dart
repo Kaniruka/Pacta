@@ -272,7 +272,15 @@ extension _NationalFocusTreeCanvasSection on _NationalFocusTreePageState {
 
   /// 视图偏好与事务错误的轻量提示；沉浸画布只隐藏常规控件，错误仍要可见。
   List<Widget> _buildCanvasNotices(BuildContext context) => [
-    if (_viewBusy) const Text('正在更新视图…'),
+    if (_viewBusy)
+      const Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          PactaInlineLoadingIndicator(),
+          SizedBox(width: PactaSpacing.sm),
+          Flexible(child: Text('正在更新视图…')),
+        ],
+      ),
     if (_viewReadFailed || _viewSaveFailed)
       Row(
         mainAxisSize: MainAxisSize.min,

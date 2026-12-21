@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../theme/pacta_spacing.dart';
+import '../ui/pacta_expressive_loading_indicator.dart';
 import 'avatar_image.dart';
 
 /// Crops a selected image into an avatar draft; never writes account data.
@@ -113,7 +114,9 @@ class _AvatarCropPageState extends State<AvatarCropPage> {
               width: double.infinity,
               child: FilledButton(
                 onPressed: _busy ? null : _confirm,
-                child: Text(_busy ? '正在裁剪…' : '使用此头像'),
+                child: _busy
+                    ? const PactaButtonLoadingIndicator()
+                    : const Text('使用此头像'),
               ),
             ),
           ),

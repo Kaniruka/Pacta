@@ -48,7 +48,7 @@ class _EntryEditorPage extends StatefulWidget {
   /// 成功时返回 null 表示已由调用方处理；抛错表示保存失败。
   final Future<void> Function(PersonalMemoryEntry draft) onSave;
 
-  /// 删除确认与整批保存由调用方完成；抛错表示删除失败。
+  /// 删除整批保存由调用方完成；抛错表示删除失败。
   final Future<bool> Function()? onDelete;
 
   /// CAS 冲突后刷新主页面内容。
@@ -138,6 +138,25 @@ class _EntryEditorPageState extends State<_EntryEditorPage> {
     if (entry == null || entry.id == null || onDelete == null || _busy) {
       return;
     }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('删除「${entry.title}」？'),
+        content: const Text('删除后该主题条目会从个人记忆移除；最近 15 版历史里仍可找回。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            style: pactaDestructiveFilledButtonStyle(dialogContext),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('确认删除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     setState(() {
       _deleting = true;
       _conflict = false;
@@ -300,13 +319,13 @@ class _EntryEditorPageState extends State<_EntryEditorPage> {
                     child: FilledButton.icon(
                       key: const ValueKey('personal-memory-entry-save'),
                       onPressed: _busy ? null : _save,
-                      icon: _saving
+                      icon: _busy
                           ? const PactaButtonLoadingIndicator()
                           : const Icon(
                               Icons.save_outlined,
                               size: PactaIconSizes.sm,
                             ),
-                      label: _saving
+                      label: _busy
                           ? const SizedBox.shrink()
                           : const Text('保存条目'),
                     ),

@@ -36,6 +36,7 @@ void main() {
     Brightness brightness = Brightness.light,
     NationalFocusViewPreferences viewPreferences =
         const NationalFocusViewPreferences(),
+    bool settle = true,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -57,7 +58,11 @@ void main() {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 30)),
     );
-    await tester.pumpAndSettle();
+    if (settle) {
+      await tester.pumpAndSettle();
+    } else {
+      await tester.pump();
+    }
   }
 
   testWidgets('详细视图跨页面重建恢复并按本机用户隔离', (tester) async {
@@ -215,8 +220,19 @@ void main() {
         return Future.value(preferences);
       },
     );
-    await pumpPage(tester, 'user-a', viewPreferences: delayedStore);
-    await pumpPage(tester, 'user-b', viewPreferences: delayedStore);
+    await pumpPage(
+      tester,
+      'user-a',
+      viewPreferences: delayedStore,
+      settle: false,
+    );
+    await pumpPage(
+      tester,
+      'user-b',
+      viewPreferences: delayedStore,
+      settle: false,
+    );
+    await tester.pumpAndSettle();
     expect(await isNationalFocusDetailed(tester), isFalse);
     delayedRead.complete(preferences);
     await tester.pumpAndSettle();

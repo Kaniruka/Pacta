@@ -53,6 +53,14 @@ class _InterceptingFocusRepository extends UnavailableFocusRepository {
   }
 }
 
+class _PendingFocusRepository extends UnavailableFocusRepository {
+  final controller = StreamController<List<FocusClockReviewCase>>();
+
+  @override
+  Stream<List<FocusClockReviewCase>> watchClockReviewCases() =>
+      controller.stream;
+}
+
 void main() {
   late PactaDatabase database;
   late LocalTaskRepository taskRepository;
@@ -130,6 +138,16 @@ void main() {
       displayTimeZoneId: displayTimeZoneId,
     ),
   );
+
+  testWidgets('等待记录流首帧显示整页加载指示器', (tester) async {
+    final pending = _PendingFocusRepository();
+    addTearDown(pending.controller.close);
+    await tester.pumpWidget(buildPage(repository: pending));
+    await tester.pump();
+
+    expect(find.byType(PactaPageLoadingIndicator), findsOneWidget);
+    expect(find.text('没有待核对的设备时间记录'), findsNothing);
+  });
 
   testWidgets('无待核对记录时展示空状态与页面标题', (tester) async {
     await tester.pumpWidget(buildPage());

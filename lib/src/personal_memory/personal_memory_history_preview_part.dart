@@ -327,13 +327,7 @@ class _PersonalMemoryHistoryPreviewPageState
                 ),
               ),
             ),
-            if (_loading)
-              Positioned.fill(
-                child: ColoredBox(
-                  color: theme.scaffoldBackgroundColor,
-                  child: const PactaPageLoadingIndicator(),
-                ),
-              ),
+            if (_loading) const PactaPageLoadingOverlay(),
           ],
         ),
         bottomNavigationBar: canRollback

@@ -240,6 +240,15 @@ extension _ScheduleInternal on LocalScheduleRepository {
     return latest;
   }
 
+  /// 系列存活规则按 id 建索引，并以调用方刚读到的当前规则覆盖同 id 条目。
+  Map<String, ScheduleRepeatRule> _rulesByIdWith(
+    Iterable<ScheduleRepeatRule> seriesRules,
+    ScheduleRepeatRule current,
+  ) => {
+    for (final seriesRule in seriesRules) seriesRule.id: seriesRule,
+    current.id: current,
+  };
+
   String _horizonEndDate(ScheduleRepeatRule rule) {
     final first = parseRecurrenceDate(rule.firstDate, '首日');
     final horizon = formatRecurrenceDate(
@@ -259,16 +268,57 @@ extension _ScheduleInternal on LocalScheduleRepository {
     return DateTime.utc(local.year, local.month, local.day);
   }
 
-  Future<Set<String>> _existingOccurrenceDates(String seriesId) async {
+  Future<({Set<String> identities, Set<String> visibleDates})>
+  _existingSeriesOccupancy(String seriesId, String timeZoneId) async {
     final rows =
         await (database.select(database.localSchedules)
               ..where((row) => row.userId.equals(userId))
               ..where((row) => row.recurrenceSeriesId.equals(seriesId)))
             .get();
-    return {
-      for (final row in rows)
-        if (row.recurrenceDate != null) row.recurrenceDate!,
-    };
+    final location = PactaTimeZones.location(timeZoneId);
+    final identities = <String>{};
+    final visibleDates = <String>{};
+    for (final row in rows) {
+      final identity = row.recurrenceDate;
+      if (identity != null) identities.add(identity);
+      if (row.isRecurrenceCancelled) continue;
+      final visible = row.allDay && row.allDayStartDate != null
+          ? row.allDayStartDate!
+          : formatRecurrenceDate(_zoneDate(row.startsAt, location));
+      visibleDates.add(visible);
+    }
+    return (identities: identities, visibleDates: visibleDates);
+  }
+
+  /// 把新规则的可见区间按历史规则占用的日期切成互不重叠的分段；若新首日
+  /// 恰与历史日期重合，先保留目标实例当天的单日段，再跳过历史区间继续。
+  List<({String start, String? end})> _newRuleSegmentsExcluding({
+    required String start,
+    required String? end,
+    required List<({String start, String end})> excluded,
+  }) {
+    if (excluded.isEmpty) return [(start: start, end: end)];
+    final sorted = [...excluded]..sort((a, b) => a.start.compareTo(b.start));
+    final segments = <({String start, String? end})>[];
+    var cursor = start;
+    for (final range in sorted) {
+      if (end != null && cursor.compareTo(end) > 0) break;
+      if (range.end.compareTo(cursor) < 0) continue;
+      if (range.start.compareTo(cursor) <= 0) {
+        if (cursor == start && segments.isEmpty) {
+          segments.add((start: cursor, end: cursor));
+        }
+        cursor = shiftRecurrenceDate(range.end, 1);
+        continue;
+      }
+      if (end != null && range.start.compareTo(end) > 0) break;
+      segments.add((start: cursor, end: shiftRecurrenceDate(range.start, -1)));
+      cursor = shiftRecurrenceDate(range.end, 1);
+    }
+    if (end == null || cursor.compareTo(end) <= 0) {
+      segments.add((start: cursor, end: end));
+    }
+    return segments;
   }
 
   /// 该系列仍存活的规则：由实例携带的规则归属反查，规则本身不带系列列。
@@ -380,12 +430,15 @@ extension _ScheduleInternal on LocalScheduleRepository {
     if (dates.isEmpty) return const [];
     final resolved = await _ruleTemplate(rule, seriesId);
     if (resolved == null) return const [];
-    final existing = await _existingOccurrenceDates(seriesId);
+    final occupancy = await _existingSeriesOccupancy(seriesId, rule.timeZoneId);
     final created = <Schedule>[];
     for (final date in dates) {
       // 稳定身份 = 可见日期 - 改期位移；去重、取消与例外都按它对齐。
       final occurrenceDate = shiftRecurrenceDate(date, -rule.shiftDays);
-      if (existing.contains(occurrenceDate)) continue;
+      if (occupancy.identities.contains(occurrenceDate) ||
+          occupancy.visibleDates.contains(date)) {
+        continue;
+      }
       final window = resolveOccurrenceWindow(rule, date);
       final timestamp = _nextTimestamp();
       final schedule = Schedule(

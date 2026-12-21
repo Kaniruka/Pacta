@@ -81,7 +81,6 @@ class _FocusClockReviewPageState extends State<FocusClockReviewPage> {
     ),
     body: StreamBuilder<List<FocusClockReviewCase>>(
       stream: widget.repository.watchClockReviewCases(),
-      initialData: const [],
       builder: (context, snapshot) {
         final cases = snapshot.data ?? const <FocusClockReviewCase>[];
         if (snapshot.connectionState == ConnectionState.waiting &&
@@ -158,7 +157,8 @@ class _FocusClockReviewPageState extends State<FocusClockReviewPage> {
                   : '跳变期间连续计时约 ${formatExactEffectiveDuration(uncertainSeconds)}；原始时间仍待核对。',
             ),
             const SizedBox(height: PactaSpacing.cardInfoActionGap),
-            if (busy) const PactaInlineLoadingIndicator(),
+            if (busy)
+              const PactaSectionLoadingIndicator(padding: EdgeInsets.zero),
             if (!busy)
               Wrap(
                 spacing: PactaSpacing.sm,

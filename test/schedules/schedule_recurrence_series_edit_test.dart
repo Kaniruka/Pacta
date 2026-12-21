@@ -183,6 +183,91 @@ void main() {
     expect(again.map((schedule) => schedule.id), rows.map((row) => row.id));
   });
 
+  test('跨分段改到更早日期时保留已开始历史且不重复生成同日实例', () async {
+    var now = DateTime.utc(2026, 11, 15, 1);
+    await repository.dispose();
+    repository = LocalScheduleRepository(
+      database: database,
+      userId: 'user-a',
+      now: () => now,
+    );
+    final series = await repository.createRecurringSchedule(
+      draft: timedDraft(title: '原始', startsAt: DateTime.utc(2026, 11, 13, 1)),
+      repeat: const ScheduleRepeatSpec(
+        frequency: ScheduleRepeatFrequency.daily,
+      ),
+      timeZoneId: 'Etc/UTC',
+    );
+    await repository.editRecurringSchedule(
+      series.occurrences
+          .firstWhere((schedule) => schedule.recurrenceDate == '2026-11-27')
+          .id,
+      draft: timedDraft(title: '后移', startsAt: DateTime.utc(2026, 11, 30, 1)),
+      scope: ScheduleRepeatScope.thisAndFuture,
+    );
+
+    now = DateTime.utc(2026, 12, 5, 12);
+    final result = await repository.editRecurringSchedule(
+      series.occurrences
+          .firstWhere((schedule) => schedule.recurrenceDate == '2026-11-26')
+          .id,
+      draft: timedDraft(title: '提前', startsAt: DateTime.utc(2026, 11, 25, 1)),
+      scope: ScheduleRepeatScope.thisAndFuture,
+    );
+
+    expect(result.rule.firstDate, '2026-11-25');
+    final rows = await window(
+      DateTime.utc(2026, 11, 12),
+      DateTime.utc(2026, 12, 9),
+    );
+    expect(rows.map(visibleLabel), [
+      for (var day = 13; day <= 24; day++) '2026-11-$day:原始',
+      '2026-11-25:提前',
+      for (var day = 30; day <= 30; day++) '2026-11-$day:后移',
+      for (var day = 1; day <= 5; day++) '2026-12-0$day:后移',
+      for (var day = 6; day <= 8; day++) '2026-12-0$day:提前',
+    ]);
+    expect(
+      rows.map((schedule) => schedule.recurrenceDate).toSet(),
+      hasLength(rows.length),
+    );
+    expect(
+      rows.map((schedule) => formatRecurrenceDate(schedule.startsAt)).toSet(),
+      hasLength(rows.length),
+    );
+
+    final rules = await repository.getRecurrenceRules();
+    final rulesById = {for (final rule in rules) rule.id: rule};
+    for (final row in rows) {
+      final owner = rulesById[row.recurrenceId];
+      expect(owner, isNotNull, reason: '实例必须引用现存规则');
+      final slot = shiftRecurrenceDate(row.recurrenceDate!, owner!.shiftDays);
+      expect(
+        slot.compareTo(owner.firstDate) >= 0 &&
+            (owner.endDate == null || slot.compareTo(owner.endDate!) <= 0),
+        isTrue,
+        reason: '归属规则必须覆盖实例日期：$row',
+      );
+      expect(
+        slot,
+        formatRecurrenceDate(row.startsAt),
+        reason: '非例外实例的规则可见槽位必须与实际日期一致：$row',
+      );
+    }
+    final sorted = [...rules]
+      ..sort((left, right) => left.firstDate.compareTo(right.firstDate));
+    for (var index = 1; index < sorted.length; index++) {
+      expect(
+        sorted[index - 1].endDate == null ||
+            sorted[index].firstDate.compareTo(sorted[index - 1].endDate!) > 0,
+        isTrue,
+        reason: '同一系列规则可见范围不得重叠',
+      );
+    }
+    final summary = await repository.getSeriesRepeatRule(result.updated.id);
+    expect(summary!.endDate, isNull);
+  });
+
   test('系列级重复摘要返回当前分段规则与整个系列的结束日期', () async {
     final finite = await repository.createRecurringSchedule(
       draft: timedDraft(title: '原始', startsAt: DateTime.utc(2026, 12, 19, 1)),
@@ -427,14 +512,12 @@ void main() {
     );
     expect(rows, isNotEmpty);
     final referencedRuleIds = <String>{};
-    final seriesRuleIds = <String>{};
     final identities = <String>{};
     final actualDates = <String>{};
     for (final row in rows) {
       final rule = rulesById[row.recurrenceId];
       expect(rule, isNotNull, reason: '实例必须引用现存规则');
       referencedRuleIds.add(rule!.id);
-      seriesRuleIds.add(rule.id);
       final slot = shiftRecurrenceDate(row.recurrenceDate!, rule.shiftDays);
       expect(
         slot.compareTo(rule.firstDate) >= 0 &&
@@ -477,7 +560,7 @@ void main() {
         reason: '同一系列规则可见范围不得重叠：${sorted[index - 1]} / ${sorted[index]}',
       );
     }
-    expect(seriesRuleIds, isNotEmpty);
+    expect(referencedRuleIds, isNotEmpty);
 
     final again = await window(
       DateTime.utc(2026, 10, 1),

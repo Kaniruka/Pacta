@@ -2,8 +2,7 @@ part of 'personal_memory_page.dart';
 
 extension _PersonalMemoryPageView on _PersonalMemoryPageState {
   Widget buildPage(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final colors = Theme.of(context).colorScheme;
     final snapshot = _snapshot;
     return PactaSurfaces.wrapIfMissing(
       context,
@@ -58,13 +57,7 @@ extension _PersonalMemoryPageView on _PersonalMemoryPageState {
                 ],
               ],
             ),
-            if (_loading && snapshot == null)
-              Positioned.fill(
-                child: ColoredBox(
-                  color: theme.scaffoldBackgroundColor,
-                  child: const PactaPageLoadingIndicator(),
-                ),
-              ),
+            if (_loading && snapshot == null) const PactaPageLoadingOverlay(),
           ],
         ),
       ),
