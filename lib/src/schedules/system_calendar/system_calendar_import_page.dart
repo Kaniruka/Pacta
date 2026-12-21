@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../notifications/device_permission_gateway.dart';
 import '../../theme/pacta_spacing.dart';
 import '../../ui/pacta_circle_icon_button.dart';
+import '../../ui/pacta_expressive_loading_indicator.dart';
 import '../schedule_repository.dart';
 import 'manual_system_calendar_import.dart';
 import 'system_calendar_models.dart';
@@ -139,7 +140,7 @@ class _SystemCalendarImportPageState extends State<SystemCalendarImportPage> {
                 ),
                 const SizedBox(height: PactaSpacing.cardStackGap),
                 if (_loading)
-                  const Center(child: CircularProgressIndicator())
+                  const PactaSectionLoadingIndicator(card: true)
                 else if (widget.isAndroid)
                   _androidStatus(state)
                 else
@@ -163,12 +164,11 @@ class _SystemCalendarImportPageState extends State<SystemCalendarImportPage> {
                     key: const Key('calendar-import-start'),
                     onPressed: _working ? null : _startImport,
                     icon: _working
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
+                        ? const PactaButtonLoadingIndicator()
                         : const Icon(Icons.calendar_month_outlined),
-                    label: const Text('导入系统日历'),
+                    label: _working
+                        ? const SizedBox.shrink()
+                        : const Text('导入系统日历'),
                   ),
               ],
             ),

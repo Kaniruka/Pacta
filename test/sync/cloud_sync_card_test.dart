@@ -16,6 +16,7 @@ import 'package:pacta/src/sync/cloud_version_check.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
+import 'package:pacta/src/ui/pacta_expressive_loading_indicator.dart';
 import 'package:pacta/src/ui/pacta_grouped_list.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -597,8 +598,8 @@ void main() {
       await tester.pump();
 
       expect(find.text('云端与本机'), findsOneWidget);
-      expect(find.byType(LinearProgressIndicator), findsOneWidget);
-      expect(find.text('正在读取云端与本机状态…'), findsOneWidget);
+      expect(find.byType(PactaExpressiveLoadingIndicator), findsOneWidget);
+      expect(find.text('正在读取云端与本机状态…'), findsNothing);
       // 本地项立即可用，不必等网络或查库。
       expect(find.text('自动上传'), findsOneWidget);
       expect(find.text('历史备份'), findsOneWidget);
@@ -612,7 +613,7 @@ void main() {
       gate.complete();
       await tester.pumpAndSettle();
 
-      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(find.byType(PactaExpressiveLoadingIndicator), findsNothing);
       expect(find.textContaining('家里的电脑'), findsWidgets);
       expect(find.widgetWithText(OutlinedButton, '下载'), findsOneWidget);
       await tester.tap(find.text('上传'));

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/pacta_icon_sizes.dart';
 import '../time/account_time_zone.dart';
+import '../ui/pacta_expressive_loading_indicator.dart';
 import '../ui/pacta_grouped_list.dart';
 import 'profile_time_zone_page.dart';
 
@@ -79,13 +80,7 @@ class ProfileTimeZoneSection extends StatelessWidget {
               subtitle: summary,
               subtitleMaxLines: 1,
               enabled: enabled,
-              trailing: saving
-                  ? const SizedBox(
-                      width: PactaIconSizes.compact,
-                      height: PactaIconSizes.compact,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : null,
+              trailing: saving ? const PactaInlineLoadingIndicator() : null,
               onTap: enabled ? onPick : null,
             ),
           ],

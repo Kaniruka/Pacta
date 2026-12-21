@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
+import '../ui/pacta_expressive_loading_indicator.dart';
 import '../ui/pacta_form_controls.dart';
 import '../ui/pacta_grouped_list.dart';
 import 'chain_signal_shared.dart';
@@ -571,7 +572,7 @@ class _SignalEditorState extends State<_SignalEditor> {
       ),
       FilledButton(
         onPressed: _busy ? null : _save,
-        child: Text(_busy ? '保存中…' : '保存'),
+        child: _busy ? const PactaButtonLoadingIndicator() : const Text('保存'),
       ),
     ],
   );

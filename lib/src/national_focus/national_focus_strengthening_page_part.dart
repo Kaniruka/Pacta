@@ -149,7 +149,7 @@ class _NationalFocusStrengtheningPageState
           leading: const PactaBackButton(),
           title: const Text('国策强化要求'),
         ),
-        body: const Center(child: CircularProgressIndicator()),
+        body: const PactaPageLoadingIndicator(),
       );
     }
     if (card == null) {

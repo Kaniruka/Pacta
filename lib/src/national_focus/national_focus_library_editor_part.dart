@@ -436,21 +436,14 @@ class _NationalFocusCardEditorPageState
                   child: FilledButton.icon(
                     onPressed: _busy ? null : _save,
                     icon: _busy
-                        ? const SizedBox.square(
-                            dimension: PactaIconSizes.sm,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
+                        ? const PactaButtonLoadingIndicator()
                         : const Icon(
                             Icons.save_outlined,
                             size: PactaIconSizes.sm,
                           ),
-                    label: Text(
-                      _busy
-                          ? '保存中'
-                          : widget.card == null
-                          ? '保存到卡片库'
-                          : '保存',
-                    ),
+                    label: _busy
+                        ? const SizedBox.shrink()
+                        : Text(widget.card == null ? '保存到卡片库' : '保存'),
                   ),
                 ),
               ),

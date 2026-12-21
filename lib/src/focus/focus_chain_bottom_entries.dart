@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
+import '../ui/pacta_expressive_loading_indicator.dart';
 import '../ui/pacta_grouped_list.dart';
 import 'effective_duration_text.dart';
 import 'focus_chain_overview.dart';
@@ -71,6 +72,7 @@ class FocusChainBottomEntries extends StatelessWidget {
           future: precedentRulesFuture,
           builder: (context, snapshot) {
             final count = snapshot.data?.length;
+            final loading = !snapshot.hasError && count == null;
             final subtitle = snapshot.hasError
                 ? '读取失败，进入管理后可重试'
                 : count == null
@@ -94,11 +96,26 @@ class FocusChainBottomEntries extends StatelessWidget {
                   emphasised: false,
                 ),
                 title: const Text('下必为例'),
-                subtitle: Text(
-                  subtitle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                subtitle: loading
+                    ? const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          PactaInlineLoadingIndicator(),
+                          SizedBox(width: PactaSpacing.xs),
+                          Flexible(
+                            child: Text(
+                              '读取中…',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      )
+                    : Text(
+                        subtitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [

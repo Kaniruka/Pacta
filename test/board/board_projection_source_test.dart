@@ -11,6 +11,7 @@ import 'package:pacta/src/profile/profile_models.dart';
 import 'package:pacta/src/profile/profile_repository.dart';
 import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
+import 'package:pacta/src/ui/pacta_expressive_loading_indicator.dart';
 
 import '../support/fake_auth_repository.dart';
 
@@ -119,7 +120,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(BoardPage),
-        matching: find.byType(CircularProgressIndicator),
+        matching: find.byType(PactaExpressiveLoadingIndicator),
       ),
       findsWidgets,
     );
@@ -219,7 +220,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(BoardPage),
-        matching: find.byType(CircularProgressIndicator),
+        matching: find.byType(PactaExpressiveLoadingIndicator),
       ),
       findsWidgets,
     );
@@ -248,7 +249,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(BoardPage),
-        matching: find.byType(CircularProgressIndicator),
+        matching: find.byType(PactaExpressiveLoadingIndicator),
       ),
       findsNothing,
       reason: '读取失败不能一直显示成加载中',

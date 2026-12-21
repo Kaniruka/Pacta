@@ -9,6 +9,7 @@ import '../theme/pacta_fonts.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../ui/pacta_date_format.dart';
+import '../ui/pacta_expressive_loading_indicator.dart';
 import '../ui/pacta_grouped_list.dart';
 
 /// 数据页的所选日回溯：有效专注、当日新点亮国策与国策失败。
@@ -41,12 +42,7 @@ class DataDayRetrospective extends StatelessWidget {
         (metrics == null && calendar.loading)) {
       return _Panel(
         anchorKey: anchorKey,
-        child: Text(
-          '正在读取这一天的记录…',
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: scheme.onSurfaceVariant,
-          ),
-        ),
+        child: const PactaSectionLoadingIndicator(padding: EdgeInsets.zero),
       );
     }
     if (metrics == null) {

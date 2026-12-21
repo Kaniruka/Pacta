@@ -4,6 +4,7 @@ import '../quick_notes/quick_note_repository.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../ui/pacta_error_text.dart';
+import '../ui/pacta_expressive_loading_indicator.dart';
 import '../ui/pacta_form_controls.dart';
 
 /// 日历所选日的随手记区（R2）。
@@ -152,8 +153,6 @@ class _PlanQuickNoteSectionState extends State<PlanQuickNoteSection> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     return Column(
       key: const ValueKey('plan-quick-notes'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -162,12 +161,7 @@ class _PlanQuickNoteSectionState extends State<PlanQuickNoteSection> {
         if (widget.error != null)
           _ErrorRow(onRetry: widget.onRetry)
         else if (widget.loading && widget.notes.isEmpty)
-          Text(
-            '正在读取这一天的随手记…',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
-          )
+          const PactaSectionLoadingIndicator(card: true)
         else ...[
           for (final note in widget.notes)
             Padding(

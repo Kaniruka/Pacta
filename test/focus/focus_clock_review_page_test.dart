@@ -8,6 +8,7 @@ import 'package:pacta/src/focus/focus_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart' show PactaDatabase;
 import 'package:pacta/src/tasks/task_models.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
+import 'package:pacta/src/ui/pacta_expressive_loading_indicator.dart';
 
 import '../support/focus_session_seed.dart';
 import '../support/test_database.dart';
@@ -393,14 +394,14 @@ void main() {
     await tester.tap(find.text('稍后处理'));
     await tester.pump();
 
-    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.byType(PactaExpressiveLoadingIndicator), findsOneWidget);
     expect(find.text('稍后处理'), findsNothing);
 
     deferGate.completeError(StateError('暂缓操作失败'));
     await tester.pumpAndSettle();
 
     expect(find.text('暂缓操作失败'), findsOneWidget);
-    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(find.byType(PactaExpressiveLoadingIndicator), findsNothing);
     expect(find.text('采用连续计时并核对顺序'), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 5));

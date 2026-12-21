@@ -4,6 +4,7 @@ import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
 import '../ui/pacta_circle_icon_button.dart';
+import '../ui/pacta_expressive_loading_indicator.dart';
 import '../ui/pacta_grouped_list.dart';
 import 'national_focus_group_widgets.dart';
 import 'national_focus_models.dart';
@@ -83,7 +84,7 @@ class _NationalFocusGroupMembersPageState
                     leading: const PactaBackButton(),
                     title: const Text('管理成员'),
                   ),
-                  body: const Center(child: CircularProgressIndicator()),
+                  body: const PactaPageLoadingIndicator(),
                 );
               }
               final structure = NationalFocusTreeStructure(

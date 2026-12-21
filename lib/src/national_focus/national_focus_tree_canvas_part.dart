@@ -32,7 +32,7 @@ extension _NationalFocusTreeCanvasSection on _NationalFocusTreePageState {
         );
       }
       if (!snapshot.hasData) {
-        return const Center(child: CircularProgressIndicator());
+        return const PactaPageLoadingIndicator();
       }
       final treeSnapshot = snapshot.data!;
       final cards = treeSnapshot.cards;

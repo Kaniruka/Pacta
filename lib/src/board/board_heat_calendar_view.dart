@@ -9,6 +9,7 @@ import '../theme/pacta_spacing.dart';
 import '../ui/pacta_calendar_day_cell.dart';
 import '../ui/pacta_calendar_micro_dot.dart';
 import '../ui/pacta_date_format.dart';
+import '../ui/pacta_expressive_loading_indicator.dart';
 import 'board_calendar_controller.dart';
 
 /// 专注热力月历：5 档热力、切月、日期点选与国策点亮/失败指示轨。
@@ -114,12 +115,11 @@ class BoardHeatCalendarView extends StatelessWidget {
         ),
         const SizedBox(height: PactaSpacing.xs),
         if (month == null || _loading)
-          const Padding(
+          const PactaSectionLoadingIndicator(
             padding: EdgeInsets.symmetric(
-              vertical: PactaSpacing.xl,
+              vertical: PactaSpacing.lg,
               horizontal: PactaSpacing.lg,
             ),
-            child: Center(child: CircularProgressIndicator()),
           )
         else if (_error != null)
           Padding(

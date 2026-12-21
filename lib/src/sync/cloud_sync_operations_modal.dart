@@ -6,6 +6,7 @@ import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
 import '../ui/pacta_date_format.dart';
+import '../ui/pacta_expressive_loading_indicator.dart';
 import '../ui/pacta_grouped_list.dart';
 import '../ui/pacta_modal_sheet.dart';
 import 'cloud_auto_upload.dart';
@@ -379,22 +380,7 @@ class CloudSyncOperationsModalState extends State<CloudSyncOperationsModal> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (_loading)
-                Padding(
-                  padding: const EdgeInsets.all(PactaSpacing.lg),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const SizedBox(
-                        height: 40,
-                        child: Center(child: LinearProgressIndicator()),
-                      ),
-                      const SizedBox(height: PactaSpacing.sm),
-                      const PactaSheetHelperText('正在读取云端与本机状态…'),
-                    ],
-                  ),
-                ),
+              if (_loading) const PactaSectionLoadingIndicator(),
               if (_failure case final failure?)
                 Padding(
                   padding: const EdgeInsets.all(PactaSpacing.lg),

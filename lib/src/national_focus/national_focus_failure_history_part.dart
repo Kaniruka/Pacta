@@ -231,7 +231,7 @@ class _NationalFocusFailureHistoryPageState
                   return Center(child: Text(formatUserError(snapshot.error!)));
                 }
                 if (!snapshot.hasData) {
-                  return const Center(child: CircularProgressIndicator());
+                  return const PactaPageLoadingIndicator();
                 }
                 final grouped = <String, List<NationalFocusFailure>>{};
                 for (final failure in snapshot.data!) {

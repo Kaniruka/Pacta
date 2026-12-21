@@ -10,6 +10,7 @@ import '../app/app_shell.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../ui/pacta_error_text.dart';
+import '../ui/pacta_expressive_loading_indicator.dart';
 import '../ui/pacta_form_controls.dart';
 import '../update/update_controller.dart';
 import '../update/update_forced_overlay.dart';
@@ -90,9 +91,7 @@ class AuthGate extends ConsumerWidget {
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting &&
             snapshot.data == null) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
+          return const Scaffold(body: PactaPageLoadingIndicator());
         }
         return snapshot.data == null
             ? const AuthScreen()
@@ -297,12 +296,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                     ? null
                                     : () => _submit(registering: true),
                                 child: _busy && _submittingRegister == true
-                                    ? const SizedBox.square(
-                                        dimension: 18,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      )
+                                    ? const PactaButtonLoadingIndicator()
                                     : const Text('受邀注册'),
                               ),
                             ),
@@ -321,12 +315,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                   ? null
                                   : () => _submit(registering: false),
                               child: _busy && _submittingRegister == false
-                                  ? const SizedBox.square(
-                                      dimension: 18,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    )
+                                  ? const PactaButtonLoadingIndicator()
                                   : const Text('登录'),
                             ),
                           ),

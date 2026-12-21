@@ -10,6 +10,7 @@ import '../theme/pacta_fonts.dart';
 import '../theme/pacta_spacing.dart';
 import '../ui/pacta_circle_icon_button.dart';
 import '../ui/pacta_error_text.dart';
+import '../ui/pacta_expressive_loading_indicator.dart';
 import '../ui/pacta_form_controls.dart';
 import '../ui/pacta_grouped_list.dart';
 import 'chain_signals_card.dart';
@@ -439,7 +440,9 @@ class _AppointmentPreparationPageState
                         ),
                         const SizedBox(height: PactaSpacing.md),
                         if (tasks == null)
-                          const Center(child: CircularProgressIndicator())
+                          const PactaSectionLoadingIndicator(
+                            padding: EdgeInsets.zero,
+                          )
                         else
                           DropdownButtonFormField<String>(
                             isExpanded: true,

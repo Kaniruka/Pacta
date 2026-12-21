@@ -8,6 +8,7 @@ import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
 import '../time/account_time_zone.dart';
 import '../ui/pacta_circle_icon_button.dart';
+import '../ui/pacta_expressive_loading_indicator.dart';
 import '../ui/pacta_grouped_list.dart';
 import '../ui/pacta_time_picker.dart';
 import 'device_permission_gateway.dart';
@@ -556,7 +557,7 @@ class _FocusNotificationSettingsPageState
           title: const Text('通知与设备权限'),
         ),
         body: _loading || preferences == null
-            ? const Center(child: CircularProgressIndicator())
+            ? const PactaPageLoadingIndicator()
             : SafeArea(
                 child: Align(
                   alignment: Alignment.topCenter,

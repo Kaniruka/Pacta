@@ -40,41 +40,36 @@ extension _PersonalMemoryPageView on _PersonalMemoryPageState {
             ),
           ],
         ),
-        body: PactaRefreshableScrollView(
-          listKey: const ValueKey('personal-memory-page'),
-          onRefresh: () => _reload(silent: snapshot != null),
+        body: Stack(
           children: [
+            PactaRefreshableScrollView(
+              listKey: const ValueKey('personal-memory-page'),
+              onRefresh: () => _reload(silent: snapshot != null),
+              children: [
+                if (_loadError != null && snapshot == null)
+                  _buildLoadError(context, colors)
+                else if (snapshot != null) ...[
+                  if (snapshot.memory.isEmpty)
+                    _buildEmptyState(context, colors)
+                  else
+                    _buildPopulatedState(context, colors, snapshot),
+                  if (!snapshot.memory.isEmpty)
+                    _buildDangerZone(context, colors),
+                ],
+              ],
+            ),
             if (_loading && snapshot == null)
-              _buildLoading(context)
-            else if (_loadError != null && snapshot == null)
-              _buildLoadError(context, colors)
-            else if (snapshot != null) ...[
-              if (snapshot.memory.isEmpty)
-                _buildEmptyState(context, colors)
-              else
-                _buildPopulatedState(context, colors, snapshot),
-              if (!snapshot.memory.isEmpty) _buildDangerZone(context, colors),
-            ],
+              Positioned.fill(
+                child: ColoredBox(
+                  color: theme.scaffoldBackgroundColor,
+                  child: const PactaPageLoadingIndicator(),
+                ),
+              ),
           ],
         ),
       ),
     );
   }
-
-  Widget _buildLoading(BuildContext context) => Padding(
-    padding: PactaSpacing.cardInsets,
-    child: Row(
-      children: [
-        const SizedBox(
-          width: PactaIconSizes.compact,
-          height: PactaIconSizes.compact,
-          child: CircularProgressIndicator(strokeWidth: 2),
-        ),
-        const SizedBox(width: PactaSpacing.md),
-        Text('正在读取个人记忆…', style: Theme.of(context).textTheme.bodyMedium),
-      ],
-    ),
-  );
 
   Widget _buildLoadError(BuildContext context, ColorScheme colors) => Card(
     child: Padding(

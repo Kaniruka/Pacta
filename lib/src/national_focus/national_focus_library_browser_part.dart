@@ -278,7 +278,7 @@ class _LibraryCardList extends StatelessWidget {
         );
       }
       if (!snapshot.hasData) {
-        return const Center(child: CircularProgressIndicator());
+        return const PactaPageLoadingIndicator();
       }
       final cards = snapshot.data!;
       if (cards.isEmpty) {
@@ -344,7 +344,7 @@ class _DeletedNationalFocusCardList extends StatelessWidget {
         );
       }
       if (!snapshot.hasData) {
-        return const Center(child: CircularProgressIndicator());
+        return const PactaPageLoadingIndicator();
       }
       final cards = snapshot.data!;
       if (cards.isEmpty) {

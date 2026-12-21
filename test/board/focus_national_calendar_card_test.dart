@@ -17,6 +17,7 @@ import 'package:pacta/src/tasks/task_repository.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
 import 'package:pacta/src/ui/pacta_calendar_micro_dot.dart';
 import 'package:pacta/src/ui/pacta_check_circle.dart';
+import 'package:pacta/src/ui/pacta_expressive_loading_indicator.dart';
 import 'package:pacta/src/ui/pacta_grouped_list.dart';
 
 /// 工单 09：看板「专注与国策」融合卡片。
@@ -559,7 +560,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(FocusNationalCalendarCard),
-        matching: find.byType(CircularProgressIndicator),
+        matching: find.byType(PactaExpressiveLoadingIndicator),
       ),
       findsWidgets,
     );
@@ -571,7 +572,7 @@ void main() {
           .trailing,
       isNull,
     );
-    expect(find.text('正在读取专注投影…'), findsOneWidget);
+    expect(find.text('正在读取专注投影…'), findsNothing);
 
     await tester.pumpWidget(harness.build());
     await tester.pumpAndSettle();
@@ -777,7 +778,8 @@ void main() {
       find.byKey(const ValueKey('board-focus-failure-dot-12')),
       findsNothing,
     );
-    expect(find.text('正在读取国策状态…'), findsOneWidget);
+    expect(find.text('正在读取国策状态…'), findsNothing);
+    expect(find.byType(PactaExpressiveLoadingIndicator), findsWidgets);
     expect(find.text('读取中'), findsOneWidget);
     expect(find.text('实时状态'), findsNothing);
     await _unmount(tester);

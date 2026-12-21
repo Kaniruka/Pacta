@@ -9,6 +9,7 @@ import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
 import '../ui/pacta_circle_icon_button.dart';
+import '../ui/pacta_expressive_loading_indicator.dart';
 import '../ui/pacta_grouped_list.dart';
 import 'profile_overview.dart';
 
@@ -40,7 +41,7 @@ class NationalFocusStatisticsPage extends StatelessWidget {
         }
         final cards = snapshot.data;
         if (cards == null) {
-          return const _DetailMessage('正在读取国策记录…');
+          return const PactaPageLoadingIndicator();
         }
         final lit = litCardsForOverview(cards);
         final internalized = internalizedCardsForOverview(cards);

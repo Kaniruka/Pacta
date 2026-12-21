@@ -10,6 +10,7 @@ import '../ui/pacta_callouts.dart';
 import '../ui/pacta_circle_icon_button.dart';
 import '../ui/pacta_date_format.dart';
 import '../ui/pacta_error_text.dart';
+import '../ui/pacta_expressive_loading_indicator.dart';
 import '../ui/pacta_grouped_list.dart';
 import '../ui/pacta_refresh_shortcuts.dart';
 import 'personal_memory_error_text.dart';
@@ -165,66 +166,60 @@ class _PersonalMemoryHistoryPageState extends State<PersonalMemoryHistoryPage> {
             ),
           ],
         ),
-        body: PactaRefreshableScrollView(
-          listKey: const ValueKey('personal-memory-history-page'),
-          onRefresh: () => _loadHistory(silent: _versions.isNotEmpty),
+        body: Stack(
           children: [
-            if (_actionMessage != null) ...[
-              PactaInfoCallout(message: _actionMessage!),
-              const SizedBox(height: PactaSpacing.md),
-            ],
-            if (_loading && _versions.isEmpty)
-              _buildLoading(context)
-            else if (_error != null && _versions.isEmpty)
-              _buildError(context)
-            else if (_versions.isEmpty)
-              _buildEmpty(context)
-            else ...[
-              PactaSectionHeader(
-                title: '版本记录',
-                isFirst: _actionMessage == null,
-                trailing: Text(
-                  '${_versions.length} / $personalMemoryHistoryLimit',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+            PactaRefreshableScrollView(
+              listKey: const ValueKey('personal-memory-history-page'),
+              onRefresh: () => _loadHistory(silent: _versions.isNotEmpty),
+              children: [
+                if (_actionMessage != null) ...[
+                  PactaInfoCallout(message: _actionMessage!),
+                  const SizedBox(height: PactaSpacing.md),
+                ],
+                if (_loading && _versions.isEmpty)
+                  const SizedBox.shrink()
+                else if (_error != null && _versions.isEmpty)
+                  _buildError(context)
+                else if (_versions.isEmpty)
+                  _buildEmpty(context)
+                else ...[
+                  PactaSectionHeader(
+                    title: '版本记录',
+                    isFirst: _actionMessage == null,
+                    trailing: Text(
+                      '${_versions.length} / $personalMemoryHistoryLimit',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
                   ),
+                  PactaGroupedList(
+                    key: const ValueKey('personal-memory-history-list'),
+                    children: [
+                      for (final version in _versions)
+                        _HistoryVersionTile(
+                          version: version,
+                          timeZoneId: _displayTimeZoneId,
+                          onTap: _loading ? null : () => _openPreview(version),
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+            if (_loading && _versions.isEmpty)
+              Positioned.fill(
+                child: ColoredBox(
+                  color: theme.scaffoldBackgroundColor,
+                  child: const PactaPageLoadingIndicator(),
                 ),
               ),
-              PactaGroupedList(
-                key: const ValueKey('personal-memory-history-list'),
-                children: [
-                  for (final version in _versions)
-                    _HistoryVersionTile(
-                      version: version,
-                      timeZoneId: _displayTimeZoneId,
-                      onTap: _loading ? null : () => _openPreview(version),
-                    ),
-                ],
-              ),
-            ],
           ],
         ),
       ),
     );
   }
-
-  Widget _buildLoading(BuildContext context) => Card(
-    child: Padding(
-      padding: PactaSpacing.cardInsets,
-      child: Row(
-        children: [
-          const SizedBox(
-            width: PactaIconSizes.compact,
-            height: PactaIconSizes.compact,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
-          const SizedBox(width: PactaSpacing.md),
-          Text('正在读取历史版本…', style: Theme.of(context).textTheme.bodyMedium),
-        ],
-      ),
-    ),
-  );
 
   Widget _buildError(BuildContext context) => Card(
     child: Padding(

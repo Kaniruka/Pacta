@@ -7,6 +7,7 @@ import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
 import '../ui/pacta_circle_icon_button.dart';
 import '../ui/pacta_error_text.dart';
+import '../ui/pacta_expressive_loading_indicator.dart';
 import '../ui/pacta_form_controls.dart';
 import '../ui/pacta_hold_action_reorder.dart';
 import '../ui/pacta_keyboard_dismissal.dart';
@@ -50,6 +51,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   bool _clearAvatar = false;
   bool _busy = false;
   bool _picking = false;
+  bool _decoding = false;
   bool _syncFailed = false;
   bool _nameEdited = false;
 
@@ -155,6 +157,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   Future<void> _pickAvatar() async {
     setState(() {
       _picking = true;
+      _decoding = true;
       _error = null;
     });
     try {
@@ -172,12 +175,18 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
         );
       }
     } finally {
-      if (mounted) setState(() => _picking = false);
+      if (mounted) {
+        setState(() {
+          _picking = false;
+          _decoding = false;
+        });
+      }
     }
   }
 
   Future<void> _cropAvatar(Uint8List bytes) async {
     final image = await decodeAvatarForCrop(bytes);
+    if (mounted) setState(() => _decoding = false);
     MaterialPageRoute<Uint8List>? route;
     try {
       if (!mounted) return;
@@ -203,6 +212,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   Future<void> _recropAvatar() async {
     setState(() {
       _picking = true;
+      _decoding = true;
       _error = null;
     });
     try {
@@ -210,7 +220,12 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
     } catch (_) {
       if (mounted) setState(() => _error = '这张图片无法读取，请重新选择。');
     } finally {
-      if (mounted) setState(() => _picking = false);
+      if (mounted) {
+        setState(() {
+          _picking = false;
+          _decoding = false;
+        });
+      }
     }
   }
 
@@ -379,13 +394,11 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                 height: 48,
                 child: FilledButton(
                   onPressed: _busy || _picking ? null : _save,
-                  child: Text(_busy ? '正在保存…' : '保存'),
+                  child: _busy
+                      ? const PactaButtonLoadingIndicator()
+                      : const Text('保存'),
                 ),
               ),
-              if (_busy) ...[
-                const SizedBox(height: PactaSpacing.md),
-                const LinearProgressIndicator(),
-              ],
             ],
           ),
         ),
@@ -466,7 +479,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
         const SizedBox(height: PactaSpacing.xs),
         OutlinedButton(
           onPressed: busy ? null : _handleAvatarTap,
-          child: Text(_picking ? '正在读取图片…' : label),
+          child: _decoding ? const PactaButtonLoadingIndicator() : Text(label),
         ),
       ],
     );

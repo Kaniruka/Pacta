@@ -215,113 +215,126 @@ class _PersonalMemoryHistoryPreviewPageState
           leading: const PactaBackButton(),
           title: Text('版本 ${widget.revision}'),
         ),
-        body: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 800),
-            child: ListView(
-              key: const ValueKey('personal-memory-history-preview'),
-              padding: PactaSpacing.pageInsets(context),
-              children: [
-                if (_loading)
-                  _buildLoading(context)
-                else if (_loadError != null)
-                  _buildLoadError(context)
-                else if (version != null) ...[
-                  if (_actionMessage != null) ...[
-                    PactaInfoCallout(message: _actionMessage!),
-                    const SizedBox(height: PactaSpacing.md),
-                    if (_conflict)
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: TextButton.icon(
-                          key: const ValueKey(
-                            'personal-memory-history-conflict-refresh',
+        body: Stack(
+          children: [
+            Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 800),
+                child: ListView(
+                  key: const ValueKey('personal-memory-history-preview'),
+                  padding: PactaSpacing.pageInsets(context),
+                  children: [
+                    if (!_loading && _loadError != null)
+                      _buildLoadError(context)
+                    else if (!_loading && version != null) ...[
+                      if (_actionMessage != null) ...[
+                        PactaInfoCallout(message: _actionMessage!),
+                        const SizedBox(height: PactaSpacing.md),
+                        if (_conflict)
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton.icon(
+                              key: const ValueKey(
+                                'personal-memory-history-conflict-refresh',
+                              ),
+                              onPressed: _working
+                                  ? null
+                                  : _refreshAfterConflict,
+                              icon: const Icon(
+                                Icons.refresh,
+                                size: PactaIconSizes.sm,
+                              ),
+                              label: const Text('刷新最新内容'),
+                            ),
                           ),
-                          onPressed: _working ? null : _refreshAfterConflict,
-                          icon: const Icon(
-                            Icons.refresh,
-                            size: PactaIconSizes.sm,
+                        const SizedBox(height: PactaSpacing.md),
+                      ],
+                      Wrap(
+                        spacing: PactaSpacing.xs,
+                        runSpacing: PactaSpacing.xxs,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          PactaStatusBadge(
+                            label: version.sourceLabel,
+                            tone: version.source == 'mcp'
+                                ? PactaStatusBadgeTone.primary
+                                : PactaStatusBadgeTone.neutral,
                           ),
-                          label: const Text('刷新最新内容'),
+                          if (version.createdAt != null)
+                            Text(
+                              '写入于 ${formatPactaDateTimeInZone(version.createdAt!, timeZoneId: _displayTimeZoneId)}',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: PactaSpacing.sm),
+                      PactaInfoCallout(
+                        message: '回退会把此版本写回为新的个人记忆版本，不会删除当前内容与历史。',
+                      ),
+                      const SizedBox(height: PactaSpacing.md),
+                      Card(
+                        key: const ValueKey(
+                          'personal-memory-history-preview-summary',
+                        ),
+                        child: Padding(
+                          padding: PactaSpacing.cardInsets,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                '核心摘要',
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  color: colors.primary,
+                                  fontWeight: PactaFonts.medium,
+                                ),
+                              ),
+                              const SizedBox(height: PactaSpacing.sm),
+                              Text(
+                                version.memory.coreSummary.trim().isEmpty
+                                    ? '该版本没有核心摘要'
+                                    : version.memory.coreSummary,
+                                style: theme.textTheme.bodyLarge,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    const SizedBox(height: PactaSpacing.md),
-                  ],
-                  Wrap(
-                    spacing: PactaSpacing.xs,
-                    runSpacing: PactaSpacing.xxs,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      PactaStatusBadge(
-                        label: version.sourceLabel,
-                        tone: version.source == 'mcp'
-                            ? PactaStatusBadgeTone.primary
-                            : PactaStatusBadgeTone.neutral,
-                      ),
-                      if (version.createdAt != null)
-                        Text(
-                          '写入于 ${formatPactaDateTimeInZone(version.createdAt!, timeZoneId: _displayTimeZoneId)}',
+                      PactaSectionHeader(
+                        title: '主题记忆',
+                        trailing: Text(
+                          '${version.memory.entries.length} 条',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: colors.onSurfaceVariant,
                           ),
                         ),
-                    ],
-                  ),
-                  const SizedBox(height: PactaSpacing.sm),
-                  PactaInfoCallout(message: '回退会把此版本写回为新的个人记忆版本，不会删除当前内容与历史。'),
-                  const SizedBox(height: PactaSpacing.md),
-                  Card(
-                    key: const ValueKey(
-                      'personal-memory-history-preview-summary',
-                    ),
-                    child: Padding(
-                      padding: PactaSpacing.cardInsets,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                      ),
+                      PactaGroupedList(
                         children: [
-                          Text(
-                            '核心摘要',
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              color: colors.primary,
-                              fontWeight: PactaFonts.medium,
+                          for (final entry in version.memory.entries)
+                            _PreviewEntryRow(
+                              entry: entry,
+                              key: ValueKey(
+                                'personal-memory-history-entry-${entry.id ?? entry.title}',
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: PactaSpacing.sm),
-                          Text(
-                            version.memory.coreSummary.trim().isEmpty
-                                ? '该版本没有核心摘要'
-                                : version.memory.coreSummary,
-                            style: theme.textTheme.bodyLarge,
-                          ),
                         ],
                       ),
-                    ),
-                  ),
-                  PactaSectionHeader(
-                    title: '主题记忆',
-                    trailing: Text(
-                      '${version.memory.entries.length} 条',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  PactaGroupedList(
-                    children: [
-                      for (final entry in version.memory.entries)
-                        _PreviewEntryRow(
-                          entry: entry,
-                          key: ValueKey(
-                            'personal-memory-history-entry-${entry.id ?? entry.title}',
-                          ),
-                        ),
                     ],
-                  ),
-                ],
-              ],
+                  ],
+                ),
+              ),
             ),
-          ),
+            if (_loading)
+              Positioned.fill(
+                child: ColoredBox(
+                  color: theme.scaffoldBackgroundColor,
+                  child: const PactaPageLoadingIndicator(),
+                ),
+              ),
+          ],
         ),
         bottomNavigationBar: canRollback
             ? DecoratedBox(
@@ -365,23 +378,6 @@ class _PersonalMemoryHistoryPreviewPageState
       ),
     );
   }
-
-  Widget _buildLoading(BuildContext context) => Card(
-    child: Padding(
-      padding: PactaSpacing.cardInsets,
-      child: Row(
-        children: [
-          const SizedBox(
-            width: PactaIconSizes.compact,
-            height: PactaIconSizes.compact,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
-          const SizedBox(width: PactaSpacing.md),
-          Text('正在读取版本内容…', style: Theme.of(context).textTheme.bodyMedium),
-        ],
-      ),
-    ),
-  );
 
   Widget _buildLoadError(BuildContext context) => Card(
     child: Padding(

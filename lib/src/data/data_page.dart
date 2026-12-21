@@ -18,6 +18,7 @@ import '../profile/profile_statistics_pages.dart';
 import '../tasks/task_repository.dart';
 import '../theme/pacta_spacing.dart';
 import '../time/account_time_zone.dart';
+import '../ui/pacta_expressive_loading_indicator.dart';
 import '../ui/pacta_focus_heat_legend.dart';
 import '../ui/pacta_page_header.dart';
 import 'data_day_retrospective.dart';
@@ -389,9 +390,12 @@ class _DataPageState extends ConsumerState<DataPage> {
       );
     }
     if (sessions == null) {
+      if (loading) {
+        return const PactaSectionLoadingIndicator(padding: EdgeInsets.zero);
+      }
       return DataTrendPlaceholder(
-        message: loading ? '正在读取专注记录…' : '暂时不能读取专注记录。',
-        onRetry: loading ? null : _retryProjection,
+        message: '暂时不能读取专注记录。',
+        onRetry: _retryProjection,
       );
     }
     final zoneId =

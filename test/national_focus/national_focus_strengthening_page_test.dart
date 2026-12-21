@@ -9,6 +9,7 @@ import 'package:pacta/src/theme/pacta_surfaces.dart';
 import 'package:pacta/src/ui/pacta_callouts.dart';
 import 'package:pacta/src/ui/pacta_check_circle.dart';
 import 'package:pacta/src/ui/pacta_circle_icon_button.dart';
+import 'package:pacta/src/ui/pacta_expressive_loading_indicator.dart';
 
 void main() {
   testWidgets('读取强化要求期间保留 AppBar 并可返回上一页', (tester) async {
@@ -48,13 +49,13 @@ void main() {
 
     // 读取态同样是完整页面：标题可见、返回入口在，不是没有出口的空白页。
     expect(find.widgetWithText(AppBar, '国策强化要求'), findsOneWidget);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(PactaExpressiveLoadingIndicator), findsOneWidget);
     expect(find.byType(PactaBackButton), findsOneWidget);
 
     await tester.tap(find.byType(PactaBackButton));
     await tester.pumpAndSettle();
     expect(find.text('打开强化要求'), findsOneWidget);
-    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byType(PactaExpressiveLoadingIndicator), findsNothing);
   });
 
   testWidgets('可用要求分组零 Divider，相邻段之间只留 2dp 缝隙', (tester) async {

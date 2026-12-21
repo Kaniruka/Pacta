@@ -11,6 +11,7 @@ import '../theme/pacta_spacing.dart';
 import '../theme/pacta_surfaces.dart';
 import '../ui/pacta_circle_icon_button.dart';
 import '../ui/pacta_error_text.dart';
+import '../ui/pacta_expressive_loading_indicator.dart';
 import '../ui/pacta_grouped_list.dart';
 import '../ui/pacta_modal_sheet.dart';
 import '../ui/pacta_popup_menu_button.dart';
@@ -254,29 +255,10 @@ class PrecedentRulesCardState extends ConsumerState<PrecedentRulesCard> {
     ColorScheme colors,
   ) {
     if (_loading) {
-      return [
+      return const [
         // 加载态也走分段分组卡：与规则行、新建行保持同一张卡片语法，
         // 不再在卡外单独铺一段转圈区域。
-        PactaGroupedList(
-          children: [
-            ListTile(
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: PactaSpacing.lg,
-              ),
-              horizontalTitleGap: PactaSpacing.md,
-              minLeadingWidth: 32,
-              leading: const SizedBox(
-                width: 32,
-                height: 32,
-                child: Padding(
-                  padding: EdgeInsets.all(PactaSpacing.sm),
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              ),
-              title: const Text('正在读取共享规则…'),
-            ),
-          ],
-        ),
+        PactaGroupedList(children: [PactaSectionLoadingIndicator()]),
       ];
     }
     if (_rules.isEmpty) {

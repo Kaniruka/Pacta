@@ -11,6 +11,7 @@ import 'package:pacta/src/sync/cloud_snapshot_repository.dart';
 import 'package:pacta/src/sync/cloud_sync_operations_modal.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/theme/pacta_theme.dart';
+import 'package:pacta/src/ui/pacta_expressive_loading_indicator.dart';
 import 'package:pacta/src/ui/pacta_grouped_list.dart';
 import 'package:pacta/src/ui/pacta_modal_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -314,13 +315,19 @@ void main() {
     );
     try {
       const loadingText = '正在读取云端与本机状态…';
-      expect(find.text(loadingText), findsOneWidget);
-      final statusRect = tester.getRect(find.byKey(_statusCardKey));
+      expect(find.text(loadingText), findsNothing);
+      final statusCard = find.byKey(_statusCardKey);
+      final loadingIndicator = find.descendant(
+        of: statusCard,
+        matching: find.byType(PactaExpressiveLoadingIndicator),
+      );
+      expect(loadingIndicator, findsOneWidget);
+      final statusRect = tester.getRect(statusCard);
       expect(statusRect.left, moreOrLessEquals(20, epsilon: 0.01));
       expect(statusRect.right, moreOrLessEquals(393 - 20, epsilon: 0.01));
       expect(
-        tester.getRect(find.text(loadingText)).left,
-        moreOrLessEquals(statusRect.left + 16, epsilon: 0.01),
+        tester.getCenter(loadingIndicator).dx,
+        moreOrLessEquals(statusRect.center.dx, epsilon: 0.01),
       );
       expect(
         tester.getRect(find.byKey(_switchesCardKey)).left,

@@ -8,6 +8,7 @@ import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../ui/pacta_circle_icon_button.dart';
 import '../ui/pacta_error_text.dart';
+import '../ui/pacta_expressive_loading_indicator.dart';
 import '../ui/pacta_form_controls.dart';
 
 /// 账号自助修改密码。
@@ -229,13 +230,11 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
                 child: FilledButton(
                   key: const ValueKey('change-password-submit'),
                   onPressed: _busy ? null : _submit,
-                  child: Text(_busy ? '正在修改…' : '确认修改'),
+                  child: _busy
+                      ? const PactaButtonLoadingIndicator()
+                      : const Text('确认修改'),
                 ),
               ),
-              if (_busy) ...[
-                const SizedBox(height: PactaSpacing.md),
-                const LinearProgressIndicator(),
-              ],
             ],
           ),
         ),

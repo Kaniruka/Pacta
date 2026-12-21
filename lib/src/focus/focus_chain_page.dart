@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app/app_providers.dart';
 import '../tasks/task_models.dart';
 import '../theme/pacta_spacing.dart';
+import '../ui/pacta_expressive_loading_indicator.dart';
 import '../ui/pacta_page_header.dart';
 import 'chain_signals_card.dart';
 import 'focus_chain_bottom_entries.dart';
@@ -238,7 +239,7 @@ class _FocusChainPageState extends ConsumerState<FocusChainPage> {
                           return _recordReadError();
                         }
                         if (!recordSnapshot.hasData) {
-                          return const LinearProgressIndicator();
+                          return const PactaSectionLoadingIndicator(card: true);
                         }
                         return FutureBuilder<AppointmentChainRecord>(
                           future: _appointmentChainRecordFuture,
@@ -247,7 +248,9 @@ class _FocusChainPageState extends ConsumerState<FocusChainPage> {
                               return _recordReadError();
                             }
                             if (!appointmentSnapshot.hasData) {
-                              return const LinearProgressIndicator();
+                              return const PactaSectionLoadingIndicator(
+                                card: true,
+                              );
                             }
                             return FutureBuilder<List<AppointmentPreparation>>(
                               future: _appointmentsFuture,
@@ -260,7 +263,9 @@ class _FocusChainPageState extends ConsumerState<FocusChainPage> {
                                   return _recordReadError();
                                 }
                                 if (!appointmentsSnapshot.hasData) {
-                                  return const LinearProgressIndicator();
+                                  return const PactaSectionLoadingIndicator(
+                                    card: true,
+                                  );
                                 }
                                 final appointmentStatistics =
                                     appointmentPreparationStatistics(

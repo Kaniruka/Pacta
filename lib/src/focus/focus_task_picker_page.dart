@@ -8,6 +8,7 @@ import '../tasks/task_models.dart';
 import '../tasks/task_repository.dart';
 import '../theme/pacta_theme.dart';
 import '../ui/pacta_circle_icon_button.dart';
+import '../ui/pacta_expressive_loading_indicator.dart';
 import '../ui/pacta_grouped_list.dart';
 import '../ui/pacta_horizontal_pager.dart';
 import 'chain_signals_card.dart';
@@ -186,8 +187,8 @@ class _FocusTaskPickerPageState extends ConsumerState<FocusTaskPickerPage> {
                     );
                   }
                   if (!snapshot.hasData) {
-                    return PactaPagerWheelCatcher(
-                      child: Center(child: CircularProgressIndicator()),
+                    return const PactaPagerWheelCatcher(
+                      child: PactaPageLoadingIndicator(),
                     );
                   }
                   final goals = snapshot.data!;

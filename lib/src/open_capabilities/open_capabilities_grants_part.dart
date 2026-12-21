@@ -10,24 +10,7 @@ extension _NationalFocusAiGrants on _NationalFocusAiAnalysisPageState {
   }) {
     final theme = Theme.of(context);
     if (_loading) {
-      return PactaGroupedList(
-        children: [
-          Padding(
-            padding: PactaSpacing.cardInsets,
-            child: Row(
-              children: [
-                const SizedBox(
-                  width: PactaIconSizes.compact,
-                  height: PactaIconSizes.compact,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-                const SizedBox(width: PactaSpacing.md),
-                Text('正在读取连接状态…', style: theme.textTheme.bodyMedium),
-              ],
-            ),
-          ),
-        ],
-      );
+      return const PactaGroupedList(children: [PactaSectionLoadingIndicator()]);
     }
     if (_loadError != null) {
       return Card(

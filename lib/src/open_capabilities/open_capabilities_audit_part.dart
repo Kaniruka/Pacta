@@ -4,19 +4,7 @@ extension _NationalFocusAiAudit on _NationalFocusAiAnalysisPageState {
   Widget _buildAuditSection(BuildContext context, ColorScheme colors) {
     final theme = Theme.of(context);
     if (_loading) {
-      return PactaGroupedList(
-        children: [
-          Padding(
-            padding: PactaSpacing.cardInsets,
-            child: Text(
-              '正在读取最近记录…',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ],
-      );
+      return const PactaGroupedList(children: [PactaSectionLoadingIndicator()]);
     }
     if (_auditLogs.isEmpty) {
       return PactaGroupedList(

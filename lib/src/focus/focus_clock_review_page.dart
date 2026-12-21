@@ -5,6 +5,7 @@ import '../theme/pacta_spacing.dart';
 import '../ui/pacta_circle_icon_button.dart';
 import '../ui/pacta_date_format.dart';
 import '../ui/pacta_error_text.dart';
+import '../ui/pacta_expressive_loading_indicator.dart';
 import 'effective_duration_text.dart';
 import 'focus_models.dart';
 import 'focus_repository.dart';
@@ -85,7 +86,7 @@ class _FocusClockReviewPageState extends State<FocusClockReviewPage> {
         final cases = snapshot.data ?? const <FocusClockReviewCase>[];
         if (snapshot.connectionState == ConnectionState.waiting &&
             !snapshot.hasData) {
-          return const Center(child: CircularProgressIndicator());
+          return const PactaPageLoadingIndicator();
         }
         if (cases.isEmpty) {
           return const Center(child: Text('没有待核对的设备时间记录'));
@@ -157,7 +158,7 @@ class _FocusClockReviewPageState extends State<FocusClockReviewPage> {
                   : '跳变期间连续计时约 ${formatExactEffectiveDuration(uncertainSeconds)}；原始时间仍待核对。',
             ),
             const SizedBox(height: PactaSpacing.cardInfoActionGap),
-            if (busy) const LinearProgressIndicator(),
+            if (busy) const PactaInlineLoadingIndicator(),
             if (!busy)
               Wrap(
                 spacing: PactaSpacing.sm,

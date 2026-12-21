@@ -6,6 +6,7 @@ import '../theme/pacta_surfaces.dart';
 import '../ui/pacta_circle_icon_button.dart';
 import '../ui/pacta_date_format.dart';
 import '../ui/pacta_error_text.dart';
+import '../ui/pacta_expressive_loading_indicator.dart';
 import '../ui/pacta_grouped_list.dart';
 import '../ui/pacta_modal_sheet.dart';
 import 'cloud_recovery_point.dart';
@@ -333,7 +334,7 @@ class _CloudSnapshotHistoryPageState extends State<CloudSnapshotHistoryPage> {
   List<Widget> _cloudSection(BuildContext context) {
     final error = _cloudError;
     if (_loadingCloud) {
-      return [_stateCard(const LinearProgressIndicator(minHeight: 4))];
+      return const [PactaSectionLoadingIndicator(card: true)];
     }
     if (error != null) {
       return [
@@ -372,7 +373,7 @@ class _CloudSnapshotHistoryPageState extends State<CloudSnapshotHistoryPage> {
   List<Widget> _pointsSection(BuildContext context) {
     final error = _pointsError;
     if (_loadingPoints) {
-      return [_stateCard(const LinearProgressIndicator(minHeight: 4))];
+      return const [PactaSectionLoadingIndicator(card: true)];
     }
     if (error != null) {
       return [

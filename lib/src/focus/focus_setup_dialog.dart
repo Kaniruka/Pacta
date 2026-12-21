@@ -9,6 +9,7 @@ import '../tasks/task_models.dart';
 import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../ui/pacta_error_text.dart';
+import '../ui/pacta_expressive_loading_indicator.dart';
 import '../ui/pacta_form_controls.dart';
 import 'chain_signals_card.dart';
 import 'chain_signals_repository.dart';
@@ -371,10 +372,7 @@ class _FocusSetupDialogState extends ConsumerState<FocusSetupDialog> {
           FilledButton(
             onPressed: _busy ? null : _start,
             child: _busy
-                ? const SizedBox.square(
-                    dimension: PactaIconSizes.sm,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
+                ? const PactaButtonLoadingIndicator()
                 : const Text('开始倒计时'),
           ),
           OutlinedButton(

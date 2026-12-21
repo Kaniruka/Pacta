@@ -7,6 +7,7 @@ import 'package:pacta/main.dart';
 import 'package:pacta/src/auth/auth_repository.dart';
 import 'package:pacta/src/auth/supabase_auth_repository.dart';
 import 'package:pacta/src/auth/user_lifecycle_models.dart';
+import 'package:pacta/src/ui/pacta_expressive_loading_indicator.dart';
 import 'package:pacta/src/update/app_version.dart';
 import 'package:pacta/src/update/compatibility_policy.dart';
 import 'package:pacta/src/update/update_controller.dart';
@@ -299,17 +300,20 @@ void main() {
     final loginButton = find.byKey(const ValueKey('auth-login-button'));
     final registerButton = find.byKey(const ValueKey('auth-register-button'));
     // 只有被点的那颗展示转圈指示器。
-    expect(
-      find.descendant(
-        of: loginButton,
-        matching: find.byType(CircularProgressIndicator),
-      ),
-      findsOneWidget,
+    final loginIndicator = find.descendant(
+      of: loginButton,
+      matching: find.byType(PactaExpressiveLoadingIndicator),
     );
+    expect(loginIndicator, findsOneWidget);
+    final indicator = tester.widget<PactaExpressiveLoadingIndicator>(
+      loginIndicator,
+    );
+    expect(indicator.size, 20, reason: '按钮提交态使用 20dp 形变指示器');
+    expect(indicator.color, isNotNull, reason: '跟随按钮前景色');
     expect(
       find.descendant(
         of: registerButton,
-        matching: find.byType(CircularProgressIndicator),
+        matching: find.byType(PactaExpressiveLoadingIndicator),
       ),
       findsNothing,
     );

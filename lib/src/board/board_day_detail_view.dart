@@ -10,6 +10,7 @@ import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../ui/pacta_check_circle.dart';
 import '../ui/pacta_date_format.dart';
+import '../ui/pacta_expressive_loading_indicator.dart';
 import '../ui/pacta_grouped_list.dart';
 import 'board_calendar_controller.dart';
 
@@ -96,12 +97,7 @@ class BoardDayDetailView extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _buildDayDetailHeader(context),
-          Text(
-            '正在读取专注投影…',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
+          const PactaSectionLoadingIndicator(),
         ],
       );
     }
@@ -306,15 +302,11 @@ class BoardDayDetailView extends StatelessWidget {
             ),
             // 加载、失败与有内容的分支各自保留标题到正文的 8dp 呼吸；0 项
             // 时只留标题，不再复述空态正文，也不留额外间距。
-            if (_schedulesLoading) ...[
-              const SizedBox(height: PactaSpacing.sm),
-              Text(
-                '正在读取安排…',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ] else if (failed) ...[
+            if (_schedulesLoading)
+              const PactaSectionLoadingIndicator(
+                padding: EdgeInsets.symmetric(vertical: PactaSpacing.sm),
+              )
+            else if (failed) ...[
               const SizedBox(height: PactaSpacing.sm),
               Row(
                 children: [

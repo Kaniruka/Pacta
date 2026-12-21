@@ -71,8 +71,11 @@ class _EntryEditorPageState extends State<_EntryEditorPage> {
   late PersonalMemoryKind _kind =
       widget.initialEntry?.kind ?? PersonalMemoryKind.pattern;
   bool _saving = false;
+  bool _deleting = false;
   bool _conflict = false;
   String? _error;
+
+  bool get _busy => _saving || _deleting;
 
   @override
   void dispose() {
@@ -117,7 +120,7 @@ class _EntryEditorPageState extends State<_EntryEditorPage> {
   }
 
   Future<void> _reloadAfterConflict() async {
-    if (_saving) return;
+    if (_busy) return;
     setState(() => _saving = true);
     try {
       await widget.onConflictReload();
@@ -132,11 +135,11 @@ class _EntryEditorPageState extends State<_EntryEditorPage> {
   Future<void> _delete() async {
     final entry = widget.initialEntry;
     final onDelete = widget.onDelete;
-    if (entry == null || entry.id == null || onDelete == null || _saving) {
+    if (entry == null || entry.id == null || onDelete == null || _busy) {
       return;
     }
     setState(() {
-      _saving = true;
+      _deleting = true;
       _conflict = false;
       _error = null;
     });
@@ -147,11 +150,11 @@ class _EntryEditorPageState extends State<_EntryEditorPage> {
         Navigator.of(context).pop(true);
         return;
       }
-      setState(() => _saving = false);
+      setState(() => _deleting = false);
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _saving = false;
+        _deleting = false;
         _conflict = error is PersonalMemoryConflict;
         _error = _deleteErrorText(error);
       });
@@ -175,7 +178,7 @@ class _EntryEditorPageState extends State<_EntryEditorPage> {
             if (editing && widget.onDelete != null)
               IconButton(
                 key: const ValueKey('personal-memory-entry-delete'),
-                onPressed: _saving ? null : _delete,
+                onPressed: _busy ? null : _delete,
                 tooltip: '删除此条目',
                 icon: Icon(
                   Icons.delete_outline,
@@ -196,13 +199,13 @@ class _EntryEditorPageState extends State<_EntryEditorPage> {
                 TextField(
                   key: const ValueKey('personal-memory-entry-title'),
                   controller: _titleController,
-                  enabled: !_saving,
+                  enabled: !_busy,
                   maxLength: personalMemoryEntryTitleMaxLength,
                   decoration: pactaCardInputDecoration(
                     context,
                     labelText: '标题',
                     hintText: '例如：低能量日',
-                    enabled: !_saving,
+                    enabled: !_busy,
                   ),
                 ),
                 const SizedBox(height: PactaSpacing.md),
@@ -218,7 +221,7 @@ class _EntryEditorPageState extends State<_EntryEditorPage> {
                       ),
                   ],
                   selected: {_kind},
-                  onSelectionChanged: _saving
+                  onSelectionChanged: _busy
                       ? null
                       : (selection) => setState(() => _kind = selection.first),
                 ),
@@ -226,20 +229,20 @@ class _EntryEditorPageState extends State<_EntryEditorPage> {
                 TextField(
                   key: const ValueKey('personal-memory-entry-when'),
                   controller: _whenController,
-                  enabled: !_saving,
+                  enabled: !_busy,
                   maxLength: personalMemoryWhenToReadMaxLength,
                   decoration: pactaCardInputDecoration(
                     context,
                     labelText: '何时读取',
                     hintText: '例如：为低谷日排计划时',
-                    enabled: !_saving,
+                    enabled: !_busy,
                   ),
                 ),
                 const SizedBox(height: PactaSpacing.md),
                 TextField(
                   key: const ValueKey('personal-memory-entry-content'),
                   controller: _contentController,
-                  enabled: !_saving,
+                  enabled: !_busy,
                   maxLines: null,
                   minLines: 6,
                   maxLength: personalMemoryEntryContentMaxLength,
@@ -248,7 +251,7 @@ class _EntryEditorPageState extends State<_EntryEditorPage> {
                     labelText: '正文',
                     hintText: '写清这一条对 AI 的具体约束或可操作事实。',
                     alignLabelWithHint: true,
-                    enabled: !_saving,
+                    enabled: !_busy,
                   ),
                 ),
                 if (_error != null) ...[
@@ -260,7 +263,7 @@ class _EntryEditorPageState extends State<_EntryEditorPage> {
                       alignment: Alignment.centerRight,
                       child: TextButton.icon(
                         key: const ValueKey('personal-memory-reload'),
-                        onPressed: _saving ? null : _reloadAfterConflict,
+                        onPressed: _busy ? null : _reloadAfterConflict,
                         icon: const Icon(
                           Icons.refresh,
                           size: PactaIconSizes.sm,
@@ -296,12 +299,16 @@ class _EntryEditorPageState extends State<_EntryEditorPage> {
                     height: 48,
                     child: FilledButton.icon(
                       key: const ValueKey('personal-memory-entry-save'),
-                      onPressed: _saving ? null : _save,
-                      icon: const Icon(
-                        Icons.save_outlined,
-                        size: PactaIconSizes.sm,
-                      ),
-                      label: Text(_saving ? '保存中' : '保存条目'),
+                      onPressed: _busy ? null : _save,
+                      icon: _saving
+                          ? const PactaButtonLoadingIndicator()
+                          : const Icon(
+                              Icons.save_outlined,
+                              size: PactaIconSizes.sm,
+                            ),
+                      label: _saving
+                          ? const SizedBox.shrink()
+                          : const Text('保存条目'),
                     ),
                   ),
                 ),

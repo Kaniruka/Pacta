@@ -7,6 +7,7 @@ import '../app/app_providers.dart';
 import '../tasks/task_models.dart';
 import '../theme/pacta_theme.dart';
 import '../ui/pacta_circle_icon_button.dart';
+import '../ui/pacta_expressive_loading_indicator.dart';
 import '../ui/pacta_horizontal_pager.dart';
 import 'focus_chain_history.dart';
 import 'focus_flow_helpers.dart';
@@ -249,7 +250,7 @@ class _FocusHistoryPageState extends ConsumerState<FocusHistoryPage> {
             return const Center(child: Text('暂时无法读取任务名称。'));
           }
           if (!goalsSnapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
+            return const PactaPageLoadingIndicator();
           }
           final taskTitles = <String, String>{
             for (final goal in goalsSnapshot.data!)
@@ -262,7 +263,7 @@ class _FocusHistoryPageState extends ConsumerState<FocusHistoryPage> {
                 return const Center(child: Text('暂时无法读取专注历史。'));
               }
               if (!sessionsSnapshot.hasData) {
-                return const Center(child: CircularProgressIndicator());
+                return const PactaPageLoadingIndicator();
               }
               final sessions = [
                 for (final session in sessionsSnapshot.data!)
@@ -277,7 +278,7 @@ class _FocusHistoryPageState extends ConsumerState<FocusHistoryPage> {
                   }
                   final data = dataSnapshot.data;
                   if (data == null) {
-                    return const Center(child: CircularProgressIndicator());
+                    return const PactaPageLoadingIndicator();
                   }
                   final history = buildFocusChainHistory(
                     sessions: sessions,

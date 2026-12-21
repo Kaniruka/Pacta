@@ -199,11 +199,15 @@ class _CoreSummaryEditorPageState extends State<_CoreSummaryEditorPage> {
                     child: FilledButton.icon(
                       key: const ValueKey('personal-memory-save'),
                       onPressed: _saving ? null : _save,
-                      icon: const Icon(
-                        Icons.save_outlined,
-                        size: PactaIconSizes.sm,
-                      ),
-                      label: Text(_saving ? '保存中' : '保存摘要'),
+                      icon: _saving
+                          ? const PactaButtonLoadingIndicator()
+                          : const Icon(
+                              Icons.save_outlined,
+                              size: PactaIconSizes.sm,
+                            ),
+                      label: _saving
+                          ? const SizedBox.shrink()
+                          : const Text('保存摘要'),
                     ),
                   ),
                 ),

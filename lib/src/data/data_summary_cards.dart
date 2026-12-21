@@ -9,6 +9,7 @@ import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../theme/pacta_status_colors.dart';
 import '../theme/pacta_surfaces.dart';
+import '../ui/pacta_expressive_loading_indicator.dart';
 
 /// 数据页顶部 KPI 摘要：本月有效专注、国策点亮/内化、链连击。
 ///
@@ -72,6 +73,7 @@ class DataKpiSection extends StatelessWidget {
           _KpiCard(
             key: const ValueKey('data-kpi-focus'),
             label: '本月有效专注',
+            loading: monthlyLoading && !monthlyFailed,
             onTap: monthlyFailed ? onRetry : onOpenFocusHistory,
             value: _focusValue,
             valueColor: Theme.of(context).colorScheme.primary,
@@ -80,6 +82,7 @@ class DataKpiSection extends StatelessWidget {
           _KpiCard(
             key: const ValueKey('data-kpi-national'),
             label: '当前点亮国策',
+            loading: cardsLoading && !cardsFailed,
             onTap: cardsFailed ? onRetry : onOpenNationalFocusStats,
             value: _nationalValue(lit),
             valueColor: PactaStatusColors.of(context).onSuccessContainer,
@@ -88,6 +91,7 @@ class DataKpiSection extends StatelessWidget {
           _KpiCard(
             key: const ValueKey('data-kpi-streak'),
             label: '链连击',
+            loading: sessionsLoading && !sessionsFailed,
             onTap: sessionsFailed ? onRetry : onOpenFocusHistory,
             value: _streakValue(elite),
             valueColor: Theme.of(context).colorScheme.onSurface,
@@ -132,8 +136,6 @@ class DataKpiSection extends StatelessWidget {
 
   String get _focusValue {
     if (monthlyFailed) return '暂时无法读取';
-    // 切换账号或时区后新投影还在路上：不能把上一账号/时区的数字留在屏幕上。
-    if (monthlyLoading) return '正在读取…';
     final metrics = monthly;
     if (metrics == null) return '暂时无法读取';
     return formatEffectiveDuration(metrics.totalActiveSeconds);
@@ -141,7 +143,6 @@ class DataKpiSection extends StatelessWidget {
 
   String get _focusSub {
     if (monthlyFailed) return '点击重试';
-    if (monthlyLoading) return '按账号时区统计';
     final metrics = monthly;
     if (metrics == null) return '稍后重试';
     final averageSeconds = metrics.activeDayCount == 0
@@ -152,28 +153,24 @@ class DataKpiSection extends StatelessWidget {
 
   String _nationalValue(int lit) {
     if (cardsFailed) return '暂时无法读取';
-    if (cardsLoading) return '正在读取…';
     if (cards == null) return '暂时无法读取';
     return '$lit 张';
   }
 
   String _nationalSub(int internalized) {
     if (cardsFailed) return '点击重试';
-    if (cardsLoading) return '含卡片库';
     if (cards == null) return '稍后重试';
     return '已内化 $internalized 张';
   }
 
   String _streakValue(FocusChainTimeline? elite) {
     if (sessionsFailed) return '暂时无法读取';
-    if (sessionsLoading) return '正在读取…';
     if (sessions == null) return '暂时无法读取';
     return '精锐 #${elite?.currentStreak ?? 0}';
   }
 
   String _streakSub(FocusChainTimeline? elite, FocusChainTimeline? regular) {
     if (sessionsFailed) return '点击重试';
-    if (sessionsLoading) return '按已结算记录回放';
     if (sessions == null) return '稍后重试';
     final appointmentStreak = appointmentRecord?.currentConsecutive ?? 0;
     return '普通 #${regular?.currentStreak ?? 0}，预约 #$appointmentStreak';
@@ -184,6 +181,7 @@ class _KpiCard extends StatelessWidget {
   const _KpiCard({
     super.key,
     required this.label,
+    required this.loading,
     required this.value,
     required this.sub,
     required this.valueColor,
@@ -191,6 +189,7 @@ class _KpiCard extends StatelessWidget {
   });
 
   final String label;
+  final bool loading;
   final String value;
   final String sub;
   final Color valueColor;
@@ -229,29 +228,41 @@ class _KpiCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: PactaSpacing.xxs),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              value,
-              maxLines: 1,
-              softWrap: false,
-              style: theme.textTheme.headlineSmall?.copyWith(
-                color: valueColor,
-                fontWeight: PactaFonts.semibold,
+          if (loading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: PactaSpacing.xs),
+              child: Center(
+                child: PactaExpressiveLoadingIndicator(
+                  size: 32,
+                  semanticsLabel: '加载中',
+                ),
+              ),
+            )
+          else ...[
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                maxLines: 1,
+                softWrap: false,
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  color: valueColor,
+                  fontWeight: PactaFonts.semibold,
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: PactaSpacing.xxs),
-          Text(
-            sub,
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
+            const SizedBox(height: PactaSpacing.xxs),
+            Text(
+              sub,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );

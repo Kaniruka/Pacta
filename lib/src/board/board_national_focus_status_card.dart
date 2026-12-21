@@ -5,6 +5,7 @@ import '../theme/pacta_icon_sizes.dart';
 import '../theme/pacta_spacing.dart';
 import '../time/account_time_zone.dart';
 import '../ui/pacta_date_format.dart';
+import '../ui/pacta_expressive_loading_indicator.dart';
 import '../ui/pacta_grouped_list.dart';
 import 'board_calendar_controller.dart';
 import 'board_status_failure_lines.dart';
@@ -93,7 +94,11 @@ class BoardNationalFocusStatusCard extends StatelessWidget {
       if (calendar.cardsFailed) {
         body.add(Text('国策状态暂不可用。', style: theme.textTheme.bodyMedium));
       } else if (counts == null) {
-        body.add(Text('正在读取国策状态…', style: theme.textTheme.bodyMedium));
+        body.add(
+          const PactaSectionLoadingIndicator(
+            padding: EdgeInsets.symmetric(vertical: PactaSpacing.sm),
+          ),
+        );
       } else if (counts.isEmpty) {
         body.add(Text('国策树尚无节点', style: theme.textTheme.bodyMedium));
       } else {

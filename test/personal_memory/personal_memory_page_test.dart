@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/main.dart';
+import 'package:pacta/src/personal_memory/personal_memory_history_page.dart';
 import 'package:pacta/src/personal_memory/personal_memory_page.dart';
 import 'package:pacta/src/personal_memory/personal_memory_repository.dart';
+import 'package:pacta/src/ui/pacta_expressive_loading_indicator.dart';
 
 import '../support/button_visual_geometry.dart';
 import '../support/fake_auth_repository.dart';
@@ -823,6 +825,84 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('personal-memory-page')), findsOneWidget);
     expect(find.textContaining('服务'), findsWidgets);
+  });
+
+  testWidgets('个人记忆初始加载为正文居中 48dp 形变指示器，不露出旧加载行', (tester) async {
+    final repository = _FakePersonalMemoryRepository(initial: _populated())
+      ..loadGate = Completer<void>();
+    tester.view.physicalSize = const Size(393, 873);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: pactaTheme(Brightness.light),
+        home: PersonalMemoryPage(repository: repository),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('正在读取个人记忆…'), findsNothing);
+    final indicator = find.byType(PactaExpressiveLoadingIndicator);
+    expect(indicator, findsOneWidget);
+    expect(tester.widget<PactaExpressiveLoadingIndicator>(indicator).size, 48);
+    final body = find.byKey(const ValueKey('personal-memory-page'));
+    final bodyRect = tester.getRect(body);
+    expect(
+      tester.getCenter(indicator).dx,
+      moreOrLessEquals(bodyRect.center.dx, epsilon: 0.5),
+    );
+    expect(
+      tester.getCenter(indicator).dy,
+      moreOrLessEquals(bodyRect.center.dy, epsilon: 0.5),
+    );
+    final overlay = find
+        .ancestor(of: indicator, matching: find.byType(ColoredBox))
+        .first;
+    expect(tester.getSize(overlay), bodyRect.size);
+
+    repository.loadGate!.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(PactaExpressiveLoadingIndicator), findsNothing);
+    expect(find.text('低能量日'), findsOneWidget);
+  });
+
+  testWidgets('历史版本初始加载同样为正文居中 48dp 形变指示器', (tester) async {
+    final repository = _FakePersonalMemoryRepository(initial: _populated())
+      ..historyGate = Completer<void>();
+    tester.view.physicalSize = const Size(393, 873);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: pactaTheme(Brightness.light),
+        home: PersonalMemoryHistoryPage(
+          repository: repository,
+          expectedRevision: 4,
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('正在读取历史版本…'), findsNothing);
+    final indicator = find.byType(PactaExpressiveLoadingIndicator);
+    expect(indicator, findsOneWidget);
+    expect(tester.widget<PactaExpressiveLoadingIndicator>(indicator).size, 48);
+    final body = find.byKey(const ValueKey('personal-memory-history-page'));
+    final bodyRect = tester.getRect(body);
+    expect(
+      tester.getCenter(indicator).dx,
+      moreOrLessEquals(bodyRect.center.dx, epsilon: 0.5),
+    );
+    expect(
+      tester.getCenter(indicator).dy,
+      moreOrLessEquals(bodyRect.center.dy, epsilon: 0.5),
+    );
+
+    repository.historyGate!.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(PactaExpressiveLoadingIndicator), findsNothing);
   });
 
   testWidgets('个人记忆与历史版本下拉刷新期间由居中刷新动画替代，完成后恢复内容', (tester) async {

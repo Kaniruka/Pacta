@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/src/auth/user_lifecycle.dart';
 import 'package:pacta/src/auth/user_lifecycle_models.dart';
 import 'package:pacta/src/profile/change_password_page.dart';
+import 'package:pacta/src/ui/pacta_expressive_loading_indicator.dart';
 
 import '../support/fake_auth_repository.dart';
 
@@ -298,7 +299,7 @@ void main() {
     await tester.tap(button);
     await tester.pump();
 
-    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.byType(PactaExpressiveLoadingIndicator), findsOneWidget);
     expect(
       tester
           .widget<TextField>(
