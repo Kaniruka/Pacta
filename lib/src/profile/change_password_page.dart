@@ -255,6 +255,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
     TextInputAction textInputAction = TextInputAction.next,
     ValueChanged<String>? onSubmitted,
   }) => TextField(
+    scrollPadding: PactaSpacing.inputScrollPadding,
     key: fieldKey,
     controller: controller,
     enabled: !_busy,

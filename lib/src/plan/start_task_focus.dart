@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/app_providers.dart';
+import '../app/focus_flow_routes.dart';
 import '../focus/focus_flow_helpers.dart';
 import '../focus/focus_models.dart';
 import '../focus/focus_session_pages.dart';
@@ -27,6 +28,9 @@ Future<void> startFocusForTask({
     if (!context.mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
+        settings: RouteSettings(
+          name: appointmentPreparationRouteName(activeAppointment.id),
+        ),
         builder: (_) => AppointmentPreparationPage(
           appointment: activeAppointment,
           taskTitle: findTaskTitle(goals, activeAppointment.taskId) ?? '原预约任务',
@@ -42,6 +46,7 @@ Future<void> startFocusForTask({
     if (!context.mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
+        settings: RouteSettings(name: focusSessionRouteName(activeSession.id)),
         builder: (_) => FocusSessionPage(
           session: activeSession,
           taskTitle: findTaskTitle(goals, activeSession.taskId) ?? '原任务',
@@ -64,6 +69,7 @@ Future<void> startFocusForTask({
     }
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
+        settings: RouteSettings(name: focusSessionRouteName(result.id)),
         builder: (_) => FocusSessionPage(session: result, taskTitle: taskTitle),
       ),
     );
@@ -77,6 +83,9 @@ Future<void> startFocusForTask({
     }
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
+        settings: RouteSettings(
+          name: appointmentPreparationRouteName(result.id),
+        ),
         builder: (_) => AppointmentPreparationPage(
           appointment: result,
           taskTitle: taskTitle,

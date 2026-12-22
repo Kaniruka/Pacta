@@ -57,6 +57,47 @@ void main() {
     });
   }
 
+  testWidgets('长按原地抬手弹出操作面板时，拖拽代理同帧消失不残留', (tester) async {
+    final menuCalls = <int>[];
+    await tester.pumpWidget(_Harness(onMenu: menuCalls.add));
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.text('A')),
+      kind: PointerDeviceKind.touch,
+      buttons: kPrimaryButton,
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(
+      find.byKey(const ValueKey('pacta-hold-reorder-proxy-highlight')),
+      findsOneWidget,
+      reason: '延迟拖拽识别器在按住满时长后已启动代理',
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      find.byKey(const ValueKey('pacta-hold-reorder-proxy-highlight')),
+      findsOneWidget,
+    );
+
+    await gesture.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(menuCalls, [0]);
+    expect(find.text('操作 A'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('pacta-hold-reorder-proxy-highlight')),
+      findsNothing,
+      reason: '菜单打开后不得再残留拖拽代理或 250ms 回落动画',
+    );
+    expect(
+      find.byKey(const ValueKey('pacta-hold-reorder-proxy-surface')),
+      findsNothing,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('pacta-hold-reorder-proxy-highlight')),
+      findsNothing,
+    );
+  });
+
   testWidgets('长按后拖动超过 8dp 触发排序且不弹操作菜单', (tester) async {
     final menuCalls = <int>[];
     final reorders = <(int, int)>[];

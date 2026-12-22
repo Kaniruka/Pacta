@@ -130,6 +130,7 @@ class _NationalFocusUpgradeGroupDialogState
           TextField(
             key: const ValueKey('national-focus-upgrade-group-name'),
             controller: _name,
+            scrollPadding: PactaSpacing.inputScrollPadding,
             maxLength: 40,
             decoration: pactaCardInputDecoration(
               context,

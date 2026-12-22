@@ -67,6 +67,7 @@ class _FocusFailureReasonDialogState extends State<_FocusFailureReasonDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return AlertDialog(
+      scrollable: true,
       title: const Text('填写失败原因'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -81,6 +82,7 @@ class _FocusFailureReasonDialogState extends State<_FocusFailureReasonDialog> {
           const SizedBox(height: PactaSpacing.sm),
           TextField(
             controller: _reason,
+            scrollPadding: PactaSpacing.inputScrollPadding,
             autofocus: true,
             maxLines: 3,
             maxLength: 200,

@@ -104,4 +104,51 @@ void main() {
 
     _expectLabelInsideViewport(tester);
   });
+
+  testWidgets('键盘弹起时名称标签完整可见（411x731）', (tester) async {
+    await _pumpEditor(tester, const Size(411, 731));
+
+    final titleField = find.byWidgetPredicate(
+      (w) => w is TextField && w.decoration?.labelText == '名称',
+    );
+    await tester.tap(titleField);
+    await tester.pump();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    _expectLabelInsideViewport(tester);
+  });
+
+  testWidgets('键盘弹起时备注标签完整可见（411x500）', (tester) async {
+    await _pumpEditor(tester, const Size(411, 500));
+
+    final notesField = find.byWidgetPredicate(
+      (w) => w is TextField && w.decoration?.labelText == '备注（可选）',
+    );
+    await tester.ensureVisible(notesField);
+    await tester.pumpAndSettle();
+    await tester.tap(notesField);
+    await tester.pump();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    final viewport = _contentViewport(tester);
+    final label = tester.getRect(
+      find.descendant(of: _sheet(), matching: find.text('备注（可选）')),
+    );
+    expect(
+      label.top,
+      greaterThanOrEqualTo(viewport.top - 0.5),
+      reason:
+          '备注浮动标签上沿被内容视口裁切：label.top=${label.top}, viewport.top=${viewport.top}',
+    );
+    expect(
+      label.bottom,
+      lessThanOrEqualTo(viewport.bottom + 0.5),
+      reason:
+          '备注浮动标签下沿超出内容视口：label.bottom=${label.bottom}, viewport.bottom=${viewport.bottom}',
+    );
+  });
 }

@@ -210,27 +210,18 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('可选模式任务'));
     await tester.pumpAndSettle();
-    // 普通任务 1:1 锁定普通链：分段只读，点另一条链不改变选择。
-    final modeSwitch = find.byKey(const ValueKey('focus-setup-mode-switch'));
+    // 普通任务 1:1 锁定普通链：只展示锁定链徽标，不画成禁用分段。
+    final lockedChain = find.byKey(const ValueKey('focus-setup-locked-chain'));
     expect(
       find.descendant(of: find.byType(AlertDialog), matching: find.text('普通链')),
       findsOneWidget,
     );
+    expect(lockedChain, findsOneWidget);
+    expect(find.text('精锐链'), findsNothing);
     expect(
-      tester
-          .widget<SegmentedButton<FocusChainMode>>(modeSwitch)
-          .onSelectionChanged,
-      isNull,
-      reason: '分类锁定后弹窗不提供换链入口',
-    );
-    await tester.tap(
-      find.descendant(of: modeSwitch, matching: find.text('精锐链')),
-      warnIfMissed: false,
-    );
-    await tester.pumpAndSettle();
-    expect(
-      tester.widget<SegmentedButton<FocusChainMode>>(modeSwitch).selected,
-      {FocusChainMode.regular},
+      find.byType(SegmentedButton<FocusChainMode>),
+      findsNothing,
+      reason: '分类锁定后弹窗不提供换链入口，也不呈现禁用分段',
     );
     await tester.tap(find.text('开始准备（15 分钟）'));
     await tester.pumpAndSettle();
@@ -251,12 +242,11 @@ void main() {
     await tester.tap(find.text('可选模式任务'));
     await tester.pumpAndSettle();
     expect(
-      tester
-          .widget<SegmentedButton<FocusChainMode>>(
-            find.byKey(const ValueKey('focus-setup-mode-switch')),
-          )
-          .selected,
-      {FocusChainMode.regular},
+      find.descendant(
+        of: find.byKey(const ValueKey('focus-setup-locked-chain')),
+        matching: find.text('普通链'),
+      ),
+      findsOneWidget,
       reason: '普通任务始终固定在普通链',
     );
     await tester.pumpWidget(const SizedBox.shrink());
@@ -298,12 +288,11 @@ void main() {
     await tester.tap(find.text('入口任务'));
     await tester.pumpAndSettle();
     expect(
-      tester
-          .widget<SegmentedButton<FocusChainMode>>(
-            find.byKey(const ValueKey('focus-setup-mode-switch')),
-          )
-          .selected,
-      {FocusChainMode.regular},
+      find.descendant(
+        of: find.byKey(const ValueKey('focus-setup-locked-chain')),
+        matching: find.text('普通链'),
+      ),
+      findsOneWidget,
     );
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 1));

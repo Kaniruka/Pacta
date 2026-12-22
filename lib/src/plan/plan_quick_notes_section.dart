@@ -240,6 +240,7 @@ class _PlanQuickNoteSectionState extends State<PlanQuickNoteSection> {
           children: [
             Expanded(
               child: TextField(
+                scrollPadding: PactaSpacing.inputScrollPadding,
                 key: const ValueKey('plan-quick-note-field'),
                 controller: _textController,
                 focusNode: _focusNode,

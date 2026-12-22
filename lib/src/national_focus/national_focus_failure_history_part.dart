@@ -18,6 +18,7 @@ class _FailureExplanationDialogState extends State<_FailureExplanationDialog> {
     scrollable: true,
     title: const Text('补充失败记录说明'),
     content: TextFormField(
+      scrollPadding: PactaSpacing.inputScrollPadding,
       initialValue: _explanation,
       autofocus: true,
       maxLength: 500,

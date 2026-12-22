@@ -160,6 +160,17 @@ abstract final class PactaSpacing {
     modalSheetBottomPadding,
   );
 
+  /// 浮动标签绘制在输入框边框上方约 5.25dp：模态抽屉内容顶部内边距为 0
+  /// 时，首个输入框上方至少留出这一档空间，避免标签被内容视口上沿裁切。
+  static const double inputTopLabelClearance = sm;
+
+  /// 文本输入框被聚焦滚动进视口时的上下留白：顶部覆盖浮动标签外溢并留出
+  /// 余量，底部避免辅助说明与计数器贴住软键盘。
+  static const EdgeInsets inputScrollPadding = EdgeInsets.only(
+    top: xl + sm,
+    bottom: modalSheetBottomPadding,
+  );
+
   /// 抽屉底栏默认内边距：左右 20、顶部 8、底部 20（系统安全区另由 SafeArea 兜底）。
   static const EdgeInsets modalSheetFooterInsets = EdgeInsets.fromLTRB(
     modalSheetHorizontalPadding,

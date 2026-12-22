@@ -171,6 +171,7 @@ class _NationalFocusAiConnectionSettingsSheetState
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const SizedBox(height: PactaSpacing.inputTopLabelClearance),
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
@@ -180,6 +181,7 @@ class _NationalFocusAiConnectionSettingsSheetState
                     'national-focus-ai-connection-settings-label',
                   ),
                   controller: _labelController,
+                  scrollPadding: PactaSpacing.inputScrollPadding,
                   enabled: !_busy,
                   maxLength: 80,
                   decoration: pactaCardInputDecoration(

@@ -131,7 +131,7 @@ extension _NationalFocusTreeStatus on _NationalFocusTreePageState {
       if (pending.isEmpty) break;
       if (!_isSameConfirmationWindow(windowEnd)) break;
       final card = pending.first;
-      final action = await showDialog<_ExceptionConfirmationAction>(
+      final action = await showPactaModalSheet<_ExceptionConfirmationAction>(
         context: context,
         builder: (_) =>
             _ExceptionConfirmationDialog(card: card, remaining: pending.length),

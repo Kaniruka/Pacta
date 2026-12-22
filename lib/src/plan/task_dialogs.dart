@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../tasks/task_models.dart';
+import '../theme/pacta_spacing.dart';
 import '../ui/pacta_date_format.dart';
 import '../ui/pacta_form_controls.dart';
 import '../ui/pacta_keyboard_dismissal.dart';
@@ -41,6 +42,7 @@ class DescriptionField extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TextField(
     controller: controller,
+    scrollPadding: PactaSpacing.inputScrollPadding,
     keyboardType: TextInputType.multiline,
     minLines: 2,
     maxLines: 4,
@@ -125,26 +127,26 @@ class _GoalDialogState extends State<_GoalDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
     title: Text(widget.initial == null ? '新建目标' : '编辑目标'),
     content: PactaTapToDismissKeyboard(
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: _title,
-              decoration: pactaCardInputDecoration(context, labelText: '目标名称'),
-            ),
-            const SizedBox(height: 12),
-            DescriptionField(controller: _description),
-            const SizedBox(height: 12),
-            _ClassificationDropdown(
-              value: _classification,
-              label: '新任务默认分类',
-              onChanged: (value) => setState(() => _classification = value),
-            ),
-          ],
-        ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _title,
+            scrollPadding: PactaSpacing.inputScrollPadding,
+            decoration: pactaCardInputDecoration(context, labelText: '目标名称'),
+          ),
+          const SizedBox(height: 12),
+          DescriptionField(controller: _description),
+          const SizedBox(height: 12),
+          _ClassificationDropdown(
+            value: _classification,
+            label: '新任务默认分类',
+            onChanged: (value) => setState(() => _classification = value),
+          ),
+        ],
       ),
     ),
     actions: [
@@ -314,97 +316,90 @@ class _TaskDialogState extends State<_TaskDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
     title: Text(widget.initial == null ? '新建任务' : '编辑任务'),
     content: PactaTapToDismissKeyboard(
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: _title,
-              decoration: pactaCardInputDecoration(context, labelText: '任务名称'),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _title,
+            scrollPadding: PactaSpacing.inputScrollPadding,
+            decoration: pactaCardInputDecoration(context, labelText: '任务名称'),
+          ),
+          const SizedBox(height: 12),
+          DescriptionField(controller: _description),
+          const SizedBox(height: 12),
+          // 创建时可选分类；创建后分类双向锁定，编辑只读展示。
+          _ClassificationDropdown(
+            value: _classification,
+            label: '适用专注链',
+            onChanged: widget.initial == null
+                ? (value) => setState(() => _classification = value)
+                : null,
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _estimatedValue,
+            scrollPadding: PactaSpacing.inputScrollPadding,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: pactaCardInputDecoration(
+              context,
+              labelText: '预计时长（可选）',
+              errorText: _estimateError,
+              errorMaxLines: 2,
             ),
-            const SizedBox(height: 12),
-            DescriptionField(controller: _description),
-            const SizedBox(height: 12),
-            // 创建时可选分类；创建后分类双向锁定，编辑只读展示。
-            _ClassificationDropdown(
-              value: _classification,
-              label: '适用专注链',
-              onChanged: widget.initial == null
-                  ? (value) => setState(() => _classification = value)
-                  : null,
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _estimatedValue,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
+          ),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: SizedBox(
+              width: 132,
+              child: DropdownButtonFormField<String>(
+                initialValue: _estimateUnit.name,
+                isExpanded: true,
+                decoration: pactaCardInputDecoration(context, labelText: '单位'),
+                // 下拉层是模态的：先清掉输入框焦点，菜单收起后键盘不会弹回。
+                onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+                items: [
+                  for (final unit in _EstimateUnit.values)
+                    DropdownMenuItem(value: unit.name, child: Text(unit.label)),
+                ],
+                onChanged: (value) {
+                  if (value == null) return;
+                  _switchEstimateUnit(
+                    _EstimateUnit.values.firstWhere(
+                      (unit) => unit.name == value,
+                    ),
+                  );
+                },
               ),
-              decoration: pactaCardInputDecoration(
-                context,
-                labelText: '预计时长（可选）',
-                errorText: _estimateError,
-                errorMaxLines: 2,
-              ),
             ),
-            const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: SizedBox(
-                width: 132,
-                child: DropdownButtonFormField<String>(
-                  initialValue: _estimateUnit.name,
-                  isExpanded: true,
-                  decoration: pactaCardInputDecoration(
-                    context,
-                    labelText: '单位',
-                  ),
-                  // 下拉层是模态的：先清掉输入框焦点，菜单收起后键盘不会弹回。
-                  onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
-                  items: [
-                    for (final unit in _EstimateUnit.values)
-                      DropdownMenuItem(
-                        value: unit.name,
-                        child: Text(unit.label),
-                      ),
-                  ],
-                  onChanged: (value) {
-                    if (value == null) return;
-                    _switchEstimateUnit(
-                      _EstimateUnit.values.firstWhere(
-                        (unit) => unit.name == value,
-                      ),
-                    );
-                  },
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _deadline == null
+                      ? '未设置截止时间'
+                      : '截止 ${formatPactaDateTime(_deadline!)}',
                 ),
               ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    _deadline == null
-                        ? '未设置截止时间'
-                        : '截止 ${formatPactaDateTime(_deadline!)}',
-                  ),
-                ),
+              IconButton(
+                tooltip: '设置截止时间',
+                onPressed: _pickDeadline,
+                icon: const Icon(Icons.event_outlined),
+              ),
+              if (_deadline != null)
                 IconButton(
-                  tooltip: '设置截止时间',
-                  onPressed: _pickDeadline,
-                  icon: const Icon(Icons.event_outlined),
+                  tooltip: '清除截止时间',
+                  onPressed: () => setState(() => _deadline = null),
+                  icon: const Icon(Icons.clear),
                 ),
-                if (_deadline != null)
-                  IconButton(
-                    tooltip: '清除截止时间',
-                    onPressed: () => setState(() => _deadline = null),
-                    icon: const Icon(Icons.clear),
-                  ),
-              ],
-            ),
-          ],
-        ),
+            ],
+          ),
+        ],
       ),
     ),
     actions: [

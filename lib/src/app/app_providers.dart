@@ -29,6 +29,7 @@ import '../tasks/task_repository.dart';
 import '../time/account_time_zone.dart';
 import '../time/pacta_time_zones.dart';
 import '../update/update_controller.dart';
+import 'focus_flow_routes.dart';
 import 'startup_destination.dart';
 
 final _authUserIdChangesProvider = StreamProvider<String?>((ref) {
@@ -67,6 +68,12 @@ final cloudCheckClockProvider = Provider<DateTime Function()>(
 /// clock; tests override it with the same mutable clock as their repository.
 final displayClockProvider = Provider<DateTime Function()>(
   (ref) => DateTime.now,
+);
+
+/// 根 Navigator 的路由追踪器：专注流程路由带名称入栈，通知重复点击时
+/// 回到已有页面而不是再叠一层相同页面。
+final focusFlowRouteTrackerProvider = Provider<FocusFlowRouteTracker>(
+  (ref) => FocusFlowRouteTracker(),
 );
 final cloudVersionCheckProvider = Provider.autoDispose<CloudVersionCheck?>((
   ref,

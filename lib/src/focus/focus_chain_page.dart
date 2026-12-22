@@ -4,6 +4,7 @@ import 'package:flutter/material.dart' hide FocusNode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/app_providers.dart';
+import '../app/focus_flow_routes.dart';
 import '../tasks/task_models.dart';
 import '../theme/pacta_spacing.dart';
 import '../ui/pacta_expressive_loading_indicator.dart';
@@ -428,6 +429,9 @@ class _FocusChainPageState extends ConsumerState<FocusChainPage> {
   ) async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
+        settings: RouteSettings(
+          name: appointmentPreparationRouteName(appointment.id),
+        ),
         builder: (_) => AppointmentPreparationPage(
           appointment: appointment,
           taskTitle: taskTitle,
@@ -499,6 +503,7 @@ class _FocusChainPageState extends ConsumerState<FocusChainPage> {
   Future<void> _openSession(FocusSession session, String taskTitle) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
+        settings: RouteSettings(name: focusSessionRouteName(session.id)),
         builder: (_) =>
             FocusSessionPage(session: session, taskTitle: taskTitle),
       ),

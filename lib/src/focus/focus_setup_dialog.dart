@@ -254,6 +254,7 @@ class _FocusSetupDialogState extends ConsumerState<FocusSetupDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
     title: const Text('开始专注'),
     content: NotificationListener<SizeChangedLayoutNotification>(
       onNotification: (_) {
@@ -261,105 +262,76 @@ class _FocusSetupDialogState extends ConsumerState<FocusSetupDialog> {
         return false;
       },
       child: SizeChangedLayoutNotifier(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              widget.task.title,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: PactaSpacing.sm),
+            FocusLockedChainBadge(
+              key: const ValueKey('focus-setup-locked-chain'),
+              mode: _mode,
+              current: _streaks[_mode] ?? 0,
+            ),
+            const SizedBox(height: PactaSpacing.sm),
+            TextField(
+              key: _durationKey,
+              focusNode: _durationFocus,
+              controller: _duration,
+              scrollPadding: PactaSpacing.inputScrollPadding,
+              enabled: !_busy,
+              keyboardType: TextInputType.number,
+              decoration: pactaCardInputDecoration(
+                context,
+                labelText: '时长（分钟）',
+                enabled: !_busy,
+              ),
+            ),
+            const SizedBox(height: PactaSpacing.sm),
+            // 输入框在上、快捷档位在下：先看到要填什么，再看到可以直接点的档位。
+            // 输入框始终可见：快捷档位只是预填，手动输入也是同一份状态。
+            TextField(
+              controller: _preparation,
+              scrollPadding: PactaSpacing.inputScrollPadding,
+              enabled: !_busy,
+              keyboardType: TextInputType.number,
+              decoration: pactaCardInputDecoration(
+                context,
+                labelText: '预约准备时长（分钟）',
+                helperText: '1–60 分钟；超出范围或非整数不会开始预约。',
+                // 360dp 弹窗里这行提示放不进单行：允许两行，不要省略号。
+                helperMaxLines: 2,
+                enabled: !_busy,
+              ),
+              onChanged: (_) => setState(() => _error = null),
+            ),
+            const SizedBox(height: PactaSpacing.xs),
+            // 三个档位强制单排：360dp 弹窗内容区约 232dp，等宽 Expanded +
+            // 去掉选中勾号占位 + FittedBox 缩放，任何字号下都不折行、不溢出。
+            Row(
+              spacing: PactaSpacing.sm,
+              children: [
+                for (final minutes in AppointmentPreparationDuration.presets)
+                  Expanded(child: _presetChip(context, minutes)),
+              ],
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: PactaSpacing.sm),
               Text(
-                widget.task.title,
-                style: Theme.of(context).textTheme.titleMedium,
+                _error!,
+                key: _errorKey,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
-              const SizedBox(height: PactaSpacing.sm),
-              // 模式选择只读：任务分类锁定唯一链，分段仍展示两条链的
-              // 当前连续，但不提供切换入口。
-              Semantics(
-                label: '专注模式',
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: SegmentedButton<FocusChainMode>(
-                    key: const ValueKey('focus-setup-mode-switch'),
-                    showSelectedIcon: false,
-                    style: SegmentedButton.styleFrom(
-                      minimumSize: const Size(0, 48),
-                      visualDensity: VisualDensity.standard,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: PactaSpacing.xs,
-                        vertical: PactaSpacing.xs,
-                      ),
-                    ),
-                    segments: [
-                      for (final mode in FocusChainMode.values)
-                        ButtonSegment<FocusChainMode>(
-                          value: mode,
-                          label: FocusModeSegmentLabel(
-                            mode: mode,
-                            current: _streaks[mode] ?? 0,
-                            emphasized: _mode == mode,
-                          ),
-                        ),
-                    ],
-                    selected: {_mode},
-                    onSelectionChanged: null,
-                  ),
-                ),
-              ),
-              const SizedBox(height: PactaSpacing.sm),
-              TextField(
-                key: _durationKey,
-                focusNode: _durationFocus,
-                controller: _duration,
-                enabled: !_busy,
-                keyboardType: TextInputType.number,
-                decoration: pactaCardInputDecoration(
-                  context,
-                  labelText: '时长（分钟）',
-                  enabled: !_busy,
-                ),
-              ),
-              const SizedBox(height: PactaSpacing.sm),
-              // 输入框在上、快捷档位在下：先看到要填什么，再看到可以直接点的档位。
-              // 输入框始终可见：快捷档位只是预填，手动输入也是同一份状态。
-              TextField(
-                controller: _preparation,
-                enabled: !_busy,
-                keyboardType: TextInputType.number,
-                decoration: pactaCardInputDecoration(
-                  context,
-                  labelText: '预约准备时长（分钟）',
-                  helperText: '1–60 分钟；超出范围或非整数不会开始预约。',
-                  // 360dp 弹窗里这行提示放不进单行：允许两行，不要省略号。
-                  helperMaxLines: 2,
-                  enabled: !_busy,
-                ),
-                onChanged: (_) => setState(() => _error = null),
-              ),
-              const SizedBox(height: PactaSpacing.xs),
-              // 三个档位强制单排：360dp 弹窗内容区约 232dp，等宽 Expanded +
-              // 去掉选中勾号占位 + FittedBox 缩放，任何字号下都不折行、不溢出。
-              Row(
-                spacing: PactaSpacing.sm,
-                children: [
-                  for (final minutes in AppointmentPreparationDuration.presets)
-                    Expanded(child: _presetChip(context, minutes)),
-                ],
-              ),
-              if (_error != null) ...[
-                const SizedBox(height: PactaSpacing.sm),
-                Text(
-                  _error!,
-                  key: _errorKey,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ],
-              if (ref.watch(chainSignalsRepositoryProvider)
-                  case final repository?) ...[
-                const SizedBox(height: PactaSpacing.md),
-                _SetupInstructions(repository: repository, mode: _mode),
-              ],
             ],
-          ),
+            if (ref.watch(chainSignalsRepositoryProvider)
+                case final repository?) ...[
+              const SizedBox(height: PactaSpacing.md),
+              _SetupInstructions(repository: repository, mode: _mode),
+            ],
+          ],
         ),
       ),
     ),

@@ -139,7 +139,6 @@ void main() {
 
       await tester.tap(find.byTooltip('开始专注'));
       await _boundedSettle(tester);
-      await _selectMode(tester, '精锐链');
       await tester.tap(find.text('开始准备（15 分钟）'));
       await _boundedSettle(tester);
 
@@ -333,7 +332,7 @@ void main() {
     }
   });
 
-  testWidgets('对照组 普通任务固定普通链，弹窗不允许切到精锐链', (tester) async {
+  testWidgets('对照组 普通任务固定普通链，弹窗只展示锁定徽标', (tester) async {
     try {
       await h.seedTask('普通任务', TaskClassification.regular);
       await h.show(tester);
@@ -341,10 +340,18 @@ void main() {
 
       await tester.tap(find.byTooltip('开始专注'));
       await _boundedSettle(tester);
-      expect(_selectedChainMode(tester), FocusChainMode.regular);
-      // 分类锁定后分段只读：点精锐链不改变选择。
-      await _selectMode(tester, '精锐链');
-      expect(_selectedChainMode(tester), FocusChainMode.regular);
+      expect(find.byType(SegmentedButton<FocusChainMode>), findsNothing);
+      final locked = find.byKey(const ValueKey('focus-setup-locked-chain'));
+      expect(locked, findsOneWidget);
+      expect(
+        find.descendant(of: locked, matching: find.text('普通链')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: locked, matching: find.text('任务分类已锁定，不可切换')),
+        findsOneWidget,
+      );
+      expect(find.text('精锐链'), findsNothing);
       await tester.tap(find.text('开始倒计时'));
       await _boundedSettle(tester);
       final session = (await h.focus.getActiveSession())!;
@@ -359,8 +366,8 @@ void main() {
       await tester.tap(find.byTooltip('开始专注'));
       await _boundedSettle(tester);
       expect(
-        _selectedChainMode(tester),
-        FocusChainMode.regular,
+        find.byKey(const ValueKey('focus-setup-locked-chain')),
+        findsOneWidget,
         reason: '普通任务始终 1:1 锁定普通链',
       );
     } finally {
@@ -371,23 +378,6 @@ void main() {
 
 Finder _metric(String chainTitle, String label) =>
     find.byKey(ValueKey('focus-chain-stat-$chainTitle-$label'));
-
-FocusChainMode _selectedChainMode(WidgetTester tester) => tester
-    .widget<SegmentedButton<FocusChainMode>>(
-      find.byType(SegmentedButton<FocusChainMode>),
-    )
-    .selected
-    .single;
-
-Future<void> _selectMode(WidgetTester tester, String label) async {
-  final segment = find.descendant(
-    of: find.byType(SegmentedButton<FocusChainMode>),
-    matching: find.text(label),
-  );
-  expect(segment, findsOneWidget, reason: '模式分段里应有「$label」');
-  await tester.tap(segment);
-  await _boundedSettle(tester);
-}
 
 Future<void> _boundedSettle(WidgetTester tester) async {
   await tester.pump();
@@ -469,7 +459,10 @@ class _Harness {
   Future<void> startEliteFromBoard(WidgetTester tester) async {
     await tester.tap(find.byTooltip('开始专注'));
     await _boundedSettle(tester);
-    await _selectMode(tester, '精锐链');
+    expect(
+      find.byKey(const ValueKey('focus-setup-locked-chain')),
+      findsOneWidget,
+    );
     await tester.tap(find.text('开始倒计时'));
     await _boundedSettle(tester);
   }

@@ -228,23 +228,23 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('精锐任务固定精锐链：分段只读，开始后会话落在精锐链', (tester) async {
+    testWidgets('精锐任务固定精锐链：只展示锁定链徽标，开始后会话落在精锐链', (tester) async {
       final task = await seedTask(TaskClassification.elite);
       await openDialog(tester, task);
 
-      final segmented = find.byKey(const ValueKey('focus-setup-mode-switch'));
-      final button = tester.widget<SegmentedButton<FocusChainMode>>(segmented);
-      expect(button.selected, {FocusChainMode.elite});
-      expect(button.onSelectionChanged, isNull, reason: '弹窗不提供换链入口');
-
-      await tester.tap(
-        find.descendant(of: segmented, matching: find.text('普通链')),
-        warnIfMissed: false,
+      final lockedChain = find.byKey(
+        const ValueKey('focus-setup-locked-chain'),
       );
-      await tester.pumpAndSettle();
+      expect(lockedChain, findsOneWidget);
       expect(
-        tester.widget<SegmentedButton<FocusChainMode>>(segmented).selected,
-        {FocusChainMode.elite},
+        find.descendant(of: lockedChain, matching: find.text('精锐链')),
+        findsOneWidget,
+      );
+      expect(find.text('普通链'), findsNothing, reason: '不再用只读分段展示两条链');
+      expect(
+        find.byType(SegmentedButton<FocusChainMode>),
+        findsNothing,
+        reason: '弹窗不提供换链入口，也不画成禁用分段',
       );
 
       await tester.tap(find.text('开始倒计时'));
@@ -254,15 +254,18 @@ void main() {
       await disposeStartedFocus(tester);
     });
 
-    testWidgets('普通任务固定普通链：弹窗首帧即选中普通链', (tester) async {
+    testWidgets('普通任务固定普通链：弹窗首帧即展示普通链锁定徽标', (tester) async {
       final task = await seedTask(TaskClassification.regular);
       await openDialog(tester, task);
 
-      final segmented = find.byKey(const ValueKey('focus-setup-mode-switch'));
-      expect(
-        tester.widget<SegmentedButton<FocusChainMode>>(segmented).selected,
-        {FocusChainMode.regular},
+      final lockedChain = find.byKey(
+        const ValueKey('focus-setup-locked-chain'),
       );
+      expect(
+        find.descendant(of: lockedChain, matching: find.text('普通链')),
+        findsOneWidget,
+      );
+      expect(find.text('精锐链'), findsNothing);
       await tester.tap(find.text('开始倒计时'));
       await tester.pumpAndSettle();
       expect((await focus.getActiveSession())!.mode, FocusChainMode.regular);
@@ -339,19 +342,19 @@ void main() {
       );
       await pumpPage(tester, appointment, task.title);
 
-      final modeSwitch = find.byKey(const ValueKey('appointment-mode-switch'));
-      final button = tester.widget<SegmentedButton<FocusChainMode>>(modeSwitch);
-      expect(button.selected, {FocusChainMode.regular});
-      expect(button.onSelectionChanged, isNull, reason: '准备页不提供换链入口');
-
-      await tester.tap(
-        find.descendant(of: modeSwitch, matching: find.text('精锐链')),
-        warnIfMissed: false,
+      final lockedChain = find.byKey(
+        const ValueKey('appointment-locked-chain'),
       );
-      await tester.pump();
+      expect(lockedChain, findsOneWidget);
       expect(
-        tester.widget<SegmentedButton<FocusChainMode>>(modeSwitch).selected,
-        {FocusChainMode.regular},
+        find.descendant(of: lockedChain, matching: find.text('普通链')),
+        findsOneWidget,
+      );
+      expect(find.text('精锐链'), findsNothing);
+      expect(
+        find.byType(SegmentedButton<FocusChainMode>),
+        findsNothing,
+        reason: '准备页不提供换链入口，也不画成禁用分段',
       );
 
       await tester.enterText(
@@ -387,10 +390,12 @@ void main() {
       await tester.tap(find.text(elite.title).last);
       await tester.pumpAndSettle();
 
-      final modeSwitch = find.byKey(const ValueKey('appointment-mode-switch'));
+      final lockedChain = find.byKey(
+        const ValueKey('appointment-locked-chain'),
+      );
       expect(
-        tester.widget<SegmentedButton<FocusChainMode>>(modeSwitch).selected,
-        {FocusChainMode.elite},
+        find.descendant(of: lockedChain, matching: find.text('精锐链')),
+        findsOneWidget,
         reason: '换到精锐任务后预约链跟随精锐链',
       );
 

@@ -231,6 +231,7 @@ class _NationalFocusGroupFormDialogState
             TextField(
               key: const ValueKey('national-focus-group-name-field'),
               controller: _name,
+              scrollPadding: PactaSpacing.inputScrollPadding,
               maxLength: 40,
               onChanged: (_) => setState(() {}),
               decoration: pactaCardInputDecoration(

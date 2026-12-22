@@ -433,49 +433,52 @@ class PactaApp extends StatelessWidget {
               (_) => const UnavailableUserLifecycleStatusRepository(),
         ),
       ],
-      child: MaterialApp(
-        title: 'Pacta',
-        locale: locale,
-        localizationsDelegates: pactaLocalizationsDelegates,
-        supportedLocales: pactaSupportedLocales,
-        localeListResolutionCallback: resolvePactaLocaleList,
-        scrollBehavior: const PactaScrollBehavior(),
-        debugShowCheckedModeBanner: false,
-        theme: pactaTheme(Brightness.light),
-        darkTheme: pactaTheme(Brightness.dark),
-        // 本地化会重写 textTheme，AppBar 主题必须在这里用本地化后的字阶补齐。
-        // 键盘守卫同时挂在这里：软键盘被用户收起后清掉残留焦点，覆盖全部
-        // 路由与弹层，且不触碰任何页面布局。
-        builder: (context, child) {
-          final theme = applyPactaPageTitle(Theme.of(context));
-          final dark = theme.brightness == Brightness.dark;
-          final iconBrightness = dark ? Brightness.light : Brightness.dark;
-          return AnnotatedRegion<SystemUiOverlayStyle>(
-            value: SystemUiOverlayStyle(
-              statusBarColor: Colors.transparent,
-              statusBarIconBrightness: iconBrightness,
-              statusBarBrightness: theme.brightness,
-              systemNavigationBarColor: Colors.transparent,
-              systemNavigationBarDividerColor: Colors.transparent,
-              systemNavigationBarIconBrightness: iconBrightness,
-              systemNavigationBarContrastEnforced: false,
-              systemStatusBarContrastEnforced: false,
-            ),
-            child: PactaKeyboardDismissal(
-              child: Theme(
-                data: theme,
-                child: child ?? const SizedBox.shrink(),
+      child: Consumer(
+        builder: (context, ref, _) => MaterialApp(
+          navigatorObservers: [ref.watch(focusFlowRouteTrackerProvider)],
+          title: 'Pacta',
+          locale: locale,
+          localizationsDelegates: pactaLocalizationsDelegates,
+          supportedLocales: pactaSupportedLocales,
+          localeListResolutionCallback: resolvePactaLocaleList,
+          scrollBehavior: const PactaScrollBehavior(),
+          debugShowCheckedModeBanner: false,
+          theme: pactaTheme(Brightness.light),
+          darkTheme: pactaTheme(Brightness.dark),
+          // 本地化会重写 textTheme，AppBar 主题必须在这里用本地化后的字阶补齐。
+          // 键盘守卫同时挂在这里：软键盘被用户收起后清掉残留焦点，覆盖全部
+          // 路由与弹层，且不触碰任何页面布局。
+          builder: (context, child) {
+            final theme = applyPactaPageTitle(Theme.of(context));
+            final dark = theme.brightness == Brightness.dark;
+            final iconBrightness = dark ? Brightness.light : Brightness.dark;
+            return AnnotatedRegion<SystemUiOverlayStyle>(
+              value: SystemUiOverlayStyle(
+                statusBarColor: Colors.transparent,
+                statusBarIconBrightness: iconBrightness,
+                statusBarBrightness: theme.brightness,
+                systemNavigationBarColor: Colors.transparent,
+                systemNavigationBarDividerColor: Colors.transparent,
+                systemNavigationBarIconBrightness: iconBrightness,
+                systemNavigationBarContrastEnforced: false,
+                systemStatusBarContrastEnforced: false,
               ),
+              child: PactaKeyboardDismissal(
+                child: Theme(
+                  data: theme,
+                  child: child ?? const SizedBox.shrink(),
+                ),
+              ),
+            );
+          },
+          // 开屏层在最外层：冷启动后先看品牌动画，再露出清理观察器与首屏，
+          // 动画结束即整块卸载，不会给首屏留一层透明拦截。
+          home: PactaSplashGate(
+            enableSplash: enableSplash,
+            child: UserPurgeCleanupLifecycleObserver(
+              cleanupRepository: userPurgeCleanupRepository,
+              child: const AuthGate(),
             ),
-          );
-        },
-        // 开屏层在最外层：冷启动后先看品牌动画，再露出清理观察器与首屏，
-        // 动画结束即整块卸载，不会给首屏留一层透明拦截。
-        home: PactaSplashGate(
-          enableSplash: enableSplash,
-          child: UserPurgeCleanupLifecycleObserver(
-            cleanupRepository: userPurgeCleanupRepository,
-            child: const AuthGate(),
           ),
         ),
       ),

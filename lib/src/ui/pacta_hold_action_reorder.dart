@@ -282,6 +282,7 @@ class _PactaHoldReorderListenerState extends State<PactaHoldReorderListener> {
   Timer? _holdTimer;
   bool _holdReached = false;
   bool _menuScheduled = false;
+  SliverReorderableListState? _dragList;
 
   bool get _moved => _maxDistance > widget.moveThreshold;
 
@@ -313,6 +314,7 @@ class _PactaHoldReorderListenerState extends State<PactaHoldReorderListener> {
       // 排序路径：拖拽识别器会赢得竞技场，这里只记录「按住已满时长」。
       _holdTimer = Timer(widget.holdDelay, _onHoldElapsed);
       final list = SliverReorderableList.maybeOf(context);
+      _dragList = list;
       list?.startItemDragReorder(
         index: widget.index,
         event: event,
@@ -361,7 +363,13 @@ class _PactaHoldReorderListenerState extends State<PactaHoldReorderListener> {
         widget.onHoldMenu != null;
     _pointer = null;
     _start = null;
+    final dragList = _dragList;
+    _dragList = null;
     if (shouldOpen) {
+      // 原地长按不进入拖拽态：延迟拖拽识别器在按住满时长后就已启动代理，
+      // 这里立即取消，避免代理在菜单打开后继续播放 250ms 回落动画。
+      // 拖拽期间条目上下文可能已移到 Overlay，必须使用按下时保存的列表引用。
+      dragList?.cancelReorder();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         _showMenu();
@@ -375,6 +383,7 @@ class _PactaHoldReorderListenerState extends State<PactaHoldReorderListener> {
     _claimedPointers.remove(event.pointer);
     _pointer = null;
     _start = null;
+    _dragList = null;
   }
 
   void _showMenu() {
@@ -386,6 +395,7 @@ class _PactaHoldReorderListenerState extends State<PactaHoldReorderListener> {
   @override
   void dispose() {
     _holdTimer?.cancel();
+    _dragList = null;
     final pointer = _pointer;
     if (pointer != null) _claimedPointers.remove(pointer);
     super.dispose();
