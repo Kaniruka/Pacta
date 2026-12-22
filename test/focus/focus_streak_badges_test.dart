@@ -196,36 +196,36 @@ void main() {
   });
 
   group('开始专注弹窗', () {
-    testWidgets('模式选择升级为带连续胶囊的分段态，两条链各一枚', (tester) async {
+    testWidgets('锁定链徽标只展示当前链与连续胶囊，不再呈现禁用分段', (tester) async {
       await _pumpDialog(
         tester,
         streaks: const {FocusChainMode.elite: 8, FocusChainMode.regular: 0},
       );
 
-      final segmented = find.byKey(const ValueKey('focus-setup-mode-switch'));
-      expect(segmented, findsOneWidget);
+      final lockedChain = find.byKey(
+        const ValueKey('focus-setup-locked-chain'),
+      );
+      expect(lockedChain, findsOneWidget);
+      expect(find.byType(SegmentedButton<FocusChainMode>), findsNothing);
       expect(
         find.byType(DropdownButtonFormField<FocusChainMode>),
         findsNothing,
       );
       expect(
-        find.descendant(of: segmented, matching: find.text('#8')),
+        find.descendant(of: lockedChain, matching: find.text('普通链')),
         findsOneWidget,
       );
       expect(
-        find.descendant(of: segmented, matching: find.text('#0')),
+        find.descendant(of: lockedChain, matching: find.text('#0')),
         findsOneWidget,
       );
-      // 链名仍以纯文本出现：既有按链名命中分段的交互不受影响。
-      for (final label in ['精锐链', '普通链']) {
-        expect(
-          find.descendant(of: segmented, matching: find.text(label)),
-          findsOneWidget,
-        );
-      }
       expect(
-        tester.widget<SegmentedButton<FocusChainMode>>(segmented).selected,
-        {FocusChainMode.regular},
+        find.descendant(of: lockedChain, matching: find.text('精锐链')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: lockedChain, matching: find.text('#8')),
+        findsNothing,
       );
       await _dispose(tester);
     });
@@ -265,7 +265,7 @@ void main() {
           tester.getRect(find.byType(ChoiceChip).at(index)),
       ];
       final modeSwitch = tester.getRect(
-        find.byKey(const ValueKey('focus-setup-mode-switch')),
+        find.byKey(const ValueKey('focus-setup-locked-chain')),
       );
 
       expect(modeSwitch.bottom, lessThanOrEqualTo(prepField.top));
@@ -288,11 +288,13 @@ void main() {
 
     testWidgets('外部调用方不传连续时自读链记录，读不到按 0 降级', (tester) async {
       await _pumpDialog(tester, streaks: null, repositoryStreaks: null);
-      final segmented = find.byKey(const ValueKey('focus-setup-mode-switch'));
-      expect(segmented, findsOneWidget);
+      final lockedChain = find.byKey(
+        const ValueKey('focus-setup-locked-chain'),
+      );
+      expect(lockedChain, findsOneWidget);
       expect(
-        find.descendant(of: segmented, matching: find.text('#0')),
-        findsNWidgets(2),
+        find.descendant(of: lockedChain, matching: find.text('#0')),
+        findsOneWidget,
       );
       expect(find.text('开始倒计时'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -327,14 +329,20 @@ void main() {
         findsOneWidget,
       );
 
-      final modeSwitch = find.byKey(const ValueKey('appointment-mode-switch'));
-      expect(modeSwitch, findsOneWidget);
+      final lockedChain = find.byKey(
+        const ValueKey('appointment-locked-chain'),
+      );
+      expect(lockedChain, findsOneWidget);
       expect(
         find.byType(DropdownButtonFormField<FocusChainMode>),
         findsNothing,
       );
       expect(
-        find.descendant(of: modeSwitch, matching: find.text('#4')),
+        find.descendant(of: lockedChain, matching: find.text('普通链')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: lockedChain, matching: find.text('#1')),
         findsOneWidget,
       );
       await _dispose(tester);

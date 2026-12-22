@@ -86,41 +86,54 @@ class FocusStreakBadge extends StatelessWidget {
   }
 }
 
-/// 模式分段标签：链名 + `#N` 连续胶囊。
+/// 分类锁定的唯一链：带锁链名徽标 + `#N` 连续胶囊 + 锁定说明。
 ///
-/// 链名保持纯文本（读屏与既有按链名定位的交互仍能命中），连续次数由
-/// 胶囊单独承担；缩放交给调用方的 FittedBox，360dp 窄屏也不折行。
-class FocusModeSegmentLabel extends StatelessWidget {
-  const FocusModeSegmentLabel({
+/// 任务分类与专注链 1:1 锁定后，不再用只读分段同时展示两条链——禁用态的
+/// 分段看起来像两个不可选项。这里只展示当前链，且不提供任何切换控件。
+class FocusLockedChainBadge extends StatelessWidget {
+  const FocusLockedChainBadge({
     super.key,
     required this.mode,
     required this.current,
-    this.textStyle,
-    this.emphasized = true,
+    this.caption = '任务分类已锁定，不可切换',
   });
 
   final FocusChainMode mode;
   final int current;
-
-  /// 与所在分段按钮正文同字阶；为空时沿用胶囊默认字阶。
-  final TextStyle? textStyle;
-
-  /// 分段控件里由调用方按「是否当前选中」传入。
-  final bool emphasized;
+  final String caption;
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Text(mode.label, maxLines: 1, softWrap: false),
-      const SizedBox(width: PactaSpacing.xs),
-      FocusStreakBadge(
-        current: current,
-        textStyle: textStyle,
-        emphasized: emphasized,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      container: true,
+      excludeSemantics: true,
+      label: '${mode.label}当前连续 $current 次，$caption',
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: PactaSpacing.sm,
+        runSpacing: PactaSpacing.xs,
+        children: [
+          PactaStatusBadge(
+            label: mode.label,
+            icon: Icons.lock_outline,
+            tone: PactaStatusBadgeTone.primary,
+            textStyle: theme.textTheme.labelMedium,
+          ),
+          FocusStreakBadge(
+            current: current,
+            textStyle: theme.textTheme.labelMedium,
+          ),
+          Text(
+            caption,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
       ),
-    ],
-  );
+    );
+  }
 }
 
 /// The two commitment actions the overview can edit.

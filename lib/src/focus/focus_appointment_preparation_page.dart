@@ -481,41 +481,14 @@ class _AppointmentPreparationPageState
                                   },
                           ),
                         const SizedBox(height: PactaSpacing.md),
-                        // 模式只读：任务分类锁定唯一链，分段只展示两条链的当前连续。
-                        Semantics(
-                          label: '专注模式',
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: SegmentedButton<FocusChainMode>(
-                              key: const ValueKey('appointment-mode-switch'),
-                              showSelectedIcon: false,
-                              style: SegmentedButton.styleFrom(
-                                minimumSize: const Size(0, 48),
-                                visualDensity: VisualDensity.standard,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: PactaSpacing.xs,
-                                  vertical: PactaSpacing.xs,
-                                ),
-                              ),
-                              segments: [
-                                for (final mode in FocusChainMode.values)
-                                  ButtonSegment<FocusChainMode>(
-                                    value: mode,
-                                    label: FocusModeSegmentLabel(
-                                      mode: mode,
-                                      current: _streaks[mode] ?? 0,
-                                      emphasized: _mode == mode,
-                                    ),
-                                  ),
-                              ],
-                              selected: {_mode},
-                              onSelectionChanged: null,
-                            ),
-                          ),
+                        FocusLockedChainBadge(
+                          key: const ValueKey('appointment-locked-chain'),
+                          mode: _mode,
+                          current: _streaks[_mode] ?? 0,
                         ),
                         const SizedBox(height: PactaSpacing.md),
                         TextField(
+                          scrollPadding: PactaSpacing.inputScrollPadding,
                           controller: _duration,
                           enabled: canEdit,
                           keyboardType: TextInputType.number,
