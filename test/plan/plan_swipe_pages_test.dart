@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pacta/main.dart';
 import 'package:pacta/src/focus/focus_repository.dart';
 import 'package:pacta/src/national_focus/national_focus_repository.dart';
-import 'package:pacta/src/plan/plan_calendar_view.dart';
 import 'package:pacta/src/schedules/schedule_repository.dart';
 import 'package:pacta/src/tasks/task_database.dart';
 import 'package:pacta/src/tasks/task_repository.dart';
@@ -64,9 +63,11 @@ class _Harness {
   }
 }
 
-/// PageView 只构建当前页：日历页未挂载即代表停在目标页。
-bool _calendarOnScreen(WidgetTester tester) =>
-    find.byType(PlanCalendarView).evaluate().isNotEmpty;
+/// 两页常驻后日历始终挂载，是否在屏由 PageView 的页码决定。
+bool _calendarOnScreen(WidgetTester tester) {
+  final pageView = tester.widget<PageView>(find.byType(PageView));
+  return (pageView.controller?.page ?? 0) >= 0.5;
+}
 
 Future<void> _drag(WidgetTester tester, Offset delta) async {
   await tester.drag(find.byType(PageView), delta);

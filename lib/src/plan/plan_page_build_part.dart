@@ -103,81 +103,83 @@ extension _PlanPageBuild on _PlanPageState {
                             physics: const NeverScrollableScrollPhysics(),
                             itemCount: 2,
                             onPageChanged: _onPageChanged,
-                            itemBuilder: (context, page) => page == 0
-                                ? PactaPagerWheelCatcher(
-                                    child: Align(
-                                      alignment: Alignment.topCenter,
-                                      child: ConstrainedBox(
-                                        constraints: const BoxConstraints(
-                                          maxWidth:
-                                              PactaSpacing.maxContentWidth,
-                                        ),
-                                        // 整页只在这里订阅一次看板指标，再把
-                                        // 结果分发给各目标卡；每卡一条订阅会
-                                        // 让一次专注事件重算 N 遍。
-                                        child: StreamBuilder<FocusDashboardMetrics>(
-                                          stream: _dashboardMetrics(
-                                            focusRepository,
-                                            displayTimeZoneId,
+                            itemBuilder: (context, page) => _PlanKeepAlive(
+                              child: page == 0
+                                  ? PactaPagerWheelCatcher(
+                                      child: Align(
+                                        alignment: Alignment.topCenter,
+                                        child: ConstrainedBox(
+                                          constraints: const BoxConstraints(
+                                            maxWidth:
+                                                PactaSpacing.maxContentWidth,
                                           ),
-                                          builder: (context, metrics) => ListView(
-                                            // 列表可滚到悬浮胶囊上方：顶部间距
-                                            // 由 PactaPageHeader.bottomGap 承担，
-                                            // 底部留白由 pageInsets 统一兜底。
-                                            padding: PactaSpacing.pageInsets(
-                                              context,
-                                              top: 0,
-                                            ),
-                                            children: _buildGoals(
-                                              context,
-                                              taskRepository,
-                                              goals,
+                                          // 整页只在这里订阅一次看板指标，再把
+                                          // 结果分发给各目标卡；每卡一条订阅会
+                                          // 让一次专注事件重算 N 遍。
+                                          child: StreamBuilder<FocusDashboardMetrics>(
+                                            stream: _dashboardMetrics(
+                                              focusRepository,
                                               displayTimeZoneId,
-                                              metrics
-                                                  .data
-                                                  ?.focusProgressSecondsByTask,
+                                            ),
+                                            builder: (context, metrics) => ListView(
+                                              // 列表可滚到悬浮胶囊上方：顶部间距
+                                              // 由 PactaPageHeader.bottomGap 承担，
+                                              // 底部留白由 pageInsets 统一兜底。
+                                              padding: PactaSpacing.pageInsets(
+                                                context,
+                                                top: 0,
+                                              ),
+                                              children: _buildGoals(
+                                                context,
+                                                taskRepository,
+                                                goals,
+                                                displayTimeZoneId,
+                                                metrics
+                                                    .data
+                                                    ?.focusProgressSecondsByTask,
+                                              ),
                                             ),
                                           ),
                                         ),
                                       ),
-                                    ),
-                                  )
-                                // 宽屏下日历不跟着铺满 960：格宽过大时日期反而
-                                // 更难扫读，内容收在 720 以内并居中。
-                                : PactaPagerWheelCatcher(
-                                    child: Align(
-                                      alignment: Alignment.topCenter,
-                                      child: ConstrainedBox(
-                                        constraints: const BoxConstraints(
-                                          maxWidth: 720,
-                                        ),
-                                        child: ListView(
-                                          // 日历同样补一档底栏留白，最后一行
-                                          // 日期详情不被胶囊遮住；顶部由页头
-                                          // bottomGap 承担。
-                                          padding: EdgeInsets.fromLTRB(
-                                            calendarGutter,
-                                            0,
-                                            calendarGutter,
-                                            PactaSpacing.scrollBottomPadding(
-                                              context,
-                                            ),
+                                    )
+                                  // 宽屏下日历不跟着铺满 960：格宽过大时日期反而
+                                  // 更难扫读，内容收在 720 以内并居中。
+                                  : PactaPagerWheelCatcher(
+                                      child: Align(
+                                        alignment: Alignment.topCenter,
+                                        child: ConstrainedBox(
+                                          constraints: const BoxConstraints(
+                                            maxWidth: 720,
                                           ),
-                                          children: [
-                                            if (widget.startupAlerts != null)
-                                              widget.startupAlerts!,
-                                            _buildCalendar(
-                                              context,
-                                              taskRepository,
-                                              scheduleRepository,
-                                              goals,
-                                              displayTimeZoneId,
+                                          child: ListView(
+                                            // 日历同样补一档底栏留白，最后一行
+                                            // 日期详情不被胶囊遮住；顶部由页头
+                                            // bottomGap 承担。
+                                            padding: EdgeInsets.fromLTRB(
+                                              calendarGutter,
+                                              0,
+                                              calendarGutter,
+                                              PactaSpacing.scrollBottomPadding(
+                                                context,
+                                              ),
                                             ),
-                                          ],
+                                            children: [
+                                              if (widget.startupAlerts != null)
+                                                widget.startupAlerts!,
+                                              _buildCalendar(
+                                                context,
+                                                taskRepository,
+                                                scheduleRepository,
+                                                goals,
+                                                displayTimeZoneId,
+                                              ),
+                                            ],
+                                          ),
                                         ),
                                       ),
                                     ),
-                                  ),
+                            ),
                           ),
                         ),
                       ),
@@ -190,5 +192,28 @@ extension _PlanPageBuild on _PlanPageState {
         },
       ),
     );
+  }
+}
+
+/// 目标页与日历页常驻：切页只移动 PageView，不销毁 State、重订阅数据源
+/// 或重新显示加载指示器；日历选中日期与滚动位置也随之保留。
+class _PlanKeepAlive extends StatefulWidget {
+  const _PlanKeepAlive({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_PlanKeepAlive> createState() => _PlanKeepAliveState();
+}
+
+class _PlanKeepAliveState extends State<_PlanKeepAlive>
+    with AutomaticKeepAliveClientMixin<_PlanKeepAlive> {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
   }
 }
