@@ -494,6 +494,7 @@ class _MirrorSheetState extends State<_MirrorSheet> {
             TextField(
               key: const ValueKey('update-mirror-custom-prefix'),
               controller: _customPrefix,
+              scrollPadding: PactaSpacing.inputScrollPadding,
               decoration: pactaCardInputDecoration(
                 context,
                 labelText: '镜像前缀',

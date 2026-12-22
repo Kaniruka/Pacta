@@ -136,6 +136,7 @@ class _StrengtheningLevelEditorPageState
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           TextFormField(
+                            scrollPadding: PactaSpacing.inputScrollPadding,
                             key: const ValueKey('strengthened-rule'),
                             controller: _action,
                             minLines: 3,

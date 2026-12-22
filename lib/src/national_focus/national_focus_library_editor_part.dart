@@ -319,6 +319,7 @@ class _NationalFocusCardEditorPageState
                             const SizedBox(height: PactaSpacing.lg),
                           ],
                           TextFormField(
+                            scrollPadding: PactaSpacing.inputScrollPadding,
                             controller: _name,
                             textInputAction: TextInputAction.next,
                             decoration: pactaCardInputDecoration(
@@ -330,6 +331,7 @@ class _NationalFocusCardEditorPageState
                           ),
                           const SizedBox(height: PactaSpacing.lg),
                           TextFormField(
+                            scrollPadding: PactaSpacing.inputScrollPadding,
                             controller: _action,
                             minLines: 3,
                             maxLines: 6,
@@ -378,6 +380,7 @@ class _NationalFocusCardEditorPageState
                         ),
                         children: [
                           TextFormField(
+                            scrollPadding: PactaSpacing.inputScrollPadding,
                             key: const ValueKey(
                               'national-focus-exception-notes',
                             ),

@@ -230,6 +230,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                       ),
                       const SizedBox(height: PactaSpacing.xl),
                       TextField(
+                        scrollPadding: PactaSpacing.inputScrollPadding,
                         controller: _email,
                         keyboardType: TextInputType.emailAddress,
                         textInputAction: TextInputAction.next,
@@ -242,6 +243,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                       ),
                       const SizedBox(height: PactaSpacing.md),
                       TextField(
+                        scrollPadding: PactaSpacing.inputScrollPadding,
                         controller: _password,
                         obscureText: _obscurePassword,
                         autocorrect: false,

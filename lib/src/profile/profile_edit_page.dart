@@ -343,6 +343,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
               _avatarSection(context),
               const SizedBox(height: PactaSpacing.lg),
               TextField(
+                scrollPadding: PactaSpacing.inputScrollPadding,
                 key: const ValueKey('profile-nickname-field'),
                 controller: _nameController,
                 onChanged: (_) => setState(() => _nameEdited = true),
@@ -356,6 +357,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
               ),
               const SizedBox(height: PactaSpacing.sm),
               TextField(
+                scrollPadding: PactaSpacing.inputScrollPadding,
                 key: const ValueKey('profile-signature-field'),
                 controller: _signatureController,
                 // 让未保存判定在打字时就能生效（PopScope.canPop 依赖它）。

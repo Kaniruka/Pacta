@@ -94,9 +94,11 @@ class _TextEditorDialogState extends State<_TextEditorDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
     title: Text(widget.title),
     content: TextField(
       controller: _text,
+      scrollPadding: PactaSpacing.inputScrollPadding,
       autofocus: true,
       maxLines: 4,
       maxLength: 500,

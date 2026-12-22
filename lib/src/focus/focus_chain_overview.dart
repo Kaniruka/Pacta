@@ -521,49 +521,49 @@ class _SignalEditorState extends State<_SignalEditor> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
     title: Text(widget.target.dialogTitle),
-    content: SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextField(
-            key: const ValueKey('focus-signal-field'),
-            controller: _controller,
-            autofocus: true,
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          key: const ValueKey('focus-signal-field'),
+          controller: _controller,
+          scrollPadding: PactaSpacing.inputScrollPadding,
+          autofocus: true,
+          enabled: !_busy,
+          minLines: 1,
+          maxLines: 3,
+          decoration: pactaCardInputDecoration(
+            context,
+            labelText: '承诺动作',
+            hintText: '例如：戴上指定耳机',
             enabled: !_busy,
-            minLines: 1,
-            maxLines: 3,
-            decoration: pactaCardInputDecoration(
-              context,
-              labelText: '承诺动作',
-              hintText: '例如：戴上指定耳机',
-              enabled: !_busy,
+          ),
+        ),
+        // 说明不放进 InputDecoration.helperText：光标水滴会压在它上面。
+        Padding(
+          padding: const EdgeInsets.only(top: PactaSpacing.md),
+          child: Text(
+            widget.target == SignalTarget.marker
+                ? sharedSignalHelperText
+                : singleSignalHelperText,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ),
-          // 说明不放进 InputDecoration.helperText：光标水滴会压在它上面。
+        ),
+        if (_error != null)
           Padding(
-            padding: const EdgeInsets.only(top: PactaSpacing.md),
+            padding: const EdgeInsets.only(top: PactaSpacing.sm),
             child: Text(
-              widget.target == SignalTarget.marker
-                  ? sharedSignalHelperText
-                  : singleSignalHelperText,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+              _error!,
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: Theme.of(context).colorScheme.error),
             ),
           ),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(top: PactaSpacing.sm),
-              child: Text(
-                _error!,
-                style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: Theme.of(context).colorScheme.error),
-              ),
-            ),
-        ],
-      ),
+      ],
     ),
     actions: [
       TextButton(

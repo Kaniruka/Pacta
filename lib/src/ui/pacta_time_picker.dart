@@ -196,6 +196,7 @@ class _PactaTimePickerSheetState extends State<_PactaTimePickerSheet> {
               child: TextField(
                 key: const ValueKey('pacta-time-picker-input'),
                 controller: _keyboardController,
+                scrollPadding: PactaSpacing.inputScrollPadding,
                 autofocus: true,
                 keyboardType: TextInputType.datetime,
                 textInputAction: TextInputAction.done,

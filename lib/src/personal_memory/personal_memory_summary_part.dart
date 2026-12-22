@@ -103,6 +103,7 @@ class _CoreSummaryEditorPageState extends State<_CoreSummaryEditorPage> {
               padding: PactaSpacing.pageInsets(context),
               children: [
                 TextField(
+                  scrollPadding: PactaSpacing.inputScrollPadding,
                   key: const ValueKey('personal-memory-core-summary-field'),
                   controller: _controller,
                   enabled: !_saving,

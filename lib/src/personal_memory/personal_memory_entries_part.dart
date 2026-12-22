@@ -216,6 +216,7 @@ class _EntryEditorPageState extends State<_EntryEditorPage> {
               padding: PactaSpacing.pageInsets(context),
               children: [
                 TextField(
+                  scrollPadding: PactaSpacing.inputScrollPadding,
                   key: const ValueKey('personal-memory-entry-title'),
                   controller: _titleController,
                   enabled: !_busy,
@@ -246,6 +247,7 @@ class _EntryEditorPageState extends State<_EntryEditorPage> {
                 ),
                 const SizedBox(height: PactaSpacing.md),
                 TextField(
+                  scrollPadding: PactaSpacing.inputScrollPadding,
                   key: const ValueKey('personal-memory-entry-when'),
                   controller: _whenController,
                   enabled: !_busy,
@@ -259,6 +261,7 @@ class _EntryEditorPageState extends State<_EntryEditorPage> {
                 ),
                 const SizedBox(height: PactaSpacing.md),
                 TextField(
+                  scrollPadding: PactaSpacing.inputScrollPadding,
                   key: const ValueKey('personal-memory-entry-content'),
                   controller: _contentController,
                   enabled: !_busy,

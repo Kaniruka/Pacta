@@ -173,6 +173,7 @@ class _NationalFocusAiCreateConnectionSheetState
           TextField(
             key: const ValueKey('national-focus-ai-grant-label'),
             controller: _labelController,
+            scrollPadding: PactaSpacing.inputScrollPadding,
             enabled: !_submitting,
             maxLength: 80,
             onChanged: (_) => _labelEditedManually = true,
@@ -265,6 +266,7 @@ class _NationalFocusAiCreateConnectionSheetState
                 SizedBox(
                   width: 108,
                   child: TextField(
+                    scrollPadding: PactaSpacing.inputScrollPadding,
                     key: const ValueKey('national-focus-ai-ttl-custom-value'),
                     controller: _customTtlController,
                     enabled: !_submitting,

@@ -18,8 +18,10 @@ extension _ScheduleEditorBuild on _ScheduleEditorSheetState {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const SizedBox(height: PactaSpacing.inputTopLabelClearance),
           TextField(
             controller: _title,
+            scrollPadding: PactaSpacing.inputScrollPadding,
             maxLength: 60,
             decoration: pactaCardInputDecoration(
               context,
@@ -30,6 +32,7 @@ extension _ScheduleEditorBuild on _ScheduleEditorSheetState {
           const SizedBox(height: PactaSpacing.sm),
           TextField(
             controller: _notes,
+            scrollPadding: PactaSpacing.inputScrollPadding,
             minLines: 1,
             maxLines: 3,
             maxLength: 200,
