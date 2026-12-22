@@ -80,16 +80,30 @@ extension _AppShellNotifications on _AppShellState {
       final goals = await taskRepository.getGoals();
       if (!mounted) return;
       final title = findTaskTitle(goals, taskId) ?? '已删除的任务';
+      final navigator = Navigator.of(context);
+      final routeTracker = ref.read(focusFlowRouteTrackerProvider);
       if (session != null) {
-        await Navigator.of(context).push<void>(
+        final routeName = focusSessionRouteName(session.id);
+        if (routeTracker.containsRouteName(routeName)) {
+          navigator.popUntil((route) => route.settings.name == routeName);
+          return;
+        }
+        await navigator.push<void>(
           MaterialPageRoute<void>(
+            settings: RouteSettings(name: routeName),
             builder: (_) =>
                 FocusSessionPage(session: session!, taskTitle: title),
           ),
         );
       } else if (appointment != null && appointment.isActive) {
-        await Navigator.of(context).push<void>(
+        final routeName = appointmentPreparationRouteName(appointment.id);
+        if (routeTracker.containsRouteName(routeName)) {
+          navigator.popUntil((route) => route.settings.name == routeName);
+          return;
+        }
+        await navigator.push<void>(
           MaterialPageRoute<void>(
+            settings: RouteSettings(name: routeName),
             builder: (_) => AppointmentPreparationPage(
               appointment: appointment!,
               taskTitle: title,

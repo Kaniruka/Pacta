@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/app_providers.dart';
+import '../app/focus_flow_routes.dart';
 import '../tasks/task_models.dart';
 import '../theme/pacta_fonts.dart';
 import '../theme/pacta_spacing.dart';
@@ -146,6 +147,7 @@ class _AppointmentPreparationPageState
       _timer?.cancel();
       await Navigator.of(context).pushReplacement<void, void>(
         MaterialPageRoute<void>(
+          settings: RouteSettings(name: focusSessionRouteName(session.id)),
           builder: (_) => FocusSessionPage(
             session: session,
             taskTitle: _taskTitle(current.taskId),
@@ -246,6 +248,7 @@ class _AppointmentPreparationPageState
       _timer?.cancel();
       await Navigator.of(context).pushReplacement<void, void>(
         MaterialPageRoute<void>(
+          settings: RouteSettings(name: focusSessionRouteName(session.id)),
           builder: (_) => FocusSessionPage(
             session: session,
             taskTitle: _taskTitle(session.taskId),
