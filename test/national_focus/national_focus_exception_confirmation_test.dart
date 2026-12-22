@@ -493,4 +493,72 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
   });
+
+  testWidgets('例外确认面板窄屏按钮同一行、长判例出现滚动提示且滑到底消失', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 1));
+    });
+    final card = await createPlacedCard(
+      name: '长判例例外卡',
+      action: '每晚打开 Pacta 确认今天仍然继续执行这一条国策规则，确认后当日才算有效，否则会在下一个检查点熄灭。',
+      exceptionNotes:
+          '1. 当晚未玩游戏或戴头显，可以在次日早上补确认。\n'
+          '2. 因出差、停电或设备故障导致无法打开 Pacta 时，先记录原因，回来后按例外补记。\n'
+          '3. 因 Pacta 开发或云端升级导致没法确认，记「不适用」，并在失败记录里写明升级版本与时间。\n'
+          '4. 连续多次使用例外时需要补充判例说明，避免把例外当成日常跳过。\n'
+          '5. 其他未列出的情况按国策组规则处理。',
+    );
+    await repository.lightCard(card.id);
+    await moveToPending();
+    await pumpPage(tester);
+
+    await tester.tap(find.text('今日有 1 个国策节点待确认'));
+    await settleUi(tester);
+
+    final sheet = find.byKey(const ValueKey('national-focus-exception-sheet'));
+    expect(sheet, findsOneWidget);
+    final extinguish = tester.getRect(
+      find.byKey(const ValueKey('national-focus-exception-extinguish')),
+    );
+    final close = tester.getRect(
+      find.byKey(const ValueKey('national-focus-exception-close')),
+    );
+    final confirm = tester.getRect(
+      find.byKey(const ValueKey('national-focus-exception-confirm')),
+    );
+    expect((extinguish.top - close.top).abs(), lessThan(1));
+    expect((close.top - confirm.top).abs(), lessThan(1));
+    expect(extinguish.left, lessThan(close.left));
+    expect(close.left, lessThan(confirm.left));
+    expect(confirm.right, lessThanOrEqualTo(320));
+
+    final hintOpacity = find.descendant(
+      of: sheet,
+      matching: find.byType(AnimatedOpacity),
+    );
+    expect(hintOpacity, findsOneWidget);
+    expect(
+      tester.widget<AnimatedOpacity>(hintOpacity).opacity,
+      1,
+      reason: '判例超出视口时应显示下滑查看提示',
+    );
+
+    await tester.drag(
+      find.descendant(of: sheet, matching: find.byType(SingleChildScrollView)),
+      const Offset(0, -2000),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<AnimatedOpacity>(hintOpacity).opacity,
+      0,
+      reason: '滚动到底后应隐藏下滑提示',
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
 }
